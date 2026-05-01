@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DB Chat Debugger - Converse API</title>
+    <style>
+        :root {
+            --primary: #007bff;
+            --bg-color: #f4f4f9;
+            --chat-bg: #ffffff;
+            --user-msg: #e6f2ff;
+            --bot-msg: #f1f0f0;
+            --border: #ddd;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: #333;
+            width: 100%;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        h1, h2, h3 { color: #222; margin-top: 0; }
+        .hidden { display: none !important; }
+        
+        /* Containers */
+        .container {
+            width: 100%;
+            background: var(--chat-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .main-layout {
+            display: flex;
+            gap: 20px;
+            height: calc(100vh - 40px);
+        }
+        .chat-column {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            background: var(--chat-bg);
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            padding: 20px;
+            min-width: 0;
+        }
+        .db-column {
+            flex: 1;
+            background: #fafafa;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            padding: 20px;
+            border: 1px solid var(--border);
+            overflow-y: auto;
+        }
+
+        /* Inputs & Buttons */
+        input[type="text"], input[type="number"], select {
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        input.full-width {
+            width: 100%;
+            margin-bottom: 10px;
+        }
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.2s;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #999; cursor: not-allowed; }
+        .btn-secondary { background-color: #6c757d; }
+        .btn-secondary:hover { background-color: #5a6268; }
+        .btn-danger { background-color: #dc3545; }
+        .btn-danger:hover { background-color: #c82333; }
+        .btn-small { padding: 4px 8px; font-size: 12px; margin-top: 8px; }
+
+        /* Lists */
+        ul.chat-list { list-style: none; padding: 0; margin: 0; }
+        ul.chat-list li {
+            background: #fafafa;
+            border: 1px solid var(--border);
+            margin-bottom: 8px;
+            padding: 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        ul.chat-list li:hover { background: #eef; }
+        .chat-list-item-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .chat-list-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .chat-list-actions input {
+            margin: 0;
+            width: 150px;
+            font-size: 13px;
+            padding: 6px 8px;
+        }
+
+        /* Chat UI */
+        .chat-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #eee;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+        .chat-box {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 15px;
+            margin-bottom: 15px;
+            background: #fdfdfd;
+        }
+        .message-wrapper { margin-bottom: 15px; display: flex; flex-direction: column; }
+        .message {
+            padding: 12px 16px;
+            border-radius: 8px;
+            max-width: 85%;
+            word-wrap: break-word;
+        }
+        .user-msg-wrapper { align-items: flex-end; }
+        .bot-msg-wrapper { align-items: flex-start; }
+        
+        .user-msg { background-color: var(--user-msg); border-bottom-right-radius: 2px; border: 1px solid #bce0fd; }
+        .bot-msg { background-color: var(--bot-msg); border-bottom-left-radius: 2px; border: 1px solid #e1e1e1; }
+        
+        .chat-input-area { display: flex; gap: 10px; }
+        .chat-input-area input { margin-bottom: 0; flex: 1; }
+
+        /* Converse Specific blocks */
+        .reasoning-content { background: #f8f9fa; border: 1px dashed #ced4da; color: #6c757d; font-style: italic; font-size: 0.9em; padding: 8px; border-radius: 6px; margin-top: 8px; }
+        .system-msg { background: #fff3cd; border: 1px solid #ffe69c; font-size: 0.95em; align-self: center; width: 100%; max-width: 100%;}
+        
+        /* UI Tool Rendering */
+        .ui-tool-msg { background: #e8f5e9; border: 1px solid #a5d6a7; padding: 12px; border-radius: 6px; margin-top: 8px; font-size: 0.9em; }
+        
+        /* DB & Tools */
+        .profile-edit-btn { position: absolute; top: 6px; right: 6px; margin: 0; }
+        .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 8px; }
+        .card { border: 1px solid #ddd; border-radius: 6px; padding: 8px; background: #fff; font-size: 0.85em; }
+        
+        .tool-use-title { font-weight: 700; margin-bottom: 6px; color: #1f3f7a; margin-top: 8px;}
+        .tool-resolver-box { background: #e3f2fd; border: 1px solid #bbdefb; padding: 12px; border-radius: 8px; width: 100%; }
+
+        /* Dictionary Tree */
+        .dict-tree { margin: 0; padding-left: 18px; border-left: 2px solid #d2d8e0; font-size: 0.9em; }
+        .dict-tree-item { list-style: none; margin: 4px 0; position: relative; padding-left: 10px; }
+        .dict-tree-item::before { content: ""; position: absolute; left: -10px; top: 0.75em; width: 10px; border-top: 2px solid #d2d8e0; }
+        .dict-key { font-weight: 600; color: #444; }
+        .dict-value { color: #222; white-space: pre-wrap; word-break: break-word; }
+        .dict-primitive { background: #fff; border: 1px solid #dfe3e8; border-radius: 4px; padding: 2px 6px; display: inline-block; font-family: monospace;}
+    </style>
+</head>
+<body>
+
+    <div id="login-view" class="container">
+        <h2>Authenticate</h2>
+        <p>Enter an existing User ID to fetch chats, or generate a new one.</p>
+        <input type="text" id="user-id-input" class="full-width" placeholder="e.g. user-1a2b3c4d">
+        <div style="display: flex; gap: 10px;">
+            <button onclick="login()">Load Chats</button>
+            <button onclick="generateRandomUser()" class="btn-secondary">Generate Random User</button>
+        </div>
+    </div>
+
+    <div id="chat-list-view" class="container hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h2>Chats for <span id="display-user-id"></span></h2>
+            <button onclick="showLogin()" class="btn-secondary">Switch User</button>
+        </div>
+        <button onclick="createNewChat()" style="margin-bottom: 15px;">+ Start New Chat</button>
+        <ul id="chat-list" class="chat-list"></ul>
+        <p id="no-chats-msg" class="hidden">No chats found for this user.</p>
+    </div>
+
+    <div id="chat-view" class="hidden main-layout">
+        <div class="chat-column">
+            <div class="chat-header">
+                <div>
+                    <button onclick="showChatList()" class="btn-secondary btn-small" style="margin: 0 10px 0 0;">&larr; Back</button>
+                    <strong>Chat ID:</strong> <span id="display-chat-id"></span> | 
+                    <strong>Version:</strong> <span id="display-version">0</span>
+                </div>
+                <button onclick="undoChat()" class="btn-danger btn-small">Undo Last Turn</button>
+            </div>
+            
+            <div id="chat-box" class="chat-box"></div>
+            
+            <div class="chat-input-area">
+                <input type="text" id="message-input" placeholder="Type a message..." onkeypress="handleEnter(event)">
+                <button onclick="sendMainMessage()" id="send-btn">Send</button>
+            </div>
+        </div>
+
+        <div class="db-column">
+            <h3>Mock State</h3>
+            
+            <h4>User Profile</h4>
+            <div id="profile-display" style="background: #eee; padding: 12px; border-radius: 4px; position: relative; min-height: 50px; margin-bottom: 15px;"></div>
+
+            <h4>Product DB</h4>
+            <p style="font-size: 0.85em; color: #666; margin-top: 0;">Supports filters: category, stated_use, price, score, form, origin...</p>
+            <div id="dbCards" class="cards"></div>
+        </div>
+    </div>
+
+    <script>
+        const LAMBDA_URL = "https://uxtsu27to2ezgd625nuly73z5i0pfgpd.lambda-url.ap-south-1.on.aws/";
+
+        // State variables
+        let currentUserId = "";
+        let currentChatId = "";
+        let currentVersion = 0;
+        let isCreated = false;
+        let localMessages = [];
+        
+        let pendingDataTools = [];
+        let pendingUiTools = [];
+        let isEditingProfile = false;
+
+        const views = {
+            login: document.getElementById('login-view'),
+            list: document.getElementById('chat-list-view'),
+            chat: document.getElementById('chat-view')
+        };
+        const chatBox = document.getElementById('chat-box');
+        const messageInput = document.getElementById('message-input');
+
+        // --- Tool Categories ---
+        const DATA_TOOLS = ['search_products', 'get_product_detail', 'compare_products', 'get_user_profile'];
+        const UI_TOOLS = ['show_product_recommendations', 'show_product_detail', 'show_product_comparison', 'show_supplement_suggestions', 'show_user_profile_form'];
+
+        // --- Client-Side Dummy Data ---
+        const dummyUserProfile = {
+            id: "user-123",
+            name: "Alex Tester",
+            age: 34,
+            health_goals: ["better sleep", "joint support", "energy"],
+            preferences: { dietary: ["vegan"], preferred_forms: ["gummy", "capsule"] }
+        };
+
+        const clientDummyDb = [
+            { id: 'p-001', name: 'Vitamin D3 5000 IU', category: 'vitamins', stated_use: 'immunity', price: 14.99, score: 4.7, third_party_tested: true, origin_country: 'USA', form: 'softgel' },
+            { id: 'p-002', name: 'Omega-3 Fish Oil', category: 'heart', stated_use: 'heart health', price: 19.99, score: 4.6, third_party_tested: true, origin_country: 'Norway', form: 'softgel' },
+            { id: 'p-003', name: 'Magnesium Glycinate', category: 'sleep', stated_use: 'relaxation', price: 17.50, score: 4.8, third_party_tested: false, origin_country: 'USA', form: 'capsule' },
+            { id: 'p-004', name: 'Ashwagandha KSM-66', category: 'stress', stated_use: 'stress relief', price: 21.00, score: 4.9, third_party_tested: true, origin_country: 'India', form: 'capsule' },
+            { id: 'p-005', name: 'Melatonin Gummies', category: 'sleep', stated_use: 'sleep aid', price: 12.99, score: 4.2, third_party_tested: true, origin_country: 'Canada', form: 'gummy' },
+            { id: 'p-006', name: 'Vegan Joint Support', category: 'joints', stated_use: 'joint support', price: 28.50, score: 4.5, third_party_tested: true, origin_country: 'USA', form: 'capsule' },
+            { id: 'p-007', name: 'B-Complex Energy', category: 'vitamins', stated_use: 'energy', price: 16.00, score: 4.4, third_party_tested: false, origin_country: 'USA', form: 'tablet' }
+        ];
+
+        // --- Render Side Panel & Profile Editing ---
+        function renderSidePanel() {
+            const profileDiv = document.getElementById('profile-display');
+            
+            if (isEditingProfile) {
+                profileDiv.innerHTML = `
+                    <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px;">
+                        <label style="font-weight: bold;">Name<br> <input type="text" id="edit-name" value="${dummyUserProfile.name}" class="full-width" style="margin-bottom:0; padding: 6px;"></label>
+                        <label style="font-weight: bold;">Age<br> <input type="number" id="edit-age" value="${dummyUserProfile.age}" class="full-width" style="margin-bottom:0; padding: 6px;"></label>
+                        <label style="font-weight: bold;">Health Goals<br> <input type="text" id="edit-goals" value="${(dummyUserProfile.health_goals||[]).join(', ')}" class="full-width" style="margin-bottom:0; padding: 6px;" placeholder="comma separated"></label>
+                        <label style="font-weight: bold;">Dietary<br> <input type="text" id="edit-dietary" value="${(dummyUserProfile.preferences?.dietary || []).join(', ')}" class="full-width" style="margin-bottom:0; padding: 6px;" placeholder="comma separated"></label>
+                        <div style="display: flex; gap: 8px; margin-top: 4px;">
+                            <button class="primary btn-small" onclick="saveProfile()">Save State</button>
+                            <button class="btn-secondary btn-small" onclick="toggleProfileEdit()">Cancel</button>
+                        </div>
+                    </div>
+                `;
+            } else {
+                profileDiv.innerHTML = `
+                    <button class="btn-secondary btn-small profile-edit-btn" onclick="toggleProfileEdit()">Edit State</button>
+                    <pre style="margin: 0; font-size: 11px; white-space: pre-wrap; word-break: break-word; padding-right: 60px;">${JSON.stringify(dummyUserProfile, null, 2)}</pre>
+                `;
+            }
+
+            const cards = document.getElementById('dbCards');
+            if (cards.innerHTML === '') { 
+                cards.innerHTML = '';
+                for (const p of clientDummyDb) {
+                    const card = document.createElement('div');
+                    card.className = 'card';
+                    card.innerHTML = `<strong>${p.name}</strong><br><span style="color:#666; font-size:10px;">ID: ${p.id}</span><br>Use: ${p.stated_use}<br>Form: ${p.form}<br>$${p.price} | ⭐${p.score}`;
+                    cards.appendChild(card);
+                }
+            }
+        }
+
+        function toggleProfileEdit() {
+            isEditingProfile = !isEditingProfile;
+            renderSidePanel();
+        }
+
+        function saveProfile() {
+            dummyUserProfile.name = document.getElementById('edit-name').value;
+            dummyUserProfile.age = parseInt(document.getElementById('edit-age').value, 10) || dummyUserProfile.age;
+            dummyUserProfile.health_goals = document.getElementById('edit-goals').value.split(',').map(s=>s.trim()).filter(Boolean);
+            
+            if (!dummyUserProfile.preferences) dummyUserProfile.preferences = {};
+            dummyUserProfile.preferences.dietary = document.getElementById('edit-dietary').value.split(',').map(s=>s.trim()).filter(Boolean);
+            
+            isEditingProfile = false;
+            renderSidePanel();
+        }
+
+        window.onload = renderSidePanel;
+
+        // --- Core API Interaction ---
+        async function sendDbRequest(action, messages = [], data = null) {
+            const payload = {
+                user_id: currentUserId, chat_id: currentChatId,
+                version: currentVersion, action: action, messages: messages
+            };
+            if (data !== null) payload.data = data;
+
+            const response = await fetch(LAMBDA_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                let errorPayload = null;
+                try { errorPayload = await response.json(); } catch (_) {}
+                const error = new Error(`HTTP Error: ${response.status}`);
+                error.status = response.status; error.payload = errorPayload;
+                throw error;
+            }
+            
+            const rawRes = await response.json();
+            let body = rawRes.body ? (typeof rawRes.body === 'string' ? JSON.parse(rawRes.body) : rawRes.body) : rawRes;
+            
+            return {
+                version: body.version !== undefined ? body.version : rawRes.version,
+                messages: Array.isArray(body.messages) ? body.messages : (body.chats || [])
+            };
+        }
+
+        // --- Navigation ---
+        function showView(viewName) {
+            Object.values(views).forEach(v => v.classList.add('hidden'));
+            views[viewName].classList.remove('hidden');
+        }
+
+        function showLogin() { showView('login'); }
+        
+        function showChatList() { 
+            if (currentUserId) {
+                login();
+            } else {
+                showView('list');
+            }
+        }
+
+        function generateRandomUser() {
+            document.getElementById('user-id-input').value = "user-" + Math.random().toString(16).substring(2, 10);
+        }
+
+        // --- Steps 1-3: User Login & Loading ---
+        async function login() {
+            const uid = document.getElementById('user-id-input').value.trim();
+            if (!uid) return alert("Please enter a User ID");
+            currentUserId = uid;
+            document.getElementById('display-user-id').innerText = uid;
+            
+            showView('list');
+            const listEl = document.getElementById('chat-list');
+            const noChatsMsg = document.getElementById('no-chats-msg');
+            listEl.innerHTML = "Loading...";
+            noChatsMsg.classList.add('hidden');
+            
+            try {
+                const response = await fetch(LAMBDA_URL + encodeURIComponent(currentUserId));
+                if (!response.ok) throw new Error("Failed");
+                const data = await response.json();
+                const chatIds = Array.isArray(data) ? data : (data.chats || data.chat_ids || []);
+                
+                listEl.innerHTML = "";
+                if (chatIds.length === 0) {
+                    noChatsMsg.classList.remove('hidden');
+                } else {
+                    chatIds.forEach(id => {
+                        let li = document.createElement('li');
+                        li.onclick = () => openChat(id);
+
+                        const row = document.createElement('div');
+                        row.className = 'chat-list-item-row';
+
+                        const chatIdLabel = document.createElement('span');
+                        chatIdLabel.innerText = id;
+
+                        const actions = document.createElement('div');
+                        actions.className = 'chat-list-actions';
+
+                        const targetUserInput = document.createElement('input');
+                        targetUserInput.type = 'text';
+                        targetUserInput.placeholder = 'migrate to user';
+                        targetUserInput.onclick = (event) => event.stopPropagation();
+
+                        const migrateBtn = document.createElement('button');
+                        migrateBtn.className = 'btn-secondary btn-small';
+                        migrateBtn.innerText = 'migrate';
+                        migrateBtn.onclick = (event) => {
+                            event.stopPropagation();
+                            migrateChat(id, targetUserInput.value.trim());
+                        };
+
+                        const deleteBtn = document.createElement('button');
+                        deleteBtn.className = 'btn-danger btn-small';
+                        deleteBtn.innerText = 'delete';
+                        deleteBtn.onclick = (event) => {
+                            event.stopPropagation();
+                            deleteChat(id);
+                        };
+
+                        actions.appendChild(targetUserInput);
+                        actions.appendChild(migrateBtn);
+                        actions.appendChild(deleteBtn);
+                        row.appendChild(chatIdLabel);
+                        row.appendChild(actions);
+                        
+                        li.appendChild(row);
+                        listEl.appendChild(li);
+                    });
+                }
+            } catch (e) {
+                listEl.innerHTML = "No chats found or error loading.";
+            }
+        }
+
+        function createNewChat() {
+            openChat("chat-" + Math.random().toString(16).substring(2, 14), true);
+        }
+
+        async function openChat(chatId, isNew = false) {
+            currentChatId = chatId;
+            currentVersion = 0;
+            isCreated = !isNew;
+            localMessages = [];
+            document.getElementById('display-chat-id').innerText = currentChatId;
+            updateVersionDisplay();
+            showView('chat');
+            
+            if (isNew) {
+                chatBox.innerHTML = "<div style='text-align:center; color:#888; margin-top: 20px;'>New chat. Send a message to start.</div>";
+            } else {
+                await loadCurrentChatState({ showLoading: true });
+            }
+        }
+
+        async function loadCurrentChatState({ showLoading = false } = {}) {
+            if (showLoading) chatBox.innerHTML = "Loading...";
+            try {
+                const resPayload = await sendDbRequest('get');
+                localMessages = resPayload.messages || [];
+                if (resPayload.version !== undefined) currentVersion = resPayload.version;
+                updateVersionDisplay();
+                renderMessages();
+            } catch (error) {
+                if (showLoading) chatBox.innerHTML = `<div style='color:red;'>Failed: ${error.message}</div>`;
+            }
+        }
+
+        // --- UI Rendering ---
+        function getTextContent(msg) {
+            if (!Array.isArray(msg.content)) return String(msg.content);
+            return msg.content.filter(b => b.text).map(b => b.text).join('\n');
+        }
+
+        function renderMessages() {
+            chatBox.innerHTML = "";
+            pendingDataTools = [];
+            pendingUiTools = [];
+
+            if (localMessages.length === 0) return;
+
+            localMessages.forEach((msg, index) => {
+                const isUser = msg.role === 'user';
+                const wrapper = document.createElement('div');
+                wrapper.className = `message-wrapper ${isUser ? 'user-msg-wrapper' : 'bot-msg-wrapper'}`;
+
+                const msgDiv = document.createElement('div');
+                msgDiv.className = `message ${isUser ? 'user-msg' : 'bot-msg'}`;
+                msgDiv.innerHTML = `<strong>${isUser ? "You:" : "Bot:"}</strong><br>`;
+
+                if (Array.isArray(msg.content)) {
+                    msg.content.forEach(block => {
+                        if (block.text) {
+                            const span = document.createElement('span');
+                            span.innerText = block.text;
+                            msgDiv.appendChild(span);
+                            msgDiv.appendChild(document.createElement('br'));
+                        } else if (block.reasoningContent) {
+                            const reasonSpan = document.createElement('div');
+                            reasonSpan.className = 'reasoning-content';
+                            reasonSpan.innerHTML = `💭 <strong>Thinking:</strong><br>${block.reasoningContent.reasoningText?.text || JSON.stringify(block.reasoningContent)}`;
+                            msgDiv.appendChild(reasonSpan);
+                        } else if (block.toolUse) {
+                            const t = block.toolUse;
+                            
+                            if (UI_TOOLS.includes(t.name)) {
+                                const uiDiv = document.createElement('div');
+                                uiDiv.className = 'ui-tool-msg';
+
+                                // Custom render for inline Profile Form
+                                if (t.name === 'show_user_profile_form') {
+                                    const fields = t.input.fields || ['name', 'age', 'health_goals'];
+                                    let formHtml = `<strong style="color: #2e7d32;">📋 Interactive Form: User Profile</strong><div style="margin-top:12px; display:flex; flex-direction:column; gap:10px;">`;
+                                    
+                                    fields.forEach(f => {
+                                        let val = dummyUserProfile[f] || '';
+                                        if (f === 'dietary' || f === 'preferred_forms') val = (dummyUserProfile.preferences?.[f] || []).join(', ');
+                                        else if (Array.isArray(val)) val = val.join(', ');
+                                        
+                                        formHtml += `
+                                            <label style="font-size: 13px; font-weight: 600;">${f}</label>
+                                            <input type="text" id="inline-form-${f}" value="${val}" style="padding: 8px; border: 1px solid #a5d6a7; border-radius: 4px; background: #fff;">
+                                        `;
+                                    });
+                                    
+                                    const isPending = (index === localMessages.length - 1 && !isUser);
+                                    if (isPending) {
+                                        formHtml += `<button class="primary" style="margin-top: 8px; padding: 8px 16px; width: fit-content; background-color:#2e7d32; border:none; color:white; border-radius:4px; cursor:pointer;" onclick="submitInlineProfileForm('${t.toolUseId}', '${fields.join(',')}')">Save Profile & Reply</button>`;
+                                        pendingUiTools.push({ ...t, customInteractive: true });
+                                    } else {
+                                        formHtml += `<div style="font-size: 12px; color: #555; font-style: italic; margin-top: 4px;">Form locked (past turn).</div>`;
+                                    }
+                                    formHtml += `</div>`;
+                                    uiDiv.innerHTML = formHtml;
+                                } 
+                                // Default render for other UI Tools
+                                else {
+                                    uiDiv.innerHTML = `<strong style="color: #2e7d32;">🖥️ Frontend Component Rendered: ${t.name}</strong>
+                                                       <pre style="margin-top:6px; font-size:11px; background: rgba(255,255,255,0.5); padding: 4px; border-radius:4px;">${JSON.stringify(t.input, null, 2)}</pre>`;
+                                    if (index === localMessages.length - 1 && !isUser) pendingUiTools.push(t);
+                                }
+                                msgDiv.appendChild(uiDiv);
+                            } else {
+                                // Render Standard Data Tool Request
+                                const tDiv = document.createElement('div');
+                                tDiv.className = 'tool-use-title';
+                                tDiv.innerText = `⚙️ Data Request: ${t.name}`;
+                                msgDiv.appendChild(tDiv);
+                                msgDiv.appendChild(createTreeNode(t.input));
+                                
+                                if (index === localMessages.length - 1 && !isUser) pendingDataTools.push(t);
+                            }
+                        } else if (block.toolResult) {
+                            const tr = block.toolResult;
+                            const trDiv = document.createElement('div');
+                            trDiv.className = 'tool-use-title';
+                            trDiv.innerText = `✅ Result (${tr.status}):`;
+                            msgDiv.appendChild(trDiv);
+                            msgDiv.appendChild(createTreeNode(tr.content));
+                        }
+                    });
+                } else {
+                    const span = document.createElement('span');
+                    span.innerText = JSON.stringify(msg.content);
+                    msgDiv.appendChild(span);
+                }
+                
+                wrapper.appendChild(msgDiv);
+
+                if (isUser) {
+                    const editBtn = document.createElement('button');
+                    editBtn.className = "btn-secondary btn-small";
+                    editBtn.innerText = "Edit Text";
+                    editBtn.onclick = () => editMessage(index);
+                    wrapper.appendChild(editBtn);
+                }
+
+                chatBox.appendChild(wrapper);
+            });
+
+            if (pendingDataTools.length > 0) {
+                renderPendingToolsUI(pendingDataTools);
+            }
+
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        // --- Custom Interactive Form Submission ---
+        async function submitInlineProfileForm(toolUseId, fieldsStr) {
+            const fields = fieldsStr.split(',');
+            
+            fields.forEach(f => {
+                const inputEl = document.getElementById(`inline-form-${f}`);
+                if (!inputEl) return;
+                const inputVal = inputEl.value;
+                
+                if (f === 'age') {
+                    dummyUserProfile.age = parseInt(inputVal, 10) || dummyUserProfile.age;
+                } else if (f === 'health_goals') {
+                    dummyUserProfile.health_goals = inputVal.split(',').map(s=>s.trim()).filter(Boolean);
+                } else if (f === 'dietary' || f === 'preferred_forms') {
+                    if (!dummyUserProfile.preferences) dummyUserProfile.preferences = {};
+                    dummyUserProfile.preferences[f] = inputVal.split(',').map(s=>s.trim()).filter(Boolean);
+                } else {
+                    dummyUserProfile[f] = inputVal;
+                }
+            });
+            
+            renderSidePanel();
+            
+            pendingUiTools = pendingUiTools.filter(t => t.toolUseId !== toolUseId);
+            
+            const results = [{
+                toolUseId: toolUseId, 
+                status: 'success',
+                content: [{ json: { success: true, message: `Profile updated with new data via form.` } }]
+            }];
+            
+            await submitUserTurn("", results);
+        }
+
+        // --- Parallel Data Tool UI Resovlers ---
+        function renderPendingToolsUI(tools) {
+            const container = document.createElement('div');
+            container.className = 'msg system-msg tool-resolver-box message-wrapper bot-msg-wrapper';
+            
+            const inner = document.createElement('div');
+            inner.className = 'message';
+            inner.style.maxWidth = '100%';
+            inner.innerHTML = `<strong style="color: #1565c0;">⚙️ Action Required: Model requested ${tools.length} background tool(s).</strong><br>`;
+            
+            const toolUIs = [];
+            tools.forEach(t => {
+                const div = document.createElement('div');
+                div.style.cssText = 'border: 1px solid #90caf9; padding: 10px; margin-top: 10px; border-radius: 6px; background: #fff;';
+                div.innerHTML = `
+                    <div style="font-weight:bold; color: #0d47a1; margin-bottom: 6px;">${t.name}</div>
+                    <pre style="font-size:12px; background:#f4f4f4; padding:6px; border-radius:4px; margin: 0 0 10px 0;">${JSON.stringify(t.input, null, 2)}</pre>
+                    <label style="font-size: 13px;"><strong>Simulate Outcome:</strong> 
+                        <select class="tool-action">
+                            <option value="success">Execute Normally (Success)</option>
+                            <option value="fail">Simulate API Error (Fail)</option>
+                        </select>
+                    </label>
+                `;
+                inner.appendChild(div);
+                toolUIs.push({ tool: t, select: div.querySelector('.tool-action') });
+            });
+            
+            const submitBtn = document.createElement('button');
+            submitBtn.className = 'primary';
+            submitBtn.style.marginTop = '15px';
+            submitBtn.textContent = 'Submit Data Tool Results';
+            
+            submitBtn.onclick = async () => {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Executing...';
+                
+                const results = [];
+                // 1. Resolve Data Tools
+                for (const { tool, select } of toolUIs) {
+                    let status = 'success';
+                    let resultData;
+                    
+                    if (select.value === 'fail') {
+                        status = 'error'; resultData = { error: 'Manually rejected by user.' };
+                    } else {
+                        try {
+                            if (tool.name === 'search_products') {
+                                let res = clientDummyDb;
+                                const i = tool.input;
+                                if (i.category) res = res.filter(p => p.category === i.category);
+                                if (i.stated_use) res = res.filter(p => p.stated_use.includes(i.stated_use));
+                                if (i.min_price) res = res.filter(p => p.price >= i.min_price);
+                                if (i.max_price) res = res.filter(p => p.price <= i.max_price);
+                                if (i.min_score) res = res.filter(p => p.score >= i.min_score);
+                                if (i.third_party_tested !== undefined) res = res.filter(p => p.third_party_tested === i.third_party_tested);
+                                if (i.origin_country) res = res.filter(p => p.origin_country === i.origin_country);
+                                if (i.form) res = res.filter(p => p.form === i.form);
+                                if (i.sort === 'price_asc') res.sort((a,b)=>a.price-b.price);
+                                if (i.limit) res = res.slice(0, i.limit);
+                                resultData = { products: res };
+                            } else if (tool.name === 'get_product_detail') {
+                                const pId = tool.input.product_id;
+                                const p = clientDummyDb.find(x => x.id === pId);
+                                resultData = p ? { product: p } : { error: "Not found" };
+                            } else if (tool.name === 'compare_products') {
+                                const pIds = tool.input.product_ids || [];
+                                const arr = pIds.map(id => clientDummyDb.find(x => x.id === id)).filter(Boolean);
+                                resultData = { products: arr };
+                            } else if (tool.name === 'get_user_profile') {
+                                resultData = { profile: dummyUserProfile };
+                            } else {
+                                status = 'error'; resultData = { error: `Unknown tool: ${tool.name}` };
+                            }
+                        } catch (e) {
+                            status = 'error'; resultData = { error: e.message };
+                        }
+                    }
+                    results.push({ toolUseId: tool.toolUseId, status: status, content: [{ json: resultData }] });
+                }
+
+                // 2. Auto-Resolve any UI tools pending from the same turn
+                pendingUiTools.forEach(uiTool => {
+                    results.push({
+                        toolUseId: uiTool.toolUseId, status: 'success',
+                        content: [{ json: { success: true, message: `Rendered ${uiTool.name} to user.` } }]
+                    });
+                });
+                
+                const text = messageInput.value.trim();
+                await submitUserTurn(text, results);
+            };
+            
+            inner.appendChild(submitBtn);
+            container.appendChild(inner);
+            chatBox.appendChild(container);
+        }
+
+        function toggleInputs(disabled) {
+            messageInput.disabled = disabled;
+            document.getElementById('send-btn').disabled = disabled;
+            if (!disabled) messageInput.focus();
+        }
+
+        function handleEnter(e) {
+            if (e.key === 'Enter') sendMainMessage();
+        }
+
+        function sendMainMessage() {
+            if (pendingDataTools.length > 0) {
+                alert("Please submit the pending Data Tool requests first using the button in the chat.");
+                return;
+            }
+
+            const content = messageInput.value.trim();
+            if (!content && pendingUiTools.length === 0) return;
+
+            // If there are UI tools, we auto-resolve them since the user is replying.
+            const results = [];
+            pendingUiTools.forEach(uiTool => {
+                results.push({
+                    toolUseId: uiTool.toolUseId, status: 'success',
+                    content: [{ json: { success: true, message: `Rendered ${uiTool.name} to user.` } }]
+                });
+            });
+
+            submitUserTurn(content, results);
+        }
+
+        async function submitUserTurn(text, toolResults = []) {
+            const newContentBlocks = [];
+            toolResults.forEach(tr => newContentBlocks.push({ toolResult: tr }));
+            if (text) newContentBlocks.push({ text: text });
+            
+            const userMsg = { role: 'user', content: newContentBlocks };
+            
+            localMessages.push(userMsg);
+            renderMessages();
+            messageInput.value = "";
+            toggleInputs(true);
+            
+            try {
+                const action = isCreated ? 'append' : 'create';
+                await sendDbRequest(action, [userMsg]);
+                
+                currentVersion++;
+                isCreated = true;
+                updateVersionDisplay();
+                await resyncState();
+            } catch(e) {
+                localMessages.pop();
+                const conflictHandled = await handleVersionConflict(e, { textToRestore: text, actionLabel: 'send' });
+                if (!conflictHandled) {
+                    renderMessages();
+                    alert("Failed to send: " + e.message);
+                }
+            } finally {
+                toggleInputs(false);
+            }
+        }
+
+        // --- Extra Actions (Migrate, Delete, Edit, Undo) ---
+        async function migrateChat(chatId, targetUserId) {
+            if (!targetUserId) return alert("Please provide a target user id.");
+            if (!confirm(`Move chat ${chatId} to user ${targetUserId}?`)) return;
+
+            const previousChatId = currentChatId;
+            const previousVersion = currentVersion;
+            const previousCreated = isCreated;
+
+            currentChatId = chatId;
+            currentVersion = 0;
+            isCreated = true;
+
+            try {
+                try {
+                    await sendDbRequest('migrate', [], { new_user_id: targetUserId });
+                } catch (firstError) {
+                    const vConflict = firstError?.payload?.version;
+                    if (firstError?.status !== 409 || vConflict === undefined) throw firstError;
+
+                    currentVersion = vConflict;
+                    await sendDbRequest('migrate', [], { new_user_id: targetUserId });
+                }
+                await login();
+                alert(`Chat migrated to ${targetUserId}.`);
+            } catch (e) {
+                alert("Migrate failed: " + e.message);
+            } finally {
+                currentChatId = previousChatId;
+                currentVersion = previousVersion;
+                isCreated = previousCreated;
+            }
+        }
+
+        async function deleteChat(chatId) {
+            if (!confirm(`Delete chat ${chatId}? This cannot be undone.`)) return;
+            const previousChatId = currentChatId;
+            const previousVersion = currentVersion;
+            const previousCreated = isCreated;
+
+            currentChatId = chatId;
+            currentVersion = 0;
+            isCreated = true;
+
+            try {
+                try {
+                    await sendDbRequest('delete');
+                } catch (firstError) {
+                    const vConflict = firstError?.payload?.version;
+                    if (firstError?.status !== 409 || vConflict === undefined) throw firstError;
+
+                    currentVersion = vConflict;
+                    await sendDbRequest('delete');
+                }
+                await login();
+                alert(`Chat ${chatId} deleted.`);
+            } catch (e) {
+                alert("Delete failed: " + e.message);
+            } finally {
+                currentChatId = previousChatId;
+                currentVersion = previousVersion;
+                isCreated = previousCreated;
+            }
+        }
+
+        async function editMessage(index) {
+            const oldMsg = localMessages[index];
+            const oldText = getTextContent(oldMsg);
+            
+            const newText = prompt("Edit your message text:", oldText);
+            if (newText === null || newText.trim() === "" || newText === oldText) return;
+
+            try {
+                const editedMsg = { role: 'user', content: [{ text: newText }] };
+                
+                // Truncate locally for UI snap
+                localMessages = localMessages.slice(0, index);
+                localMessages.push(editedMsg);
+                renderMessages();
+
+                await sendDbRequest('edit', [editedMsg], { index: index });
+                
+                currentVersion++;
+                updateVersionDisplay();
+                await resyncState();
+            } catch (e) {
+                const conflictHandled = await handleVersionConflict(e, { textToRestore: newText, actionLabel: 'edit' });
+                if (!conflictHandled) {
+                    alert("Edit failed: " + e.message);
+                }
+            }
+        }
+
+        async function undoChat() {
+            if (!isCreated || localMessages.length === 0) return alert("Nothing to undo.");
+            if (!confirm("Undo the last interaction turn?")) return;
+            try {
+                const resPayload = await sendDbRequest('undo');
+                localMessages = resPayload.messages || [];
+                currentVersion++;
+                updateVersionDisplay();
+                renderMessages();
+                await resyncState();
+            } catch (e) {
+                const ch = await handleVersionConflict(e, { textToRestore: '', actionLabel: 'undo' });
+                if (!ch) alert("Undo failed: " + e.message);
+            }
+        }
+
+        async function handleVersionConflict(error, { textToRestore = '', actionLabel = 'chat action' } = {}) {
+            if (error?.status === 429) {
+                messageInput.value = textToRestore; renderMessages();
+                alert(`Rate limited on ${actionLabel}. ${error.message}`);
+                return true;
+            }
+            const versionFromConflict = error?.payload?.version;
+            if (error?.status !== 409 || versionFromConflict === undefined) return false;
+
+            try {
+                currentVersion = versionFromConflict; isCreated = true; updateVersionDisplay();
+                await loadCurrentChatState({ showLoading: true });
+                messageInput.value = textToRestore;
+                alert(`Version conflict on ${actionLabel}. Reloaded chat from database.`);
+            } catch (resyncError) {
+                alert(`Version conflict, reload failed: ${resyncError.message}`);
+            }
+            return true;
+        }
+
+        async function resyncState() {
+            try { await loadCurrentChatState(); } catch (e) { console.error("Sync failed", e); }
+        }
+
+        function updateVersionDisplay() {
+            document.getElementById('display-version').innerText = currentVersion;
+        }
+
+        // --- Utility: Dictionary Renderer ---
+        function isPlainObject(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
+        function formatPrimitive(value) { return value === null ? 'null' : String(value); }
+
+        function createTreeNode(value) {
+            if (Array.isArray(value)) {
+                const list = document.createElement('ul'); list.className = 'dict-tree';
+                value.forEach((item, index) => {
+                    const row = document.createElement('li'); row.className = 'dict-tree-item';
+                    const key = document.createElement('span'); key.className = 'dict-key'; key.innerText = `[${index}]: `; row.appendChild(key);
+                    if (isPlainObject(item) || Array.isArray(item)) row.appendChild(createTreeNode(item));
+                    else {
+                        const valueSpan = document.createElement('span'); valueSpan.className = 'dict-value dict-primitive';
+                        valueSpan.innerText = formatPrimitive(item); row.appendChild(valueSpan);
+                    }
+                    list.appendChild(row);
+                });
+                return list;
+            }
+            if (isPlainObject(value)) {
+                const list = document.createElement('ul'); list.className = 'dict-tree';
+                Object.entries(value).forEach(([k, v]) => {
+                    const row = document.createElement('li'); row.className = 'dict-tree-item';
+                    const key = document.createElement('span'); key.className = 'dict-key'; key.innerText = k + ': '; row.appendChild(key);
+                    if (isPlainObject(v) || Array.isArray(v)) row.appendChild(createTreeNode(v));
+                    else {
+                        const valueSpan = document.createElement('span'); valueSpan.className = 'dict-value dict-primitive';
+                        valueSpan.innerText = formatPrimitive(v); row.appendChild(valueSpan);
+                    }
+                    list.appendChild(row);
+                });
+                return list;
+            }
+            const primitive = document.createElement('span'); primitive.className = 'dict-value dict-primitive';
+            primitive.innerText = formatPrimitive(value); return primitive;
+        }
+    </script>
+</body>
+</html>
