@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "kyaloon-ai",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-23",
+  "compatibility_flags": ["nodejs_compat"],
+  "limits": { "cpu_ms": 300000 },
+
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": true, "head_sampling_rate": 1 }
+  },
+
+  "durable_objects": {
+    "bindings": [
+      { "name": "CHAT_DO", "class_name": "ChatDO" },
+      { "name": "USER_DO", "class_name": "UserDO" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ChatDO", "UserDO"] }
+  ],
+
+  // Filled at provisioning. Use `wrangler kv namespace create <name>`.
+  "kv_namespaces": [
+    { "binding": "KV_SHARES", "id": "PLACEHOLDER_SHARES_ID" },
+    { "binding": "KV_CONFIG", "id": "PLACEHOLDER_CONFIG_ID" }
+  ],
+
+  "r2_buckets": [
+    { "binding": "R2_KB", "bucket_name": "kyaloon-rag-source" }
+  ],
+
+  "ai": { "binding": "AI" },
+
+  "vars": {
+    "AI_GATEWAY_ID": "kyaloon-prod",
+    "AI_SEARCH_FACTS": "supplement-facts",
+    "AI_SEARCH_SAFETY": "supplement-safety"
+  }
+}
