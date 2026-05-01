@@ -1,0 +1,397 @@
+# Cloudflare Migration Design
+
+**Date:** 2026-05-01
+**Status:** Draft, awaiting approval
+**Repo:** `kyaloonAI`
+**Source repo:** `supplement-chat-lambda` (Python AWS Lambda)
+
+## 1. Goals
+
+1. Replace AWS Lambda + DynamoDB + Bedrock Converse + Bedrock KB with a single-platform Cloudflare backend.
+2. Add WebSocket streaming (replace HTTP request/response — assistant tokens and tool_use blocks stream as produced).
+3. Preserve the existing tool surface (15 tools — 7 internal, 8 frontend) and chat-sharing semantics (`temp-` prefix, duplicate-on-mutate).
+4. Provide an endpoint to add docs to RAG and a way to test retrieval + reranker output.
+5. Full observability: every chat turn, every tool call, every LLM call queryable.
+6. A live `/debug` page equivalent to the current `debugger.html` (Worker serves the asset; frontend updates separately to use WS).
+
+## 2. Non-goals
+
+- Frontend rewrite. The proxy/frontend team will adapt to the new WS protocol; this spec only documents the contract.
+- Migration of existing DynamoDB chat data. Product hasn't launched — greenfield.
+- Multi-cloud or AWS fallback. Hard cutover by environment, no flag-based traffic split.
+- AI Gateway BYOK / multi-provider routing. Single provider day 1 (Workers AI Kimi K2.6 behind AI Gateway for observability only).
+
+## 3. Architecture
+
+```
+Frontend ──wss──► Worker (router) ──┬─► ChatDO  (per chat)
+                                    │     - WS hibernation
+                                    │     - SQLite: messages, chat_state
+                                    │     - Tool loop, streams tokens
+                                    │     - RPCs UserDO for profile
+                                    │     - Calls env.AI.autorag(facts|safety)
+                                    │     - Calls env.AI.run(Kimi) via AI Gateway
+                                    │
+                                    └─► UserDO  (per user)
+                                          - SQLite: profile, chat_index, throttle
+                                          - RPC methods only (no WS)
+
+Worker bindings:
+  CHAT_DO, USER_DO          DurableObjectNamespace
+  KV_SHARES                 chat_id → owner_user_id (sharing index)
+  KV_CONFIG                 enums, constants (replaces utils/constants.py)
+  AI                        Workers AI binding (used for both env.AI.run and env.AI.autorag)
+  R2_KB                     source bucket for AI Search ingestion
+  vars.AI_SEARCH_FACTS, vars.AI_SEARCH_SAFETY   AI Search instance names
+  AI_GATEWAY_ID             env var
+```
+
+**Topology rationale:** ChatDO per chat = true parallelism for two-windows-same-user. UserDO per user = single source of truth for cross-chat data (profile, chat list, throttle). Documented analysis in conversation log; trade-offs versus per-user-only DO and ChatDO+D1 considered and rejected.
+
+## 4. Bindings (wrangler.jsonc shape)
+
+```jsonc
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "kyaloon-ai",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-23",
+  "compatibility_flags": ["nodejs_compat"],
+  "limits": { "cpu_ms": 300000 },
+
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": true, "head_sampling_rate": 1 }
+  },
+
+  "durable_objects": {
+    "bindings": [
+      { "name": "CHAT_DO", "class_name": "ChatDO" },
+      { "name": "USER_DO", "class_name": "UserDO" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ChatDO", "UserDO"] }
+  ],
+
+  // KV ids and R2 bucket name filled at provisioning (`wrangler kv namespace create`).
+  "kv_namespaces": [
+    { "binding": "KV_SHARES", "id": "<filled-at-provision>" },
+    { "binding": "KV_CONFIG", "id": "<filled-at-provision>" }
+  ],
+
+  "r2_buckets": [
+    { "binding": "R2_KB", "bucket_name": "kyaloon-rag-source" }
+  ],
+
+  "ai": { "binding": "AI" },
+
+  "vars": {
+    "AI_GATEWAY_ID": "kyaloon-prod",
+    "AI_SEARCH_FACTS": "supplement-facts",
+    "AI_SEARCH_SAFETY": "supplement-safety"
+  }
+}
+```
+
+## 5. Data model (Drizzle schemas)
+
+**Drivers:** `drizzle-orm/durable-sqlite` for the runtime, `drizzle-kit` for migration generation. Sync API matches DO storage. Schema files in `src/database/schemas/`.
+
+### 5.1 ChatDO schema (`src/database/schemas/chat.ts`)
+
+```ts
+import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core';
+
+// One row per turn-block. Order is `id` ascending.
+// `seq` is server-assigned (MAX(seq)+1 on insert); used as the resume cursor.
+export const messages = sqliteTable('messages', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  seq: integer('seq').notNull().unique(),       // monotonic per-chat (resume cursor)
+  role: text('role', { enum: ['user', 'assistant'] }).notNull(),
+  content_json: text('content_json').notNull(),  // Anthropic-style content blocks (see §6.4)
+  created_at: integer('created_at').notNull(),   // ms epoch
+}, (t) => [index('messages_seq_idx').on(t.seq)]);
+
+// Singleton row (id=1). Holds the per-chat slots.
+export const chatMeta = sqliteTable('chat_meta', {
+  id: integer('id').primaryKey(),                // always 1
+  chat_id: text('chat_id').notNull(),
+  owner_user_id: text('owner_user_id').notNull(),
+  state_json: text('state_json').notNull().default('{}'),  // ChatStateRecord slots
+  created_at: integer('created_at').notNull(),
+  last_msg_at: integer('last_msg_at').notNull(),
+});
+
+export type Message = typeof messages.$inferSelect;
+export type NewMessage = typeof messages.$inferInsert;
+```
+
+### 5.2 UserDO schema (`src/database/schemas/user.ts`)
+
+```ts
+import { sqliteTable, text, integer, primaryKey } from 'drizzle-orm/sqlite-core';
+
+// Singleton row (id=1).
+export const profile = sqliteTable('profile', {
+  id: integer('id').primaryKey(),                // always 1
+  user_id: text('user_id').notNull(),
+  data_json: text('data_json').notNull().default('{}'),  // UserProfileRecord
+  pending_json: text('pending_json').notNull().default('{}'),  // pending_profile_updates
+  last_updated_at: integer('last_updated_at').notNull(),
+  last_updated_by: text('last_updated_by'),
+});
+
+export const userChats = sqliteTable('user_chats', {
+  chat_id: text('chat_id').primaryKey(),
+  title: text('title'),
+  last_msg_at: integer('last_msg_at').notNull(),
+  created_at: integer('created_at').notNull(),
+});
+
+// Sliding-window throttle. Cleanup via daily alarm.
+export const throttleEvents = sqliteTable('throttle_events', {
+  ts: integer('ts').primaryKey(),                // ms epoch — used as PK because unique
+});
+```
+
+**Initialization:** every DO constructor calls `migrate()` inside `blockConcurrencyWhile`. Use `_sql_schema_migrations` table to track applied versions (PRAGMA user_version not supported on DO SQLite). Drizzle migrations live in `src/database/migrations/`, embedded at build time and applied idempotently.
+
+**Query discipline (from skill):** `db.select()` builder only. No `db.query.*` relational API. One-to-many = two queries.
+
+## 6. Wire protocol
+
+### 6.1 Endpoints
+
+| Path | Method | Purpose |
+|---|---|---|
+| `/chat?chat_id=X&user_id=Y` | GET (Upgrade) | WS — main chat stream |
+| `/chat/list?user_id=Y` | GET | List user's chats (RPC into UserDO) |
+| `/chat/new` | POST | Create empty chat → returns chat_id |
+| `/chat/get?chat_id=X&user_id=Y` | GET | Read history (also for shared/temp- chats) |
+| `/chat/delete?chat_id=X&user_id=Y` | POST | Delete (owner only) |
+| `/rag/upload` | POST | Add doc to AI Search source bucket |
+| `/rag/query?index=facts|safety&q=...` | GET | Test retrieval + reranker |
+| `/debug` | GET | Static HTML — `debugger.html` port |
+
+Auth: trusted-proxy model. Worker reads `user_id` from query param (signed by upstream proxy). No JWT validation in this Worker. Identical to current Lambda contract.
+
+### 6.2 WS frame types
+
+```ts
+// Client → server
+type ClientFrame =
+  | { type: 'user_msg'; turn_id: string; content: ContentBlock[] }   // turn_id for idempotency
+  | { type: 'tool_result'; turn_id: string; tool_use_id: string; content: ContentBlock[] }
+  | { type: 'render_ack'; tool_use_id: string }                       // {displayed: true} fast path
+  | { type: 'resume'; last_seq: number };                             // reconnect
+
+// Server → client
+type ServerFrame =
+  | { type: 'turn_begin'; turn_id: string; seq: number }
+  | { type: 'delta'; seq: number; block: Partial<ContentBlock> }      // streaming token / partial tool_use
+  | { type: 'block_end'; seq: number; block: ContentBlock }           // finalized assistant block
+  | { type: 'tool_use'; seq: number; block: ToolUseBlock }            // frontend tool emitted
+  | { type: 'turn_end'; turn_id: string; seq: number }
+  | { type: 'error'; code: string; message: string; turn_id?: string }
+  | { type: 'pong' };
+```
+
+### 6.3 Reconnect semantics
+
+- `seq` is monotonic per chat, stored on every `messages` row.
+- On reconnect client sends `{type:'resume', last_seq: N}`; ChatDO replays missed `messages` rows (seq > N).
+- Mid-LLM disconnect: `ctx.waitUntil(...)` lets the in-flight tool loop complete and persist; client gets the completed turn on reconnect via replay. **No mid-stream resume.**
+- `turn_id` is client-supplied; ChatDO dedupes (idempotent retry of `user_msg` with same `turn_id` is a no-op).
+
+### 6.4 Content block format (canonical)
+
+Internal/persisted/wire format = **Anthropic-style content blocks**, identical to current Bedrock Converse shape minus `CachePointBlock`:
+
+```ts
+type ContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'tool_use'; id: string; name: string; input: object }
+  | { type: 'tool_result'; tool_use_id: string; content: ContentBlock[]; is_error?: boolean }
+  | { type: 'thinking'; thinking: string };       // was ReasoningBlock
+```
+
+Reasoning is `type: 'thinking'`; frontend continues to render with `display:none`. `CachePointBlock` is dropped (Workers AI Kimi handles prefix caching server-side automatically; no markers needed). **Frontend contract change:** if the proxy was forwarding `CachePointBlock` it should stop; the new ChatDO will reject unknown block types with a 400-ish WS `error` frame.
+
+**Translation at the LLM boundary:** ChatDO converts Anthropic blocks → Workers AI OpenAI-shape (`messages: [{role, content, tool_calls?}]`) just before `env.AI.run(...)`, and converts the response back. Translation lives in `src/llm/translator.ts` and is the only file that knows about Workers AI's wire format.
+
+## 7. Tool dispatch
+
+```
+ChatDO.runTurn():
+  while iterations < 5:
+    response = env.AI.run('@cf/moonshotai/kimi-k2.6', {
+      messages: translateToOpenAI(history),
+      tools: TOOL_SPECS,
+      stream: true,
+    }, { gateway: { id: env.AI_GATEWAY_ID, metadata: { chat_id, user_id, turn_id } } })
+
+    for await (chunk of response):
+      ws.send({ type: 'delta', ... })
+
+    finalize assistant message → persist + ws.send({type:'block_end'})
+
+    if no tool_use blocks:                  return
+    if any frontend tool_use:               ws.send({type:'tool_use'}); persist; return
+    for each internal tool_use:
+      result = dispatch(tool_use)           // local SQL or UserDO RPC or AI_SEARCH
+      append tool_result to history; persist
+```
+
+| Tool | Dispatch |
+|---|---|
+| `get_chat_state`, `update_chat_state` | local SQL (chat_meta.state_json) |
+| `get_user_profile`, `update_user_profile` | RPC: `env.USER_DO.get(userId).{getProfile,updateProfile}` |
+| `lookup_supplement_facts` | `env.AI.autorag('facts').search(query)` |
+| `lookup_safety` | `env.AI.autorag('safety').search(query)` |
+| `recommend_categories_from_goals` | local TS port of Python pipeline (`src/internal_tools/recommend.ts`) |
+| `search_products`, `get_product_detail`, `compare_products`, `show_*` | frontend (emit `tool_use` over WS, wait for `tool_result` frame) |
+
+**Render-tool ack-only fast path:** frame `{type:'render_ack'}` is appended to history with no LLM call (preserves `tool_use → tool_result` invariant for future turns). Mirrors current `is_ack_only_request` behavior.
+
+**Mixed-turn handling:** if assistant emits internal + frontend tool_uses in one turn, ChatDO strips frontend tool_uses, dispatches internals, re-runs the model, and only emits the frontend tool_use on the iteration where it stands alone. Identical to current Lambda behavior.
+
+## 8. RAG (AI Search)
+
+### 8.1 Setup
+
+- Two AI Search instances: `supplement-facts`, `supplement-safety`.
+- Source: R2 bucket `kyaloon-rag-source/{facts,safety}/`. Markdown / PDF / txt / json supported.
+- Embedder: `@cf/baai/bge-base-en-v1.5` (768d) — set at instance creation, immutable.
+- Reranker: built-in, configurable via instance settings.
+- Re-index cycle: 6h auto, force-sync available (rate-limited 30s).
+
+### 8.2 Endpoints
+
+```
+POST /rag/upload
+  Content-Type: multipart/form-data
+  Fields: index=facts|safety, file=<binary>, key=<optional path>
+  → 202 Accepted; Worker writes to R2; AI Search picks up on next index cycle.
+
+GET /rag/query?index=facts|safety&q=<query>&topK=5&rerank=true
+  → 200 { chunks: [{text, score, source, metadata}], rerank_scores: [...] }
+  Calls env.AI_FACTS.search(q, { topK, rerank }) — or AI_SAFETY equivalent.
+  Returns chunks AND rerank scores so we can eyeball reranker behavior.
+```
+
+`/rag/query` is the test-the-reranker surface. Power-user query string supports `force_sync=1` to trigger re-index before query.
+
+## 9. Chat sharing (`temp-` flow)
+
+Preserved verbatim semantics. Implementation:
+
+1. Frontend mints `temp-<uuid4>` user_ids for guests. Same convention as today.
+2. On chat creation under `temp-` user, Worker writes `KV_SHARES[chat_id] = temp-user_id`.
+3. On any request with non-owner viewer, Worker:
+   - tries `env.CHAT_DO.idFromName(chat_id)` first (owned by viewer? read directly).
+   - else KV lookup → owner. If owner is `temp-`: SHARED_READ for GET, SHARED_DUPLICATE for APPEND/EDIT. If not: 403.
+4. SHARED_DUPLICATE: Worker calls `originalChatDO.cloneInto(viewer_user_id, new_chat_id)`. Original ChatDO RPCs its own SQLite into a new ChatDO under the viewer (also writes KV_SHARES if viewer is also temp-).
+
+UNDO/DELETE/MIGRATE: 403 for non-owners (matches current).
+
+## 10. Throttle
+
+In UserDO. `throttle_events(ts)` with daily and 10-min sliding windows. Daily alarm prunes rows older than 24h.
+
+```sql
+DELETE FROM throttle_events WHERE ts < ?_now - 86400000;
+SELECT COUNT(*) FROM throttle_events WHERE ts > ?_now - 600000;     -- 10-min
+SELECT COUNT(*) FROM throttle_events WHERE ts > ?_now - 86400000;   -- daily
+INSERT INTO throttle_events VALUES (?_now);
+```
+
+Limits: 100 / 10-min, 1000 / day (matches current Python `LIMIT_PER_*`). 429 returned at Worker level before forwarding to ChatDO.
+
+## 11. Observability
+
+### 11.1 Three log streams
+
+1. **AI Gateway logs** — every `env.AI.run` call. Tagged with `metadata: { chat_id, user_id, turn_id, tool_use_id?, iteration }`. Searchable by chat_id. Token counts, latency, cache hit/miss visible.
+2. **Workers Logs** — `console.*` from Worker + DOs. 7-day retention. Every log line includes `correlationId = chat_id`. (Built-in trace ctx caps at ~100 spans — too short for chat sessions, so we use an explicit ID.)
+3. **DO PITR** — 30 days of replay for SQLite-DOs. Free. Recover any state at any past point.
+
+### 11.2 Structured logging
+
+A `log()` helper in `src/util/log.ts`:
+
+```ts
+log({ level: 'info', event: 'tool_dispatch', chat_id, user_id, tool: 'get_user_profile', latency_ms })
+```
+
+Every event has `event` enum, `chat_id`, plus event-specific fields. Query in Workers Logs by `event="tool_dispatch" AND chat_id="..."`.
+
+### 11.3 What gets logged per turn
+
+- `turn_begin` (chat_id, user_id, turn_id, msg_count, content_summary)
+- `llm_call` (iteration, model, input_tokens, output_tokens, gateway_log_id, latency_ms)
+- `tool_dispatch` (per tool_use: tool, input_keys, latency_ms, error?)
+- `rag_query` (index, q, topK, n_results, top_score)
+- `turn_end` (chat_id, turn_id, total_iterations, total_latency_ms, output_block_count)
+
+## 12. Debugger
+
+Port `debugger.html` from the current Lambda. Worker route `GET /debug` serves the asset (read from `src/static/debugger.html` via `assets` binding or inline string). Frontend changes (HTTP→WS) are out of scope here; we just serve the file. Contract: same WS endpoint as the production frontend (`/chat?...`).
+
+## 13. Local dev / Deployment
+
+### 13.1 Dev
+
+```
+pnpm install
+pnpm wrangler types       # regenerate Env type
+pnpm wrangler dev         # local Worker + DO + WS, fully functional
+```
+
+Bindings that don't run locally: AI, AI_SEARCH (set `"remote": true` in wrangler.jsonc to proxy to prod). KV/DO/R2 all run locally.
+
+Drizzle:
+```
+pnpm drizzle-kit generate  # generate migration SQL from schema diff
+# migrations applied automatically in DO constructor (idempotent)
+```
+
+### 13.2 Deploy
+
+```
+pnpm wrangler deploy --env staging
+pnpm wrangler deploy --env production
+```
+
+Wrangler envs (staging, production) = isolated Workers + isolated DO namespaces. Versions+Gradual Deployments deferred; use plain deploy day 1. DO migrations are atomic — no gradual rollouts on schema changes.
+
+GitHub Actions CI: typecheck → lint → unit tests → `wrangler deploy --dry-run` per PR. Merge to main triggers staging deploy. Manual gate to production.
+
+## 14. Migration plan
+
+Sequenced, each step independently reviewable:
+
+1. **Scaffold** — `npm create cloudflare@latest`, wire bindings, get `wrangler dev` running with empty DO classes. **Out:** wrangler.jsonc, src/index.ts hello.
+2. **Drizzle schemas + migrations** — define the tables in §5; generate SQL; verify migrations apply on cold-start of empty DO. **Out:** src/database/.
+3. **Auth + routing** — Worker reads user_id from query param; routes /chat/* to ChatDO, /chat/list to UserDO. No LLM yet. **Out:** src/index.ts, control endpoints.
+4. **UserDO core** — getProfile, updateProfile (with blockConcurrencyWhile), addChat, listChats, throttle. **Out:** src/durable-objects/user.ts.
+5. **ChatDO WS skeleton** — `acceptWebSocket`, `webSocketMessage` echo, persist messages by seq, resume support. No LLM. **Out:** src/durable-objects/chat.ts.
+6. **LLM translator** — Anthropic-block ↔ Workers AI OpenAI-shape. Unit tests both directions on real fixtures from current Lambda. **Out:** src/llm/translator.ts.
+7. **Tool loop** — internal tool dispatch table, mixed-turn handling, ack-only fast path, AI Gateway metadata. **Out:** src/llm/tool_loop.ts, src/internal_tools/.
+8. **Streaming** — wire LLM stream → WS `delta` frames, finalize on done. **Out:** integration into ChatDO.
+9. **RAG** — provision two AI Search instances + R2 bucket; implement /rag/upload and /rag/query; wire `lookup_supplement_facts` / `lookup_safety` tool dispatch. **Out:** src/rag/.
+10. **Chat sharing** — KV_SHARES, share resolver in Worker, ChatDO.cloneInto. **Out:** src/sharing.ts.
+11. **Observability** — log() helper everywhere, AI Gateway metadata, structured event vocabulary. **Out:** src/util/log.ts + audit pass.
+12. **Debugger** — serve debugger.html at /debug. **Out:** src/static/.
+13. **Cutover** — frontend team updates proxy to use new WS endpoint; flip env.
+
+Steps 1–4 land in week 1; 5–8 week 2; 9–12 week 3; cutover when frontend is ready.
+
+## 15. Open questions / risks
+
+1. **Anthropic prompt caching** — Workers AI Kimi auto-prefix caches, but we lose explicit `cache_control` markers we have on Bedrock. Confirm cache-hit rate parity in §11 metrics during week 2.
+2. **Workers AI Kimi tool-use streaming** — verify it streams partial `tool_use` JSON correctly (vs all-at-once). Spike in step 8.
+3. **AI Search 6h re-index** — acceptable for slow-changing supplement KB; flag if catalog becomes write-heavy (would force migration to Vectorize).
+4. **DO CPU 5-min cap** — 5-iteration tool loops with large RAG payloads could approach this. Track via `turn_end.total_latency_ms`; raise as risk if p99 > 60s.
+5. **`recommend_categories_from_goals` port** — the Python ailment-classifier + matrix-scorer pipeline needs a TS rewrite. Scope unclear; spike in step 7 will reveal whether it's a one-day port or a one-week port.
+6. **No `temp-` chat upload to RAG** — current spec assumes RAG content is admin-uploaded only. Confirm: do guest users ever contribute to KB? (Assumed no.)
