@@ -109,7 +109,7 @@ export const messages = sqliteTable('messages', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   seq: integer('seq').notNull().unique(),       // monotonic per-chat (resume cursor)
   role: text('role', { enum: ['user', 'assistant'] }).notNull(),
-  content_json: text('content_json').notNull(),  // Anthropic-style content blocks (see §6.4)
+  content_json: text('content_json').notNull(),  // Anthropic-style content blocks (see §6.5)
   created_at: integer('created_at').notNull(),   // ms epoch
 }, (t) => [index('messages_seq_idx').on(t.seq)]);
 
@@ -165,9 +165,8 @@ export const throttleEvents = sqliteTable('throttle_events', {
 
 | Path | Method | Purpose |
 |---|---|---|
-| `/chat?chat_id=X&user_id=Y` | GET (Upgrade) | WS — main chat stream |
+| `/chat?chat_id=X&user_id=Y` | GET (Upgrade) | WS — main chat stream. Lazy-creates the chat on first connect (see §6.2). |
 | `/chat/list?user_id=Y` | GET | List user's chats (RPC into UserDO) |
-| `/chat/new` | POST | Create empty chat → returns chat_id |
 | `/chat/get?chat_id=X&user_id=Y` | GET | Read history (also for shared/temp- chats) |
 | `/chat/delete?chat_id=X&user_id=Y` | POST | Delete (owner only) |
 | `/rag/upload` | POST | Add doc to AI Search source bucket |
@@ -176,7 +175,33 @@ export const throttleEvents = sqliteTable('throttle_events', {
 
 Auth: trusted-proxy model. Worker reads `user_id` from query param (signed by upstream proxy). No JWT validation in this Worker. Identical to current Lambda contract.
 
-### 6.2 WS frame types
+### 6.2 Chat creation — lazy on first WS connect
+
+Frontend mints `chat_id` as `uuid4()` and immediately opens the WS. The ChatDO self-initializes if no `chat_meta` row exists. **No separate `/chat/new` endpoint** — matches the current Lambda's CREATE-then-lazy-lookup flow.
+
+```
+client mints chat_id, opens wss://api/chat?chat_id=NEW&user_id=Y
+  Worker.fetch():       upgrade detected → stub.fetch(req)
+  ChatDO.fetch(req):
+    1. ctx.acceptWebSocket(server)                     // hibernation-safe
+    2. ws.serializeAttachment({ user_id, chat_id })    // survives wake
+    3. const meta = sql.exec("SELECT * FROM chat_meta WHERE id=1").one() ?? null
+       if (meta == null):
+         INSERT INTO chat_meta (id, chat_id, owner_user_id, created_at, last_msg_at)
+                       VALUES (1, ?, ?, ?, ?)
+         RPC env.USER_DO.get(user_id).addChat(chat_id, ...)   // INSERT OR IGNORE in user_chats
+    4. return new Response(null, { status: 101, webSocket: client })
+```
+
+Idempotency rules:
+- Frontend retries WS open with same chat_id → row exists → no-op (chat resumes).
+- Two windows on same fresh chat_id → DO is single-threaded, first INSERT wins, second sees row.
+- `UserDO.addChat` is `INSERT OR IGNORE`, safe to re-call.
+- Empty chats (WS opened, no message sent) appear in user list — same semantic as current Lambda's CREATE-with-no-APPEND.
+
+This is the only creation path for non-shared chats. Shared/duplicate creation (temp- flow, §9) is a separate path and uses `cloneInto` rather than this lazy-init logic.
+
+### 6.3 WS frame types
 
 ```ts
 // Client → server
@@ -197,14 +222,14 @@ type ServerFrame =
   | { type: 'pong' };
 ```
 
-### 6.3 Reconnect semantics
+### 6.4 Reconnect semantics
 
 - `seq` is monotonic per chat, stored on every `messages` row.
 - On reconnect client sends `{type:'resume', last_seq: N}`; ChatDO replays missed `messages` rows (seq > N).
 - Mid-LLM disconnect: `ctx.waitUntil(...)` lets the in-flight tool loop complete and persist; client gets the completed turn on reconnect via replay. **No mid-stream resume.**
 - `turn_id` is client-supplied; ChatDO dedupes (idempotent retry of `user_msg` with same `turn_id` is a no-op).
 
-### 6.4 Content block format (canonical)
+### 6.5 Content block format (canonical)
 
 Internal/persisted/wire format = **Anthropic-style content blocks**, identical to current Bedrock Converse shape minus `CachePointBlock`:
 
@@ -375,7 +400,7 @@ Sequenced, each step independently reviewable:
 2. **Drizzle schemas + migrations** — define the tables in §5; generate SQL; verify migrations apply on cold-start of empty DO. **Out:** src/database/.
 3. **Auth + routing** — Worker reads user_id from query param; routes /chat/* to ChatDO, /chat/list to UserDO. No LLM yet. **Out:** src/index.ts, control endpoints.
 4. **UserDO core** — getProfile, updateProfile (with blockConcurrencyWhile), addChat, listChats, throttle. **Out:** src/durable-objects/user.ts.
-5. **ChatDO WS skeleton** — `acceptWebSocket`, `webSocketMessage` echo, persist messages by seq, resume support. No LLM. **Out:** src/durable-objects/chat.ts.
+5. **ChatDO WS skeleton** — `acceptWebSocket`, lazy chat-meta init on first connect (§6.2), `webSocketMessage` echo, persist messages by seq, resume support. No LLM. **Out:** src/durable-objects/chat.ts.
 6. **LLM translator** — Anthropic-block ↔ Workers AI OpenAI-shape. Unit tests both directions on real fixtures from current Lambda. **Out:** src/llm/translator.ts.
 7. **Tool loop** — internal tool dispatch table, mixed-turn handling, ack-only fast path, AI Gateway metadata. **Out:** src/llm/tool_loop.ts, src/internal_tools/.
 8. **Streaming** — wire LLM stream → WS `delta` frames, finalize on done. **Out:** integration into ChatDO.
