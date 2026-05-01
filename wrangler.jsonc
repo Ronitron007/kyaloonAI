@@ -31,7 +31,7 @@
     { "binding": "R2_KB", "bucket_name": "kyaloon-rag-source" }
   ],
 
-  "ai": { "binding": "AI" },
+  "ai": { "binding": "AI", "remote": true },
 
   "vars": {
     "AI_GATEWAY_ID": "kyaloon-prod",
