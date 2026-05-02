@@ -11,7 +11,19 @@ export class UserDO extends DurableObject<Env> {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       applyMigrations(ctx, migrations);
+      const pending = await ctx.storage.getAlarm();
+      if (pending === null) {
+        await ctx.storage.setAlarm(Date.now() + 86_400_000);
+      }
     });
+  }
+
+  async alarm(): Promise<void> {
+    this.ctx.storage.sql.exec(
+      'DELETE FROM throttle_events WHERE ts < ?',
+      Date.now() - 86_400_000,
+    );
+    await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
   }
 
   async fetch(_request: Request): Promise<Response> {

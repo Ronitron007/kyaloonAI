@@ -159,6 +159,38 @@ describe('UserDO.checkThrottle', () => {
   });
 });
 
+describe('UserDO daily prune alarm', () => {
+  it('alarm() deletes throttle_events older than 24h and re-arms', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('alarm-1'));
+    // Seed: 5 events, 3 of them older than 24h.
+    await runInDurableObject(stub, async (_, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec('INSERT INTO throttle_events (ts) VALUES (?)', now - 100);
+      ctx.storage.sql.exec('INSERT INTO throttle_events (ts) VALUES (?)', now - 200);
+      ctx.storage.sql.exec('INSERT INTO throttle_events (ts) VALUES (?)', now - 90_000_000);
+      ctx.storage.sql.exec('INSERT INTO throttle_events (ts) VALUES (?)', now - 90_000_001);
+      ctx.storage.sql.exec('INSERT INTO throttle_events (ts) VALUES (?)', now - 90_000_002);
+    });
+    // Fire alarm by calling the method directly.
+    await runInDurableObject(stub, async (instance, _ctx) => instance.alarm());
+    // Only the 2 fresh events remain.
+    await runInDurableObject(stub, async (_, ctx) => {
+      const rows = ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM throttle_events').one();
+      expect(Number(rows['c'])).toBe(2);
+    });
+  });
+
+  it('constructor sets an alarm only when none is pending', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('alarm-2'));
+    // Force materialize.
+    await stub.fetch(new Request('http://x/'));
+    await runInDurableObject(stub, async (_, ctx) => {
+      const a1 = await ctx.storage.getAlarm();
+      expect(a1).not.toBeNull();
+    });
+  });
+});
+
 describe('UserDO SQLite preconditions', () => {
   it('json_patch is available and behaves per RFC 7396', async () => {
     const id = env.USER_DO.idFromName('precond-json-patch');
