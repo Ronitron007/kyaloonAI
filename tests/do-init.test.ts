@@ -18,6 +18,22 @@ describe('DO constructor migrations', () => {
     });
   });
 
+  it('ChatDO messages table has all expected columns including seq', async () => {
+    const id = env.CHAT_DO.idFromName('init-cols-chat');
+    const stub = env.CHAT_DO.get(id);
+    await stub.fetch(new Request('http://x/'));
+
+    await runInDurableObject(stub, async (_, ctx) => {
+      const cols = ctx.storage.sql
+        .exec("PRAGMA table_info('messages')")
+        .toArray()
+        .map((r) => r.name);
+      expect(cols).toEqual(expect.arrayContaining([
+        'id', 'seq', 'role', 'content_json', 'created_at',
+      ]));
+    });
+  });
+
   it('UserDO has all expected tables on cold start', async () => {
     const id = env.USER_DO.idFromName('init-test-user');
     const stub = env.USER_DO.get(id);
