@@ -107,11 +107,11 @@ import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core';
 // `seq` is server-assigned (MAX(seq)+1 on insert); used as the resume cursor.
 export const messages = sqliteTable('messages', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  seq: integer('seq').notNull().unique(),       // monotonic per-chat (resume cursor)
+  seq: integer('seq').notNull().unique(),       // monotonic per-chat (resume cursor); .unique() implies a unique index — sufficient for WHERE seq > ? range scans, no extra index needed.
   role: text('role', { enum: ['user', 'assistant'] }).notNull(),
   content_json: text('content_json').notNull(),  // Anthropic-style content blocks (see §6.5)
   created_at: integer('created_at').notNull(),   // ms epoch
-}, (t) => [index('messages_seq_idx').on(t.seq)]);
+});
 
 // Singleton row (id=1). Holds the per-chat slots.
 export const chatMeta = sqliteTable('chat_meta', {
