@@ -64,8 +64,30 @@ export class ChatDO extends DurableObject<Env> {
       case 'user_msg':    return this.handleUserMsg(ws, frame, user_id, chat_id);
       case 'tool_result': return; // Task 17 implements
       case 'render_ack':  return; // Task 16 implements
-      case 'resume':      return; // Task 15 implements
+      case 'resume':      return this.handleResume(ws, frame);
     }
+  }
+
+  private async handleResume(
+    ws: WebSocket,
+    frame: Extract<ClientFrame, { type: 'resume' }>,
+  ): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const rows = sql.exec(
+      'SELECT seq, role, content_json FROM messages WHERE seq > ? ORDER BY seq',
+      frame.last_seq,
+    ).toArray();
+
+    let highest = frame.last_seq;
+    for (const row of rows) {
+      const seq = Number(row['seq']);
+      const content = JSON.parse(String(row['content_json'])) as ContentBlock[];
+      for (const block of content) {
+        ws.send(buildServerFrame({ type: 'block_end', seq, block }));
+      }
+      if (seq > highest) highest = seq;
+    }
+    ws.send(buildServerFrame({ type: 'turn_end', seq: highest }));
   }
 
   private async handleUserMsg(

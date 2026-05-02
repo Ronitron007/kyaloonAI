@@ -166,3 +166,51 @@ describe('ChatDO.handleUserMsg', () => {
     expect(f.code).toBe('invalid_frame');
   });
 });
+
+describe('ChatDO.handleResume', () => {
+  it('replays messages with seq > last_seq in order then emits turn_end', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('rs-1'));
+    await setupChat(stub, 'rs-1', 'u-r');
+    const w = await attach(stub, { user_id: 'u-r', chat_id: 'rs-1' });
+    // Seed 3 messages.
+    await runInDurableObject(stub, async (instance, _) => {
+      for (const t of ['a', 'b', 'c']) {
+        await instance.webSocketMessage(w, JSON.stringify({
+          type: 'user_msg', turn_id: t, content: [{type:'text', text:t}],
+        }));
+      }
+    });
+    // Resume from seq=1; should replay 2 + 3 + turn_end with seq=3.
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({ type: 'resume', last_seq: 1 }));
+    });
+    const frames = sent.map((s) => JSON.parse(s));
+    const blockEnds = frames.filter((f) => f.type === 'block_end');
+    expect(blockEnds.map((f) => f.seq)).toEqual([2, 3]);
+    const turnEnd = frames.find((f) => f.type === 'turn_end');
+    expect(turnEnd).toBeDefined();
+    expect(turnEnd.seq).toBe(3);
+  });
+
+  it('resume with last_seq >= max emits only turn_end', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('rs-2'));
+    await setupChat(stub, 'rs-2', 'u-r');
+    const w = await attach(stub, { user_id: 'u-r', chat_id: 'rs-2' });
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({
+        type: 'user_msg', turn_id: 'only', content: [{type:'text', text:'x'}],
+      }));
+    });
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({ type: 'resume', last_seq: 5 }));
+    });
+    const frames = sent.map((s) => JSON.parse(s));
+    expect(frames.filter((f) => f.type === 'block_end')).toHaveLength(0);
+    const turnEnd = frames.find((f) => f.type === 'turn_end');
+    expect(turnEnd).toBeDefined();
+  });
+});
