@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
+import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 
 interface WsAttachment {
   user_id: string;
@@ -49,5 +50,72 @@ export class ChatDO extends DurableObject<Env> {
     }
 
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const result = parseClientFrame(raw);
+    if (!result.ok) {
+      ws.send(buildServerFrame({ type: 'error', code: 'invalid_frame', message: result.message }));
+      return;
+    }
+    const { user_id, chat_id } = ws.deserializeAttachment() as WsAttachment;
+    const frame = result.frame;
+    switch (frame.type) {
+      case 'user_msg':    return this.handleUserMsg(ws, frame, user_id, chat_id);
+      case 'tool_result': return; // Task 17 implements
+      case 'render_ack':  return; // Task 16 implements
+      case 'resume':      return; // Task 15 implements
+    }
+  }
+
+  private async handleUserMsg(
+    ws: WebSocket,
+    frame: Extract<ClientFrame, { type: 'user_msg' }>,
+    user_id: string,
+    chat_id: string,
+  ): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    const contentJson = JSON.stringify(frame.content);
+
+    // Atomic INSERT with monotonic seq + turn_id dedup. RETURNING is empty on conflict.
+    const inserted = sql.exec(
+      `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+       VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0) + 1, 'user', ?, ?, ?)
+       ON CONFLICT(turn_id) DO NOTHING
+       RETURNING seq, content_json`,
+      contentJson, now, frame.turn_id,
+    ).toArray();
+
+    if (inserted.length === 0) {
+      // Dedup hit — re-emit the prior block_end(s) to the sender ONLY.
+      const prior = sql.exec(
+        'SELECT seq, content_json FROM messages WHERE turn_id = ?',
+        frame.turn_id,
+      ).toArray();
+      if (prior.length > 0) {
+        const seq = Number(prior[0]!['seq']);
+        const content = JSON.parse(String(prior[0]!['content_json'])) as ContentBlock[];
+        for (const block of content) {
+          ws.send(buildServerFrame({ type: 'block_end', seq, block }));
+        }
+      }
+      return;
+    }
+
+    const seq = Number(inserted[0]!['seq']);
+
+    // Sync recency on chat_meta + user's chat index.
+    sql.exec('UPDATE chat_meta SET last_msg_at = ? WHERE id = 1', now);
+    await this.env.USER_DO.get(this.env.USER_DO.idFromName(user_id))
+      .addChat(chat_id, { last_msg_at: now });
+
+    // Broadcast block_end to ALL attached WSes including sender. One per content block.
+    for (const block of frame.content) {
+      const out = buildServerFrame({ type: 'block_end', seq, block });
+      for (const peer of this.ctx.getWebSockets()) {
+        peer.send(out);
+      }
+    }
   }
 }

@@ -48,7 +48,7 @@ CREATE TABLE \`user_chats\` (
 );`;
 
 const M0001_MESSAGES_TURN_ID = `ALTER TABLE \`messages\` ADD \`turn_id\` text;--> statement-breakpoint
-CREATE UNIQUE INDEX \`messages_turn_id_unique\` ON \`messages\` (\`turn_id\`) WHERE "messages"."turn_id" IS NOT NULL;`;
+CREATE UNIQUE INDEX \`messages_turn_id_unique\` ON \`messages\` (\`turn_id\`);`;
 
 // Switch throttle_events PK from `ts` to autoincrement `id`. The original `ts`-as-PK
 // design (spec §5.2) collides under sub-millisecond bursts; with id PK + indexed ts,

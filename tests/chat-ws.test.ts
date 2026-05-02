@@ -86,3 +86,83 @@ describe('ChatDO WS upgrade + lazy chat_meta init', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('ChatDO.handleUserMsg', () => {
+  it('persists a user message with seq=1 and broadcasts block_end to all attached WSes', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('um-1'));
+    await setupChat(stub, 'um-1', 'u-1');
+    const w1 = await attach(stub, { user_id: 'u-1', chat_id: 'um-1' });
+    const w2 = await attach(stub, { user_id: 'u-1', chat_id: 'um-1' });
+
+    const sent1: string[] = [];
+    const sent2: string[] = [];
+    const orig1 = w1.send.bind(w1); w1.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent1.push(String(d)); return orig1(d); }) as typeof w1.send;
+    const orig2 = w2.send.bind(w2); w2.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent2.push(String(d)); return orig2(d); }) as typeof w2.send;
+
+    await runInDurableObject(stub, async (instance, _ctx) => {
+      await instance.webSocketMessage(w1, JSON.stringify({
+        type: 'user_msg', turn_id: 't-1',
+        content: [{ type: 'text', text: 'hello' }],
+      }));
+    });
+
+    await runInDurableObject(stub, async (_, ctx) => {
+      const rows = ctx.storage.sql.exec('SELECT * FROM messages').toArray();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!['seq']).toBe(1);
+      expect(rows[0]!['role']).toBe('user');
+      expect(rows[0]!['turn_id']).toBe('t-1');
+      expect(JSON.parse(String(rows[0]!['content_json']))).toEqual([{ type: 'text', text: 'hello' }]);
+    });
+
+    // Both WSes (including sender) saw block_end seq=1.
+    const parsed1 = sent1.map((s) => JSON.parse(s));
+    const parsed2 = sent2.map((s) => JSON.parse(s));
+    expect(parsed1.find((f) => f.type === 'block_end' && f.seq === 1)).toBeDefined();
+    expect(parsed2.find((f) => f.type === 'block_end' && f.seq === 1)).toBeDefined();
+  });
+
+  it('assigns monotonic seq across two messages', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('um-2'));
+    await setupChat(stub, 'um-2', 'u-2');
+    const w = await attach(stub, { user_id: 'u-2', chat_id: 'um-2' });
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({ type: 'user_msg', turn_id: 't-a', content: [{type:'text', text:'a'}] }));
+      await instance.webSocketMessage(w, JSON.stringify({ type: 'user_msg', turn_id: 't-b', content: [{type:'text', text:'b'}] }));
+    });
+    await runInDurableObject(stub, async (_, ctx) => {
+      const seqs = ctx.storage.sql.exec('SELECT seq FROM messages ORDER BY seq').toArray().map((r) => r['seq']);
+      expect(seqs).toEqual([1, 2]);
+    });
+  });
+
+  it('dedupes user_msg with the same turn_id (idempotent)', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('um-3'));
+    await setupChat(stub, 'um-3', 'u-3');
+    const w = await attach(stub, { user_id: 'u-3', chat_id: 'um-3' });
+    const same = JSON.stringify({ type: 'user_msg', turn_id: 'dup', content: [{type:'text', text:'x'}] });
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, same);
+      await instance.webSocketMessage(w, same);
+    });
+    await runInDurableObject(stub, async (_, ctx) => {
+      const count = Number(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM messages WHERE turn_id=?', 'dup').one()['c']);
+      expect(count).toBe(1);
+    });
+  });
+
+  it('replies with error frame on invalid frame', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('um-4'));
+    await setupChat(stub, 'um-4', 'u-4');
+    const w = await attach(stub, { user_id: 'u-4', chat_id: 'um-4' });
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, 'not-json');
+    });
+    expect(sent.length).toBe(1);
+    const f = JSON.parse(sent[0]!);
+    expect(f.type).toBe('error');
+    expect(f.code).toBe('invalid_frame');
+  });
+});

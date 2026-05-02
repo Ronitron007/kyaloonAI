@@ -1,12 +1,15 @@
 import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { sql } from 'drizzle-orm';
 
 // One row per finalized content block (user or assistant).
 // `seq` is the resume cursor — server-assigned (MAX(seq)+1 on insert) per spec §5.1.
 // Kept as a separate column from `id` so it stays tight if rows are ever deleted.
 // `turn_id` is set on rows whose source frame carries one (`user_msg`, `tool_result`),
 // NULL on assistant rows and on synthetic rows with no client-side turn (`render_ack`).
-// The partial UNIQUE index dedupes user_msg retries without forcing assistants to invent IDs.
+//
+// The UNIQUE index dedupes user_msg retries. SQLite treats NULL as distinct in UNIQUE
+// indexes by default, so multiple assistant/synthetic rows with NULL turn_id coexist
+// freely. ON CONFLICT(turn_id) requires a non-partial UNIQUE — partial WHERE clauses
+// don't qualify as a constraint target in SQLite.
 export const messages = sqliteTable(
   'messages',
   {
@@ -18,9 +21,7 @@ export const messages = sqliteTable(
     turn_id: text('turn_id'),
   },
   (t) => [
-    uniqueIndex('messages_turn_id_unique')
-      .on(t.turn_id)
-      .where(sql`${t.turn_id} IS NOT NULL`),
+    uniqueIndex('messages_turn_id_unique').on(t.turn_id),
   ],
 );
 
