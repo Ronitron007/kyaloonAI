@@ -41,7 +41,8 @@ TypeScript Workers + Durable Objects (SQLite-backed) · Drizzle ORM (`drizzle-or
 ## Quick commands
 
 ```bash
-# Local dev (DOs + WS work end-to-end; Workers AI is `remote: true` so needs internet)
+# Local dev — fully-local (`wrangler dev --local`); AI binding non-functional locally.
+# For real Workers AI calls in dev, deploy or run `wrangler dev --remote` (needs `wrangler login`).
 pnpm dev
 
 # Tests + typecheck (run BOTH before any commit)
