@@ -27,7 +27,6 @@ CREATE TABLE \`messages\` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX \`messages_seq_unique\` ON \`messages\` (\`seq\`);--> statement-breakpoint
-CREATE INDEX \`messages_seq_idx\` ON \`messages\` (\`seq\`);--> statement-breakpoint
 CREATE TABLE \`profile\` (
 	\`id\` integer PRIMARY KEY NOT NULL,
 	\`user_id\` text NOT NULL,

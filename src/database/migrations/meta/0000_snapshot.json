@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fcdd57a2-aa99-4e1e-96f2-4096bcb714d1",
+  "id": "397ad89f-1f65-41c8-94d9-e6dd53f9bed2",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "chat_meta": {
@@ -103,13 +103,6 @@
             "seq"
           ],
           "isUnique": true
-        },
-        "messages_seq_idx": {
-          "name": "messages_seq_idx",
-          "columns": [
-            "seq"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
