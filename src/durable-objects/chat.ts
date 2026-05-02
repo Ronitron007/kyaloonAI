@@ -96,6 +96,16 @@ export class ChatDO extends DurableObject<Env> {
     user_id: string,
     chat_id: string,
   ): Promise<void> {
+    const userStub = this.env.USER_DO.get(this.env.USER_DO.idFromName(user_id));
+    const throttle = await userStub.checkThrottle();
+    if (!throttle.ok) {
+      ws.send(buildServerFrame({
+        type: 'error', code: 'rate_limited',
+        message: 'too many requests', turn_id: frame.turn_id,
+      }));
+      return;
+    }
+
     const sql = this.ctx.storage.sql;
     const now = Date.now();
     const contentJson = JSON.stringify(frame.content);

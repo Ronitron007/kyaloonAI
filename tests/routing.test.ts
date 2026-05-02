@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SELF } from 'cloudflare:test';
+import { SELF, env } from 'cloudflare:test';
 
 describe('HTTP routing', () => {
   it('GET / returns 200', async () => {
@@ -51,5 +51,23 @@ import indexSrc from '../src/index.ts?raw';
 describe('WS upgrade forwarding (regression)', () => {
   it('does not contain any x-user-id literal', () => {
     expect(indexSrc).not.toMatch(/x-user-id/i);
+  });
+});
+
+describe('Worker throttle middleware', () => {
+  it('returns 429 on /chat/list when throttle is hit', async () => {
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-rt-throttle'));
+    for (let i = 0; i < 100; i++) await userStub.checkThrottle();
+    const res = await SELF.fetch('http://x/chat/list?user_id=u-rt-throttle');
+    expect(res.status).toBe(429);
+  });
+
+  it('does not throttle the WS upgrade route (ChatDO enforces per-frame)', async () => {
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-rt-ws'));
+    for (let i = 0; i < 100; i++) await userStub.checkThrottle();
+    const res = await SELF.fetch('http://x/chat?user_id=u-rt-ws&chat_id=c', {
+      headers: { Upgrade: 'websocket', 'Sec-WebSocket-Key': 'test' },
+    });
+    expect(res.status).toBe(101);
   });
 });

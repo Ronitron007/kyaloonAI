@@ -15,6 +15,17 @@ app.onError((err, c) => {
 
 app.get('/', (c) => c.text('kyaloon-ai foundation up'));
 
+// Throttle middleware for HTTP control endpoints. WS upgrade is excluded —
+// ChatDO enforces per-frame instead (see src/durable-objects/chat.ts).
+app.use('/chat/*', async (c, next) => {
+  if (c.req.path === '/chat') return next();
+  const url = new URL(c.req.url);
+  const userId = requireUserId(url);
+  const result = await c.env.USER_DO.get(c.env.USER_DO.idFromName(userId)).checkThrottle();
+  if (!result.ok) return c.text('rate_limited', 429);
+  return next();
+});
+
 app.get('/chat/list', async (c) => {
   const url = new URL(c.req.url);
   const userId = requireUserId(url);

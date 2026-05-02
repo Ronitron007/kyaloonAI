@@ -243,6 +243,35 @@ describe('ChatDO.handleRenderAck', () => {
   });
 });
 
+describe('ChatDO throttle integration', () => {
+  it('emits error frame and skips persist when throttle is hit on user_msg', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('thr-cd-1'));
+    await setupChat(stub, 'thr-cd-1', 'u-thr');
+    const w = await attach(stub, { user_id: 'u-thr', chat_id: 'thr-cd-1' });
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-thr'));
+    for (let i = 0; i < 100; i++) await userStub.checkThrottle();
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({
+        type: 'user_msg', turn_id: 't-blocked', content: [{type:'text', text:'nope'}],
+      }));
+    });
+
+    const frames = sent.map((s) => JSON.parse(s));
+    const err = frames.find((f) => f.type === 'error');
+    expect(err).toBeDefined();
+    expect(err.code).toBe('rate_limited');
+
+    // Nothing persisted with this turn_id.
+    await runInDurableObject(stub, async (_, ctx) => {
+      const rows = ctx.storage.sql.exec('SELECT * FROM messages WHERE turn_id=?', 't-blocked').toArray();
+      expect(rows).toHaveLength(0);
+    });
+  });
+});
+
 describe('ChatDO.handleToolResult', () => {
   it('persists a user-role row with the frame turn_id, content verbatim, no broadcast', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tr-1'));
