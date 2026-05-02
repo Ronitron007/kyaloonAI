@@ -54,6 +54,16 @@ describe('WS upgrade forwarding (regression)', () => {
   });
 });
 
+describe('WS upgrade handshake survival', () => {
+  it('GET /chat with Upgrade returns 101 and a webSocket', async () => {
+    const res = await SELF.fetch('http://x/chat?user_id=u-h&chat_id=c-h', {
+      headers: { Upgrade: 'websocket', 'Sec-WebSocket-Key': 'test' },
+    });
+    expect(res.status).toBe(101);
+    expect(res.webSocket).toBeDefined();
+  });
+});
+
 describe('Worker throttle middleware', () => {
   it('returns 429 on /chat/list when throttle is hit', async () => {
     const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-rt-throttle'));
