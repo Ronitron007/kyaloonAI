@@ -37,6 +37,46 @@ describe('UserDO.getProfile', () => {
   });
 });
 
+describe('UserDO.updateProfile', () => {
+  it('shallow-merges patch into data_json', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('up-1'));
+    await stub.getProfile('user-up-1');
+    const r1 = await stub.updateProfile({ age: 30, gender: 'male' }, 'chat-A');
+    expect(JSON.parse(r1.data_json)).toEqual({ age: 30, gender: 'male' });
+    expect(r1.last_updated_by).toBe('chat-A');
+
+    const r2 = await stub.updateProfile({ age: 31 });
+    expect(JSON.parse(r2.data_json)).toEqual({ age: 31, gender: 'male' });
+  });
+
+  it('removes a key when set to null per RFC 7396', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('up-2'));
+    await stub.getProfile('user-up-2');
+    await stub.updateProfile({ age: 40, gender: 'female' });
+    const r = await stub.updateProfile({ gender: null });
+    expect(JSON.parse(r.data_json)).toEqual({ age: 40 });
+  });
+
+  it('two parallel updates with disjoint keys both land', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('up-3'));
+    await stub.getProfile('user-up-3');
+    await Promise.all([
+      stub.updateProfile({ a: 1 }),
+      stub.updateProfile({ b: 2 }),
+    ]);
+    const r = await stub.getProfile();
+    expect(JSON.parse(r.data_json)).toEqual({ a: 1, b: 2 });
+  });
+
+  it('bumps last_updated_at on each call', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('up-4'));
+    const p0 = await stub.getProfile('user-up-4');
+    await new Promise((r) => setTimeout(r, 5));
+    const p1 = await stub.updateProfile({ x: 1 });
+    expect(p1.last_updated_at).toBeGreaterThan(p0.last_updated_at);
+  });
+});
+
 describe('UserDO SQLite preconditions', () => {
   it('json_patch is available and behaves per RFC 7396', async () => {
     const id = env.USER_DO.idFromName('precond-json-patch');
