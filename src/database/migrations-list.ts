@@ -50,7 +50,23 @@ CREATE TABLE \`user_chats\` (
 const M0001_MESSAGES_TURN_ID = `ALTER TABLE \`messages\` ADD \`turn_id\` text;--> statement-breakpoint
 CREATE UNIQUE INDEX \`messages_turn_id_unique\` ON \`messages\` (\`turn_id\`) WHERE "messages"."turn_id" IS NOT NULL;`;
 
+// Switch throttle_events PK from `ts` to autoincrement `id`. The original `ts`-as-PK
+// design (spec §5.2) collides under sub-millisecond bursts; with id PK + indexed ts,
+// duplicates per ms are allowed without losing throttle counter accuracy.
+const M0002_THROTTLE_EVENTS_ID_PK = `PRAGMA foreign_keys=OFF;--> statement-breakpoint
+CREATE TABLE \`__new_throttle_events\` (
+	\`id\` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	\`ts\` integer NOT NULL
+);
+--> statement-breakpoint
+INSERT INTO \`__new_throttle_events\`("ts") SELECT "ts" FROM \`throttle_events\`;--> statement-breakpoint
+DROP TABLE \`throttle_events\`;--> statement-breakpoint
+ALTER TABLE \`__new_throttle_events\` RENAME TO \`throttle_events\`;--> statement-breakpoint
+PRAGMA foreign_keys=ON;--> statement-breakpoint
+CREATE INDEX \`throttle_events_ts_idx\` ON \`throttle_events\` (\`ts\`);`;
+
 export const migrations: readonly Migration[] = [
   { id: 1, name: '0000_initial', sql: M0000_INITIAL },
   { id: 2, name: '0001_messages_turn_id', sql: M0001_MESSAGES_TURN_ID },
+  { id: 3, name: '0002_throttle_events_id_pk', sql: M0002_THROTTLE_EVENTS_ID_PK },
 ] as const;

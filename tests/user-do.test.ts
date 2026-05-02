@@ -107,6 +107,58 @@ describe('UserDO.addChat + listChats', () => {
   });
 });
 
+describe('UserDO.checkThrottle', () => {
+  it('returns ok:true and INSERTs a throttle event for normal traffic', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('thr-1'));
+    const r = await stub.checkThrottle();
+    expect(r).toEqual({ ok: true });
+
+    await runInDurableObject(stub, async (_, ctx) => {
+      const rows = ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM throttle_events').one();
+      expect(Number(rows['c'])).toBe(1);
+    });
+  });
+
+  it('returns ok:false on the 101st call within 10 minutes', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('thr-2'));
+    for (let i = 0; i < 100; i++) {
+      const r = await stub.checkThrottle();
+      expect(r.ok).toBe(true);
+    }
+    const blocked = await stub.checkThrottle();
+    expect(blocked).toEqual({ ok: false, reason: 'rate_limited' });
+  });
+
+  it('does NOT INSERT a throttle event when blocked', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('thr-3'));
+    for (let i = 0; i < 100; i++) await stub.checkThrottle();
+    const before = await runInDurableObject(stub, async (_, ctx) =>
+      Number(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM throttle_events').one()['c']),
+    );
+    await stub.checkThrottle();  // expected blocked
+    const after = await runInDurableObject(stub, async (_, ctx) =>
+      Number(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM throttle_events').one()['c']),
+    );
+    expect(after).toBe(before);
+  });
+
+  it('blocks on the 1001st call within 24h (day window)', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('thr-4'));
+    // Seed 1000 historical events spread across the last 24h, all outside the 10-min window:
+    await runInDurableObject(stub, async (_, ctx) => {
+      const now = Date.now();
+      const start = now - 86_300_000;  // ~23h 58m ago
+      const step = 86_000_000 / 1000;  // ~23.9h spread
+      for (let i = 0; i < 1000; i++) {
+        const ts = Math.floor(start + i * step);
+        ctx.storage.sql.exec('INSERT INTO throttle_events (ts) VALUES (?)', ts);
+      }
+    });
+    const r = await stub.checkThrottle();
+    expect(r).toEqual({ ok: false, reason: 'rate_limited' });
+  });
+});
+
 describe('UserDO SQLite preconditions', () => {
   it('json_patch is available and behaves per RFC 7396', async () => {
     const id = env.USER_DO.idFromName('precond-json-patch');

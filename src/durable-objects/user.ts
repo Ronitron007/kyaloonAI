@@ -75,4 +75,22 @@ export class UserDO extends DurableObject<Env> {
     const db = drizzle(this.ctx.storage);
     return db.select().from(userChats).orderBy(desc(userChats.last_msg_at));
   }
+
+  async checkThrottle(): Promise<{ ok: true } | { ok: false; reason: 'rate_limited' }> {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+
+    const minuteCount = Number(sql.exec(
+      'SELECT COUNT(*) AS c FROM throttle_events WHERE ts > ?', now - 600_000,
+    ).one()['c']);
+    if (minuteCount >= 100) return { ok: false, reason: 'rate_limited' };
+
+    const dayCount = Number(sql.exec(
+      'SELECT COUNT(*) AS c FROM throttle_events WHERE ts > ?', now - 86_400_000,
+    ).one()['c']);
+    if (dayCount >= 1000) return { ok: false, reason: 'rate_limited' };
+
+    sql.exec('INSERT INTO throttle_events (ts) VALUES (?)', now);
+    return { ok: true };
+  }
 }
