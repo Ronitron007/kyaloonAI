@@ -18,7 +18,7 @@ describe('applyMigrations', () => {
       expect(rows.map((r) => r.id)).toEqual(migrations.map((_, i) => i + 1));
 
       // Re-running with the same list is a no-op.
-      const applied = applyMigrations(ctx.storage.sql, migrations);
+      const applied = applyMigrations(ctx, migrations);
       expect(applied).toBe(0);
     });
   });

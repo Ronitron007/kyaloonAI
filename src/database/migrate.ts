@@ -1,6 +1,7 @@
 // Thin wrapper around DO SQLite. Applies a list of (id, sql) migrations in order,
 // tracking applied ids in `_sql_schema_migrations`. Idempotent: re-running with
-// the same list applies nothing. Returns the number of migrations applied this call.
+// the same list applies nothing. Each migration is wrapped in a storage transaction
+// so partial failure rolls back cleanly. Returns the number of migrations applied.
 //
 // PRAGMA user_version is not supported on DO SQLite, so we maintain our own table.
 
@@ -10,9 +11,9 @@ export interface Migration {
   sql: string;
 }
 
-type SqlExec = Pick<SqlStorage, 'exec'>;
+export function applyMigrations(ctx: DurableObjectState, migrations: readonly Migration[]): number {
+  const sql = ctx.storage.sql;
 
-export function applyMigrations(sql: SqlExec, migrations: readonly Migration[]): number {
   // Tracking table.
   sql.exec(`
     CREATE TABLE IF NOT EXISTS _sql_schema_migrations (
@@ -26,20 +27,23 @@ export function applyMigrations(sql: SqlExec, migrations: readonly Migration[]):
   const row = sql.exec(
     'SELECT COALESCE(MAX(id), 0) AS version FROM _sql_schema_migrations',
   ).one();
-  const version = Number(row.version ?? 0);
+  const version = Number(row['version'] ?? 0);
 
   let applied = 0;
   for (const m of migrations) {
     if (m.id <= version) continue;
+    // Atomic per migration: body + tracking-row INSERT inside one transaction.
     // Drizzle-generated SQL contains multiple statements separated by
-    // `--> statement-breakpoint`. Split + exec each (DO SQLite's exec runs one).
-    for (const stmt of m.sql.split('--> statement-breakpoint').map(s => s.trim()).filter(Boolean)) {
-      sql.exec(stmt);
-    }
-    sql.exec(
-      'INSERT INTO _sql_schema_migrations (id, name) VALUES (?, ?)',
-      m.id, m.name,
-    );
+    // `--> statement-breakpoint`. Split + exec each (DO SQLite's exec runs one stmt).
+    ctx.storage.transactionSync(() => {
+      for (const stmt of m.sql.split('--> statement-breakpoint').map((s) => s.trim()).filter(Boolean)) {
+        sql.exec(stmt);
+      }
+      sql.exec(
+        'INSERT INTO _sql_schema_migrations (id, name) VALUES (?, ?)',
+        m.id, m.name,
+      );
+    });
     applied += 1;
   }
   return applied;

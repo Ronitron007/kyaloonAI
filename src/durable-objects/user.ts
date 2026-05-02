@@ -6,7 +6,7 @@ export class UserDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      applyMigrations(ctx.storage.sql, migrations);
+      applyMigrations(ctx, migrations);
     });
   }
 
