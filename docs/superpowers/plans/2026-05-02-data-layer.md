@@ -1442,8 +1442,17 @@ export class ChatDO extends DurableObject<Env> {
       chatId, userId, now, now,
     );
 
-    // Mirror in user's chat index (idempotent upsert).
-    await this.env.USER_DO.get(this.env.USER_DO.idFromName(userId)).addChat(chatId, { last_msg_at: now });
+    // Mirror in user's chat index ONLY for the actual owner. In Plan 2 every
+    // connect IS the owner (lazy init sets owner = first connecter); the guard
+    // is forward-compat for Plan 4 sharing where viewers connect to non-owned
+    // chats and must NOT pollute their own user_chats index.
+    const meta = this.ctx.storage.sql.exec(
+      'SELECT owner_user_id FROM chat_meta WHERE id = 1',
+    ).one();
+    if (meta['owner_user_id'] === userId) {
+      await this.env.USER_DO.get(this.env.USER_DO.idFromName(userId))
+        .addChat(chatId, { last_msg_at: now });
+    }
 
     return new Response(null, { status: 101, webSocket: client });
   }
