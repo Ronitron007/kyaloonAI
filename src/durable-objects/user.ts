@@ -13,4 +13,9 @@ export class UserDO extends DurableObject<Env> {
   async fetch(_request: Request): Promise<Response> {
     return new Response('user-do alive', { status: 200 });
   }
+
+  // Phase 3 stub: returns empty until Phase 4 (KYA-70) implements the real query.
+  async listChats(): Promise<Array<{ chat_id: string; title: string | null; last_msg_at: number }>> {
+    return [];
+  }
 }
