@@ -47,6 +47,10 @@ CREATE TABLE \`user_chats\` (
 	\`created_at\` integer NOT NULL
 );`;
 
+const M0001_MESSAGES_TURN_ID = `ALTER TABLE \`messages\` ADD \`turn_id\` text;--> statement-breakpoint
+CREATE UNIQUE INDEX \`messages_turn_id_unique\` ON \`messages\` (\`turn_id\`) WHERE "messages"."turn_id" IS NOT NULL;`;
+
 export const migrations: readonly Migration[] = [
   { id: 1, name: '0000_initial', sql: M0000_INITIAL },
+  { id: 2, name: '0001_messages_turn_id', sql: M0001_MESSAGES_TURN_ID },
 ] as const;

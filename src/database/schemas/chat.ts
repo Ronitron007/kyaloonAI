@@ -1,15 +1,28 @@
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
 
 // One row per finalized content block (user or assistant).
 // `seq` is the resume cursor — server-assigned (MAX(seq)+1 on insert) per spec §5.1.
 // Kept as a separate column from `id` so it stays tight if rows are ever deleted.
-export const messages = sqliteTable('messages', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  seq: integer('seq').notNull().unique(),
-  role: text('role', { enum: ['user', 'assistant'] }).notNull(),
-  content_json: text('content_json').notNull(),  // Anthropic-style content blocks (spec §6.5)
-  created_at: integer('created_at').notNull(),   // ms epoch
-});
+// `turn_id` is set on rows whose source frame carries one (`user_msg`, `tool_result`),
+// NULL on assistant rows and on synthetic rows with no client-side turn (`render_ack`).
+// The partial UNIQUE index dedupes user_msg retries without forcing assistants to invent IDs.
+export const messages = sqliteTable(
+  'messages',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    seq: integer('seq').notNull().unique(),
+    role: text('role', { enum: ['user', 'assistant'] }).notNull(),
+    content_json: text('content_json').notNull(),  // Anthropic-style content blocks (spec §6.5)
+    created_at: integer('created_at').notNull(),   // ms epoch
+    turn_id: text('turn_id'),
+  },
+  (t) => [
+    uniqueIndex('messages_turn_id_unique')
+      .on(t.turn_id)
+      .where(sql`${t.turn_id} IS NOT NULL`),
+  ],
+);
 
 // Singleton (id=1). Holds chat metadata + serialized chat_state slots.
 export const chatMeta = sqliteTable('chat_meta', {

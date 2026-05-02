@@ -29,7 +29,7 @@ describe('DO constructor migrations', () => {
         .toArray()
         .map((r) => r.name);
       expect(cols).toEqual(expect.arrayContaining([
-        'id', 'seq', 'role', 'content_json', 'created_at',
+        'id', 'seq', 'role', 'content_json', 'created_at', 'turn_id',
       ]));
     });
   });
