@@ -62,8 +62,8 @@ export class ChatDO extends DurableObject<Env> {
     const frame = result.frame;
     switch (frame.type) {
       case 'user_msg':    return this.handleUserMsg(ws, frame, user_id, chat_id);
-      case 'tool_result': return; // Task 17 implements
-      case 'render_ack':  return; // Task 16 implements
+      case 'tool_result': return this.handleToolResult(ws, frame);
+      case 'render_ack':  return this.handleRenderAck(ws, frame);
       case 'resume':      return this.handleResume(ws, frame);
     }
   }
@@ -139,5 +139,35 @@ export class ChatDO extends DurableObject<Env> {
         peer.send(out);
       }
     }
+  }
+
+  private async handleRenderAck(
+    _ws: WebSocket,
+    frame: Extract<ClientFrame, { type: 'render_ack' }>,
+  ): Promise<void> {
+    const synthetic: ContentBlock[] = [{
+      type: 'tool_result', tool_use_id: frame.tool_use_id,
+      content: [{ type: 'text', text: 'displayed' }],
+    }];
+    this.ctx.storage.sql.exec(
+      `INSERT INTO messages (seq, role, content_json, created_at)
+       VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0) + 1, 'user', ?, ?)`,
+      JSON.stringify(synthetic), Date.now(),
+    );
+    // No broadcast, no chat_meta update (ack is internal — doesn't bump last_msg_at).
+  }
+
+  private async handleToolResult(
+    _ws: WebSocket,
+    frame: Extract<ClientFrame, { type: 'tool_result' }>,
+  ): Promise<void> {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+       VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0) + 1, 'user', ?, ?, ?)
+       ON CONFLICT(turn_id) DO NOTHING`,
+      JSON.stringify(frame.content), Date.now(), frame.turn_id,
+    );
+    // No broadcast, no chat_meta update — tool_result is part of an in-flight
+    // turn (Plan 3) and shouldn't show as the user's "last activity".
   }
 }

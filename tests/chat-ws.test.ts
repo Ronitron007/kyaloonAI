@@ -214,3 +214,60 @@ describe('ChatDO.handleResume', () => {
     expect(turnEnd).toBeDefined();
   });
 });
+
+describe('ChatDO.handleRenderAck', () => {
+  it('persists a synthetic user-role tool_result message with NULL turn_id', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('ra-1'));
+    await setupChat(stub, 'ra-1', 'u-ra');
+    const w = await attach(stub, { user_id: 'u-ra', chat_id: 'ra-1' });
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({ type: 'render_ack', tool_use_id: 'tu-42' }));
+    });
+
+    await runInDurableObject(stub, async (_, ctx) => {
+      const rows = ctx.storage.sql.exec('SELECT * FROM messages WHERE role=?', 'user').toArray();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!['turn_id']).toBeNull();
+      const content = JSON.parse(String(rows[0]!['content_json']));
+      expect(content).toEqual([{
+        type: 'tool_result', tool_use_id: 'tu-42',
+        content: [{ type: 'text', text: 'displayed' }],
+      }]);
+    });
+
+    // No broadcast (ack is for LLM history only).
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('ChatDO.handleToolResult', () => {
+  it('persists a user-role row with the frame turn_id, content verbatim, no broadcast', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tr-1'));
+    await setupChat(stub, 'tr-1', 'u-tr');
+    const w = await attach(stub, { user_id: 'u-tr', chat_id: 'tr-1' });
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+
+    const content = [{
+      type: 'tool_result', tool_use_id: 'tu-7',
+      content: [{ type: 'text', text: 'product fetched' }],
+    }];
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({
+        type: 'tool_result', turn_id: 'tr-turn-1', tool_use_id: 'tu-7', content,
+      }));
+    });
+
+    await runInDurableObject(stub, async (_, ctx) => {
+      const rows = ctx.storage.sql.exec("SELECT * FROM messages WHERE turn_id=?", 'tr-turn-1').toArray();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!['role']).toBe('user');
+      expect(JSON.parse(String(rows[0]!['content_json']))).toEqual(content);
+    });
+
+    expect(sent).toEqual([]);
+  });
+});
