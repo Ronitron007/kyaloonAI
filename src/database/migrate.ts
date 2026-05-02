@@ -10,12 +10,7 @@ export interface Migration {
   sql: string;
 }
 
-type SqlExec = {
-  exec: (query: string, ...bindings: unknown[]) => {
-    one: () => Record<string, unknown>;
-    toArray: () => Record<string, unknown>[];
-  };
-};
+type SqlExec = Pick<SqlStorage, 'exec'>;
 
 export function applyMigrations(sql: SqlExec, migrations: readonly Migration[]): number {
   // Tracking table.
