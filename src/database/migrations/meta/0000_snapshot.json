@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "54850084-f381-4e54-a237-1600612e9c79",
+  "id": "fcdd57a2-aa99-4e1e-96f2-4096bcb714d1",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "chat_meta": {
@@ -67,6 +67,13 @@
           "notNull": true,
           "autoincrement": true
         },
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "role": {
           "name": "role",
           "type": "text",
@@ -90,10 +97,17 @@
         }
       },
       "indexes": {
-        "messages_created_at_idx": {
-          "name": "messages_created_at_idx",
+        "messages_seq_unique": {
+          "name": "messages_seq_unique",
           "columns": [
-            "created_at"
+            "seq"
+          ],
+          "isUnique": true
+        },
+        "messages_seq_idx": {
+          "name": "messages_seq_idx",
+          "columns": [
+            "seq"
           ],
           "isUnique": false
         }
