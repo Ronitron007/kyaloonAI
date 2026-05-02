@@ -11,3 +11,29 @@ dist/
 .idea/
 coverage/
 *.tsbuildinfo
+
+# `npx skills` installer mirrors skills into one dir per supported AI tool.
+# Canonical source is .agents/; .claude/ is the symlink Claude Code reads.
+# Everything else below is tool-specific noise we don't use.
+.codebuddy/
+.commandcode/
+.continue/
+.crush/
+.factory/
+.goose/
+.junie/
+.kilocode/
+.kiro/
+.kode/
+.mcpjam/
+.mux/
+.neovate/
+.openhands/
+.pi/
+.pochi/
+.qoder/
+.qwen/
+.roo/
+.trae/
+.windsurf/
+.zencoder/
