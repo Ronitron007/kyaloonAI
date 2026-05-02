@@ -77,6 +77,36 @@ describe('UserDO.updateProfile', () => {
   });
 });
 
+describe('UserDO.addChat + listChats', () => {
+  it('addChat inserts and listChats returns the row', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('chats-1'));
+    await stub.addChat('c-1', { title: 'first', last_msg_at: 1000 });
+    const list = await stub.listChats();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ chat_id: 'c-1', title: 'first', last_msg_at: 1000 });
+    expect(list[0]!.created_at).toBeGreaterThan(0);
+  });
+
+  it('addChat is idempotent on chat_id and refreshes last_msg_at', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('chats-2'));
+    await stub.addChat('c-1', { title: 'first', last_msg_at: 1000 });
+    await stub.addChat('c-1', { title: 'IGNORED-on-conflict', last_msg_at: 2000 });
+    const list = await stub.listChats();
+    expect(list).toHaveLength(1);
+    expect(list[0]!.title).toBe('first');     // title only set on first insert
+    expect(list[0]!.last_msg_at).toBe(2000);  // last_msg_at refreshed by upsert
+  });
+
+  it('listChats orders by last_msg_at desc', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('chats-3'));
+    await stub.addChat('older', { last_msg_at: 100 });
+    await stub.addChat('newer', { last_msg_at: 200 });
+    await stub.addChat('newest', { last_msg_at: 300 });
+    const list = await stub.listChats();
+    expect(list.map((c) => c.chat_id)).toEqual(['newest', 'newer', 'older']);
+  });
+});
+
 describe('UserDO SQLite preconditions', () => {
   it('json_patch is available and behaves per RFC 7396', async () => {
     const id = env.USER_DO.idFromName('precond-json-patch');

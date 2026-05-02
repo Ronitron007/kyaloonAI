@@ -1,7 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
+import { drizzle } from 'drizzle-orm/durable-sqlite';
+import { desc } from 'drizzle-orm';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import type { Profile } from '../database/schemas/user';
+import { userChats, type UserChat } from '../database/schemas/user';
 
 export class UserDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -55,8 +58,21 @@ export class UserDO extends DurableObject<Env> {
     return sql.exec('SELECT * FROM profile WHERE id = 1').one() as unknown as Profile;
   }
 
-  // Phase 3 stub kept until Task 8 replaces it.
-  async listChats(): Promise<Array<{ chat_id: string; title: string | null; last_msg_at: number }>> {
-    return [];
+  async addChat(
+    chat_id: string,
+    opts?: { title?: string; last_msg_at?: number },
+  ): Promise<void> {
+    const now = Date.now();
+    this.ctx.storage.sql.exec(
+      `INSERT INTO user_chats (chat_id, title, last_msg_at, created_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(chat_id) DO UPDATE SET last_msg_at = excluded.last_msg_at`,
+      chat_id, opts?.title ?? null, opts?.last_msg_at ?? now, now,
+    );
+  }
+
+  async listChats(): Promise<UserChat[]> {
+    const db = drizzle(this.ctx.storage);
+    return db.select().from(userChats).orderBy(desc(userChats.last_msg_at));
   }
 }
