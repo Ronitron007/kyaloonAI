@@ -41,3 +41,15 @@ describe('HTTP routing', () => {
     expect(res.status).toBe(404);
   });
 });
+
+// Static-source regression: the routing layer in src/index.ts must not clone
+// the request to add x-user-id. ChatDO reads user_id from the URL. `?raw`
+// inlines the source file contents at build time (vitest-pool-workers can't
+// read from the host filesystem at runtime).
+import indexSrc from '../src/index.ts?raw';
+
+describe('WS upgrade forwarding (regression)', () => {
+  it('does not contain any x-user-id literal', () => {
+    expect(indexSrc).not.toMatch(/x-user-id/i);
+  });
+});

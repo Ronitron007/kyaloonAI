@@ -39,20 +39,16 @@ app.post('/chat/delete', async (c) => {
   return c.body(null, 204);
 });
 
-// WebSocket upgrade — forwards to the ChatDO. Real handler in Phase 5 (KYA-74).
+// WebSocket upgrade — forwards to the ChatDO. ChatDO reads user_id from the URL.
 app.get('/chat', async (c) => {
   const url = new URL(c.req.url);
-  const userId = requireUserId(url);
+  void requireUserId(url);
   const chatId = requireChatId(url);
   if (c.req.header('Upgrade') !== 'websocket') {
     return c.text('expected websocket upgrade', 426);
   }
   const stub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(chatId));
-  // Pass user_id forward via header so the DO knows who's connecting.
-  const fwd = new Request(c.req.raw, {
-    headers: { ...Object.fromEntries(c.req.raw.headers), 'x-user-id': userId },
-  });
-  return stub.fetch(fwd);
+  return stub.fetch(c.req.raw);
 });
 
 export default app satisfies ExportedHandler<Env>;
