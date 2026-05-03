@@ -52,6 +52,14 @@ export class ChatDO extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  async webSocketClose(_ws: WebSocket, code: number, reason: string, wasClean: boolean): Promise<void> {
+    console.log('ws_close', { code, reason, wasClean });
+  }
+
+  async webSocketError(_ws: WebSocket, err: unknown): Promise<void> {
+    console.error('ws_error', { err: err instanceof Error ? err.message : String(err) });
+  }
+
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const result = parseClientFrame(raw);
     if (!result.ok) {

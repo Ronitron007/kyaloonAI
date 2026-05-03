@@ -33,6 +33,26 @@ async function attach(stub: DurableObjectStub<ChatDO>, attachment: { user_id: st
   return server!;
 }
 
+describe('ChatDO WS lifecycle handlers (hibernation contract)', () => {
+  it('webSocketClose runs cleanly (no throw) — required by spec §5.4', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('lifecycle-1'));
+    await setupChat(stub, 'lifecycle-1', 'u-lc');
+    const w = await attach(stub, { user_id: 'u-lc', chat_id: 'lifecycle-1' });
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketClose(w, 1000, 'normal closure', true);
+    });
+  });
+
+  it('webSocketError runs cleanly (no throw) — required by spec §5.4', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('lifecycle-2'));
+    await setupChat(stub, 'lifecycle-2', 'u-lc');
+    const w = await attach(stub, { user_id: 'u-lc', chat_id: 'lifecycle-2' });
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketError(w, new Error('synthetic test error'));
+    });
+  });
+});
+
 describe('ChatDO WS upgrade + lazy chat_meta init', () => {
   it('returns 101 with a webSocket on upgrade and accepts via hibernation API', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('upg-1'));
