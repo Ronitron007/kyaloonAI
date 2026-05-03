@@ -368,8 +368,10 @@ async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> 
 
 **HTTP path (Worker):**
 ```
+// Per master spec §10: throttle EVERYTHING under /chat/*, including the WS upgrade.
+// (Earlier draft excluded the upgrade for reconnect-UX reasons; flagged in code
+// review as a deviation from the spec, reverted in commit <fix-throttle-ws>.)
 Worker.app.use('/chat/*', async (c, next) => {
-  if (c.req.path === '/chat') return next();   // WS upgrade — ChatDO enforces per-frame
   const userId = requireUserId(new URL(c.req.url));
   const result = await c.env.USER_DO.get(c.env.USER_DO.idFromName(userId)).checkThrottle();
   if (!result.ok) return c.text('rate_limited', 429);

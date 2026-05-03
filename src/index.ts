@@ -15,10 +15,13 @@ app.onError((err, c) => {
 
 app.get('/', (c) => c.text('kyaloon-ai foundation up'));
 
-// Throttle middleware for HTTP control endpoints. WS upgrade is excluded —
-// ChatDO enforces per-frame instead (see src/durable-objects/chat.ts).
+// Throttle middleware for everything under /chat/* INCLUDING the WS upgrade.
+// Per master spec §10: Worker checks throttle before forwarding any HTTP
+// control endpoint OR the WS upgrade. ChatDO ALSO checks per-frame on
+// `user_msg` (two-tier; single counter in UserDO). Trade-off: a throttled
+// user can't reconnect a dropped WS until the window clears — accepted
+// until/unless we get user reports of legitimate reconnects being blocked.
 app.use('/chat/*', async (c, next) => {
-  if (c.req.path === '/chat') return next();
   const url = new URL(c.req.url);
   const userId = requireUserId(url);
   const result = await c.env.USER_DO.get(c.env.USER_DO.idFromName(userId)).checkThrottle();

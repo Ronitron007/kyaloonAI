@@ -72,12 +72,12 @@ describe('Worker throttle middleware', () => {
     expect(res.status).toBe(429);
   });
 
-  it('does not throttle the WS upgrade route (ChatDO enforces per-frame)', async () => {
+  it('throttles the WS upgrade too (per master spec §10)', async () => {
     const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-rt-ws'));
     for (let i = 0; i < 100; i++) await userStub.checkThrottle();
     const res = await SELF.fetch('http://x/chat?user_id=u-rt-ws&chat_id=c', {
       headers: { Upgrade: 'websocket', 'Sec-WebSocket-Key': 'test' },
     });
-    expect(res.status).toBe(101);
+    expect(res.status).toBe(429);
   });
 });
