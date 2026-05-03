@@ -41,11 +41,12 @@ Plan 1 established five tables (`messages`, `chat_meta`, `profile`, `user_chats`
 
 ```sql
 ALTER TABLE messages ADD COLUMN turn_id TEXT;
-CREATE UNIQUE INDEX messages_turn_id_unique ON messages(turn_id) WHERE turn_id IS NOT NULL;
+CREATE UNIQUE INDEX messages_turn_id_unique ON messages(turn_id);
 ```
 
 - `turn_id` is set on rows whose source frame carries one (`user_msg`, `tool_result`), NULL on assistant rows and on synthetic rows that have no client-side turn (`render_ack`).
-- The partial unique index enforces dedup without forcing assistant rows to invent IDs. Note: `user_msg` and `tool_result` use disjoint `turn_id` namespaces in practice (clients mint a fresh turn_id per `user_msg`; `tool_result` carries the turn_id of the LLM turn that produced the `tool_use`), so the global UNIQUE on `turn_id` is intentional — a duplicate across both kinds is a client bug, not a legitimate retry.
+- The UNIQUE index dedupes user-supplied `turn_id`s. SQLite treats NULL as distinct in UNIQUE indexes by default, so multiple assistant/synthetic rows with NULL `turn_id` coexist freely — no need for a partial `WHERE turn_id IS NOT NULL` clause. (We tried partial first; SQLite's `ON CONFLICT(turn_id)` requires a non-partial UNIQUE as the conflict target, so we reverted to the plain form. Same observable behavior, marginally larger index footprint.)
+- `user_msg` and `tool_result` use disjoint `turn_id` namespaces in practice (clients mint a fresh turn_id per `user_msg`; `tool_result` carries the turn_id of the LLM turn that produced the `tool_use`), so the global UNIQUE is intentional — a duplicate across both kinds is a client bug, not a legitimate retry.
 - This migration also doubles as the test fixture for KYA-82's transactional runner (a real second migration, not a synthetic one).
 
 No other schema changes. The Drizzle file `src/database/schemas/chat.ts` gets the column; `migrations-list.ts` gets the second entry.
@@ -358,7 +359,7 @@ async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> 
 |---|---|
 | `seq` monotonic per chat, no gaps from concurrent writers | Single-statement `INSERT … VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0)+1, …)` — atomic at storage layer. No window for interleaving. |
 | `chat_meta` singleton init under racing connects | Single-statement `INSERT OR IGNORE INTO chat_meta (id=1, …)`. SQLite UNIQUE on PK serializes; second caller no-ops. |
-| `turn_id` dedup for `user_msg` retries | `messages.turn_id` UNIQUE (partial). ChatDO uses `INSERT … ON CONFLICT(turn_id) DO NOTHING RETURNING seq, content_json`. If a row is returned, this was a fresh insert — broadcast `block_end`. If no row returned (dedup hit), `SELECT seq, content_json FROM messages WHERE turn_id = ?` and emit `block_end` only to the **sender** (so the retrying client confirms its message landed earlier). Other windows already saw it the first time. |
+| `turn_id` dedup for `user_msg` retries | `messages.turn_id` UNIQUE (non-partial — SQLite `ON CONFLICT` requires it; NULLs distinct so assistant rows coexist freely). ChatDO uses `INSERT … ON CONFLICT(turn_id) DO NOTHING RETURNING seq, content_json`. If a row is returned, this was a fresh insert — broadcast `block_end`. If no row returned (dedup hit), `SELECT seq, content_json FROM messages WHERE turn_id = ?` and emit `block_end` only to the **sender** (so the retrying client confirms its message landed earlier). Other windows already saw it the first time. |
 | `profile.data_json` shallow-merge under concurrent updaters | Single-statement `UPDATE profile SET data_json = json_patch(data_json, ?) WHERE id = 1` — atomic. Two callers' patches serialize; both land. |
 | Migrations atomic per migration | `ctx.storage.transaction` wraps each migration's body + tracking-table INSERT. Failure rolls back partial schema changes. |
 | Broadcast semantics | `ctx.getWebSockets()` enumerates all attached WSes for this chat. `block_end` emitted to **all attached WSes including sender** (sender uses it to confirm landing + sync `seq`). |
