@@ -81,13 +81,43 @@
 
 ---
 
-## Open questions / risks
+## Resolved decisions (was: open questions)
 
-1. **Header propagation for `x-user-id`** — Phase 3 added `new Request(c.req.raw, { headers: ... })` to inject it. Need to verify the WS upgrade preserves Sec-WebSocket-Key etc. through the clone. Phase 5 reviewer flagged. If broken, swap to URL-param-based or a bound subdomain pattern.
-2. **`MAX(seq)+1` race** — DO is single-threaded, so `SELECT MAX + INSERT` within one handler is safe without explicit locking. Confirm: no `await` between SELECT and INSERT (otherwise a second handler could interleave). Document the constraint in code.
-3. **Throttle: where to enforce 4xx?** — Worker layer (before forwarding) or in ChatDO `webSocketMessage` (after upgrade)? Spec leans Worker for HTTP, but WS already-connected throttling is more naturally in DO. Decision needed.
-4. **chat_meta singleton init race** — if two WS connect simultaneously to a never-touched DO, both might try to INSERT id=1. SQLite UNIQUE constraint handles it, but the second one needs to swallow the conflict. Use `INSERT OR IGNORE`.
-5. **Daily alarm + multiple users** — each UserDO has its own alarm. Fine. Just confirm alarms don't pile up if the constructor re-arms idempotently (only set if `getAlarm()` returns null).
+All five open questions resolved 2026-05-02 prior to plan promotion. Decisions baked into the implementation specs below.
+
+1. **Throttle enforcement layer → two-tier, both call `UserDO.checkThrottle()`.** UserDO owns the counter (per-user across all chats; matches current Lambda). Worker calls before forwarding HTTP control endpoints (429 on hit). ChatDO calls per inbound `user_msg` frame (NOT per delta) — hit emits `{type:'error', code:'rate_limited'}` and skips LLM. Cost: ~5ms cross-DO RPC per turn, negligible vs LLM latency. Spec §10 updated to reflect this.
+
+2. **`x-user-id` header propagation → drop the header. Read from URL.** ChatDO reads `user_id` and `chat_id` from `new URL(request.url).searchParams`. Worker forwards via `stub.fetch(c.req.raw)` unchanged. The Plan 1 header-injection clone (`new Request(c.req.raw, { headers: ... })`) gets removed in this plan as a one-line cleanup. URL is preserved trivially through any Request clone — no WS-handshake header risk.
+
+3. **`MAX(seq)+1` race → single-statement INSERT with subquery.** Use:
+   ```ts
+   ctx.storage.sql.exec(
+     `INSERT INTO messages (seq, role, content_json, created_at)
+      VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0) + 1, ?, ?, ?)`,
+     role, contentJson, Date.now()
+   );
+   ```
+   One sql.exec → atomic at the storage layer, no JS yield in the middle. Invariant to enforce in code comments + a regression test: **`messages.seq` is assigned by the INSERT statement via subquery. Never SELECTed first. Never split.**
+
+4. **`chat_meta` singleton init race → `INSERT OR IGNORE` then re-`SELECT`. Owner check gates `addChat` RPC.**
+   ```ts
+   ctx.storage.sql.exec(
+     `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, created_at, last_msg_at)
+      VALUES (1, ?, ?, ?, ?)`,
+     chatId, userId, now, now
+   );
+   const meta = ctx.storage.sql.exec("SELECT * FROM chat_meta WHERE id = 1").one();
+   if (meta.owner_user_id === userId) {
+     await env.USER_DO.get(env.USER_DO.idFromName(userId)).addChat(chatId);
+   }
+   ```
+   Whoever wins the INSERT race becomes owner. Subsequent connects see the canonical owner; only the actual owner registers in their UserDO. Sharing-flow viewers (Plan 4) hit `meta.owner_user_id !== userId` and take a different path.
+
+5. **Daily alarm idempotency → standard guarded re-arm.**
+   - Constructor: arm only if `getAlarm() === null` (true on first cold-start ever; subsequent wakes see the pending alarm and leave it).
+   - `alarm()` handler: prune `throttle_events WHERE ts < now - 24h`, then re-arm via `setAlarm(now + 24h)`.
+   
+   Edge case noted: idle UserDOs pay 1 alarm/day to prune zero rows. Logged as a P2 optimization in `TRACKER.md` (alarm-on-first-event variant) — revisit only if observability shows it costing real money.
 
 ---
 
@@ -103,6 +133,9 @@
 
 ## Promotion criteria — when to turn this into a full plan
 
-- KYA-69 PR merged + reviewed clean.
-- Any newly discovered platform constraints from Plan 1 retro incorporated (e.g., the workers-types cleanup, the seq-index dedup, etc).
-- AI binding strategy for tests confirmed (Plan 1 used `remoteBindings: false` — fine for Plans 1-2, may need real auth in Plan 3 when LLM calls land).
+- ✅ KYA-69 PR merged (commit `80ae24d`).
+- ✅ All five open questions resolved (see above).
+- ✅ Plan 1 platform learnings incorporated (workers-types cleanup, seq-index dedup, vitest-pool-workers API, drizzle inlined-SQL pattern, `wrangler dev --local` default).
+- AI binding strategy for tests confirmed (Plan 1 used `remoteBindings: false` — fine for Plans 1-2, real auth lands in Plan 3 when LLM calls land).
+
+**Status:** ready for promotion. Next step: write the full executable plan from this brief.

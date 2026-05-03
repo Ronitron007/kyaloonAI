@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SELF } from 'cloudflare:test';
+import { SELF, env } from 'cloudflare:test';
 
 describe('HTTP routing', () => {
   it('GET / returns 200', async () => {
@@ -39,5 +39,45 @@ describe('HTTP routing', () => {
   it('GET /unknown returns 404', async () => {
     const res = await SELF.fetch('http://x/unknown');
     expect(res.status).toBe(404);
+  });
+});
+
+// Static-source regression: the routing layer in src/index.ts must not clone
+// the request to add x-user-id. ChatDO reads user_id from the URL. `?raw`
+// inlines the source file contents at build time (vitest-pool-workers can't
+// read from the host filesystem at runtime).
+import indexSrc from '../src/index.ts?raw';
+
+describe('WS upgrade forwarding (regression)', () => {
+  it('does not contain any x-user-id literal', () => {
+    expect(indexSrc).not.toMatch(/x-user-id/i);
+  });
+});
+
+describe('WS upgrade handshake survival', () => {
+  it('GET /chat with Upgrade returns 101 and a webSocket', async () => {
+    const res = await SELF.fetch('http://x/chat?user_id=u-h&chat_id=c-h', {
+      headers: { Upgrade: 'websocket', 'Sec-WebSocket-Key': 'test' },
+    });
+    expect(res.status).toBe(101);
+    expect(res.webSocket).toBeDefined();
+  });
+});
+
+describe('Worker throttle middleware', () => {
+  it('returns 429 on /chat/list when throttle is hit', async () => {
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-rt-throttle'));
+    for (let i = 0; i < 100; i++) await userStub.checkThrottle();
+    const res = await SELF.fetch('http://x/chat/list?user_id=u-rt-throttle');
+    expect(res.status).toBe(429);
+  });
+
+  it('throttles the WS upgrade too (per master spec §10)', async () => {
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-rt-ws'));
+    for (let i = 0; i < 100; i++) await userStub.checkThrottle();
+    const res = await SELF.fetch('http://x/chat?user_id=u-rt-ws&chat_id=c', {
+      headers: { Upgrade: 'websocket', 'Sec-WebSocket-Key': 'test' },
+    });
+    expect(res.status).toBe(429);
   });
 });

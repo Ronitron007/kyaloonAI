@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core';
 
 // Singleton (id=1).
 export const profile = sqliteTable('profile', {
@@ -19,9 +19,15 @@ export const userChats = sqliteTable('user_chats', {
 });
 
 // Sliding-window throttle. Daily alarm prunes ts < now-24h.
+// Plan 2 deviation from spec §5.2: `ts` was the PK in spec, but two events in
+// the same millisecond collide — possible under fast HTTP/RPC bursts. Schema
+// switched to autoincrement PK + indexed `ts` to allow duplicates per ms.
 export const throttleEvents = sqliteTable('throttle_events', {
-  ts: integer('ts').primaryKey(),
-});
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  ts: integer('ts').notNull(),
+}, (t) => [
+  index('throttle_events_ts_idx').on(t.ts),
+]);
 
 export type Profile = typeof profile.$inferSelect;
 export type NewProfile = typeof profile.$inferInsert;

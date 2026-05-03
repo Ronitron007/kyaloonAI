@@ -322,7 +322,7 @@ UNDO/DELETE/MIGRATE: 403 for non-owners (matches current).
 
 ## 10. Throttle
 
-In UserDO. `throttle_events(ts)` with daily and 10-min sliding windows. Daily alarm prunes rows older than 24h.
+State lives in UserDO. `throttle_events(ts)` with daily and 10-min sliding windows. Daily alarm prunes rows older than 24h. Limits: 100 / 10-min, 1000 / day (matches current Python `LIMIT_PER_*`).
 
 ```sql
 DELETE FROM throttle_events WHERE ts < ?_now - 86400000;
@@ -331,7 +331,14 @@ SELECT COUNT(*) FROM throttle_events WHERE ts > ?_now - 86400000;   -- daily
 INSERT INTO throttle_events VALUES (?_now);
 ```
 
-Limits: 100 / 10-min, 1000 / day (matches current Python `LIMIT_PER_*`). 429 returned at Worker level before forwarding to ChatDO.
+**Enforcement is two-tier — both layers RPC into the same UserDO** (resolved 2026-05-02 in the Plan 2 brief):
+
+- **Worker (HTTP path)** — `env.USER_DO.get(idFromName(user_id)).checkThrottle()` before forwarding any HTTP control endpoint or the WS upgrade. 429 on hit.
+- **ChatDO (WS path)** — same RPC on every inbound `user_msg` frame (NOT per delta — only per real user turn). Hit emits `{type:'error', code:'rate_limited'}` over WS and skips the LLM call.
+
+Worker-only enforcement isn't sufficient because WS frames after upgrade go client → CF edge → DO directly (Worker is out of the data path). ChatDO-only enforcement isn't sufficient because HTTP control endpoints (list, get, delete) bypass DO. Both layers, single counter.
+
+Cost: ~5ms cross-DO RPC per user_msg frame. Negligible vs LLM latency.
 
 ## 11. Observability
 
