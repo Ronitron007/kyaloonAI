@@ -128,10 +128,18 @@ SELECT * FROM profile WHERE id = 1;
 `ctx.id.toString()` returns the hex DO id, not the original `user_id` we passed to `idFromName(user_id)` — there's no API to recover the name. So the first call must supply `user_id`. Signature:
 
 ```ts
-async getProfile(user_id?: string): Promise<Profile>
+type GetProfileResult =
+  | { ok: true; profile: Profile }
+  | { ok: false; reason: 'mismatched_user' | 'user_id_required' };
+
+async getProfile(user_id?: string): Promise<GetProfileResult>
 ```
 
-`user_id` is **required only when no `profile` row exists yet** (the lazy INSERT path). On all subsequent calls it can be omitted; if supplied and disagrees with the stored row, throw — that means a misrouted RPC. Every other UserDO RPC (`addChat`, `updateProfile`) is called from a context that already has `user_id` (the WS attachment), so passing it through is cheap.
+`user_id` is **required only when no `profile` row exists yet** (the lazy INSERT path). On all subsequent calls it can be omitted.
+
+**Why Result instead of throw:** in workerd, throws across the RPC bridge leak as `unhandled rejection` warnings *before* the awaiting caller catches them — observability noise that could be mistaken for real bugs. Both failure cases here ("misrouted RPC" and "missing required arg on first call") are **expected/recoverable** failures the caller must explicitly handle, not "should never happen" panics — Result is the right shape.
+
+Every other UserDO RPC (`addChat`, `updateProfile`) is called from a context that already has `user_id` (the WS attachment), so passing it through is cheap.
 
 ### 4.2 `updateProfile` — atomic merge
 

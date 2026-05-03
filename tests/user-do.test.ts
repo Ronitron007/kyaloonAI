@@ -4,36 +4,37 @@ import { runInDurableObject, env } from 'cloudflare:test';
 describe('UserDO.getProfile', () => {
   it('lazy-materializes the profile on first call', async () => {
     const stub = env.USER_DO.get(env.USER_DO.idFromName('getp-1'));
-    const p = await stub.getProfile('user-getp-1');
-    expect(p.id).toBe(1);
-    expect(p.user_id).toBe('user-getp-1');
-    expect(JSON.parse(p.data_json)).toEqual({});
-    expect(p.last_updated_at).toBeGreaterThan(0);
+    const r = await stub.getProfile('user-getp-1');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.profile.id).toBe(1);
+    expect(r.profile.user_id).toBe('user-getp-1');
+    expect(JSON.parse(r.profile.data_json)).toEqual({});
+    expect(r.profile.last_updated_at).toBeGreaterThan(0);
   });
 
   it('returns the same row on subsequent calls without a user_id arg', async () => {
     const stub = env.USER_DO.get(env.USER_DO.idFromName('getp-2'));
     const first = await stub.getProfile('user-getp-2');
     const second = await stub.getProfile();
-    expect(second.user_id).toBe(first.user_id);
-    expect(second.last_updated_at).toBe(first.last_updated_at);
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+    expect(second.profile.user_id).toBe(first.profile.user_id);
+    expect(second.profile.last_updated_at).toBe(first.profile.last_updated_at);
   });
 
-  it('throws when user_id arg disagrees with stored row', async () => {
+  it('returns ok:false reason=mismatched_user when user_id disagrees with stored row', async () => {
     const stub = env.USER_DO.get(env.USER_DO.idFromName('getp-3'));
     await stub.getProfile('user-getp-3');
-    // Call via runInDurableObject so the throw lands in the test process
-    // directly (RPC-bridge throws leak as unhandled rejections in workerd).
-    await runInDurableObject(stub, async (instance, _ctx) => {
-      await expect(instance.getProfile('different-user')).rejects.toThrow(/mismatched user_id/);
-    });
+    const r = await stub.getProfile('different-user');
+    expect(r).toEqual({ ok: false, reason: 'mismatched_user' });
   });
 
-  it('throws when called with no row and no user_id arg', async () => {
+  it('returns ok:false reason=user_id_required when called with no row and no user_id arg', async () => {
     const stub = env.USER_DO.get(env.USER_DO.idFromName('getp-4'));
-    await runInDurableObject(stub, async (instance, _ctx) => {
-      await expect(instance.getProfile()).rejects.toThrow(/user_id required/);
-    });
+    const r = await stub.getProfile();
+    expect(r).toEqual({ ok: false, reason: 'user_id_required' });
   });
 });
 
@@ -65,15 +66,19 @@ describe('UserDO.updateProfile', () => {
       stub.updateProfile({ b: 2 }),
     ]);
     const r = await stub.getProfile();
-    expect(JSON.parse(r.data_json)).toEqual({ a: 1, b: 2 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(JSON.parse(r.profile.data_json)).toEqual({ a: 1, b: 2 });
   });
 
   it('bumps last_updated_at on each call', async () => {
     const stub = env.USER_DO.get(env.USER_DO.idFromName('up-4'));
     const p0 = await stub.getProfile('user-up-4');
+    expect(p0.ok).toBe(true);
+    if (!p0.ok) return;
     await new Promise((r) => setTimeout(r, 5));
     const p1 = await stub.updateProfile({ x: 1 });
-    expect(p1.last_updated_at).toBeGreaterThan(p0.last_updated_at);
+    expect(p1.last_updated_at).toBeGreaterThan(p0.profile.last_updated_at);
   });
 });
 

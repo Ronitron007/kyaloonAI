@@ -6,6 +6,10 @@ import { migrations } from '../database/migrations-list';
 import type { Profile } from '../database/schemas/user';
 import { userChats, type UserChat } from '../database/schemas/user';
 
+export type GetProfileResult =
+  | { ok: true; profile: Profile }
+  | { ok: false; reason: 'mismatched_user' | 'user_id_required' };
+
 export class UserDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -30,25 +34,28 @@ export class UserDO extends DurableObject<Env> {
     return new Response('user-do alive', { status: 200 });
   }
 
-  async getProfile(user_id?: string): Promise<Profile> {
+  async getProfile(user_id?: string): Promise<GetProfileResult> {
     const sql = this.ctx.storage.sql;
     const existing = sql.exec('SELECT * FROM profile WHERE id = 1').toArray();
     if (existing.length > 0) {
       const row = existing[0]!;
       if (user_id !== undefined && row['user_id'] !== user_id) {
-        throw new Error(`mismatched user_id (stored=${row['user_id']}, given=${user_id})`);
+        return { ok: false, reason: 'mismatched_user' };
       }
-      return row as unknown as Profile;
+      return { ok: true, profile: row as unknown as Profile };
     }
     if (user_id === undefined) {
-      throw new Error('user_id required for first getProfile call');
+      return { ok: false, reason: 'user_id_required' };
     }
     const now = Date.now();
     sql.exec(
       'INSERT INTO profile (id, user_id, last_updated_at) VALUES (1, ?, ?)',
       user_id, now,
     );
-    return sql.exec('SELECT * FROM profile WHERE id = 1').one() as unknown as Profile;
+    return {
+      ok: true,
+      profile: sql.exec('SELECT * FROM profile WHERE id = 1').one() as unknown as Profile,
+    };
   }
 
   async updateProfile(patch: Record<string, unknown>, by_chat_id?: string): Promise<Profile> {
