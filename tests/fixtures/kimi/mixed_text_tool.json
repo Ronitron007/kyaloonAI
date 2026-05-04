@@ -1,0 +1,21 @@
+{
+  "result": {
+    "choices": [{
+      "finish_reason": "tool_calls",
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Let me search for that.",
+        "reasoning_content": "User wants creatine. I should search.",
+        "tool_calls": [{
+          "id": "functions.search_products:0",
+          "type": "function",
+          "index": 0,
+          "function": { "name": "search_products", "arguments": "{\"category\":\"creatine\",\"limit\":5}" }
+        }]
+      }
+    }],
+    "usage": { "prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150, "prompt_tokens_details": { "cached_tokens": 0 } }
+  },
+  "success": true
+}

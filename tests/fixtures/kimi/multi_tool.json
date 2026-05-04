@@ -1,0 +1,29 @@
+{
+  "result": {
+    "choices": [{
+      "finish_reason": "tool_calls",
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "reasoning_content": "I need both state and profile.",
+        "tool_calls": [
+          {
+            "id": "functions.get_chat_state:0",
+            "type": "function",
+            "index": 0,
+            "function": { "name": "get_chat_state", "arguments": "{}" }
+          },
+          {
+            "id": "functions.get_user_profile:1",
+            "type": "function",
+            "index": 1,
+            "function": { "name": "get_user_profile", "arguments": "{}" }
+          }
+        ]
+      }
+    }],
+    "usage": { "prompt_tokens": 80, "completion_tokens": 30, "total_tokens": 110, "prompt_tokens_details": { "cached_tokens": 0 } }
+  },
+  "success": true
+}
