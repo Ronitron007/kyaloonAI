@@ -68,4 +68,14 @@ export function toOpenAITools(specs: ToolSpec[]): OpenAITool[] {
   }));
 }
 
-// toOpenAI + fromOpenAI + stringifyToolResultContent are implemented in later tasks.
+/**
+ * Flattens tool_result content blocks into a single OpenAI role:'tool' content string.
+ * Per spec §4.4 (L7): text -> text, else JSON.stringify(block), joined by '\n'.
+ */
+export function stringifyToolResultContent(content: ContentBlock[]): string {
+  return content
+    .map((block) => (block.type === 'text' ? block.text : JSON.stringify(block)))
+    .join('\n');
+}
+
+// toOpenAI + fromOpenAI are implemented in later tasks.
