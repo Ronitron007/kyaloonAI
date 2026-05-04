@@ -1,8 +1,29 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { dispatchInternalTool, runTurn, type DispatchCtx } from '../../src/llm/tool_loop';
 import type { ToolUseBlock } from '../../src/llm/translator';
 import type { ServerFrame } from '../../src/wire/frames';
+
+function fakeStreamFromChunks(chunks: string[]): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(enc.encode(`data: ${chunk}\n\n`));
+      }
+      controller.enqueue(enc.encode('data: [DONE]\n\n'));
+      controller.close();
+    },
+  });
+}
+
+function captureSend(server: WebSocket, out: ServerFrame[]): void {
+  const orig = server.send.bind(server);
+  server.send = ((msg: string | ArrayBuffer | ArrayBufferView) => {
+    if (typeof msg === 'string') out.push(JSON.parse(msg) as ServerFrame);
+    return orig(msg);
+  }) as typeof server.send;
+}
 
 describe('dispatchInternalTool', () => {
   it('routes get_chat_state to local SQL', async () => {
@@ -132,11 +153,7 @@ describe('runTurn — error envelope', () => {
       server.serializeAttachment({ user_id: 'u', chat_id: 'rt-missing-trigger' });
 
       const out: ServerFrame[] = [];
-      const orig = server.send.bind(server);
-      server.send = ((msg: string | ArrayBuffer | ArrayBufferView) => {
-        if (typeof msg === 'string') out.push(JSON.parse(msg) as ServerFrame);
-        return orig(msg);
-      }) as typeof server.send;
+      captureSend(server, out);
 
       await runTurn(ctx, env, 'nonexistent-turn-id', 'u', 'rt-missing-trigger', 'turn');
 
@@ -156,39 +173,222 @@ describe('runTurn — error envelope', () => {
     });
   });
 
-  it('emits turn_begin + turn_end for an existing trigger when the loop stub succeeds', async () => {
-    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('rt-existing-trigger'));
+});
+
+describe('runTurn — iteration body', () => {
+  it('pure text response: 1 iteration, persists assistant row, emits turn_end', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-text'));
     await runInDurableObject(stub, async (_instance, ctx) => {
       const now = Date.now();
       ctx.storage.sql.exec(
         `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
-         VALUES (1, 'rt-existing-trigger', 'u', '{}', ?, ?)`,
+         VALUES (1, 'iter-text', 'u', '{}', ?, ?)`,
         now,
         now,
       );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
       ctx.storage.sql.exec(
         `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
-         VALUES (1, 'user', ?, ?, 'trigger-1')`,
-        JSON.stringify([{ type: 'text', text: 'hello' }]),
+         VALUES (1, 'user', ?, ?, 'tt')`,
+        JSON.stringify([{ type: 'text', text: 'hi' }]),
         now,
       );
+
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => fakeStreamFromChunks([
+        JSON.stringify({
+          choices: [{
+            delta: { role: 'assistant', content: 'hello back', reasoning_content: 'rsn' },
+            finish_reason: 'stop',
+            index: 0,
+          }],
+        }),
+      ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+
       const { 1: server } = new WebSocketPair();
       ctx.acceptWebSocket(server);
-      server.serializeAttachment({ user_id: 'u', chat_id: 'rt-existing-trigger' });
+      server.serializeAttachment({ user_id: 'u', chat_id: 'iter-text' });
 
       const out: ServerFrame[] = [];
-      const orig = server.send.bind(server);
-      server.send = ((msg: string | ArrayBuffer | ArrayBufferView) => {
-        if (typeof msg === 'string') out.push(JSON.parse(msg) as ServerFrame);
-        return orig(msg);
-      }) as typeof server.send;
+      captureSend(server, out);
 
-      await runTurn(ctx, env, 'trigger-1', 'u', 'rt-existing-trigger', 'turn');
+      await runTurn(ctx, env, 'tt', 'u', 'iter-text', 'turn');
 
-      expect(out).toEqual([
-        { type: 'turn_begin', turn_id: 'trigger-1', seq: 1 },
-        { type: 'turn_end', turn_id: 'trigger-1', seq: 1 },
-      ]);
+      expect(aiSpy).toHaveBeenCalledTimes(1);
+      const rows = ctx.storage.sql.exec(
+        "SELECT seq, role, turn_id, content_json FROM messages WHERE role='assistant' ORDER BY seq",
+      ).toArray();
+      expect(rows).toHaveLength(1);
+      expect(Number(rows[0]!['seq'])).toBe(2);
+      expect(rows[0]!['turn_id']).toBeNull();
+      const blocks = JSON.parse(String(rows[0]!['content_json'])) as Array<{ type: string; text?: string }>;
+      expect(blocks.some((block) => block.type === 'text' && block.text === 'hello back')).toBe(true);
+      expect(out.some((frame) => frame.type === 'turn_end' && frame.seq === 2)).toBe(true);
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('pure internal tool: dispatches + iterates; pure-text on iter 2 ends turn', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-internal'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-internal', 'u2', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u2')).getProfile('u2');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't-int')`,
+        JSON.stringify([{ type: 'text', text: 'check state' }]),
+        now,
+      );
+
+      let callCount = 0;
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          return fakeStreamFromChunks([
+            JSON.stringify({
+              choices: [{
+                delta: {
+                  role: 'assistant',
+                  content: null,
+                  reasoning_content: null,
+                  tool_calls: [{
+                    id: 'tu1',
+                    type: 'function',
+                    index: 0,
+                    function: { name: 'get_chat_state', arguments: '{}' },
+                  }],
+                },
+                finish_reason: 'tool_calls',
+                index: 0,
+              }],
+            }),
+          ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+        }
+        return fakeStreamFromChunks([
+          JSON.stringify({
+            choices: [{
+              delta: { role: 'assistant', content: 'state read', reasoning_content: null },
+              finish_reason: 'stop',
+              index: 0,
+            }],
+          }),
+        ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u2', chat_id: 'iter-internal' });
+
+      await runTurn(ctx, env, 't-int', 'u2', 'iter-internal', 'turn');
+
+      expect(aiSpy).toHaveBeenCalledTimes(2);
+      const rows = ctx.storage.sql.exec(
+        'SELECT seq, role, content_json FROM messages ORDER BY seq',
+      ).toArray();
+      expect(rows).toHaveLength(4);
+      expect(rows[1]!['role']).toBe('assistant');
+      expect(rows[2]!['role']).toBe('user');
+      expect(rows[3]!['role']).toBe('assistant');
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('5-iter cap: emits error{iteration_cap_reached} + turn_end', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-cap'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-cap', 'u3', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u3')).getProfile('u3');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't-cap')`,
+        JSON.stringify([{ type: 'text', text: 'spin' }]),
+        now,
+      );
+
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => fakeStreamFromChunks([
+        JSON.stringify({
+          choices: [{
+            delta: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [{
+                id: 'tu',
+                type: 'function',
+                index: 0,
+                function: { name: 'get_chat_state', arguments: '{}' },
+              }],
+            },
+            finish_reason: 'tool_calls',
+            index: 0,
+          }],
+        }),
+      ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u3', chat_id: 'iter-cap' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      await runTurn(ctx, env, 't-cap', 'u3', 'iter-cap', 'turn');
+
+      expect(aiSpy).toHaveBeenCalledTimes(5);
+      const errorFrame = frames.find((frame) => frame.type === 'error');
+      expect(errorFrame).toMatchObject({ code: 'iteration_cap_reached' });
+      expect(frames.filter((frame) => frame.type === 'turn_end')).toHaveLength(1);
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('env.AI.run throws -> emits error{llm_unavailable} + turn_end', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-throw'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-throw', 'u4', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u4')).getProfile('u4');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't-throw')`,
+        JSON.stringify([{ type: 'text', text: 'hi' }]),
+        now,
+      );
+
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        throw new Error('ECONNRESET: socket hang up');
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u4', chat_id: 'iter-throw' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      await runTurn(ctx, env, 't-throw', 'u4', 'iter-throw', 'turn');
+
+      const errorFrame = frames.find((frame) => frame.type === 'error');
+      expect(errorFrame).toMatchObject({ code: 'llm_unavailable' });
+      expect(frames.filter((frame) => frame.type === 'turn_end')).toHaveLength(1);
+
+      aiSpy.mockRestore();
     });
   });
 });
