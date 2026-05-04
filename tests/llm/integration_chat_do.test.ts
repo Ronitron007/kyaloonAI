@@ -266,3 +266,80 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
     });
   });
 });
+
+describe('Mid-stream disconnect — resume replay matches dropped frames', () => {
+  it('emits all frames at iterSeq after WS closes; resume replays at same seq', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('disconnect-1'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'disconnect-1', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
+
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        const enc = new TextEncoder();
+        const chunks = [
+          JSON.stringify({ choices: [{ delta: { role: 'assistant', reasoning_content: 'r1' }, finish_reason: null, index: 0 }] }),
+          JSON.stringify({ choices: [{ delta: { reasoning_content: ' r2' }, finish_reason: null, index: 0 }] }),
+          JSON.stringify({ choices: [{ delta: { content: 'hello' }, finish_reason: null, index: 0 }] }),
+          JSON.stringify({ choices: [{ delta: { content: ' world' }, finish_reason: null, index: 0 }] }),
+          JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop', index: 0 }] }),
+        ];
+        return new ReadableStream<Uint8Array>({
+          async start(controller) {
+            for (const chunk of chunks) {
+              controller.enqueue(enc.encode(`data: ${chunk}\n\n`));
+              await new Promise((resolve) => setTimeout(resolve, 5));
+            }
+            controller.enqueue(enc.encode('data: [DONE]\n\n'));
+            controller.close();
+          },
+        }) as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'disconnect-1' });
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'td1',
+        content: [{ type: 'text', text: 'ping' }],
+      }));
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      server.close(1000, 'test disconnect');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      const asstRow = ctx.storage.sql.exec(
+        "SELECT seq, content_json FROM messages WHERE role='assistant' ORDER BY seq DESC LIMIT 1",
+      ).one();
+      const blocks = JSON.parse(String(asstRow['content_json'])) as Array<Record<string, unknown>>;
+      expect(blocks).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: 'thinking', thinking: 'r1 r2' }),
+        expect.objectContaining({ type: 'text', text: 'hello world' }),
+      ]));
+      expect(Number(asstRow['seq'])).toBe(2);
+
+      const { 1: server2 } = new WebSocketPair();
+      ctx.acceptWebSocket(server2);
+      server2.serializeAttachment({ user_id: 'u', chat_id: 'disconnect-1' });
+      const replayed: ServerFrame[] = [];
+      captureSend(server2, replayed);
+
+      await instance.webSocketMessage(server2, JSON.stringify({ type: 'resume', last_seq: 1 }));
+
+      const replayedBlockEnds = replayed.filter((frame) => frame.type === 'block_end');
+      expect(replayedBlockEnds.length).toBeGreaterThan(0);
+      for (const frame of replayedBlockEnds) {
+        expect(frame.seq).toBe(2);
+      }
+
+      aiSpy.mockRestore();
+    });
+  });
+});
