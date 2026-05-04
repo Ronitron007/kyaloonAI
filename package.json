@@ -9,6 +9,7 @@
     "types": "wrangler types",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:integration": "VITEST_PROJECT=integration vitest run",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate"
   },
