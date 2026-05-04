@@ -179,13 +179,18 @@ export class ChatDO extends DurableObject<Env> {
     _ws: WebSocket,
     frame: Extract<ClientFrame, { type: 'tool_result' }>,
   ): Promise<void> {
-    this.ctx.storage.sql.exec(
+    const inserted = this.ctx.storage.sql.exec(
       `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
        VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0) + 1, 'user', ?, ?, ?)
-       ON CONFLICT(turn_id) DO NOTHING`,
+       ON CONFLICT(turn_id) DO NOTHING
+       RETURNING seq`,
       JSON.stringify(frame.content), Date.now(), frame.turn_id,
-    );
+    ).toArray();
+    if (inserted.length === 0) return;
+
     // No broadcast, no chat_meta update — tool_result is part of an in-flight
     // turn (Plan 3) and shouldn't show as the user's "last activity".
+    // Plan 3 runTurn trigger is wired in a later task; RETURNING lets that
+    // path skip duplicate client retries.
   }
 }
