@@ -1,11 +1,19 @@
 import { DurableObject } from 'cloudflare:workers';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
+import type { ThinkingStrategy } from '../llm/translator';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 
 interface WsAttachment {
   user_id: string;
   chat_id: string;
+  thinking_strategy?: ThinkingStrategy;
+}
+
+function parseThinkingStrategy(value: string | null): ThinkingStrategy | undefined {
+  return value === 'none' || value === 'last' || value === 'turn' || value === 'all'
+    ? value
+    : undefined;
 }
 
 export class ChatDO extends DurableObject<Env> {
@@ -26,10 +34,15 @@ export class ChatDO extends DurableObject<Env> {
     if (!userId || !chatId) {
       return new Response('missing user_id or chat_id', { status: 400 });
     }
+    const thinkingStrategy = parseThinkingStrategy(url.searchParams.get('thinking_strategy'));
 
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ user_id: userId, chat_id: chatId } satisfies WsAttachment);
+    server.serializeAttachment({
+      user_id: userId,
+      chat_id: chatId,
+      ...(thinkingStrategy !== undefined ? { thinking_strategy: thinkingStrategy } : {}),
+    } satisfies WsAttachment);
 
     // Lazy chat_meta init — single atomic INSERT OR IGNORE.
     const now = Date.now();
