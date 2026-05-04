@@ -1,12 +1,19 @@
 // KYA-76 — runTurn orchestrator + dispatchInternalTool.
-// runTurn lands in later tasks; this file currently owns internal tool dispatch.
 
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/durable-sqlite';
+import { messages } from '../database/schemas/chat';
 import { getChatState, updateChatState } from '../internal_tools/chat_state';
 import { lookupSafety, lookupSupplementFacts } from '../internal_tools/rag';
 import { recommendCategoriesFromGoals } from '../internal_tools/recommend';
 import { getUserProfile, updateUserProfile } from '../internal_tools/user_profile';
-import type { ToolUseBlock } from './translator';
+import { maybePromotePending, type TriggerRow } from './confirmation';
+import { classifyLLMError } from './errors';
+import { createSink, type StreamSink } from './stream';
 import { isInternalTool } from './tool_specs';
+import type { ThinkingStrategy, ToolUseBlock } from './translator';
+
+export const ITERATION_CAP = 5;
 
 export interface DispatchCtx {
   env: Env;
@@ -20,6 +27,85 @@ export interface DispatchCtx {
 export type ToolDispatchResult =
   | { ok: true; tool_use_id: string; result: object | string }
   | { ok: false; tool_use_id: string; error: string };
+
+export async function runTurn(
+  ctx: DurableObjectState,
+  env: Env,
+  triggerTurnId: string,
+  user_id: string,
+  chat_id: string,
+  thinkingStrategy: ThinkingStrategy,
+): Promise<void> {
+  const db = drizzle(ctx.storage);
+  const sql = ctx.storage.sql;
+  const sink = createSink(ctx);
+
+  try {
+    const triggerRow = db
+      .select({
+        seq: messages.seq,
+        role: messages.role,
+        content_json: messages.content_json,
+      })
+      .from(messages)
+      .where(eq(messages.turn_id, triggerTurnId))
+      .limit(1)
+      .all()[0];
+    if (triggerRow === undefined) {
+      throw new Error(`runTurn: trigger turn_id ${triggerTurnId} not found in messages`);
+    }
+
+    const triggerSeq = triggerRow.seq;
+    sink.emit({ type: 'turn_begin', turn_id: triggerTurnId, seq: triggerSeq });
+
+    await maybePromotePending(ctx, env, triggerRow satisfies TriggerRow, user_id, chat_id);
+
+    await runIterationLoop(
+      ctx,
+      env,
+      sink,
+      triggerTurnId,
+      triggerSeq,
+      user_id,
+      chat_id,
+      thinkingStrategy,
+    );
+
+    sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: maxSeq(sql) });
+  } catch (err) {
+    const code = classifyLLMError(err);
+    const message = err instanceof Error ? err.message : String(err);
+    sink.emit({ type: 'error', code, message, turn_id: triggerTurnId });
+    sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: maxSeq(sql) });
+
+    console.log(JSON.stringify({
+      event: 'turn_failed',
+      chat_id,
+      user_id,
+      turn_id: triggerTurnId,
+      error_code: code,
+      error: message,
+      stack: err instanceof Error ? err.stack : undefined,
+    }));
+  }
+}
+
+function maxSeq(sql: DurableObjectStorage['sql']): number {
+  return Number(sql.exec('SELECT COALESCE(MAX(seq),0) AS s FROM messages').one()['s'] ?? 0);
+}
+
+async function runIterationLoop(
+  _ctx: DurableObjectState,
+  _env: Env,
+  _sink: StreamSink,
+  _triggerTurnId: string,
+  _triggerSeq: number,
+  _user_id: string,
+  _chat_id: string,
+  _thinkingStrategy: ThinkingStrategy,
+): Promise<void> {
+  // Task 26 fills this body with pre-reserved seq and model/tool iteration.
+}
 
 function recordInput(input: object): Record<string, unknown> {
   return input as Record<string, unknown>;
