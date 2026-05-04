@@ -18,6 +18,7 @@ export type OpenAITextPart = { type: 'text'; text: string };
 export type OpenAIToolCall = {
   id: string;
   type: 'function';
+  index?: number;
   function: { name: string; arguments: string };
 };
 
@@ -78,4 +79,45 @@ export function stringifyToolResultContent(content: ContentBlock[]): string {
     .join('\n');
 }
 
-// toOpenAI + fromOpenAI are implemented in later tasks.
+/**
+ * Convert one assistant message's OpenAI-shape response into our ContentBlock[].
+ * Order: thinking -> text -> tool_use(s). Per spec §4.3.
+ */
+export function fromOpenAI(response: OpenAIResponse): ContentBlock[] {
+  const out: ContentBlock[] = [];
+  const message = response.message;
+
+  if (message.reasoning_content != null && message.reasoning_content.length > 0) {
+    out.push({ type: 'thinking', thinking: message.reasoning_content });
+  }
+
+  if (message.content != null && message.content.length > 0) {
+    out.push({ type: 'text', text: message.content });
+  }
+
+  if (message.tool_calls != null) {
+    for (const toolCall of message.tool_calls) {
+      let input: object = {};
+      try {
+        input = JSON.parse(toolCall.function.arguments) as object;
+      } catch (err) {
+        console.log(JSON.stringify({
+          event: 'tool_args_parse_error',
+          tool: toolCall.function.name,
+          args_raw: toolCall.function.arguments,
+          error: err instanceof Error ? err.message : String(err),
+        }));
+      }
+      out.push({
+        type: 'tool_use',
+        id: toolCall.id,
+        name: toolCall.function.name,
+        input,
+      });
+    }
+  }
+
+  return out;
+}
+
+// toOpenAI is implemented in a later task.
