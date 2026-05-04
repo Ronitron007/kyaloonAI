@@ -1,6 +1,30 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { createSink } from '../../src/llm/stream';
+import { consumeStream, createSink, type StreamSink } from '../../src/llm/stream';
+import type { ServerFrame } from '../../src/wire/frames';
+
+function streamFromText(text: string): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(enc.encode(text));
+      controller.close();
+    },
+  });
+}
+
+class FakeSink implements StreamSink {
+  iterSeq = 100;
+  frames: ServerFrame[] = [];
+
+  emit(frame: ServerFrame): void {
+    this.frames.push(frame);
+  }
+
+  setIterSeq(seq: number): void {
+    this.iterSeq = seq;
+  }
+}
 
 describe('createSink', () => {
   it('emits to all attached open WebSockets', async () => {
@@ -58,5 +82,85 @@ describe('createSink', () => {
       sink.setIterSeq(1);
       sink.emit({ type: 'turn_end', turn_id: 't', seq: 1 });
     });
+  });
+});
+
+describe('consumeStream', () => {
+  it('text streamed: emits delta frames + final block_end at iterSeq', async () => {
+    const sink = new FakeSink();
+    const text = [
+      `data: {"choices":[{"delta":{"role":"assistant","reasoning_content":"Thinking "},"finish_reason":null,"index":0}]}`,
+      `data: {"choices":[{"delta":{"reasoning_content":"done."},"finish_reason":null,"index":0}]}`,
+      `data: {"choices":[{"delta":{"content":"hello "},"finish_reason":null,"index":0}]}`,
+      `data: {"choices":[{"delta":{"content":"world"},"finish_reason":"stop","index":0}]}`,
+      `data: [DONE]`,
+    ].join('\n\n') + '\n\n';
+
+    const blocks = await consumeStream(streamFromText(text), sink, { iterSeq: 100 });
+
+    const deltas = sink.frames.filter((frame) => frame.type === 'delta');
+    const blockEnds = sink.frames.filter((frame) => frame.type === 'block_end');
+    expect(deltas.length).toBeGreaterThan(0);
+    expect(blockEnds.length).toBeGreaterThanOrEqual(1);
+    for (const frame of [...deltas, ...blockEnds]) {
+      expect(frame.seq).toBe(100);
+    }
+    expect(sink.frames.filter((frame) => frame.type === 'tool_use')).toHaveLength(0);
+    expect(blocks).toEqual([
+      { type: 'thinking', thinking: 'Thinking done.' },
+      { type: 'text', text: 'hello world' },
+    ]);
+  });
+
+  it('tool_call streamed: assembles partial JSON, emits no tool_use frame', async () => {
+    const sink = new FakeSink();
+    sink.setIterSeq(200);
+    const text = [
+      `data: {"choices":[{"delta":{"role":"assistant","content":"","tool_calls":[{"id":"functions.search_products:0","type":"function","index":0,"function":{"name":"search_products","arguments":""}}]},"finish_reason":null,"index":0}]}`,
+      `data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"{\\"category\\":\\"creatine\\""},"index":0,"type":"function"}]},"finish_reason":null,"index":0}]}`,
+      `data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":",\\"max_price\\":30,\\"limit\\":5}"},"index":0,"type":"function"}]},"finish_reason":null,"index":0}]}`,
+      `data: {"choices":[{"delta":{},"finish_reason":"tool_calls","index":0}]}`,
+      `data: [DONE]`,
+    ].join('\n\n') + '\n\n';
+
+    const blocks = await consumeStream(streamFromText(text), sink, { iterSeq: 200 });
+
+    expect(sink.frames.filter((frame) => frame.type === 'tool_use')).toHaveLength(0);
+    expect(blocks).toEqual([{
+      type: 'tool_use',
+      id: 'functions.search_products:0',
+      name: 'search_products',
+      input: { category: 'creatine', max_price: 30, limit: 5 },
+    }]);
+  });
+
+  it('handles invalid JSON in args by setting input={} and logging', async () => {
+    const sink = new FakeSink();
+    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const broken = [
+      `data: {"choices":[{"delta":{"role":"assistant","content":"","tool_calls":[{"id":"functions.x:0","type":"function","index":0,"function":{"name":"x","arguments":""}}]},"finish_reason":null,"index":0}]}`,
+      `data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"{not_json"},"index":0,"type":"function"}]},"finish_reason":null,"index":0}]}`,
+      `data: {"choices":[{"delta":{},"finish_reason":"tool_calls","index":0}]}`,
+      `data: [DONE]`,
+    ].join('\n\n') + '\n\n';
+
+    const blocks = await consumeStream(streamFromText(broken), sink, { iterSeq: 300 });
+
+    expect(blocks).toEqual([{ type: 'tool_use', id: 'functions.x:0', name: 'x', input: {} }]);
+    expect(consoleSpy).toHaveBeenCalled();
+    consoleSpy.mockRestore();
+  });
+
+  it('skips Workers AI accounting line + [DONE] terminator', async () => {
+    const sink = new FakeSink();
+    const text = [
+      `data: {"choices":[{"delta":{"role":"assistant","content":"hi","tool_calls":null},"finish_reason":"stop","index":0}]}`,
+      `data: {"response":"","usage":{"prompt_tokens":10,"completion_tokens":1,"total_tokens":11}}`,
+      `data: [DONE]`,
+    ].join('\n\n') + '\n\n';
+
+    const blocks = await consumeStream(streamFromText(text), sink, { iterSeq: 1 });
+
+    expect(blocks).toEqual([{ type: 'text', text: 'hi' }]);
   });
 });
