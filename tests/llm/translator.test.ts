@@ -1,11 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   fromOpenAI,
+  toOpenAI,
   toOpenAITools,
   stringifyToolResultContent,
   type ContentBlock,
+  type OpenAIMessage,
   type OpenAIResponse,
 } from '../../src/llm/translator';
+import type { Message } from '../../src/database/schemas/chat';
 import { TOOL_SPECS } from '../../src/llm/tool_specs';
 import mixedFixture from '../fixtures/kimi/mixed_text_tool.json';
 import multiToolFixture from '../fixtures/kimi/multi_tool.json';
@@ -13,6 +16,82 @@ import reasoningOnlyFixture from '../fixtures/kimi/reasoning_only.json';
 
 function asOpenAIMessage(message: unknown): OpenAIResponse['message'] {
   return message as OpenAIResponse['message'];
+}
+
+function persistedMessage(
+  seq: number,
+  role: 'user' | 'assistant',
+  content: ContentBlock[],
+  turnId: string | null = null,
+): Message {
+  return {
+    id: seq,
+    seq,
+    role,
+    content_json: JSON.stringify(content),
+    created_at: 1_714_800_000_000 + seq,
+    turn_id: turnId,
+  };
+}
+
+function persistedAssistant(seq: number, content: ContentBlock[]): Message {
+  return persistedMessage(seq, 'assistant', content);
+}
+
+function persistedUserText(seq: number, text: string, turnId: string | null = null): Message {
+  return persistedMessage(seq, 'user', [{ type: 'text', text }], turnId);
+}
+
+function persistedToolResult(seq: number, toolUseId: string, resultText: string): Message {
+  return persistedMessage(seq, 'user', [{
+    type: 'tool_result',
+    tool_use_id: toolUseId,
+    content: [{ type: 'text', text: resultText }],
+  }]);
+}
+
+const EMPTY_STATE: Record<string, unknown> = {
+  primary_goal: null,
+  secondary_goals: [],
+  category_in_focus: null,
+  budget_min: null,
+  budget_max: null,
+  constraints: {},
+  asked_questions: [],
+  shown_product_ids: [],
+  pending_profile_updates: {},
+  scratch_notes: '',
+};
+
+const EMPTY_PROFILE: Record<string, unknown> = {
+  age: null,
+  gender: null,
+  height_cm: null,
+  weight_kg: null,
+  dietary_preferences: [],
+  allergies: [],
+  activity_level: null,
+  health_conditions: [],
+  medications: [],
+  ailments: [],
+  currently_taking: [],
+  ever_tried: [],
+  preferred_forms: [],
+  long_term_goals: [],
+  typical_budget_min: null,
+  typical_budget_max: null,
+  preferred_brands: [],
+  avoided_brands: [],
+  last_updated_at: null,
+  last_updated_by: null,
+};
+
+function assistantMessages(messages: OpenAIMessage[]): Extract<OpenAIMessage, { role: 'assistant' }>[] {
+  return messages.filter((message) => message.role === 'assistant');
+}
+
+function userMessages(messages: OpenAIMessage[]): Extract<OpenAIMessage, { role: 'user' }>[] {
+  return messages.filter((message) => message.role === 'user');
 }
 
 describe('toOpenAITools', () => {
@@ -173,5 +252,181 @@ describe('fromOpenAI', () => {
     });
 
     expect(blocks).toEqual([]);
+  });
+});
+
+describe('toOpenAI', () => {
+  it('places system prompt first', () => {
+    const out = toOpenAI({
+      history: [persistedUserText(1, 'hello', 't1')],
+      currentTurnSeqAnchor: 1,
+      systemPrompt: 'YOU ARE',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'turn',
+    });
+
+    expect(out[0]).toEqual({ role: 'system', content: 'YOU ARE' });
+  });
+
+  it('user_msg with text becomes role:"user" with state block appended', () => {
+    const out = toOpenAI({
+      history: [persistedUserText(1, 'hi', 't1')],
+      currentTurnSeqAnchor: 1,
+      systemPrompt: 's',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'all',
+    });
+
+    const last = out[out.length - 1]!;
+    expect(last.role).toBe('user');
+    expect(Array.isArray(last.content)).toBe(true);
+    const parts = last.content as Array<{ type: 'text'; text: string }>;
+    expect(parts[0]).toEqual({ type: 'text', text: 'hi' });
+    expect(parts[parts.length - 1]!.text.startsWith('<state>')).toBe(true);
+  });
+
+  it('assistant message becomes role:"assistant" with content + tool_calls', () => {
+    const blocks: ContentBlock[] = [
+      { type: 'thinking', thinking: 'r' },
+      { type: 'text', text: 'response' },
+      { type: 'tool_use', id: 'tu_1', name: 'search_products', input: { category: 'creatine' } },
+    ];
+    const out = toOpenAI({
+      history: [
+        persistedUserText(1, 'q', 't1'),
+        persistedAssistant(2, blocks),
+      ],
+      currentTurnSeqAnchor: 1,
+      systemPrompt: 's',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'all',
+    });
+
+    const assistant = assistantMessages(out)[0]!;
+    expect(assistant.content).toBe('response');
+    expect(assistant.reasoning_content).toBe('r');
+    expect(assistant.tool_calls).toHaveLength(1);
+    expect(assistant.tool_calls![0]!.id).toBe('tu_1');
+    expect(assistant.tool_calls![0]!.function.name).toBe('search_products');
+    expect(assistant.tool_calls![0]!.function.arguments).toBe(JSON.stringify({ category: 'creatine' }));
+  });
+
+  it('tool_result row becomes role:"tool" with tool_call_id', () => {
+    const out = toOpenAI({
+      history: [
+        persistedUserText(1, 'q', 't1'),
+        persistedAssistant(2, [{ type: 'tool_use', id: 'tu_1', name: 'get_chat_state', input: {} }]),
+        persistedToolResult(3, 'tu_1', 'OK'),
+      ],
+      currentTurnSeqAnchor: 1,
+      systemPrompt: 's',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'turn',
+    });
+
+    const tool = out.find((message) => message.role === 'tool');
+    expect(tool).toEqual({ role: 'tool', tool_call_id: 'tu_1', content: 'OK' });
+  });
+
+  it('strategy="none" drops all thinking', () => {
+    const out = toOpenAI({
+      history: [
+        persistedUserText(1, 'q', 't1'),
+        persistedAssistant(2, [{ type: 'thinking', thinking: 'r1' }, { type: 'text', text: 'a1' }]),
+        persistedUserText(3, 'q2', 't2'),
+        persistedAssistant(4, [{ type: 'thinking', thinking: 'r2' }, { type: 'text', text: 'a2' }]),
+      ],
+      currentTurnSeqAnchor: 3,
+      systemPrompt: 's',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'none',
+    });
+
+    for (const message of assistantMessages(out)) {
+      expect(message.reasoning_content).toBeUndefined();
+    }
+  });
+
+  it('strategy="last" keeps thinking only on last assistant', () => {
+    const out = toOpenAI({
+      history: [
+        persistedUserText(1, 'q', 't1'),
+        persistedAssistant(2, [{ type: 'thinking', thinking: 'r1' }, { type: 'text', text: 'a1' }]),
+        persistedUserText(3, 'q2', 't2'),
+        persistedAssistant(4, [{ type: 'thinking', thinking: 'r2' }, { type: 'text', text: 'a2' }]),
+      ],
+      currentTurnSeqAnchor: 3,
+      systemPrompt: 's',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'last',
+    });
+
+    const assistants = assistantMessages(out);
+    expect(assistants[0]!.reasoning_content).toBeUndefined();
+    expect(assistants[1]!.reasoning_content).toBe('r2');
+  });
+
+  it('strategy="turn" keeps thinking only on assistants with seq > anchor', () => {
+    const out = toOpenAI({
+      history: [
+        persistedUserText(1, 'q1', 't1'),
+        persistedAssistant(2, [{ type: 'thinking', thinking: 'r1' }, { type: 'text', text: 'a1' }]),
+        persistedUserText(3, 'q2', 't2'),
+        persistedAssistant(4, [{ type: 'thinking', thinking: 'r2' }, { type: 'text', text: 'a2' }]),
+      ],
+      currentTurnSeqAnchor: 3,
+      systemPrompt: 's',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'turn',
+    });
+
+    const assistants = assistantMessages(out);
+    expect(assistants[0]!.reasoning_content).toBeUndefined();
+    expect(assistants[1]!.reasoning_content).toBe('r2');
+  });
+
+  it('state block lands on last role:"user" message, not on role:"tool"', () => {
+    const out = toOpenAI({
+      history: [
+        persistedUserText(1, 'q1', 't1'),
+        persistedAssistant(2, [{ type: 'tool_use', id: 'tu_1', name: 'get_chat_state', input: {} }]),
+        persistedToolResult(3, 'tu_1', 'OK'),
+      ],
+      currentTurnSeqAnchor: 3,
+      systemPrompt: 's',
+      state: { ...EMPTY_STATE, primary_goal: 'energy' },
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'turn',
+    });
+
+    const user = userMessages(out)[0]!;
+    const parts = user.content as Array<{ type: 'text'; text: string }>;
+    expect(parts[parts.length - 1]!.text).toMatch(/<state>/);
+    expect(parts[parts.length - 1]!.text).toMatch(/"primary_goal": "energy"/);
+    const tool = out.find((message) => message.role === 'tool')!;
+    expect(tool.content).toBe('OK');
+  });
+
+  it('fallback appends synthetic role:"user" with state block when none present', () => {
+    const out = toOpenAI({
+      history: [],
+      currentTurnSeqAnchor: 0,
+      systemPrompt: 's',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'turn',
+    });
+
+    expect(out).toHaveLength(2);
+    expect(out[1]!.role).toBe('user');
+    const parts = out[1]!.content as Array<{ type: 'text'; text: string }>;
+    expect(parts[0]!.text).toMatch(/<state>/);
   });
 });

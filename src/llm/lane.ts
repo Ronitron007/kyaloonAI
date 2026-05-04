@@ -4,7 +4,7 @@
 export const LANE_SIGNAL_CUTOFF = 3;
 export type Lane = 'novice' | 'narrowing' | 'search';
 
-interface ChatStateLike {
+export interface ChatStateLike {
   category_in_focus: string | null;
   budget_min: number | null;
   budget_max: number | null;
