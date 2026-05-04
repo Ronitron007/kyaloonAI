@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
+import { runTurn } from '../llm/tool_loop';
 import type { ThinkingStrategy } from '../llm/translator';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 
@@ -71,6 +72,12 @@ export class ChatDO extends DurableObject<Env> {
 
   async webSocketError(_ws: WebSocket, err: unknown): Promise<void> {
     console.error('ws_error', { err: err instanceof Error ? err.message : String(err) });
+  }
+
+  private resolveThinkingStrategy(att: WsAttachment): ThinkingStrategy {
+    return att.thinking_strategy
+      ?? parseThinkingStrategy(this.env.THINKING_PRESERVATION_STRATEGY)
+      ?? 'turn';
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
@@ -170,6 +177,17 @@ export class ChatDO extends DurableObject<Env> {
         peer.send(out);
       }
     }
+
+    const att = ws.deserializeAttachment() as WsAttachment;
+    const thinkingStrategy = this.resolveThinkingStrategy(att);
+    this.ctx.waitUntil(runTurn(
+      this.ctx,
+      this.env,
+      frame.turn_id,
+      user_id,
+      chat_id,
+      thinkingStrategy,
+    ));
   }
 
   private async handleRenderAck(
@@ -189,7 +207,7 @@ export class ChatDO extends DurableObject<Env> {
   }
 
   private async handleToolResult(
-    _ws: WebSocket,
+    ws: WebSocket,
     frame: Extract<ClientFrame, { type: 'tool_result' }>,
   ): Promise<void> {
     const inserted = this.ctx.storage.sql.exec(
@@ -201,9 +219,15 @@ export class ChatDO extends DurableObject<Env> {
     ).toArray();
     if (inserted.length === 0) return;
 
-    // No broadcast, no chat_meta update — tool_result is part of an in-flight
-    // turn (Plan 3) and shouldn't show as the user's "last activity".
-    // Plan 3 runTurn trigger is wired in a later task; RETURNING lets that
-    // path skip duplicate client retries.
+    const att = ws.deserializeAttachment() as WsAttachment;
+    const thinkingStrategy = this.resolveThinkingStrategy(att);
+    this.ctx.waitUntil(runTurn(
+      this.ctx,
+      this.env,
+      frame.turn_id,
+      att.user_id,
+      att.chat_id,
+      thinkingStrategy,
+    ));
   }
 }

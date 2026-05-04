@@ -1,5 +1,27 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
+import type { ServerFrame } from '../../src/wire/frames';
+
+function fakeKimiStream(text: string): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(enc.encode(`data: ${JSON.stringify({
+        choices: [{ delta: { role: 'assistant', content: text }, finish_reason: 'stop', index: 0 }],
+      })}\n\n`));
+      controller.enqueue(enc.encode('data: [DONE]\n\n'));
+      controller.close();
+    },
+  });
+}
+
+function captureSend(server: WebSocket, out: ServerFrame[]): void {
+  const orig = server.send.bind(server);
+  server.send = ((msg: string | ArrayBuffer | ArrayBufferView) => {
+    if (typeof msg === 'string') out.push(JSON.parse(msg) as ServerFrame);
+    return orig(msg);
+  }) as typeof server.send;
+}
 
 describe('ChatDO idempotency', () => {
   it('handleToolResult dedup: second insert with same turn_id is no-op', async () => {
@@ -21,6 +43,9 @@ describe('ChatDO idempotency', () => {
       const { 0: _client, 1: server } = new WebSocketPair();
       ctx.acceptWebSocket(server);
       server.serializeAttachment({ user_id: 'u', chat_id: 'idem-1' });
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => (
+        fakeKimiStream('ok') as unknown as Awaited<ReturnType<typeof env.AI.run>>
+      ));
 
       await instance.webSocketMessage(server, JSON.stringify({
         type: 'tool_result',
@@ -50,6 +75,9 @@ describe('ChatDO idempotency', () => {
 
       const stored = JSON.parse(String(rowsAfterSecond[0]!['content_json'])) as Array<{ text?: string }>;
       expect(stored[0]!.text).toBe('first');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(aiSpy).toHaveBeenCalledTimes(1);
+      aiSpy.mockRestore();
     });
   });
 });
@@ -108,6 +136,133 @@ describe('ws attachment thinking_strategy', () => {
       expect(resp.status).toBe(101);
       const att = attachmentRecord(ctx.getWebSockets()[0]!.deserializeAttachment());
       expect(att.thinking_strategy).toBeUndefined();
+    });
+  });
+});
+
+describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
+  it('handleUserMsg dispatches runTurn on real insert', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('wire-1'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'wire-1', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => (
+        fakeKimiStream('pong') as unknown as Awaited<ReturnType<typeof env.AI.run>>
+      ));
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'wire-1' });
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'tw1',
+        content: [{ type: 'text', text: 'ping' }],
+      }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(aiSpy).toHaveBeenCalled();
+      const rows = ctx.storage.sql.exec(
+        "SELECT seq, role FROM messages WHERE role='assistant'",
+      ).toArray();
+      expect(rows).toHaveLength(1);
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('handleUserMsg dedup-hit does NOT call env.AI.run', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('wire-2'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'wire-2', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 'tw2')`,
+        JSON.stringify([{ type: 'text', text: 'first' }]),
+        now,
+      );
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        throw new Error('should not be called on dedup');
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'wire-2' });
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'tw2',
+        content: [{ type: 'text', text: 'retry' }],
+      }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(aiSpy).not.toHaveBeenCalled();
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('handleToolResult dispatches runTurn on real insert', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('wire-3'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'wire-3', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't-orig')`,
+        JSON.stringify([{ type: 'text', text: 'show me MCQ' }]),
+        now,
+      );
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at)
+         VALUES (2, 'assistant', ?, ?)`,
+        JSON.stringify([{
+          type: 'tool_use',
+          id: 'tu1',
+          name: 'show_multiple_choice_questions',
+          input: { questions: [] },
+        }]),
+        now,
+      );
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => (
+        fakeKimiStream('thanks') as unknown as Awaited<ReturnType<typeof env.AI.run>>
+      ));
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'wire-3' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'tool_result',
+        turn_id: 'tr-1',
+        tool_use_id: 'tu1',
+        content: [{ type: 'text', text: 'user picked option A' }],
+      }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(aiSpy).toHaveBeenCalled();
+      expect(frames.some((frame) => frame.type === 'turn_end')).toBe(true);
+      aiSpy.mockRestore();
     });
   });
 });
