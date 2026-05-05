@@ -343,3 +343,113 @@ describe('Mid-stream disconnect — resume replay matches dropped frames', () =>
     });
   });
 });
+
+describe('Resume frame-shape parity with live emit (KYA-77)', () => {
+  it('replays persisted frontend tool_use blocks as tool_use frames, not block_end', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('resume-shape-1'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'resume-shape-1', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      // Seed: user_msg row at seq=1, assistant row at seq=2 with text + frontend tool_use blocks.
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't1')`,
+        JSON.stringify([{ type: 'text', text: 'hi' }]),
+        now,
+      );
+      const assistantBlocks = [
+        { type: 'thinking', thinking: 'thinking out loud' },
+        { type: 'text', text: 'pick one:' },
+        {
+          type: 'tool_use',
+          id: 'tu_mcq',
+          name: 'show_multiple_choice_questions',
+          input: {
+            questions: [{ question_text: 'goal?', options: ['energy', 'sleep'] }],
+          },
+        },
+      ];
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (2, 'assistant', ?, ?, NULL)`,
+        JSON.stringify(assistantBlocks),
+        now,
+      );
+
+      // Connect a fresh WS as the resuming client.
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'resume-shape-1' });
+      const replayed: ServerFrame[] = [];
+      captureSend(server, replayed);
+
+      await instance.webSocketMessage(server, JSON.stringify({ type: 'resume', last_seq: 0 }));
+
+      // Frontend tool_use must be replayed as a tool_use frame, NOT as block_end.
+      const toolUseFrames = replayed.filter((f) => f.type === 'tool_use');
+      expect(toolUseFrames).toHaveLength(1);
+      expect(toolUseFrames[0]!.seq).toBe(2);
+      expect((toolUseFrames[0] as { block: { name: string } }).block.name)
+        .toBe('show_multiple_choice_questions');
+
+      // The block_end frames should cover thinking + text + the user_msg's text — but NOT the tool_use.
+      const blockEndFrames = replayed.filter((f) => f.type === 'block_end');
+      const blockEndTypes = blockEndFrames.map((f) => (f as { block: { type: string } }).block.type);
+      expect(blockEndTypes).toEqual(expect.arrayContaining(['text', 'thinking', 'text']));
+      expect(blockEndTypes).not.toContain('tool_use');
+
+      expect(replayed.some((f) => f.type === 'turn_end')).toBe(true);
+    });
+  });
+
+  it('skips internal tool_use blocks on resume (server-side tools never surface to client)', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('resume-shape-2'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'resume-shape-2', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      // Persisted assistant row contains internal + frontend tool_uses (mixed-turn pre-strip case
+      // is unusual but defense-in-depth — mostly this exercises pure-internal turn replay).
+      const blocks = [
+        { type: 'thinking', thinking: 'reasoning' },
+        { type: 'tool_use', id: 'tu_internal', name: 'get_chat_state', input: {} },
+        { type: 'tool_use', id: 'tu_frontend', name: 'show_multiple_choice_questions', input: { questions: [] } },
+      ];
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at)
+         VALUES (1, 'assistant', ?, ?)`,
+        JSON.stringify(blocks),
+        now,
+      );
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'resume-shape-2' });
+      const replayed: ServerFrame[] = [];
+      captureSend(server, replayed);
+
+      await instance.webSocketMessage(server, JSON.stringify({ type: 'resume', last_seq: 0 }));
+
+      // Only the frontend tool_use should produce a tool_use frame.
+      const toolUseFrames = replayed.filter((f) => f.type === 'tool_use');
+      expect(toolUseFrames).toHaveLength(1);
+      expect((toolUseFrames[0] as { block: { name: string } }).block.name)
+        .toBe('show_multiple_choice_questions');
+
+      // Internal tool_use names must NEVER appear in any emitted frame.
+      const allFrameNames = replayed
+        .map((f) => (f as { block?: { name?: string } }).block?.name)
+        .filter((n): n is string => typeof n === 'string');
+      expect(allFrameNames).not.toContain('get_chat_state');
+    });
+  });
+});

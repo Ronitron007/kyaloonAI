@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
+import { INTERNAL_TOOL_NAMES } from '../llm/tool_specs';
 import type { ThinkingStrategy } from '../llm/translator';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 
@@ -111,7 +112,16 @@ export class ChatDO extends DurableObject<Env> {
       const seq = Number(row['seq']);
       const content = JSON.parse(String(row['content_json'])) as ContentBlock[];
       for (const block of content) {
-        ws.send(buildServerFrame({ type: 'block_end', seq, block }));
+        // Mirror live emission semantics (tool_loop.ts):
+        // - frontend tool_use blocks were emitted live as { type: 'tool_use' }; replay the same shape
+        // - internal tool_use blocks are server-side only — live flow never emits them; skip on replay too
+        // - text/thinking/tool_result blocks were emitted (or not emitted) as block_end; keep that
+        if (block.type === 'tool_use') {
+          if (INTERNAL_TOOL_NAMES.has(block.name)) continue;
+          ws.send(buildServerFrame({ type: 'tool_use', seq, block }));
+        } else {
+          ws.send(buildServerFrame({ type: 'block_end', seq, block }));
+        }
       }
       if (seq > highest) highest = seq;
     }
