@@ -1,0 +1,36 @@
+{
+  "result": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "matched_stop": 163586,
+        "message": {
+          "content": "hello world",
+          "reasoning_content": "The user wants me to say \"hello world exactly.\" Wait, let me read carefully. \"Say hello world exactly.\" This could mean two things:\n1. Say exactly \"hello world\"\n2. Say \"hello world exactly\" (with the word \"exactly\" included)\n\nGiven the phrasing \"Say hello world exactly\" and the instruction to be concise, the most natural interpretation is they want the exact phrase \"hello world\". The word \"exactly\" is likely an instruction modifier meaning \"precisely\" or \"word for word\".\n\nBut actually, looking at it again: \"Say hello world exactly.\" If they wanted me to include \"exactly\" in the output, it would probably be formatted differently, like \"Say 'hello world exactly'\" or \"Say exactly: hello world\". \n\nHowever, the safest interpretation is that they want exactly the phrase \"hello world\" and the word \"exactly\" is telling me to be precise. But I should consider if they literally want me to output the string \"hello world exactly.\" \n\nActually, standard interpretation of such prompts (similar to \"Say X exactly\") is to output precisely X without additions. So output: hello world\n\nWait, if I'm being extremely literal: \"Say hello world exactly.\" If I say only \"hello world\", I've said hello world exactly. If I say \"hello world exactly\", I've said hello world exactly plus the word exactly.\n\nI think the most common intent is: output exactly the phrase \"hello world\", no more, no less. I'll go with that but lowercase as they wrote it (they wrote \"hello world\" not \"Hello World\").",
+          "role": "assistant",
+          "tool_calls": null
+        }
+      }
+    ],
+    "created": 1777992023,
+    "id": "f64082e411ec498f8107a54284c8b99d",
+    "metadata": {
+      "weight_version": "default"
+    },
+    "model": "default",
+    "object": "chat.completion",
+    "usage": {
+      "prompt_tokens": 21,
+      "completion_tokens": 333,
+      "total_tokens": 354,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}

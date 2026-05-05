@@ -1,0 +1,46 @@
+{
+  "result": {
+    "choices": [
+      {
+        "finish_reason": "tool_calls",
+        "index": 0,
+        "logprobs": null,
+        "matched_stop": null,
+        "message": {
+          "content": null,
+          "reasoning_content": "The user wants creatine products under $30 with a limit of 5. I need to call search_products with:\n- category: \"creatine\"\n- max_price: 30\n- limit: 5",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "function": {
+                "arguments": "{\"category\":\"creatine\",\"max_price\":30,\"limit\":5}",
+                "name": "search_products"
+              },
+              "id": "functions.search_products:0",
+              "index": 0,
+              "type": "function"
+            }
+          ]
+        }
+      }
+    ],
+    "created": 1777992037,
+    "id": "d81e6e68ba9e43bead0ac0c6794d45f8",
+    "metadata": {
+      "weight_version": "default"
+    },
+    "model": "default",
+    "object": "chat.completion",
+    "usage": {
+      "prompt_tokens": 136,
+      "completion_tokens": 70,
+      "total_tokens": 206,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}
