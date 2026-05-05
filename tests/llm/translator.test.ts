@@ -13,6 +13,9 @@ import { TOOL_SPECS } from '../../src/llm/tool_specs';
 import mixedFixture from '../fixtures/kimi/mixed_text_tool.json';
 import multiToolFixture from '../fixtures/kimi/multi_tool.json';
 import reasoningOnlyFixture from '../fixtures/kimi/reasoning_only.json';
+// Real Kimi K2.6 captures (deployed-model wire shapes; see scripts/capture-kimi-fixtures.ts).
+import textOnlyFixture from '../fixtures/kimi/text_only.json';
+import toolCallFixture from '../fixtures/kimi/tool_call.json';
 
 function asOpenAIMessage(message: unknown): OpenAIResponse['message'] {
   return message as OpenAIResponse['message'];
@@ -212,6 +215,35 @@ describe('fromOpenAI', () => {
       type: 'thinking',
       thinking: "I'm thinking about the user's question but have nothing to say yet.",
     }]);
+  });
+
+  it('text_only real Kimi capture: emits thinking + text blocks', () => {
+    const blocks = fromOpenAI({
+      message: asOpenAIMessage(textOnlyFixture.result.choices[0]!.message),
+    });
+    // Real Kimi response was "hello world" preceded by a long reasoning_content.
+    const types = blocks.map((b) => b.type);
+    expect(types).toEqual(['thinking', 'text']);
+    const text = blocks.find((b) => b.type === 'text');
+    expect(text).toMatchObject({ type: 'text', text: 'hello world' });
+    const thinking = blocks.find((b) => b.type === 'thinking');
+    expect(thinking).toBeDefined();
+    // Real captures have substantive reasoning text — guard against silent regression.
+    expect((thinking as { thinking: string }).thinking.length).toBeGreaterThan(50);
+  });
+
+  it('tool_call real Kimi capture: emits thinking + tool_use with parsed input', () => {
+    const blocks = fromOpenAI({
+      message: asOpenAIMessage(toolCallFixture.result.choices[0]!.message),
+    });
+    // Real Kimi K2.6 emits reasoning_content even on tool calls — order is thinking → tool_use.
+    expect(blocks.map((b) => b.type)).toEqual(['thinking', 'tool_use']);
+    expect(blocks[1]).toEqual({
+      type: 'tool_use',
+      id: 'functions.search_products:0',
+      name: 'search_products',
+      input: { category: 'creatine', max_price: 30, limit: 5 },
+    });
   });
 
   it('handles invalid JSON in tool_call arguments by emitting empty input + warning', () => {

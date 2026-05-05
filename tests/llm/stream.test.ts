@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { consumeStream, createSink, type StreamSink } from '../../src/llm/stream';
 import type { ServerFrame } from '../../src/wire/frames';
+// Real Kimi K2.6 SSE captures (deployed-model wire shapes).
+import textStreamedRaw from '../fixtures/kimi/text_streamed.jsonl?raw';
+import toolCallStreamedRaw from '../fixtures/kimi/tool_call_streamed.jsonl?raw';
 
 function streamFromText(text: string): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -162,5 +165,48 @@ describe('consumeStream', () => {
     const blocks = await consumeStream(streamFromText(text), sink, { iterSeq: 1 });
 
     expect(blocks).toEqual([{ type: 'text', text: 'hi' }]);
+  });
+
+  it('text_streamed real Kimi capture: assembles thinking + content blocks correctly', async () => {
+    const sink = new FakeSink();
+    sink.setIterSeq(500);
+
+    const blocks = await consumeStream(streamFromText(textStreamedRaw), sink, { iterSeq: 500 });
+
+    // Real capture: Kimi reasons (multi-token reasoning_content) then emits content "1, 2, 3, 4, 5.".
+    const types = blocks.map((b) => b.type);
+    expect(types).toEqual(['thinking', 'text']);
+    const textBlock = blocks.find((b) => b.type === 'text') as { type: 'text'; text: string };
+    expect(textBlock.text).toMatch(/1.*2.*3.*4.*5/);
+
+    // Live deltas + block_ends all share iterSeq=500 (L2 invariant).
+    const wireFrames = sink.frames.filter((f) => f.type === 'delta' || f.type === 'block_end');
+    expect(wireFrames.length).toBeGreaterThan(0);
+    for (const f of wireFrames) {
+      expect(f.seq).toBe(500);
+    }
+    // Reducer must NOT emit tool_use frames itself (L3).
+    expect(sink.frames.filter((f) => f.type === 'tool_use')).toHaveLength(0);
+  });
+
+  it('tool_call_streamed real Kimi capture: assembles partial-JSON args (Shape A)', async () => {
+    const sink = new FakeSink();
+    sink.setIterSeq(600);
+
+    const blocks = await consumeStream(streamFromText(toolCallStreamedRaw), sink, { iterSeq: 600 });
+
+    // Real Kimi capture for: search_products({category:'creatine', max_price:30, limit:5}).
+    // Per spec §3.3, args arrive across 6 chunks of partial JSON; reducer concatenates and parses.
+    const toolUses = blocks.filter((b) => b.type === 'tool_use');
+    expect(toolUses).toHaveLength(1);
+    expect(toolUses[0]).toEqual({
+      type: 'tool_use',
+      id: 'functions.search_products:0',
+      name: 'search_products',
+      input: { category: 'creatine', max_price: 30, limit: 5 },
+    });
+
+    // Reducer must NOT emit tool_use frames live (L3 — runTurn decides post-stream).
+    expect(sink.frames.filter((f) => f.type === 'tool_use')).toHaveLength(0);
   });
 });
