@@ -81,6 +81,17 @@ export class ChatDO extends DurableObject<Env> {
       ?? 'turn';
   }
 
+  private scheduleRunTurn(
+    triggerTurnId: string,
+    user_id: string,
+    chat_id: string,
+    thinkingStrategy: ThinkingStrategy,
+  ): void {
+    this.ctx.waitUntil(this.ctx.blockConcurrencyWhile(async () => (
+      runTurn(this.ctx, this.env, triggerTurnId, user_id, chat_id, thinkingStrategy)
+    )));
+  }
+
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const result = parseClientFrame(raw);
     if (!result.ok) {
@@ -190,14 +201,7 @@ export class ChatDO extends DurableObject<Env> {
 
     const att = ws.deserializeAttachment() as WsAttachment;
     const thinkingStrategy = this.resolveThinkingStrategy(att);
-    this.ctx.waitUntil(runTurn(
-      this.ctx,
-      this.env,
-      frame.turn_id,
-      user_id,
-      chat_id,
-      thinkingStrategy,
-    ));
+    this.scheduleRunTurn(frame.turn_id, user_id, chat_id, thinkingStrategy);
   }
 
   private async handleRenderAck(
@@ -231,13 +235,6 @@ export class ChatDO extends DurableObject<Env> {
 
     const att = ws.deserializeAttachment() as WsAttachment;
     const thinkingStrategy = this.resolveThinkingStrategy(att);
-    this.ctx.waitUntil(runTurn(
-      this.ctx,
-      this.env,
-      frame.turn_id,
-      att.user_id,
-      att.chat_id,
-      thinkingStrategy,
-    ));
+    this.scheduleRunTurn(frame.turn_id, att.user_id, att.chat_id, thinkingStrategy);
   }
 }

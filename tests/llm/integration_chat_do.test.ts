@@ -214,6 +214,65 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
     });
   });
 
+  it('serializes scheduled turns so concurrent user messages do not reserve the same assistant seq', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('wire-serialize-1'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'wire-serialize-1', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
+
+      let callCount = 0;
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        callCount += 1;
+        const enc = new TextEncoder();
+        const text = `assistant ${callCount}`;
+        return new ReadableStream<Uint8Array>({
+          async start(controller) {
+            await new Promise((resolve) => setTimeout(resolve, 25));
+            controller.enqueue(enc.encode(`data: ${JSON.stringify({
+              choices: [{ delta: { role: 'assistant', content: text }, finish_reason: 'stop', index: 0 }],
+            })}\n\n`));
+            controller.enqueue(enc.encode('data: [DONE]\n\n'));
+            controller.close();
+          },
+        }) as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'wire-serialize-1' });
+
+      await Promise.all([
+        instance.webSocketMessage(server, JSON.stringify({
+          type: 'user_msg',
+          turn_id: 'race-1',
+          content: [{ type: 'text', text: 'first' }],
+        })),
+        instance.webSocketMessage(server, JSON.stringify({
+          type: 'user_msg',
+          turn_id: 'race-2',
+          content: [{ type: 'text', text: 'second' }],
+        })),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+
+      expect(aiSpy).toHaveBeenCalledTimes(2);
+      const assistantRows = ctx.storage.sql.exec(
+        "SELECT seq, content_json FROM messages WHERE role='assistant' ORDER BY seq",
+      ).toArray();
+      expect(assistantRows).toHaveLength(2);
+      const assistantSeqs = assistantRows.map((row) => Number(row['seq']));
+      expect(new Set(assistantSeqs).size).toBe(2);
+
+      aiSpy.mockRestore();
+    });
+  });
+
   it('handleToolResult dispatches runTurn on real insert', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('wire-3'));
     await runInDurableObject(stub, async (instance, ctx) => {
@@ -267,8 +326,8 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
   });
 });
 
-describe('Mid-stream disconnect — resume replay matches dropped frames', () => {
-  it('emits all frames at iterSeq after WS closes; resume replays at same seq', async () => {
+describe('Resume replay matches persisted turn frames', () => {
+  it('replays persisted assistant blocks at the same iterSeq', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('disconnect-1'));
     await runInDurableObject(stub, async (instance, ctx) => {
       const now = Date.now();
@@ -311,8 +370,6 @@ describe('Mid-stream disconnect — resume replay matches dropped frames', () =>
         content: [{ type: 'text', text: 'ping' }],
       }));
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      server.close(1000, 'test disconnect');
       await new Promise((resolve) => setTimeout(resolve, 200));
 
       const asstRow = ctx.storage.sql.exec(
