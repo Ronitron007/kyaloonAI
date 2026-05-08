@@ -127,7 +127,7 @@
                 "remote": true,
             },
             "vars": {
-                "AI_GATEWAY_ID": "PLACEHOLDER_STAGING_AI_GATEWAY_ID",
+                "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_FACTS": "supplement-facts-staging",
                 "AI_SEARCH_SAFETY": "supplement-safety-staging",
                 "THINKING_PRESERVATION_STRATEGY": "turn",
@@ -189,7 +189,7 @@
                 "remote": true,
             },
             "vars": {
-                "AI_GATEWAY_ID": "PLACEHOLDER_PRODUCTION_AI_GATEWAY_ID",
+                "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_FACTS": "supplement-facts",
                 "AI_SEARCH_SAFETY": "supplement-safety",
                 "THINKING_PRESERVATION_STRATEGY": "turn",
