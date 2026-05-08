@@ -47,15 +47,17 @@ ChatDO (one per chat, Plan 2 already in place)
   ├── handleUserMsg(frame)
   │     ├── checkThrottle              ← Plan 2
   │     ├── persist user_msg row       ← Plan 2 (turn_id dedup)
-  │     └── ctx.waitUntil(runTurn)     ← NEW
+  │     └── insert turn_runs pending + setAlarm(now)
   │
   ├── handleToolResult(frame)
   │     ├── persist tool_result row    ← Plan 2 (turn_id dedup)
-  │     └── ctx.waitUntil(runTurn)     ← NEW
+  │     └── resolve waiting run, insert pending continuation + setAlarm(now)
   │
-  ├── handleRenderAck(frame)           ← Plan 2 only — does NOT trigger runTurn
+  ├── handleRenderAck(frame)           ← ack-only; resolves matching waiting run
   │
-  └── runTurn(triggerTurnId)           ← NEW (§6 the loop body)
+  ├── alarm()                          ← claims pending run, awaits runTurn inline
+  │
+  └── runTurn(triggerTurnId)           ← §6 the loop body
         ├── try {
         │     ├── emit turn_begin
         │     ├── maybePromotePending     ← NEW (§9 Path A — moved inside envelope)
@@ -98,9 +100,9 @@ ChatDO orchestrates; the `src/llm/` modules are pure (no `this`, no DO storage a
 
 ```
 client → user_msg ─────────────────────► ChatDO.handleUserMsg
-                                            │ throttle, persist (turn_id dedup)
+                                            │ throttle, persist, insert pending turn_run, setAlarm(now)
                                             ▼
-                                         ctx.waitUntil(runTurn(turn_id))
+                                         ChatDO.alarm claims run and awaits runTurn(turn_id)
                                             │   try-envelope wraps everything:
                                             │   ┌──────────────────────────────────┐
                                             │   │ emit turn_begin                  │
@@ -116,17 +118,17 @@ client → user_msg ────────────────────
                                             │   └──────────────────────────────────┘
 
 client → tool_result ──────────────────► ChatDO.handleToolResult
-                                            │ persist (turn_id dedup)
+                                            │ validate pending tool, persist, insert pending continuation
                                             ▼
-                                         ctx.waitUntil(runTurn(turn_id))   ← fresh loop, full history
+                                         ChatDO.alarm claims run and awaits runTurn(turn_id)
 
 client → render_ack ───────────────────► ChatDO.handleRenderAck
-                                            │ persist synthesized tool_result
+                                            │ persist synthesized tool_result, complete waiting run
                                             ▼
                                          (no runTurn — ack-only fast path)
 ```
 
-Hibernation-safe: `runTurn` is idempotent under "read history fresh, decide what to do." Instance state is zero. Mid-stream disconnect handled via `ctx.waitUntil`; the tool loop completes and persists; client `resume`s on reconnect. Top-level try-envelope ensures every runTurn invocation always emits a `turn_end` (or `error + turn_end`) frame — the client never sees a `turn_begin` without a matching terminator.
+Hibernation-safe: `runTurn` is idempotent under "read history fresh, decide what to do." Instance state is zero. Pending work lives in `turn_runs`; the DO alarm handler stays active while it awaits the tool loop and persists results; client `resume`s on reconnect. Top-level try-envelope ensures every runTurn invocation always emits a `turn_end` (or `error + turn_end`) frame — the client never sees a `turn_begin` without a matching terminator.
 
 ---
 
@@ -767,16 +769,19 @@ try {
 - **5-iter cap emits `error{iteration_cap_reached}` + `turn_end`** — never silent.
 - **Top-level try/catch** ensures every runTurn invocation produces either `turn_end` or `error + turn_end` — client never sees `turn_begin` without a terminator (L5).
 
-### 6.4 `ctx.waitUntil` wrapping
+### 6.4 Durable run scheduling
 
-`runTurn` is launched via `ctx.waitUntil(this.runTurn(...))` from `handleUserMsg` and `handleToolResult`. This:
-- Lets the inbound handler return immediately (the frame's already persisted; client gets ACK behavior).
-- Keeps the DO alive long enough for the loop body to complete + persist, even if the WS dies mid-stream.
-- Allows reconnect-via-`resume` to replay all the persisted `block_end` frames.
+`runTurn` is not launched from `ctx.waitUntil`. In Durable Objects, `ctx.waitUntil` exists for Workers Runtime API compatibility but has no correctness effect. ChatDO instead uses a persisted `turn_runs` table plus the DO alarm handler:
 
-NOT for "wait for the human to type" — that's the no-pause architecture in §2.2.
+1. `handleUserMsg` and `handleToolResult` persist the inbound message row first.
+2. On a real insert, the handler inserts `turn_runs(status='pending')` for the same trigger `turn_id`.
+3. The handler calls `ctx.storage.setAlarm(Date.now())`.
+4. `ChatDO.alarm()` claims one pending run (`pending -> running`), awaits `runTurn` inline, then records `completed`, `waiting_frontend_tool`, or `failed`.
+5. If more pending runs remain and the chat is not waiting on a frontend tool, `alarm()` re-arms itself with `setAlarm(Date.now())`.
 
-`waitUntil` swallows exceptions silently — that's why the runTurn body's top-level try/catch (L5) is essential. Without it, an `env.AI.run` failure would leave the client hanging on an unanswered `turn_begin`.
+This gives the handler fast return behavior without depending on in-memory queues or `waitUntil`, and it survives hibernation/eviction because pending work is represented in SQLite. `blockConcurrencyWhile` remains valid only for constructor migration work.
+
+Frontend tool waits are explicit active state. If `runTurn` emits a frontend `tool_use`, it returns `waiting_frontend_tool`; the scheduler records `pending_tool_use_id` on the run. New `user_msg` frames are rejected with `error{code:'tool_pending'}` until the tool resolves. A matching `tool_result` completes the waiting run and creates a new pending run for the tool-result frame's own `turn_id`. A matching `render_ack` completes the waiting run without creating a new run.
 
 ### 6.5 Throttle interaction
 
@@ -802,64 +807,25 @@ Mocked `env.AI.run`. Fixture inputs cover:
 - **Multiple tool_uses in one response (parallel internal)** → assert all dispatched concurrently via `Promise.all`, all results in next iter's history.
 - **Strategy='turn' filter respects seq anchor** → 3 prior assistant turns each with thinking; current runTurn's iter 1 emits thinking; toOpenAI on iter 2 includes ONLY iter 1's thinking, not the prior 3 turns'. (L1, §10)
 - **Resume after mid-stream disconnect** → emit 3 deltas, drop WS, reducer continues, persistence completes; client reconnects with `resume` last_seq=N; replays the row's blocks at iterSeq (the same seq as the dropped live stream). (L2)
-- **Idempotency: tool_result retry doesn't re-trigger runTurn** → first tool_result inserts row + triggers runTurn; second tool_result with same turn_id sees `INSERT … ON CONFLICT … DO NOTHING RETURNING` returns 0 rows; assert NO second `ctx.waitUntil(runTurn)` call. (L10, §6.7)
-- **Idempotency: user_msg retry doesn't re-trigger runTurn** → existing Plan 2 dedup re-emits prior block_end to sender; assert NO second `ctx.waitUntil(runTurn)` call on the dedup path. (L10, §6.7)
+- **Idempotency: tool_result retry doesn't create a second run** → first tool_result inserts row + pending `turn_runs` row; second tool_result with same turn_id sees `INSERT … ON CONFLICT … DO NOTHING RETURNING` returns 0 rows; assert NO second `turn_runs` row. (L10, §6.7)
+- **Idempotency: user_msg retry doesn't create a second run** → existing Plan 2 dedup re-emits prior block_end to sender; assert NO second `turn_runs` row on the dedup path. (L10, §6.7)
 
 ### 6.7 Idempotency rules for runTurn dispatch
 
-Both `handleUserMsg` and `handleToolResult` dedup their persistence by `turn_id` (Plan 2 mechanism). Plan 3 must extend this: **`ctx.waitUntil(runTurn(...))` is only called when the persistence actually inserted a row.** Without this, a client retrying a frame after a network blip would trigger a SECOND `runTurn` against an already-in-flight or already-completed turn — duplicate `env.AI.run` calls (real money), duplicate internal tool dispatch (real side effects, e.g., re-running the recommend tool's nested LLM calls), and a confused client receiving frames from two parallel turns mixed together. (L10)
+Both `handleUserMsg` and `handleToolResult` dedup their message persistence by `turn_id` (Plan 2 mechanism). Plan 3 extends this rule to the run registry: **a `turn_runs` row is created only when the message insert actually inserted a row.** A client retry that hits the message dedup path must not create a second pending run.
 
-**Detection mechanism:** `INSERT … ON CONFLICT(turn_id) DO NOTHING RETURNING seq` — if the returned rowset has zero rows, the insert was a dedup no-op.
+`turn_runs.turn_id` is the trigger row for `runTurn`. It is not reused across continuations:
 
-```ts
-// handleUserMsg
-async handleUserMsg(ws, frame, user_id, chat_id) {
-  // ... throttle check ...
-  const inserted = sql.exec(
-    `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
-     VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0)+1, 'user', ?, ?, ?)
-     ON CONFLICT(turn_id) DO NOTHING
-     RETURNING seq`,
-    JSON.stringify(frame.content), Date.now(), frame.turn_id,
-  ).toArray();
+- `user_msg(t1)` inserts message `t1` and run `t1`.
+- If run `t1` waits on frontend tool `tu1`, the run row becomes `waiting_frontend_tool(pending_tool_use_id='tu1')`.
+- `tool_result(t2, tool_use_id='tu1')` inserts message `t2`, completes waiting run `t1`, and creates run `t2`.
 
-  if (inserted.length === 0) {
-    // Dedup hit — re-emit prior block_end to sender (Plan 2 behavior); DO NOT trigger runTurn.
-    // First runTurn is in flight or completed; resume covers replay if client missed frames.
-    const prior = sql.exec(
-      'SELECT seq, content_json FROM messages WHERE turn_id = ?', frame.turn_id,
-    ).toArray();
-    // ... emit prior block_end to ws (sender only), as Plan 2 does ...
-    return;
-  }
-  // ... broadcast block_end to all peers (Plan 2 behavior) ...
-  // Plan 3 — only trigger runTurn on real insert.
-  this.ctx.waitUntil(this.runTurn(triggerTurnId, user_id, chat_id, thinkingStrategy));
-}
+`render_ack` stays an ack-only fast path. It writes a synthetic `tool_result` row with `turn_id = NULL`, completes a matching waiting frontend-tool run, and creates no run.
 
-// handleToolResult — Plan 3 modifies Plan 2's handler to add RETURNING + dedup-hit detection.
-async handleToolResult(ws, frame, user_id, chat_id) {
-  const inserted = sql.exec(
-    `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
-     VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0)+1, 'user', ?, ?, ?)
-     ON CONFLICT(turn_id) DO NOTHING
-     RETURNING seq`,
-    JSON.stringify(frame.content), Date.now(), frame.turn_id,
-  ).toArray();
+Assistant-row seq reservation is atomic. The iteration loop reserves an assistant row before the LLM call with a single-statement placeholder insert (`content_json = '[]'`), fills it after `consumeStream`, and excludes placeholders from model history and replay. This creates two max-seq concepts:
 
-  if (inserted.length === 0) {
-    // Dedup hit — first tool_result already triggered runTurn. No-op; no broadcast either
-    // (tool_result has no peer-broadcast in Plan 2).
-    return;
-  }
-  // Plan 3 — only trigger runTurn on real insert.
-  this.ctx.waitUntil(this.runTurn(triggerTurnId, user_id, chat_id, thinkingStrategy));
-}
-```
-
-**`render_ack` has no idempotency concern** — it's an ack-only fast path that doesn't trigger runTurn. Plan 2's existing handler stands; no `turn_id` field on `render_ack` (the synthetic row gets NULL `turn_id` per §13.2).
-
-**Plan 2 handler change:** `handleToolResult` in current `src/durable-objects/chat.ts` does the INSERT but doesn't have `RETURNING` or check the result. Plan 3 modifies it to add `RETURNING seq` and check before triggering runTurn. This is a small Plan 3 patch on top of Plan 2's data-layer code.
+- `maxAllocatedSeq()` includes placeholders and is used for sequence allocation.
+- `maxReplayableSeq()` excludes placeholders and is used for `turn_end` and resume cursors.
 
 ---
 
@@ -999,7 +965,7 @@ WS outbound payloads split at ≤256 KiB per master spec §6.3 brief note. In pr
 
 ### 7.5 Mid-stream disconnect
 
-`ctx.waitUntil(runTurn(...))` keeps the DO alive even if the inbound WS handler has returned. If the client WS drops mid-stream:
+`ChatDO.alarm()` awaits `runTurn(...)` inline, so the alarm event remains active while the stream is consumed. If the client WS drops mid-stream:
 - The reducer continues consuming the stream.
 - Frames continue being emitted via `sink.emit`. Sink checks `ws.readyState !== WebSocket.OPEN` (or per-ws getWebSockets enumeration) and skips dead ones.
 - The persisted assistant row (and any tool_result rows) lands.
@@ -1114,7 +1080,7 @@ async handleUserMsg(ws: WebSocket, frame: UserMsgFrame, user_id: string, chat_id
   // Plan 2 — throttle check, persist user_msg row.
   // ...
   // L6: maybePromotePending moved INSIDE runTurn (see §6.2), no longer awaited here.
-  this.ctx.waitUntil(runTurn(...));
+  // Handler inserts a pending turn_run and schedules the alarm.
 }
 ```
 

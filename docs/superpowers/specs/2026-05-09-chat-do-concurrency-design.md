@@ -1,423 +1,313 @@
-# ChatDO turn-execution concurrency fix — design
+# ChatDO turn-execution concurrency fix - design
 
 **Date:** 2026-05-09
-**Status:** Draft, awaiting approval
+**Status:** Draft, implementation started
 **Repo:** `kyaloonAI`
-**Branch:** `rohan/cf-llm-layer` (in-flight Plan 3 work)
-**Scope:** Fix for the runTurn launch / serialization mechanism. Amends [LLM-layer spec §6.4 and §6.7](2026-05-04-llm-layer-design.md) and [CLAUDE.md](../../../CLAUDE.md) invariant #6. Pure backend change — no proxy or frontend impact.
+**Branch:** `rohan/cf-llm-layer`
+**Scope:** Fix the ChatDO runTurn launch and serialization mechanism. Amends LLM-layer spec section 6.4 and section 6.7, plus project DO-discipline invariants.
 
 ---
 
-## 1. Goals & non-goals
+## 1. Goals and non-goals
 
 ### Goals
 
-1. Eliminate the seq-reservation race in `runIterationLoop` where two concurrent `runTurn` invocations both compute `MAX(seq)+1` before either INSERT lands.
-2. Remove `blockConcurrencyWhile` from the `runTurn` launch path. Holding the DO input gate across LLM streaming I/O is an anti-pattern per Cloudflare's DO best-practices doc and was an unsupported overlay on the spec.
-3. Provide cross-turn ordering for the chat (turn N's stream completes before turn N+1's stream starts) without abusing the input gate.
-4. Stay within the existing wire protocol — no proxy or frontend changes.
-5. **Modularize the Worker-side LLM stack** so a future migration to `@cloudflare/ai-chat`'s `AIChatAgent` + Vercel AI SDK 5 is a swap of implementations, not a rewrite. Specifically: a `ToolRegistry` that matches AI SDK's `tool({inputSchema, execute})` shape verbatim, and a `ChatStream` interface emitting *semantic* events (text-delta, tool-input-available, etc.) decoupled from the current wire frames.
+1. Remove `ctx.blockConcurrencyWhile` from the `runTurn` path. It remains valid only for cheap constructor migration work.
+2. Stop relying on `ctx.waitUntil` for Durable Object correctness. Cloudflare documents `DurableObjectState.waitUntil` as API-compatible but no-op; DOs instead stay active while request/event handlers, ongoing work, or pending I/O are active.
+3. Persist the turn execution queue in SQLite so hibernation, eviction, reset, and constructor re-runs do not lose pending turns.
+4. Serialize turns per chat: a pending turn starts only after the current active turn is complete, waiting for a frontend tool, or failed.
+5. Preserve the existing WebSocket protocol, with one added error code: `tool_pending`.
+6. Preserve frontend-tool ordering. A new `user_msg` is rejected while the chat has an unresolved frontend `tool_use`.
 
 ### Non-goals
 
-- **Migration to `@cloudflare/ai-chat`'s `AIChatAgent`.** Industry-standard substrate but requires rewriting the proxy's `workerProxy.ts` (data-tool interception, frame parsing, chat-id fork detection) and the frontend's `ChatProvider` + 6 render components. Reconsidered post-cutover when there's slack.
-- **Migration to Vercel AI SDK 5 / UI Message Stream.** Same reasoning.
-- **Replacing the `seq` column with UUID + `createdAt`.** Industry default, but the proxy and frontend both consume `seq` for resume + replay. Out of scope here.
-- **Changes to throttle, RAG, sharing, observability.** Orthogonal.
-- **Resumable streaming as a feature.** Existing replay-via-`resume` is good enough; mid-stream chunk replay is post-cutover.
+- Adopt `@cloudflare/ai-chat` or `AIChatAgent` in this change.
+- Replace `seq` with UUID message IDs.
+- Implement resumable token streaming. Current replay-by-persisted-row resume semantics stay.
+- Implement client-side frontend-tool cancellation. A future frame can add explicit cancel/resume behavior.
+- Complete the broader ToolRegistry and ChatStream refactors from the earlier draft. Those remain useful but are not required to fix this incident class.
 
 ---
 
-## 2. The bug
+## 2. Bugs being fixed
 
-### 2.1 What happens
+### 2.1 `blockConcurrencyWhile` across LLM I/O
 
-`src/llm/tool_loop.ts:148` — `runIterationLoop` reserves the assistant row's seq before the LLM call so streamed `delta` / `block_end` frames carry the correct seq:
+Current `ChatDO.scheduleRunTurn()` wraps the entire LLM streaming loop in:
 
 ```ts
-const iterSeq = store.nextSeq();   // SELECT MAX(seq)+1
-sink.setIterSeq(iterSeq);
-
-const stream = await env.AI.run(...);                      // ← suspension
-const blocks = await consumeStream(stream, sink, {iterSeq}); // ← suspension
-
-store.insertMessage({ seq: iterSeq, role: 'assistant', ... });
+this.ctx.waitUntil(this.ctx.blockConcurrencyWhile(async () => runTurn(...)));
 ```
 
-Between `nextSeq()` and `insertMessage()` is ~30 seconds of LLM streaming — two `await` boundaries. If a second `runTurn` (different `turn_id`, e.g., `tool_result` arriving for a prior frontend tool while a new `user_msg` is mid-stream) executes during that window, both compute the same `MAX(seq)+1` and both INSERT at the same seq. Either one INSERT throws on UNIQUE constraint, or both succeed and the wire protocol's "all frames from one assistant iteration share `iterSeq`" invariant breaks.
+That can exceed the Durable Object input-gate timeout and produce:
 
-### 2.2 Why the current "fix" is wrong
+```txt
+A call to blockConcurrencyWhile() in a Durable Object waited for too long.
+The call was canceled and the Durable Object was reset.
+```
 
-The current code wraps `runTurn` in `ctx.waitUntil(ctx.blockConcurrencyWhile(...))` ([src/durable-objects/chat.ts:81-90](../../../src/durable-objects/chat.ts:81)). This holds the DO input gate for the entire 5-iteration tool loop — including all `env.AI.run` streaming. Costs:
+It also blocks unrelated frames such as `resume`, `render_ack`, and the `tool_result` frame needed to continue a frontend-tool turn.
 
-- **Cloudflare anti-pattern** — DO best-practices doc says verbatim: "Never hold `blockConcurrencyWhile()` across external I/O (fetch, R2, KV)."
-- **Blocks unrelated handlers** — `resume` frames, `render_ack` fast-path, peer-broadcast `block_end`, even the `tool_result` the loop is itself waiting for, all queue behind the streaming runTurn.
-- **Spec drift** — [LLM-layer spec §6.4](2026-05-04-llm-layer-design.md) prescribes plain `ctx.waitUntil(this.runTurn(...))` with no `blockConcurrencyWhile`. The current code was justified by [CLAUDE.md](../../../CLAUDE.md) invariant #6, which is itself drift from the spec it claims to summarize.
+### 2.2 In-memory queue and `waitUntil` are not durable
 
-### 2.3 Why the spec's plain `ctx.waitUntil` also has the bug
+The earlier TurnQueue-only draft serialized in-memory promises and launched them through `ctx.waitUntil`. That is not sufficient:
 
-The spec's prescribed pattern (`ctx.waitUntil(this.runTurn(...))`) doesn't address the seq race either. §6.7 idempotency dedups *retries of the same `turn_id`* via `INSERT … ON CONFLICT(turn_id) DO NOTHING RETURNING`, but the assistant row has `turn_id = NULL` per §6.3 invariant — there is no conflict target. Distinct turns can launch parallel runTurns and race on `MAX(seq)+1`.
+- Hibernation/eviction resets all instance variables, including an in-memory queue.
+- `ctx.waitUntil` has no correctness effect in Durable Objects.
+- A reset during an in-memory queued run can lose pending work.
 
-So: spec is right that `blockConcurrencyWhile` is wrong; spec is wrong that idempotency-by-turn_id alone is sufficient. This design fixes both.
+### 2.3 Frontend tool wait was not an active state
+
+The tool loop uses emit-and-exit for frontend tools. If the DO frees the turn queue immediately after emitting a frontend `tool_use`, a later user message can run before the required `tool_result`. That creates invalid model history:
+
+```txt
+assistant tool_use
+user new message
+tool_result for older tool_use
+```
+
+The fix must model "waiting for frontend tool result" as an active run state.
+
+### 2.4 Placeholder assistant rows can poison resume cursors
+
+The atomic seq-reservation fix uses assistant placeholder rows with `content_json = '[]'`. If `resume` or `turn_end` treats placeholders as replayable history, the client can advance `last_seq` past a row whose real content is filled later. Replay methods must distinguish allocated seq from replayable seq.
 
 ---
 
-## 3. Industry context (1 paragraph)
+## 3. Data model
 
-Production streaming-chat backends in 2026 (Vercel AI SDK + `chat-sdk`, `@cloudflare/ai-chat`'s `AIChatAgent`, OpenAI Assistants Threads/Runs, OpenAI WS-mode Responses, LangGraph) converge on two patterns: (a) UUID-keyed messages with `createdAt` ordering — no server-allocated ordinals, race vanishes; or (b) per-thread serial queue at the application layer — one turn streams at a time, second awaits the first. Cloudflare's `AIChatAgent` does both. We adopt (b) as a focused backport: the `TurnQueue` class verbatim from `cloudflare/agents` (`packages/agents/src/chat/turn-queue.ts`). We keep server-allocated `seq` (it's load-bearing for the proxy + frontend's resume) but make the assistant-row reservation atomic via a placeholder INSERT.
-
----
-
-## 4. Design
-
-### 4.1 TurnQueue (cross-turn ordering)
-
-A promise-chain queue that serializes runTurns at the application level without holding the input gate. Copied verbatim from `cloudflare/agents` `packages/agents/src/chat/turn-queue.ts` (117 LOC) to `src/durable-objects/turn-queue.ts`. Public surface:
+Add `turn_runs` to ChatDO SQLite:
 
 ```ts
-export type TurnResult<T> =
-  | { status: "completed"; value: T }
-  | { status: "stale" };
-
-export interface EnqueueOptions {
-  generation?: number;
-}
-
-export class TurnQueue {
-  get generation(): number;
-  get activeRequestId(): string | null;
-  get isActive(): boolean;
-  enqueue<T>(requestId: string, fn: () => Promise<T>, options?: EnqueueOptions): Promise<TurnResult<T>>;
-  reset(): void;            // advance generation; older queued turns become 'stale'
-  waitForIdle(): Promise<void>;
-  queuedCount(generation?: number): number;
-}
-```
-
-Note (vs. earlier draft): no `failed` variant on `TurnResult`. `enqueue` does **not** catch exceptions thrown by `fn`; it only cleans up state in `finally` and re-throws. For our use, that's fine — `runTurn` has its own top-level try/catch (LLM-layer spec §6.4 L5) that emits an `error` + `turn_end` frame and resolves normally before throwing escapes. `ctx.waitUntil` swallows any residual rejection silently — same semantics the spec already assumes.
-
-`ChatDO` holds one `TurnQueue` instance (constructor-allocated; safe — holds only an in-memory promise chain, hibernation-survivable because all in-flight turns must persist their state to SQLite anyway and a fresh queue on next wake is correct).
-
-### 4.2 Atomic seq reservation (assistant row + tool_result row)
-
-The two-statement `nextSeq()` + `insertMessage()` pattern in `runIterationLoop` has TWO race windows, not one:
-
-1. **Assistant row** ([tool_loop.ts:148, 185-191](../../../src/llm/tool_loop.ts:148)) — `nextSeq()` then `insertMessage()` separated by `await env.AI.run(...)` + `await consumeStream(...)`. Fix: placeholder INSERT + later UPDATE.
-2. **Tool-result row** ([tool_loop.ts:243-249](../../../src/llm/tool_loop.ts:243)) — `nextSeq()` then `insertMessage()` separated by `await Promise.all(internalUses.map(dispatchInternalTool))`. Fix: use `insertSyntheticUserMessage` which already exists and uses atomic SQL.
-
-**ChatStore additions** (`src/database/chat-store.ts`):
-
-```ts
-reserveAssistantRow(now: number): { seq: number } {
-  const inserted = this.db
-    .insert(messages)
-    .values({
-      seq: this.nextSeqExpression(),   // atomic SQL — single statement
-      role: 'assistant',
-      content_json: '[]',
-      created_at: now,
-      turn_id: null,
-    })
-    .returning({ seq: messages.seq })
-    .all();
-  return { seq: inserted[0]!.seq };
-}
-
-fillAssistantContent(seq: number, content_json: string): void {
-  this.db
-    .update(messages)
-    .set({ content_json })
-    .where(eq(messages.seq, seq))
-    .run();
-}
-```
-
-`nextSeqExpression()` is the existing private SQL builder (`COALESCE((SELECT MAX(seq) FROM messages), 0) + 1` inlined into the INSERT). Single SQLite statement → atomic w.r.t. concurrent INSERTs in the same DO.
-
-**Tool-result row in `runIterationLoop`** uses the existing `insertSyntheticUserMessage(content_json, now)` ([chat-store.ts:135-137](../../../src/database/chat-store.ts:135)) — already atomic via the same `nextSeqExpression`. No new method needed; just swap the call site.
-
-**Delete the public `nextSeq()` method** ([chat-store.ts:178-186](../../../src/database/chat-store.ts:178)) once these two call sites stop using it. Per project's no-backwards-compat rule.
-
-### 4.3 Updated `runIterationLoop`
-
-Two changed sites — both seq reservations become atomic.
-
-**Assistant row (per iteration):**
-```ts
-// Before:
-const iterSeq = store.nextSeq();
-sink.setIterSeq(iterSeq);
-const stream = await env.AI.run(...);
-const blocks = await consumeStream(stream, sink, { iterSeq });
-store.insertMessage({ seq: iterSeq, role: 'assistant', content_json: JSON.stringify(blocks), ... });
-
-// After:
-const { seq: iterSeq } = store.reserveAssistantRow(Date.now());
-chatStream.setIterSeq(iterSeq);
-const llmStream = await env.AI.run(...);
-const blocks = await consumeStream(llmStream, chatStream);   // ChatStream, not the old sink
-store.fillAssistantContent(iterSeq, JSON.stringify(blocks));
-```
-
-**Tool-result row (after internal dispatch):**
-```ts
-// Before:
-store.insertMessage({
-  seq: store.nextSeq(),
-  role: 'user',
-  content_json: JSON.stringify(toolResultBlocks),
-  created_at: Date.now(),
-  turn_id: null,
-});
-
-// After:
-store.insertSyntheticUserMessage(JSON.stringify(toolResultBlocks), Date.now());
-```
-
-`consumeStream` is rewritten to call semantic methods on `ChatStream` (`textDelta`, `reasoningDelta`, `textBlockEnd`, etc.) instead of building wire frames. The wire-frame translation lives behind the interface (§4.7). Mixed-turn rewrite path (`updateMessageContentBySeq`) survives unchanged.
-
-### 4.4 Updated `chat.ts` call sites
-
-```ts
-import { TurnQueue } from './turn-queue';
-import { INTERNAL_TOOLS } from '../llm/tools/registry';   // §4.6
-import { createWireFrameStream } from '../llm/stream/wire-frame-stream';   // §4.7
-
-// Constructor — allocate the queue:
-constructor(ctx, env) {
-  super(ctx, env);
-  this.turnQueue = new TurnQueue();
-  ctx.blockConcurrencyWhile(async () => applyMigrations(ctx, migrations));  // ← stays, this is correct usage
-}
-
-// Delete scheduleRunTurn entirely.
-
-// In handleUserMsg / handleToolResult:
-const chatStream = createWireFrameStream(this.ctx);   // peer-broadcast WS writer
-this.ctx.waitUntil(
-  this.turnQueue.enqueue(frame.turn_id, () =>
-    runTurn({
-      ctx: this.ctx,
-      env: this.env,
-      tools: INTERNAL_TOOLS,
-      stream: chatStream,
-      triggerTurnId: frame.turn_id,
-      user_id, chat_id, thinkingStrategy,
-    })
-  )
+export const turnRuns = sqliteTable(
+  'turn_runs',
+  {
+    turn_id: text('turn_id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    chat_id: text('chat_id').notNull(),
+    status: text('status', {
+      enum: ['pending', 'running', 'waiting_frontend_tool', 'completed', 'failed'],
+    }).notNull(),
+    thinking_strategy: text('thinking_strategy', {
+      enum: ['none', 'last', 'turn', 'all'],
+    }).notNull(),
+    pending_tool_use_id: text('pending_tool_use_id'),
+    attempt_count: integer('attempt_count').notNull().default(0),
+    last_error: text('last_error'),
+    created_at: integer('created_at').notNull(),
+    started_at: integer('started_at'),
+    updated_at: integer('updated_at').notNull(),
+  },
+  (t) => [
+    index('turn_runs_status_idx').on(t.status),
+    index('turn_runs_updated_at_idx').on(t.updated_at),
+  ],
 );
 ```
 
-`runTurn`'s signature becomes a single options object (§4.6 / §4.7 abstractions injected). `ctx.waitUntil` keeps the DO alive until the queued runTurn finishes. `enqueue` provides cross-turn ordering. The handler returns immediately. No input gate held during streaming.
+Rules:
 
-### 4.5 Placeholder row semantics during streaming
+- `turn_id` is the trigger row's turn id. It must always point to the message row `runTurn()` should load.
+- `pending` means eligible for the next alarm sweep.
+- `running` means an alarm handler claimed the row and is executing `runTurn`.
+- `waiting_frontend_tool` means `runTurn` emitted a frontend `tool_use` and exited.
+- `completed` means no more execution is needed for that trigger.
+- `failed` means execution ended in an unexpected scheduler-level failure. The `runTurn` envelope still emits client errors for LLM/tool-loop failures.
 
-A row with `content_json = '[]'` exists between `reserveAssistantRow` and `fillAssistantContent`. Implications:
+---
 
-- **Resume replay**: `replayAfter(last_seq)` iterates rows and emits `block_end` per content block. Empty array → zero block_ends emitted for that row. Harmless. Resume's `turn_end` carries the highest seq, so the client knows the seq landed.
-- **Mid-stream crash**: row with `'[]'` content persists. Cosmetic; doesn't affect correctness. Resume sends zero block_ends for it. Subsequent runTurn for a new turn_id reads history, sees the empty assistant row, includes it in the OpenAI messages array as an empty assistant turn — could confuse the model. **Mitigation:** filter rows with `content_json = '[]'` out of `listMessages()` via SQL (`WHERE content_json != '[]'`). Cheap and surgical.
-- **No new schema column needed.** The empty array IS the marker.
+## 4. Execution design
 
-### 4.6 ToolRegistry (modularity for future X)
+### 4.1 Persist first, schedule alarm second
 
-Today's tool dispatch is split across two surfaces: `tool_specs.ts` (LLM-facing JSON schemas, the `TOOL_SPECS` array) and `tool_loop.ts:328-385` (the giant `dispatchCore` switch over `block.name`). Unify into a single registry keyed by tool name. Each entry matches AI SDK's `tool({inputSchema, execute})` shape verbatim:
+`handleUserMsg`:
 
-```ts
-// src/llm/tools/types.ts
-export type ToolKind = 'internal' | 'frontend';
+1. Check throttle.
+2. If any row is `waiting_frontend_tool`, emit `{type:'error', code:'tool_pending', turn_id}` and do not insert the user message.
+3. Insert the user message with existing turn-id dedup.
+4. On real insert, insert `turn_runs(status='pending')`.
+5. Broadcast the user's `block_end` frames.
+6. Call `setAlarm(Date.now())`.
 
-export interface ToolDefinition<TInput = Record<string, unknown>, TOutput = unknown> {
-  name: string;
-  description: string;
-  inputSchema: JSONSchema;        // OpenAI/Anthropic-compatible JSON Schema
-  kind: ToolKind;
-  execute?: (input: TInput, ctx: ToolExecuteCtx) => Promise<TOutput>;
-  // Frontend tools omit execute — runTurn emits the tool_use frame and awaits a tool_result frame.
-}
+Dedup hits do not create a run.
 
-export interface ToolExecuteCtx {
-  env: Env;
-  storage: DurableObjectStorage;
-  user_id: string;
-  chat_id: string;
-  turn_id: string;
-  iteration: number;
-}
+`handleToolResult`:
 
-export type ToolRegistry = ReadonlyMap<string, ToolDefinition>;
-```
+1. Find the current `waiting_frontend_tool` row.
+2. Validate `frame.tool_use_id === pending_tool_use_id`.
+3. On mismatch, emit `{type:'error', code:'tool_pending', turn_id}` and do not insert the tool_result.
+4. Insert the tool_result message with existing turn-id dedup.
+5. Mark the waiting row `completed` and clear `pending_tool_use_id`.
+6. On real insert, insert a new `turn_runs(status='pending')` for the tool-result frame's `turn_id`.
+7. Call `setAlarm(Date.now())`.
 
-Registry construction (one per tool, then composed):
+This keeps each run row tied to the exact trigger message it will run.
 
-```ts
-// src/llm/tools/registry.ts
-import type { ToolDefinition, ToolRegistry } from './types';
-import { getChatState, updateChatState } from '../../internal_tools/chat_state';
-// ...
+`handleRenderAck` remains an ack-only fast path. It appends a synthetic tool result to history, completes a matching `waiting_frontend_tool` row, and does not create a new run.
 
-const get_chat_state: ToolDefinition = {
-  name: 'get_chat_state',
-  description: 'Read the current chat-scoped state ...',
-  inputSchema: { type: 'object', properties: {} },
-  kind: 'internal',
-  execute: async (_input, ctx) => getChatState({ storage: ctx.storage }),
-};
+### 4.2 Alarm is the scheduler
 
-// ... 14 more ...
-
-export const INTERNAL_TOOLS: ToolRegistry = new Map([
-  [get_chat_state.name, get_chat_state],
-  // ...
-]);
-```
-
-`tool_specs.ts` (the LLM JSON-schema array) becomes a *derivation* of the registry: `Array.from(INTERNAL_TOOLS.values()).map(({name, description, inputSchema}) => ({name, description, inputSchema}))`. Single source of truth.
-
-`dispatchInternalTool` collapses to ~10 LOC:
+The alarm handler is the only place that starts `runTurn`:
 
 ```ts
-async function dispatchInternalTool(
-  block: ToolUseBlock,
-  registry: ToolRegistry,
-  ctx: ToolExecuteCtx,
-): Promise<ToolDispatchResult> {
-  const tool = registry.get(block.name);
-  if (!tool || tool.kind !== 'internal' || !tool.execute) {
-    return { ok: false, tool_use_id: block.id, error: `unknown internal tool: ${block.name}` };
-  }
+async alarm(): Promise<void> {
+  const store = new ChatStore(this.ctx.storage);
+  store.requeueStaleRunning(Date.now());
+
+  const run = store.claimNextPendingRun(Date.now());
+  if (run === undefined) return;
+
   try {
-    const result = await tool.execute(block.input as Record<string, unknown>, ctx);
-    return { ok: true, tool_use_id: block.id, result: result as object | string };
+    const outcome = await runTurn(
+      this.ctx,
+      this.env,
+      run.turn_id,
+      run.user_id,
+      run.chat_id,
+      run.thinking_strategy,
+    );
+
+    if (outcome === 'waiting_frontend_tool') {
+      const toolUseId = store.latestFrontendToolUseId();
+      store.markRunWaitingForFrontendTool(run.turn_id, toolUseId, Date.now());
+      return;
+    }
+
+    store.completeTurnRun(run.turn_id, Date.now());
   } catch (err) {
-    return { ok: false, tool_use_id: block.id, error: err instanceof Error ? err.message : String(err) };
+    store.failTurnRun(run.turn_id, err, Date.now());
+  } finally {
+    if (store.hasPendingTurnRuns() && !store.hasWaitingFrontendToolRun()) {
+      await this.ctx.storage.setAlarm(Date.now());
+    }
   }
 }
 ```
 
-The frontend-tool detection (`isFrontendToolUse`) reads `registry.get(name)?.kind === 'frontend'` instead of consulting `INTERNAL_TOOL_NAMES`. The hardcoded `INTERNAL_TOOL_NAMES` and `FRONTEND_TOOL_NAMES` sets in `tool_specs.ts` are deleted; their information is now in the registry.
+`runTurn` already has a top-level try/catch and normally resolves after emitting `error + turn_end`, so `failTurnRun()` is mostly for scheduler bugs or unexpected exceptions outside that envelope.
 
-**Migration to AI SDK 5 (X-day):** the registry's `{name, description, inputSchema, execute}` per-entry shape is exactly AI SDK's `tool()` definition shape. Replace `dispatchInternalTool` with `streamText({ tools: Object.fromEntries(registry) })`. No tool implementation moves.
+### 4.3 Constructor wake sweep
 
-### 4.7 ChatStream — semantic event interface (modularity for future X)
-
-Today's `StreamSink` (`src/llm/stream.ts`) takes wire frames as input: `sink.emit({type: 'delta', seq, block: ...})`. This couples the consumer of LLM streams to the spec's wire format. Replace with a semantic-event interface; wire-frame translation moves behind it.
+The constructor remains cheap and idempotent:
 
 ```ts
-// src/llm/stream/types.ts
-export interface ChatStream {
-  setIterSeq(seq: number): void;          // configures seq for events emitted within an iteration
-  turnBegin(turn_id: string, seq: number): void;
-  textDelta(text: string): void;
-  reasoningDelta(text: string): void;
-  textBlockEnd(block: TextBlock): void;
-  reasoningBlockEnd(block: ReasoningBlock): void;
-  toolUseFrame(block: ToolUseBlock): void;   // emitted by runTurn for frontend tools (NOT by consumeStream)
-  error(code: string, message: string, turn_id?: string): void;
-  turnEnd(turn_id: string, seq: number): void;
-}
+ctx.blockConcurrencyWhile(async () => {
+  applyMigrations(ctx, migrations);
+  const store = new ChatStore(ctx.storage);
+  if (store.hasRunnableTurnRuns() && await ctx.storage.getAlarm() === null) {
+    await ctx.storage.setAlarm(Date.now());
+  }
+});
 ```
 
-The current `createSink(ctx)` becomes `createWireFrameStream(ctx): ChatStream` — implementation translates each semantic call into the spec's `ServerFrame` and broadcasts via `ctx.getWebSockets().forEach(ws => ws.send(...))`. The event vocabulary mirrors AI SDK's UI Message Stream events one-to-one (`text-delta` / `tool-input-available` / `tool-output-available` / etc.) so the future X-day swap is a single new `createUIMessageStream(...)` implementation; `consumeStream` and `runTurn` don't change.
+This is not an in-memory cache. It only ensures that a wake triggered by WebSocket activity also notices pending persisted work.
 
-`consumeStream(llmStream: ReadableStream, chatStream: ChatStream): Promise<ContentBlock[]>` — same return type (the assistant turn's content blocks for persistence), new emission surface (semantic methods on `ChatStream`).
+### 4.4 Stale running recovery
 
-**Test-time double:** `createMemoryChatStream(): { stream: ChatStream; events: ChatEvent[] }` — collects events into an array for assertions. Replaces ad-hoc wire-frame inspection in tests.
+If a DO resets while a row is `running`, it can stay stuck. The scheduler must recover rows where:
 
----
+```txt
+status = 'running' AND updated_at < Date.now() - STALE_RUNNING_MS
+```
 
-## 5. Spec amendments
+Initial constant:
 
-### 5.1 Amend [LLM-layer spec §6.4](2026-05-04-llm-layer-design.md) — `ctx.waitUntil` wrapping
+```ts
+export const STALE_RUNNING_MS = 5 * 60 * 1000;
+```
 
-Replace the existing prose with:
+Recovery policy:
 
-> `runTurn` is launched via `ctx.waitUntil(this.turnQueue.enqueue(turn_id, () => runTurn(this.ctx, this.env, ...)))` from `handleUserMsg` and `handleToolResult`. `runTurn` is a free function imported from `src/llm/tool_loop.ts` (receives `ctx` and `env` as parameters per §2.1 — keeps the LLM modules pure of `this`). The `TurnQueue` is a per-ChatDO promise-chain queue (`src/durable-objects/turn-queue.ts`, copied verbatim from `cloudflare/agents` `packages/agents/src/chat/turn-queue.ts`) that serializes runTurns at the application layer. This:
->
-> - Lets the inbound handler return immediately.
-> - Keeps the DO alive for the loop body via `ctx.waitUntil`.
-> - Ensures cross-turn ordering — turn N's stream completes before turn N+1's begins — without holding the input gate. `blockConcurrencyWhile` is NOT used for the tool loop; it remains in scope only for the constructor migration runner.
-> - Allows reconnect-via-`resume` to replay all the persisted `block_end` frames.
->
-> Rationale: holding `blockConcurrencyWhile` across `env.AI.run` streaming I/O is an anti-pattern (Cloudflare DO best-practices doc) and blocks unrelated WS frames (`resume`, `render_ack`, peer broadcasts) for the full streaming window. `TurnQueue` provides the same cross-turn ordering guarantee without these costs.
+- If `attempt_count < 3`, move stale `running` rows back to `pending`.
+- Otherwise mark them `failed` and record `last_error = 'stale running turn exceeded retry budget'`.
 
-### 5.2 Amend [LLM-layer spec §6.7](2026-05-04-llm-layer-design.md) — idempotency rules
+### 4.5 Frontend tool wait policy
 
-Append paragraph after the existing user_msg / tool_result idempotency story:
+While any row is `waiting_frontend_tool`:
 
-> **Assistant-row seq reservation must be atomic.** The iteration loop reserves the assistant row's seq BEFORE the LLM call so streamed `delta` / `block_end` frames carry the correct seq (§6.3 invariant). The reservation is a single-statement placeholder INSERT (`INSERT … VALUES ((SELECT COALESCE(MAX(seq),0)+1 FROM messages), 'assistant', '[]', …) RETURNING seq`) and an `UPDATE messages SET content_json = ? WHERE seq = ?` after `consumeStream` returns. This extends the §6.7 atomic-INSERT idiom to assistant rows. The placeholder row's `content_json = '[]'` is filtered out of `listMessages()` so a mid-stream crash leaves no garbage in the history fed to subsequent LLM calls.
+- `user_msg` is rejected with `tool_pending`.
+- Matching `tool_result` resolves the waiting row and creates a new pending run for the tool-result turn id.
+- Non-matching `tool_result` is rejected with `tool_pending`.
 
-### 5.3 Amend [CLAUDE.md](../../../CLAUDE.md) invariant #6
+`render_ack` can also resolve the wait when the frontend tool only needs display acknowledgement. It writes the synthetic ack result, completes the waiting row, and re-arms the alarm if unrelated pending work already exists.
 
-Replace:
-
-> **DO discipline:** constructor runs every wake from hibernation — keep it cheap and idempotent. Wrap LLM tool loop in `ctx.blockConcurrencyWhile` (external `fetch` breaks input gates). WS upgrade uses `ctx.acceptWebSocket(server)` (NOT `server.accept`) for hibernation. Per-WS context via `ws.serializeAttachment({user_id, chat_id})`. No instance-var caches; reload from SQLite each handler.
-
-With:
-
-> **DO discipline:** constructor runs every wake from hibernation — keep it cheap and idempotent (use `blockConcurrencyWhile` for the migration runner only). Serialize cross-turn ordering at the app layer via `TurnQueue` (`src/durable-objects/turn-queue.ts`); never hold `blockConcurrencyWhile` across LLM streaming or external `fetch`. WS upgrade uses `ctx.acceptWebSocket(server)` (NOT `server.accept`) for hibernation. Per-WS context via `ws.serializeAttachment({user_id, chat_id})`. No instance-var caches; reload from SQLite each handler.
+This is intentionally stricter than queueing new user messages behind the tool wait. Queueing would require a separate pending-client-message store so the model history remains valid.
 
 ---
 
-## 6. Tests
+## 5. Seq reservation and replay
 
-### 6.1 Unit (TurnQueue)
+Assistant seq reservation remains necessary because streaming frames need a seq before the final row content exists.
 
-`tests/turn-queue.test.ts`:
-- Single enqueue resolves with `status: 'completed'` and the function's return value.
-- Two concurrent enqueues run in submission order; second `fn` does not start until first's promise resolves.
-- A throwing `fn` returns `status: 'failed'` and does not block subsequent enqueues.
-- `invalidate()` mid-flight causes the next enqueue to return `status: 'stale'`.
+`ChatStore` should expose two max-seq concepts:
 
-### 6.2 Unit (ToolRegistry)
+- `maxAllocatedSeq()`: includes placeholders. Used only for allocation and collision avoidance.
+- `maxReplayableSeq()`: excludes `content_json = '[]'`. Used by `resume` and `turn_end`.
 
-`tests/tool-registry.test.ts`:
-- `INTERNAL_TOOLS` registry has all 7 internal tools, all with `kind: 'internal'` and `execute` defined.
-- Frontend-tool entries (if added later) have `kind: 'frontend'` and no `execute`.
-- `dispatchInternalTool` for a known internal tool returns `{ok: true, ...}` with the executor's output.
-- `dispatchInternalTool` for an unknown name returns `{ok: false, error: 'unknown internal tool: ...'}`.
-- `dispatchInternalTool` propagates executor errors as `{ok: false, error}`.
-- `TOOL_SPECS` (the LLM-facing JSON schema array) equals `Array.from(INTERNAL_TOOLS.values()).map(...)` — single source of truth.
+`nextSeqExpression()` must continue using all rows, including placeholders:
 
-### 6.3 Unit (ChatStream — `WireFrameStream`)
+```sql
+COALESCE((SELECT MAX(seq) FROM messages), 0) + 1
+```
 
-`tests/wire-frame-stream.test.ts`:
-- `setIterSeq(N)` then `textDelta('hi')` produces frame `{type:'delta', seq:N, block:{type:'text', text:'hi'}}`.
-- `textBlockEnd({type:'text', text:'hi'})` produces frame `{type:'block_end', seq:N, block:{...}}`.
-- `toolUseFrame(block)` produces frame `{type:'tool_use', seq:N, block:{...}}`.
-- `turnBegin/turnEnd/error` produce the corresponding `ServerFrame` types with the supplied seq.
-- All frames broadcast to every WS in `ctx.getWebSockets()` (test with two attached WSs; assert both receive each frame).
+Replay rules:
 
-`createMemoryChatStream` (test double): `textDelta('hi')` appends `{type:'textDelta', text:'hi'}` to the events array.
-
-### 6.4 Integration (ChatDO + runTurn)
-
-Extend `tests/database-stores.test.ts` (or new `tests/chat-do-concurrency.test.ts`):
-- **Atomic seq reservation under concurrency**: spawn two `runTurn` calls in parallel against the same ChatDO with mocked `env.AI.run` that yields control via `await Promise.resolve()` between phases; assert both INSERTs succeed at distinct seqs (no race, no UNIQUE violation).
-- **TurnQueue ordering**: two `webSocketMessage` frames with distinct turn_ids in quick succession; assert the second runTurn's first emitted frame (`turn_begin`) has a higher seq than the first runTurn's `turn_end`.
-- **Placeholder row filter**: insert a placeholder row with `content_json = '[]'`, then call `listMessages()`; assert the placeholder is excluded.
-- **`blockConcurrencyWhile` not held during streaming**: while a runTurn is mid-stream, send a `render_ack` frame; assert it's processed (handler returns) without waiting for the runTurn to finish.
-- **`tool_result` mid-stream of prior turn arrives correctly**: send `user_msg` → mid-stream send `tool_result` for a prior (already-emitted) frontend tool_use; assert tool_result's runTurn enqueues behind the in-flight one.
-
-Existing LLM-layer-spec §6.6 tests (the full mock-AI test list) survive — they're rewritten against `createMemoryChatStream` instead of inspecting wire frames directly. Same coverage, looser coupling.
+- `listMessages()` excludes placeholders so the model never sees empty assistant messages.
+- `replayAfter(last_seq)` excludes placeholders.
+- `turn_end.seq` uses `maxReplayableSeq()`, not `maxAllocatedSeq()`.
 
 ---
 
-## 7. Rollout
+## 6. Tool loop outcome
 
-Pure backend change. No proxy, no frontend, no API surface change.
+`runTurn()` returns:
 
-1. Land on `rohan/cf-llm-layer` (current branch — this fix amends in-flight Plan 3 work; logically part of completing it correctly).
-2. Update [CLAUDE.md](../../../CLAUDE.md) invariant #6 in the same commit set as the code change.
-3. Apply the §6.4 + §6.7 amendments to [`docs/superpowers/specs/2026-05-04-llm-layer-design.md`](2026-05-04-llm-layer-design.md) in the same commit set.
-4. PR review confirms: zero changes outside `kyaloonAI` repo.
+```ts
+export type RunTurnOutcome = 'completed' | 'waiting_frontend_tool';
+```
+
+Pure frontend-tool output returns `waiting_frontend_tool` after emitting the `tool_use` frame.
+
+Pure text, pure internal, mixed internal+frontend after re-iteration, LLM failures caught by the envelope, and iteration-cap exits return `completed`.
+
+The alarm handler records the outcome in `turn_runs`.
 
 ---
 
-## 8. Decisions (resolved inline)
+## 7. Tests
 
-- **Branch:** stay on `rohan/cf-llm-layer`. Logically part of finishing in-flight Plan 3 work correctly. Industry git convention: fix bugs introduced in unfinished work on the same branch.
-- **TurnQueue attribution:** verbatim copy with header comment `// Adapted from cloudflare/agents (MIT) — packages/agents/src/chat/turn-queue.ts`. Industry standard for verbatim copies of MIT-licensed code.
-- **Placeholder row filter:** in SQL (`WHERE content_json != '[]'`). Push filtering down to the data layer; saves the TS round-trip; matches how every production chat backend filters dead rows.
-- **Tool registry shape:** `{name, description, inputSchema, kind, execute?}` — verbatim AI SDK `tool()` shape (with the `kind` discriminator added to model frontend-tools-without-execute). Migration day = swap dispatch wrapper, keep entries.
-- **ChatStream event vocabulary:** mirrors AI SDK's UI Message Stream events one-to-one (`textDelta` ↔ `text-delta`, `toolUseFrame` ↔ `tool-input-available`, etc.). Migration day = new `createUIMessageStream` implementation; `consumeStream` and `runTurn` don't change.
-- **Frontend tools in registry today:** include them as `kind: 'frontend'` entries with no `execute`. `runTurn`'s frontend-tool detection consults the registry instead of the hardcoded `FRONTEND_TOOL_NAMES` set. Symmetric, single source of truth.
+Minimum test coverage for this fix:
+
+1. `ChatStore` inserts, claims, completes, waits, fails, and recovers turn runs.
+2. `ChatDO.handleUserMsg` creates a `pending` run and sets an immediate alarm on real insert.
+3. `ChatDO.alarm()` claims one pending run, calls `runTurn`, and completes the run.
+4. Two quick `user_msg` frames result in the second run beginning after the first `turn_end`.
+5. `waiting_frontend_tool` causes a new `user_msg` to fail with `tool_pending` and no message row.
+6. A matching `tool_result` resolves the waiting row and creates a pending run for the tool-result turn id.
+7. A stale `running` row is requeued or failed according to retry budget.
+8. Placeholder rows are excluded from `listMessages`, `replayAfter`, and `maxReplayableSeq`.
+9. `src/durable-objects/chat.ts` contains no `blockConcurrencyWhile` outside the constructor.
+
+---
+
+## 8. Rollout
+
+Backend-only change. The frontend only needs to tolerate the existing `error` frame shape with a new code, `tool_pending`.
+
+Commit sequence:
+
+1. Spec and invariant updates.
+2. Drizzle schema + migration + ChatStore tests.
+3. ChatDO alarm scheduler tests and implementation.
+4. Tool-loop outcome and placeholder replay tests.
+5. Full verification: `pnpm test` and `pnpm typecheck`.
+
+---
+
+## 9. Decisions
+
+- SQLite `turn_runs` is the source of truth. In-memory `TurnQueue` may be used as a helper later, but cannot be required for correctness.
+- The alarm handler runs turns inline. This keeps the DO alive through normal event execution instead of depending on `waitUntil`.
+- New user messages are rejected while a frontend tool is unresolved. This preserves tool-call ordering without a larger client-message queue.
+- `tool_result` creates a new run for its own turn id. The original waiting run is completed, not reused.
+- Placeholder rows stay for now. Removing them would either lose live token streaming or require a larger stream-buffer protocol change.

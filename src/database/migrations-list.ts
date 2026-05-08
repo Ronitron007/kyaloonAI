@@ -65,8 +65,26 @@ ALTER TABLE \`__new_throttle_events\` RENAME TO \`throttle_events\`;--> statemen
 PRAGMA foreign_keys=ON;--> statement-breakpoint
 CREATE INDEX \`throttle_events_ts_idx\` ON \`throttle_events\` (\`ts\`);`;
 
+const M0003_TURN_RUNS = `CREATE TABLE \`turn_runs\` (
+	\`turn_id\` text PRIMARY KEY NOT NULL,
+	\`user_id\` text NOT NULL,
+	\`chat_id\` text NOT NULL,
+	\`status\` text NOT NULL,
+	\`thinking_strategy\` text NOT NULL,
+	\`pending_tool_use_id\` text,
+	\`attempt_count\` integer DEFAULT 0 NOT NULL,
+	\`last_error\` text,
+	\`created_at\` integer NOT NULL,
+	\`started_at\` integer,
+	\`updated_at\` integer NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX \`turn_runs_status_idx\` ON \`turn_runs\` (\`status\`);--> statement-breakpoint
+CREATE INDEX \`turn_runs_updated_at_idx\` ON \`turn_runs\` (\`updated_at\`);`;
+
 export const migrations: readonly Migration[] = [
   { id: 1, name: '0000_initial', sql: M0000_INITIAL },
   { id: 2, name: '0001_messages_turn_id', sql: M0001_MESSAGES_TURN_ID },
   { id: 3, name: '0002_throttle_events_id_pk', sql: M0002_THROTTLE_EVENTS_ID_PK },
+  { id: 4, name: '0003_turn_runs', sql: M0003_TURN_RUNS },
 ] as const;

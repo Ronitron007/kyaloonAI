@@ -139,7 +139,7 @@ describe('ChatDO.handleUserMsg', () => {
     await settleScheduledTurn();
 
     await runInDurableObject(stub, async (_, ctx) => {
-      const rows = ctx.storage.sql.exec('SELECT * FROM messages').toArray();
+      const rows = ctx.storage.sql.exec("SELECT * FROM messages WHERE role='user'").toArray();
       expect(rows).toHaveLength(1);
       expect(rows[0]!['seq']).toBe(1);
       expect(rows[0]!['role']).toBe('user');
@@ -166,8 +166,10 @@ describe('ChatDO.handleUserMsg', () => {
     });
     await settleScheduledTurn();
     await runInDurableObject(stub, async (_, ctx) => {
-      const seqs = ctx.storage.sql.exec('SELECT seq FROM messages ORDER BY seq').toArray().map((r) => r['seq']);
-      expect(seqs).toEqual([1, 2]);
+      const seqs = ctx.storage.sql.exec("SELECT seq FROM messages WHERE role='user' ORDER BY seq").toArray()
+        .map((r) => Number(r['seq']));
+      expect(seqs).toHaveLength(2);
+      expect(seqs[0]!).toBeLessThan(seqs[1]!);
     });
     aiSpy.mockRestore();
   });
@@ -211,17 +213,18 @@ describe('ChatDO.handleResume', () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('rs-1'));
     await setupChat(stub, 'rs-1', 'u-r');
     const w = await attach(stub, { user_id: 'u-r', chat_id: 'rs-1' });
-    const aiSpy = mockAIUnavailable();
-    // Seed 3 messages.
-    await runInDurableObject(stub, async (instance, _) => {
-      for (const t of ['a', 'b', 'c']) {
-        await instance.webSocketMessage(w, JSON.stringify({
-          type: 'user_msg', turn_id: t, content: [{type:'text', text:t}],
-        }));
+    await runInDurableObject(stub, async (_, ctx) => {
+      for (const [index, t] of ['a', 'b', 'c'].entries()) {
+        ctx.storage.sql.exec(
+          `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+           VALUES (?, 'user', ?, ?, ?)`,
+          index + 1,
+          JSON.stringify([{ type: 'text', text: t }]),
+          Date.now(),
+          t,
+        );
       }
     });
-    await settleScheduledTurn();
-    aiSpy.mockRestore();
     // Resume from seq=1; should replay 2 + 3 + turn_end with seq=3.
     const sent: string[] = [];
     const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
@@ -327,6 +330,24 @@ describe('ChatDO.handleToolResult', () => {
     const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
       throw new Error('synthetic test AI unavailable');
     });
+    await runInDurableObject(stub, async (_, ctx) => {
+      ctx.storage.sql.exec(
+        `INSERT INTO turn_runs (
+          turn_id, user_id, chat_id, status, thinking_strategy,
+          pending_tool_use_id, attempt_count, created_at, started_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        'waiting-original',
+        'u-tr',
+        'tr-1',
+        'waiting_frontend_tool',
+        'turn',
+        'tu-7',
+        1,
+        Date.now(),
+        Date.now(),
+        Date.now(),
+      );
+    });
 
     const content = [{
       type: 'tool_result', tool_use_id: 'tu-7',
@@ -336,6 +357,7 @@ describe('ChatDO.handleToolResult', () => {
       await instance.webSocketMessage(w, JSON.stringify({
         type: 'tool_result', turn_id: 'tr-turn-1', tool_use_id: 'tu-7', content,
       }));
+      await instance.alarm();
     });
 
     await runInDurableObject(stub, async (_, ctx) => {

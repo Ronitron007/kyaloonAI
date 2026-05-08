@@ -1,0 +1,87 @@
+import { count, desc, eq, gt, lt, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/durable-sqlite';
+import {
+  profile,
+  throttleEvents,
+  userChats,
+  type Profile,
+  type UserChat,
+} from './schemas/user';
+
+type DurableDb = ReturnType<typeof drizzle>;
+
+export interface AddChatInput {
+  title?: string;
+  last_msg_at?: number;
+  now: number;
+}
+
+export class UserStore {
+  private readonly db: DurableDb;
+
+  constructor(storage: DurableObjectStorage) {
+    this.db = drizzle(storage);
+  }
+
+  getProfile(): Profile | undefined {
+    return this.db.select().from(profile).where(eq(profile.id, 1)).limit(1).all()[0];
+  }
+
+  createProfile(user_id: string, now: number): Profile {
+    this.db
+      .insert(profile)
+      .values({ id: 1, user_id, last_updated_at: now })
+      .run();
+    return this.getProfile()!;
+  }
+
+  updateProfileData(patch: Record<string, unknown>, now: number, by_chat_id?: string): Profile {
+    this.db
+      .update(profile)
+      .set({
+        data_json: sql<string>`json_patch(${profile.data_json}, ${JSON.stringify(patch)})`,
+        last_updated_at: now,
+        last_updated_by: by_chat_id ?? null,
+      })
+      .where(eq(profile.id, 1))
+      .run();
+    return this.getProfile()!;
+  }
+
+  addChat(chat_id: string, input: AddChatInput): void {
+    this.db
+      .insert(userChats)
+      .values({
+        chat_id,
+        title: input.title ?? null,
+        last_msg_at: input.last_msg_at ?? input.now,
+        created_at: input.now,
+      })
+      .onConflictDoUpdate({
+        target: userChats.chat_id,
+        set: { last_msg_at: sql<number>`excluded.last_msg_at` },
+      })
+      .run();
+  }
+
+  listChats(): UserChat[] {
+    return this.db.select().from(userChats).orderBy(desc(userChats.last_msg_at)).all();
+  }
+
+  countThrottleEventsSince(cutoff: number): number {
+    const row = this.db
+      .select({ value: count() })
+      .from(throttleEvents)
+      .where(gt(throttleEvents.ts, cutoff))
+      .all()[0];
+    return Number(row?.value ?? 0);
+  }
+
+  insertThrottleEvent(ts: number): void {
+    this.db.insert(throttleEvents).values({ ts }).run();
+  }
+
+  pruneThrottleEventsBefore(cutoff: number): void {
+    this.db.delete(throttleEvents).where(lt(throttleEvents.ts, cutoff)).run();
+  }
+}

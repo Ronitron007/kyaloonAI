@@ -33,6 +33,7 @@ export type ErrorCode =
   | 'unknown_chat'
   | 'not_owner'
   | 'internal_error'
+  | 'tool_pending'
   | 'iteration_cap_reached'
   | 'llm_unavailable'
   | 'llm_timeout';

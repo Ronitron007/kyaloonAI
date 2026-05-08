@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { ChatStore } from '../database/chat-store';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
@@ -23,6 +24,11 @@ export class ChatDO extends DurableObject<Env> {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       applyMigrations(ctx, migrations);
+      const store = new ChatStore(ctx.storage);
+      const pendingAlarm = await ctx.storage.getAlarm();
+      if (pendingAlarm === null && store.hasRunnableTurnRuns(Date.now())) {
+        await ctx.storage.setAlarm(Date.now());
+      }
     });
   }
 
@@ -46,20 +52,16 @@ export class ChatDO extends DurableObject<Env> {
       ...(thinkingStrategy !== undefined ? { thinking_strategy: thinkingStrategy } : {}),
     } satisfies WsAttachment);
 
-    // Lazy chat_meta init — single atomic INSERT OR IGNORE.
+    const store = new ChatStore(this.ctx.storage);
+
+    // Lazy chat_meta init — single atomic insert-if-absent.
     const now = Date.now();
-    this.ctx.storage.sql.exec(
-      `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, created_at, last_msg_at)
-       VALUES (1, ?, ?, ?, ?)`,
-      chatId, userId, now, now,
-    );
+    store.initChatMeta(chatId, userId, now);
 
     // Mirror in user's chat index ONLY for the actual owner. In Plan 2 every
     // connect IS the owner; the guard is forward-compat for Plan 4 sharing.
-    const meta = this.ctx.storage.sql.exec(
-      'SELECT owner_user_id FROM chat_meta WHERE id = 1',
-    ).one();
-    if (meta['owner_user_id'] === userId) {
+    const meta = store.getMeta();
+    if (meta?.owner_user_id === userId) {
       await this.env.USER_DO.get(this.env.USER_DO.idFromName(userId))
         .addChat(chatId, { last_msg_at: now });
     }
@@ -81,15 +83,41 @@ export class ChatDO extends DurableObject<Env> {
       ?? 'turn';
   }
 
-  private scheduleRunTurn(
-    triggerTurnId: string,
-    user_id: string,
-    chat_id: string,
-    thinkingStrategy: ThinkingStrategy,
-  ): void {
-    this.ctx.waitUntil(this.ctx.blockConcurrencyWhile(async () => (
-      runTurn(this.ctx, this.env, triggerTurnId, user_id, chat_id, thinkingStrategy)
-    )));
+  async alarm(): Promise<void> {
+    const store = new ChatStore(this.ctx.storage);
+    const now = Date.now();
+    store.recoverStaleRunningTurnRuns(now);
+
+    const run = store.claimNextPendingTurnRun(now);
+    if (run === undefined) return;
+
+    try {
+      const outcome = await runTurn(
+        this.ctx,
+        this.env,
+        run.turn_id,
+        run.user_id,
+        run.chat_id,
+        run.thinking_strategy,
+      );
+
+      const finishedAt = Date.now();
+      if (outcome.status === 'waiting_frontend_tool') {
+        store.markTurnRunWaitingForFrontendTool(
+          run.turn_id,
+          outcome.tool_use_id,
+          finishedAt,
+        );
+      } else {
+        store.completeTurnRun(run.turn_id, finishedAt);
+      }
+    } catch (err) {
+      store.failTurnRun(run.turn_id, err, Date.now());
+    } finally {
+      if (store.hasPendingTurnRuns() && !store.hasWaitingFrontendToolRun()) {
+        await this.ctx.storage.setAlarm(Date.now());
+      }
+    }
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
@@ -112,11 +140,7 @@ export class ChatDO extends DurableObject<Env> {
     ws: WebSocket,
     frame: Extract<ClientFrame, { type: 'resume' }>,
   ): Promise<void> {
-    const sql = this.ctx.storage.sql;
-    const rows = sql.exec(
-      'SELECT seq, role, content_json FROM messages WHERE seq > ? ORDER BY seq',
-      frame.last_seq,
-    ).toArray();
+    const rows = new ChatStore(this.ctx.storage).replayAfter(frame.last_seq);
 
     let highest = frame.last_seq;
     for (const row of rows) {
@@ -145,6 +169,20 @@ export class ChatDO extends DurableObject<Env> {
     user_id: string,
     chat_id: string,
   ): Promise<void> {
+    const now = Date.now();
+    const contentJson = JSON.stringify(frame.content);
+    const store = new ChatStore(this.ctx.storage);
+
+    if (store.hasWaitingFrontendToolRun()) {
+      ws.send(buildServerFrame({
+        type: 'error',
+        code: 'tool_pending',
+        message: 'waiting for tool result before accepting a new message',
+        turn_id: frame.turn_id,
+      }));
+      return;
+    }
+
     const userStub = this.env.USER_DO.get(this.env.USER_DO.idFromName(user_id));
     const throttle = await userStub.checkThrottle();
     if (!throttle.ok) {
@@ -155,28 +193,21 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
 
-    const sql = this.ctx.storage.sql;
-    const now = Date.now();
-    const contentJson = JSON.stringify(frame.content);
+    const att = ws.deserializeAttachment() as WsAttachment;
+    const thinkingStrategy = this.resolveThinkingStrategy(att);
 
-    // Atomic INSERT with monotonic seq + turn_id dedup. RETURNING is empty on conflict.
-    const inserted = sql.exec(
-      `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
-       VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0) + 1, 'user', ?, ?, ?)
-       ON CONFLICT(turn_id) DO NOTHING
-       RETURNING seq, content_json`,
-      contentJson, now, frame.turn_id,
-    ).toArray();
+    const inserted = store.insertUserMessage({
+      turn_id: frame.turn_id,
+      content_json: contentJson,
+      created_at: now,
+    });
 
     if (inserted.length === 0) {
       // Dedup hit — re-emit the prior block_end(s) to the sender ONLY.
-      const prior = sql.exec(
-        'SELECT seq, content_json FROM messages WHERE turn_id = ?',
-        frame.turn_id,
-      ).toArray();
+      const prior = store.getMessageByTurnId(frame.turn_id);
       if (prior.length > 0) {
-        const seq = Number(prior[0]!['seq']);
-        const content = JSON.parse(String(prior[0]!['content_json'])) as ContentBlock[];
+        const seq = prior[0]!.seq;
+        const content = JSON.parse(prior[0]!.content_json) as ContentBlock[];
         for (const block of content) {
           ws.send(buildServerFrame({ type: 'block_end', seq, block }));
         }
@@ -185,9 +216,16 @@ export class ChatDO extends DurableObject<Env> {
     }
 
     const seq = Number(inserted[0]!['seq']);
+    store.createPendingTurnRun({
+      turn_id: frame.turn_id,
+      user_id,
+      chat_id,
+      thinking_strategy: thinkingStrategy,
+      now,
+    });
 
     // Sync recency on chat_meta + user's chat index.
-    sql.exec('UPDATE chat_meta SET last_msg_at = ? WHERE id = 1', now);
+    store.updateLastMessageAt(now);
     await this.env.USER_DO.get(this.env.USER_DO.idFromName(user_id))
       .addChat(chat_id, { last_msg_at: now });
 
@@ -199,9 +237,7 @@ export class ChatDO extends DurableObject<Env> {
       }
     }
 
-    const att = ws.deserializeAttachment() as WsAttachment;
-    const thinkingStrategy = this.resolveThinkingStrategy(att);
-    this.scheduleRunTurn(frame.turn_id, user_id, chat_id, thinkingStrategy);
+    await this.ctx.storage.setAlarm(Date.now());
   }
 
   private async handleRenderAck(
@@ -212,11 +248,15 @@ export class ChatDO extends DurableObject<Env> {
       type: 'tool_result', tool_use_id: frame.tool_use_id,
       content: [{ type: 'text', text: 'displayed' }],
     }];
-    this.ctx.storage.sql.exec(
-      `INSERT INTO messages (seq, role, content_json, created_at)
-       VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0) + 1, 'user', ?, ?)`,
-      JSON.stringify(synthetic), Date.now(),
+    const store = new ChatStore(this.ctx.storage);
+    store.insertSyntheticUserMessage(
+      JSON.stringify(synthetic),
+      Date.now(),
     );
+    const resolved = store.completeWaitingFrontendToolRun(frame.tool_use_id, Date.now());
+    if (resolved !== undefined && store.hasPendingTurnRuns()) {
+      await this.ctx.storage.setAlarm(Date.now());
+    }
     // No broadcast, no chat_meta update (ack is internal — doesn't bump last_msg_at).
   }
 
@@ -224,17 +264,37 @@ export class ChatDO extends DurableObject<Env> {
     ws: WebSocket,
     frame: Extract<ClientFrame, { type: 'tool_result' }>,
   ): Promise<void> {
-    const inserted = this.ctx.storage.sql.exec(
-      `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
-       VALUES (COALESCE((SELECT MAX(seq) FROM messages), 0) + 1, 'user', ?, ?, ?)
-       ON CONFLICT(turn_id) DO NOTHING
-       RETURNING seq`,
-      JSON.stringify(frame.content), Date.now(), frame.turn_id,
-    ).toArray();
+    const store = new ChatStore(this.ctx.storage);
+    if (store.getMessageByTurnId(frame.turn_id).length > 0) return;
+
+    const waiting = store.getWaitingFrontendToolRun();
+    if (waiting?.pending_tool_use_id !== frame.tool_use_id) {
+      ws.send(buildServerFrame({
+        type: 'error',
+        code: 'tool_pending',
+        message: 'tool_result does not match the pending frontend tool',
+        turn_id: frame.turn_id,
+      }));
+      return;
+    }
+
+    const inserted = store.insertToolResultMessage({
+      turn_id: frame.turn_id,
+      content_json: JSON.stringify(frame.content),
+      created_at: Date.now(),
+    });
     if (inserted.length === 0) return;
 
     const att = ws.deserializeAttachment() as WsAttachment;
     const thinkingStrategy = this.resolveThinkingStrategy(att);
-    this.scheduleRunTurn(frame.turn_id, att.user_id, att.chat_id, thinkingStrategy);
+    store.completeWaitingFrontendToolRun(frame.tool_use_id, Date.now());
+    store.createPendingTurnRun({
+      turn_id: frame.turn_id,
+      user_id: att.user_id,
+      chat_id: att.chat_id,
+      thinking_strategy: thinkingStrategy,
+      now: Date.now(),
+    });
+    await this.ctx.storage.setAlarm(Date.now());
   }
 }

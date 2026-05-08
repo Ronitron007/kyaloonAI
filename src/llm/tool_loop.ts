@@ -1,8 +1,6 @@
 // KYA-76 — runTurn orchestrator + dispatchInternalTool.
 
-import { eq } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/durable-sqlite';
-import { chatMeta, messages } from '../database/schemas/chat';
+import { ChatStore } from '../database/chat-store';
 import {
   EMPTY_CHAT_STATE,
   getChatState,
@@ -29,6 +27,10 @@ export const ITERATION_CAP = 5;
 const KIMI_MODEL = '@cf/moonshotai/kimi-k2.6';
 const EMPTY_PROFILE: Record<string, unknown> = {};
 
+export type RunTurnOutcome =
+  | { status: 'completed' }
+  | { status: 'waiting_frontend_tool'; tool_use_id: string };
+
 export interface DispatchCtx {
   env: Env;
   storage: DurableObjectStorage;
@@ -49,22 +51,12 @@ export async function runTurn(
   user_id: string,
   chat_id: string,
   thinkingStrategy: ThinkingStrategy,
-): Promise<void> {
-  const db = drizzle(ctx.storage);
-  const sql = ctx.storage.sql;
+): Promise<RunTurnOutcome> {
+  const store = new ChatStore(ctx.storage);
   const sink = createSink(ctx);
 
   try {
-    const triggerRow = db
-      .select({
-        seq: messages.seq,
-        role: messages.role,
-        content_json: messages.content_json,
-      })
-      .from(messages)
-      .where(eq(messages.turn_id, triggerTurnId))
-      .limit(1)
-      .all()[0];
+    const triggerRow = store.getTriggerRow(triggerTurnId);
     if (triggerRow === undefined) {
       throw new Error(`runTurn: trigger turn_id ${triggerTurnId} not found in messages`);
     }
@@ -74,7 +66,7 @@ export async function runTurn(
 
     await maybePromotePending(ctx, env, triggerRow satisfies TriggerRow, user_id, chat_id);
 
-    await runIterationLoop(
+    const outcome = await runIterationLoop(
       ctx,
       env,
       sink,
@@ -85,12 +77,13 @@ export async function runTurn(
       thinkingStrategy,
     );
 
-    sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: maxSeq(sql) });
+    sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: store.maxReplayableSeq() });
+    return outcome;
   } catch (err) {
     const code = classifyLLMError(err);
     const message = err instanceof Error ? err.message : String(err);
     sink.emit({ type: 'error', code, message, turn_id: triggerTurnId });
-    sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: maxSeq(sql) });
+    sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: store.maxReplayableSeq() });
 
     console.log(JSON.stringify({
       event: 'turn_failed',
@@ -101,15 +94,8 @@ export async function runTurn(
       error: message,
       stack: err instanceof Error ? err.stack : undefined,
     }));
+    return { status: 'completed' };
   }
-}
-
-function maxSeq(sql: DurableObjectStorage['sql']): number {
-  return Number(sql.exec('SELECT COALESCE(MAX(seq),0) AS s FROM messages').one()['s'] ?? 0);
-}
-
-function nextSeq(sql: DurableObjectStorage['sql']): number {
-  return Number(sql.exec('SELECT COALESCE(MAX(seq),0)+1 AS s FROM messages').one()['s'] ?? 1);
 }
 
 function parseJsonObject(text: string): Record<string, unknown> {
@@ -137,22 +123,15 @@ async function runIterationLoop(
   user_id: string,
   chat_id: string,
   thinkingStrategy: ThinkingStrategy,
-): Promise<void> {
-  const db = drizzle(ctx.storage);
-  const sql = ctx.storage.sql;
+): Promise<RunTurnOutcome> {
+  const store = new ChatStore(ctx.storage);
 
   for (let iteration = 1; iteration <= ITERATION_CAP; iteration++) {
-    const history = db.select().from(messages).orderBy(messages.seq).all();
+    const history = store.listMessages();
 
-    const stateRow = db
-      .select({ state_json: chatMeta.state_json })
-      .from(chatMeta)
-      .where(eq(chatMeta.id, 1))
-      .limit(1)
-      .all()[0];
     const state: ChatStateRecord = {
       ...EMPTY_CHAT_STATE,
-      ...parseJsonObject(stateRow?.state_json ?? '{}'),
+      ...parseJsonObject(store.getStateJson() ?? '{}'),
     };
 
     const userStub = env.USER_DO.get(env.USER_DO.idFromName(user_id));
@@ -172,7 +151,7 @@ async function runIterationLoop(
       thinkingStrategy,
     });
 
-    const iterSeq = nextSeq(sql);
+    const { seq: iterSeq } = store.reserveAssistantRow(Date.now());
     sink.setIterSeq(iterSeq);
 
     const stream = await env.AI.run(
@@ -209,33 +188,25 @@ async function runIterationLoop(
 
     const blocks = await consumeStream(stream, sink, { iterSeq });
 
-    db.insert(messages).values({
-      seq: iterSeq,
-      role: 'assistant',
-      content_json: JSON.stringify(blocks),
-      created_at: Date.now(),
-      turn_id: null,
-    }).run();
+    store.fillAssistantContent(iterSeq, JSON.stringify(blocks));
 
     const internalUses = blocks.filter(isInternalToolUse);
     const frontendUses = blocks.filter(isFrontendToolUse);
 
-    if (internalUses.length === 0 && frontendUses.length === 0) return;
+    if (internalUses.length === 0 && frontendUses.length === 0) {
+      return { status: 'completed' };
+    }
 
     if (frontendUses.length > 0 && internalUses.length === 0) {
       for (const block of frontendUses) {
         sink.emit({ type: 'tool_use', seq: iterSeq, block });
       }
-      return;
+      return { status: 'waiting_frontend_tool', tool_use_id: frontendUses[0]!.id };
     }
 
     if (frontendUses.length > 0 && internalUses.length > 0) {
       const stripped = blocks.filter((block) => !isFrontendToolUse(block));
-      db
-        .update(messages)
-        .set({ content_json: JSON.stringify(stripped) })
-        .where(eq(messages.seq, iterSeq))
-        .run();
+      store.updateMessageContentBySeq(iterSeq, JSON.stringify(stripped));
     }
 
     const dispatchResults = await Promise.all(
@@ -271,13 +242,7 @@ async function runIterationLoop(
       };
     });
 
-    db.insert(messages).values({
-      seq: nextSeq(sql),
-      role: 'user',
-      content_json: JSON.stringify(toolResultBlocks),
-      created_at: Date.now(),
-      turn_id: null,
-    }).run();
+    store.insertSyntheticUserMessage(JSON.stringify(toolResultBlocks), Date.now());
 
     if (iteration === ITERATION_CAP) {
       sink.emit({
@@ -294,9 +259,10 @@ async function runIterationLoop(
         total_iterations: ITERATION_CAP,
         last_iter_internal_tools: internalUses.map((block) => block.name),
       }));
-      return;
+      return { status: 'completed' };
     }
   }
+  return { status: 'completed' };
 }
 
 function recordInput(input: object): Record<string, unknown> {

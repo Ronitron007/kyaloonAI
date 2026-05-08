@@ -15,6 +15,49 @@ function fakeKimiStream(text: string): ReadableStream<Uint8Array> {
   });
 }
 
+function fakeFrontendToolStream(toolUseId: string): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      const chunks = [
+        {
+          choices: [{
+            delta: {
+              tool_calls: [{
+                id: toolUseId,
+                type: 'function',
+                index: 0,
+                function: { name: 'show_multiple_choice_questions', arguments: '' },
+              }],
+            },
+            finish_reason: null,
+            index: 0,
+          }],
+        },
+        {
+          choices: [{
+            delta: {
+              tool_calls: [{
+                id: null,
+                type: 'function',
+                index: 0,
+                function: { name: null, arguments: '{"questions":[]}' },
+              }],
+            },
+            finish_reason: 'tool_calls',
+            index: 0,
+          }],
+        },
+      ];
+      for (const chunk of chunks) {
+        controller.enqueue(enc.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+      }
+      controller.enqueue(enc.encode('data: [DONE]\n\n'));
+      controller.close();
+    },
+  });
+}
+
 function captureSend(server: WebSocket, out: ServerFrame[]): void {
   const orig = server.send.bind(server);
   server.send = ((msg: string | ArrayBuffer | ArrayBufferView) => {
@@ -37,6 +80,22 @@ describe('ChatDO idempotency', () => {
         `INSERT INTO messages (seq, role, content_json, created_at)
          VALUES (1, 'assistant', ?, ?)`,
         JSON.stringify([{ type: 'tool_use', id: 'tu', name: 'show_multiple_choice_questions', input: {} }]),
+        Date.now(),
+      );
+      ctx.storage.sql.exec(
+        `INSERT INTO turn_runs (
+          turn_id, user_id, chat_id, status, thinking_strategy,
+          pending_tool_use_id, attempt_count, created_at, started_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        'orig-wait',
+        'u',
+        'idem-1',
+        'waiting_frontend_tool',
+        'turn',
+        'tu',
+        1,
+        Date.now(),
+        Date.now(),
         Date.now(),
       );
 
@@ -75,7 +134,7 @@ describe('ChatDO idempotency', () => {
 
       const stored = JSON.parse(String(rowsAfterSecond[0]!['content_json'])) as Array<{ text?: string }>;
       expect(stored[0]!.text).toBe('first');
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await instance.alarm();
       expect(aiSpy).toHaveBeenCalledTimes(1);
       aiSpy.mockRestore();
     });
@@ -141,6 +200,102 @@ describe('ws attachment thinking_strategy', () => {
 });
 
 describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
+  it('handleUserMsg creates a pending turn run and alarm() completes it', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('alarm-run-1'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'alarm-run-1', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => (
+        fakeKimiStream('pong') as unknown as Awaited<ReturnType<typeof env.AI.run>>
+      ));
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'alarm-run-1' });
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'alarm-turn-1',
+        content: [{ type: 'text', text: 'ping' }],
+      }));
+
+      expect(aiSpy).not.toHaveBeenCalled();
+      expect(await ctx.storage.getAlarm()).not.toBeNull();
+      expect(ctx.storage.sql.exec(
+        "SELECT status FROM turn_runs WHERE turn_id = 'alarm-turn-1'",
+      ).one()['status']).toBe('pending');
+
+      await instance.alarm();
+
+      expect(aiSpy).toHaveBeenCalledTimes(1);
+      expect(ctx.storage.sql.exec(
+        "SELECT status FROM turn_runs WHERE turn_id = 'alarm-turn-1'",
+      ).one()['status']).toBe('completed');
+      expect(ctx.storage.sql.exec(
+        "SELECT COUNT(*) AS c FROM messages WHERE role = 'assistant'",
+      ).one()['c']).toBe(1);
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('rejects a new user_msg while a frontend tool result is pending', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('alarm-tool-wait-1'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'alarm-tool-wait-1', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => (
+        fakeFrontendToolStream('tool-wait-1') as unknown as Awaited<ReturnType<typeof env.AI.run>>
+      ));
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'alarm-tool-wait-1' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'tool-wait-turn',
+        content: [{ type: 'text', text: 'show options' }],
+      }));
+      await instance.alarm();
+
+      expect(ctx.storage.sql.exec(
+        "SELECT status, pending_tool_use_id FROM turn_runs WHERE turn_id = 'tool-wait-turn'",
+      ).one()).toMatchObject({
+        status: 'waiting_frontend_tool',
+        pending_tool_use_id: 'tool-wait-1',
+      });
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'blocked-while-tool',
+        content: [{ type: 'text', text: 'new message' }],
+      }));
+
+      const error = frames.find((frame) => frame.type === 'error' && frame.turn_id === 'blocked-while-tool');
+      expect(error).toMatchObject({ type: 'error', code: 'tool_pending' });
+      expect(ctx.storage.sql.exec(
+        "SELECT COUNT(*) AS c FROM messages WHERE turn_id = 'blocked-while-tool'",
+      ).one()['c']).toBe(0);
+
+      aiSpy.mockRestore();
+    });
+  });
+
   it('handleUserMsg dispatches runTurn on real insert', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('wire-1'));
     await runInDurableObject(stub, async (instance, ctx) => {
@@ -301,6 +456,22 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         }]),
         now,
       );
+      ctx.storage.sql.exec(
+        `INSERT INTO turn_runs (
+          turn_id, user_id, chat_id, status, thinking_strategy,
+          pending_tool_use_id, attempt_count, created_at, started_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        't-orig',
+        'u',
+        'wire-3',
+        'waiting_frontend_tool',
+        'turn',
+        'tu1',
+        1,
+        now,
+        now,
+        now,
+      );
       const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => (
         fakeKimiStream('thanks') as unknown as Awaited<ReturnType<typeof env.AI.run>>
       ));
@@ -317,7 +488,7 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         tool_use_id: 'tu1',
         content: [{ type: 'text', text: 'user picked option A' }],
       }));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await instance.alarm();
 
       expect(aiSpy).toHaveBeenCalled();
       expect(frames.some((frame) => frame.type === 'turn_end')).toBe(true);
