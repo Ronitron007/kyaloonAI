@@ -15,12 +15,12 @@ TypeScript Cloudflare Workers backend. Migration target of `supplement-chat-lamb
 | Tool loop, dispatch, ack-only fast path | spec §7 |
 | LLM call shape, prompt caching, AI Gateway | spec §11 (observability) + §6.5 (translator) |
 | RAG (AI Search × 2, ingest/query) | spec §8 |
-| Chat sharing (`temp-` flow, KV index, cloneInto) | spec §9 + `docs/reference/lambda-frontend-integration.md` (current Lambda's matrix) |
+| Chat sharing (`temp-` flow, KV index, cloneInto) | spec §9 |
 | Throttle (per-user sliding-window) | spec §10 |
 | Observability (correlationId, structured logs, AI Gateway metadata) | spec §11 |
 | Debugger endpoint port | `docs/reference/debugger.html` (file to serve as-is) |
 | Local dev / wrangler / deploy / CI | spec §13 |
-| Anything about the system being migrated FROM (current Lambda contract) | `docs/reference/lambda-frontend-integration.md` |
+| Frontend wire-protocol contract / what clients expect | `/Users/rohanmalik/RealDose/web/` (Next.js app — `WorkerWebSocketChatStreamConsumer.ts` is the source of truth for inbound frames) |
 
 ## Project-wide invariants (NEVER violate)
 
