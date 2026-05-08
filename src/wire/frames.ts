@@ -32,7 +32,11 @@ export type ErrorCode =
   | 'rate_limited'
   | 'unknown_chat'
   | 'not_owner'
-  | 'internal_error';
+  | 'internal_error'
+  | 'tool_pending'
+  | 'iteration_cap_reached'
+  | 'llm_unavailable'
+  | 'llm_timeout';
 
 export type ParseResult<T> =
   | { ok: true; frame: T }

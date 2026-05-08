@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { runInDurableObject, env } from 'cloudflare:test';
 import type { ChatDO } from '../src/durable-objects/chat';
 
@@ -31,6 +31,16 @@ async function attach(stub: DurableObjectStub<ChatDO>, attachment: { user_id: st
     server = s;
   });
   return server!;
+}
+
+function mockAIUnavailable() {
+  return vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+    throw new Error('synthetic test AI unavailable');
+  });
+}
+
+async function settleScheduledTurn(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 50));
 }
 
 describe('ChatDO WS lifecycle handlers (hibernation contract)', () => {
@@ -118,6 +128,7 @@ describe('ChatDO.handleUserMsg', () => {
     const sent2: string[] = [];
     const orig1 = w1.send.bind(w1); w1.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent1.push(String(d)); return orig1(d); }) as typeof w1.send;
     const orig2 = w2.send.bind(w2); w2.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent2.push(String(d)); return orig2(d); }) as typeof w2.send;
+    const aiSpy = mockAIUnavailable();
 
     await runInDurableObject(stub, async (instance, _ctx) => {
       await instance.webSocketMessage(w1, JSON.stringify({
@@ -125,9 +136,10 @@ describe('ChatDO.handleUserMsg', () => {
         content: [{ type: 'text', text: 'hello' }],
       }));
     });
+    await settleScheduledTurn();
 
     await runInDurableObject(stub, async (_, ctx) => {
-      const rows = ctx.storage.sql.exec('SELECT * FROM messages').toArray();
+      const rows = ctx.storage.sql.exec("SELECT * FROM messages WHERE role='user'").toArray();
       expect(rows).toHaveLength(1);
       expect(rows[0]!['seq']).toBe(1);
       expect(rows[0]!['role']).toBe('user');
@@ -140,20 +152,26 @@ describe('ChatDO.handleUserMsg', () => {
     const parsed2 = sent2.map((s) => JSON.parse(s));
     expect(parsed1.find((f) => f.type === 'block_end' && f.seq === 1)).toBeDefined();
     expect(parsed2.find((f) => f.type === 'block_end' && f.seq === 1)).toBeDefined();
+    aiSpy.mockRestore();
   });
 
   it('assigns monotonic seq across two messages', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('um-2'));
     await setupChat(stub, 'um-2', 'u-2');
     const w = await attach(stub, { user_id: 'u-2', chat_id: 'um-2' });
+    const aiSpy = mockAIUnavailable();
     await runInDurableObject(stub, async (instance, _) => {
       await instance.webSocketMessage(w, JSON.stringify({ type: 'user_msg', turn_id: 't-a', content: [{type:'text', text:'a'}] }));
       await instance.webSocketMessage(w, JSON.stringify({ type: 'user_msg', turn_id: 't-b', content: [{type:'text', text:'b'}] }));
     });
+    await settleScheduledTurn();
     await runInDurableObject(stub, async (_, ctx) => {
-      const seqs = ctx.storage.sql.exec('SELECT seq FROM messages ORDER BY seq').toArray().map((r) => r['seq']);
-      expect(seqs).toEqual([1, 2]);
+      const seqs = ctx.storage.sql.exec("SELECT seq FROM messages WHERE role='user' ORDER BY seq").toArray()
+        .map((r) => Number(r['seq']));
+      expect(seqs).toHaveLength(2);
+      expect(seqs[0]!).toBeLessThan(seqs[1]!);
     });
+    aiSpy.mockRestore();
   });
 
   it('dedupes user_msg with the same turn_id (idempotent)', async () => {
@@ -161,14 +179,17 @@ describe('ChatDO.handleUserMsg', () => {
     await setupChat(stub, 'um-3', 'u-3');
     const w = await attach(stub, { user_id: 'u-3', chat_id: 'um-3' });
     const same = JSON.stringify({ type: 'user_msg', turn_id: 'dup', content: [{type:'text', text:'x'}] });
+    const aiSpy = mockAIUnavailable();
     await runInDurableObject(stub, async (instance, _) => {
       await instance.webSocketMessage(w, same);
       await instance.webSocketMessage(w, same);
     });
+    await settleScheduledTurn();
     await runInDurableObject(stub, async (_, ctx) => {
       const count = Number(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM messages WHERE turn_id=?', 'dup').one()['c']);
       expect(count).toBe(1);
     });
+    aiSpy.mockRestore();
   });
 
   it('replies with error frame on invalid frame', async () => {
@@ -192,12 +213,16 @@ describe('ChatDO.handleResume', () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('rs-1'));
     await setupChat(stub, 'rs-1', 'u-r');
     const w = await attach(stub, { user_id: 'u-r', chat_id: 'rs-1' });
-    // Seed 3 messages.
-    await runInDurableObject(stub, async (instance, _) => {
-      for (const t of ['a', 'b', 'c']) {
-        await instance.webSocketMessage(w, JSON.stringify({
-          type: 'user_msg', turn_id: t, content: [{type:'text', text:t}],
-        }));
+    await runInDurableObject(stub, async (_, ctx) => {
+      for (const [index, t] of ['a', 'b', 'c'].entries()) {
+        ctx.storage.sql.exec(
+          `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+           VALUES (?, 'user', ?, ?, ?)`,
+          index + 1,
+          JSON.stringify([{ type: 'text', text: t }]),
+          Date.now(),
+          t,
+        );
       }
     });
     // Resume from seq=1; should replay 2 + 3 + turn_end with seq=3.
@@ -218,11 +243,14 @@ describe('ChatDO.handleResume', () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('rs-2'));
     await setupChat(stub, 'rs-2', 'u-r');
     const w = await attach(stub, { user_id: 'u-r', chat_id: 'rs-2' });
+    const aiSpy = mockAIUnavailable();
     await runInDurableObject(stub, async (instance, _) => {
       await instance.webSocketMessage(w, JSON.stringify({
         type: 'user_msg', turn_id: 'only', content: [{type:'text', text:'x'}],
       }));
     });
+    await settleScheduledTurn();
+    aiSpy.mockRestore();
     const sent: string[] = [];
     const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
     await runInDurableObject(stub, async (instance, _) => {
@@ -293,12 +321,33 @@ describe('ChatDO throttle integration', () => {
 });
 
 describe('ChatDO.handleToolResult', () => {
-  it('persists a user-role row with the frame turn_id, content verbatim, no broadcast', async () => {
+  it('persists a user-role row with the frame turn_id, content verbatim, then starts a turn', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tr-1'));
     await setupChat(stub, 'tr-1', 'u-tr');
     const w = await attach(stub, { user_id: 'u-tr', chat_id: 'tr-1' });
     const sent: string[] = [];
     const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+    const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+      throw new Error('synthetic test AI unavailable');
+    });
+    await runInDurableObject(stub, async (_, ctx) => {
+      ctx.storage.sql.exec(
+        `INSERT INTO turn_runs (
+          turn_id, user_id, chat_id, status, thinking_strategy,
+          pending_tool_use_id, attempt_count, created_at, started_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        'waiting-original',
+        'u-tr',
+        'tr-1',
+        'waiting_frontend_tool',
+        'turn',
+        'tu-7',
+        1,
+        Date.now(),
+        Date.now(),
+        Date.now(),
+      );
+    });
 
     const content = [{
       type: 'tool_result', tool_use_id: 'tu-7',
@@ -308,6 +357,7 @@ describe('ChatDO.handleToolResult', () => {
       await instance.webSocketMessage(w, JSON.stringify({
         type: 'tool_result', turn_id: 'tr-turn-1', tool_use_id: 'tu-7', content,
       }));
+      await instance.alarm();
     });
 
     await runInDurableObject(stub, async (_, ctx) => {
@@ -317,6 +367,10 @@ describe('ChatDO.handleToolResult', () => {
       expect(JSON.parse(String(rows[0]!['content_json']))).toEqual(content);
     });
 
-    expect(sent).toEqual([]);
+    const frames = sent.map((s) => JSON.parse(s));
+    expect(frames.map((frame) => frame.type)).toEqual(['turn_begin', 'error', 'turn_end']);
+    expect(frames[1]!.code).toBe('internal_error');
+    await settleScheduledTurn();
+    aiSpy.mockRestore();
   });
 });

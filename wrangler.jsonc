@@ -1,41 +1,199 @@
 {
-  "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "kyaloon-ai",
-  "main": "src/index.ts",
-  "compatibility_date": "2026-04-23",
-  "compatibility_flags": ["nodejs_compat"],
-  "limits": { "cpu_ms": 300000 },
+    "$schema": "./node_modules/wrangler/config-schema.json",
+    "name": "kyaloon-ai",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-04-23",
+    "compatibility_flags": ["nodejs_compat"],
+    "observability": {
+        "enabled": false,
+        "head_sampling_rate": 1,
+        "logs": {
+            "enabled": true,
+            "head_sampling_rate": 1,
+            "persist": true,
+            "invocation_logs": true,
+        },
+        "traces": {
+            "enabled": false,
+            "persist": true,
+            "head_sampling_rate": 1,
+        },
+    },
 
-  "observability": {
-    "enabled": true,
-    "logs": { "invocation_logs": true, "head_sampling_rate": 1 }
-  },
+    "durable_objects": {
+        "bindings": [
+            {
+                "name": "CHAT_DO",
+                "class_name": "ChatDO",
+            },
+            {
+                "name": "USER_DO",
+                "class_name": "UserDO",
+            },
+        ],
+    },
+    "migrations": [
+        {
+            "tag": "v1",
+            "new_sqlite_classes": ["ChatDO", "UserDO"],
+        },
+    ],
 
-  "durable_objects": {
-    "bindings": [
-      { "name": "CHAT_DO", "class_name": "ChatDO" },
-      { "name": "USER_DO", "class_name": "UserDO" }
-    ]
-  },
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["ChatDO", "UserDO"] }
-  ],
+    // Default/local config only. Deploy with --env staging or --env production.
+    "kv_namespaces": [
+        {
+            "binding": "KV_SHARES",
+            "id": "PLACEHOLDER_DEFAULT_SHARES_ID",
+        },
+        {
+            "binding": "KV_CONFIG",
+            "id": "PLACEHOLDER_DEFAULT_CONFIG_ID",
+        },
+    ],
 
-  // Filled at provisioning. Use `wrangler kv namespace create <name>`.
-  "kv_namespaces": [
-    { "binding": "KV_SHARES", "id": "PLACEHOLDER_SHARES_ID" },
-    { "binding": "KV_CONFIG", "id": "PLACEHOLDER_CONFIG_ID" }
-  ],
+    "r2_buckets": [
+        {
+            "binding": "R2_KB",
+            "bucket_name": "kyaloon-rag-source",
+        },
+    ],
 
-  "r2_buckets": [
-    { "binding": "R2_KB", "bucket_name": "kyaloon-rag-source" }
-  ],
+    "ai": {
+        "binding": "AI",
+        "remote": true,
+    },
 
-  "ai": { "binding": "AI", "remote": true },
+    "vars": {
+        "AI_GATEWAY_ID": "PLACEHOLDER_DEFAULT_AI_GATEWAY_ID",
+        "AI_SEARCH_FACTS": "supplement-facts",
+        "AI_SEARCH_SAFETY": "supplement-safety",
+        "THINKING_PRESERVATION_STRATEGY": "turn",
+    },
 
-  "vars": {
-    "AI_GATEWAY_ID": "kyaloon-prod",
-    "AI_SEARCH_FACTS": "supplement-facts",
-    "AI_SEARCH_SAFETY": "supplement-safety"
-  }
+    "env": {
+        "staging": {
+            "name": "kyaloon-ai-staging",
+            "observability": {
+                "enabled": false,
+                "head_sampling_rate": 1,
+                "logs": {
+                    "enabled": true,
+                    "head_sampling_rate": 1,
+                    "persist": true,
+                    "invocation_logs": true,
+                },
+                "traces": {
+                    "enabled": false,
+                    "persist": true,
+                    "head_sampling_rate": 1,
+                },
+            },
+            "durable_objects": {
+                "bindings": [
+                    {
+                        "name": "CHAT_DO",
+                        "class_name": "ChatDO",
+                    },
+                    {
+                        "name": "USER_DO",
+                        "class_name": "UserDO",
+                    },
+                ],
+            },
+            "migrations": [
+                {
+                    "tag": "v1",
+                    "new_sqlite_classes": ["ChatDO", "UserDO"],
+                },
+            ],
+            "kv_namespaces": [
+                {
+                    "binding": "KV_SHARES",
+                    "id": "131f791be78e49c0959ce1137aa6698f",
+                },
+                {
+                    "binding": "KV_CONFIG",
+                    "id": "294ef3a79afd450591a27767d9583398",
+                },
+            ],
+            "r2_buckets": [
+                {
+                    "binding": "R2_KB",
+                    "bucket_name": "kyaloon-rag-source",
+                },
+            ],
+            "ai": {
+                "binding": "AI",
+                "remote": true,
+            },
+            "vars": {
+                "AI_GATEWAY_ID": "PLACEHOLDER_STAGING_AI_GATEWAY_ID",
+                "AI_SEARCH_FACTS": "supplement-facts-staging",
+                "AI_SEARCH_SAFETY": "supplement-safety-staging",
+                "THINKING_PRESERVATION_STRATEGY": "turn",
+            },
+        },
+        "production": {
+            "name": "kyaloon-ai",
+            "observability": {
+                "enabled": false,
+                "head_sampling_rate": 1,
+                "logs": {
+                    "enabled": true,
+                    "head_sampling_rate": 1,
+                    "persist": true,
+                    "invocation_logs": true,
+                },
+                "traces": {
+                    "enabled": false,
+                    "persist": true,
+                    "head_sampling_rate": 1,
+                },
+            },
+            "durable_objects": {
+                "bindings": [
+                    {
+                        "name": "CHAT_DO",
+                        "class_name": "ChatDO",
+                    },
+                    {
+                        "name": "USER_DO",
+                        "class_name": "UserDO",
+                    },
+                ],
+            },
+            "migrations": [
+                {
+                    "tag": "v1",
+                    "new_sqlite_classes": ["ChatDO", "UserDO"],
+                },
+            ],
+            "kv_namespaces": [
+                {
+                    "binding": "KV_SHARES",
+                    "id": "b0b0290ef4e74a5f8cfec190c9e303fa",
+                },
+                {
+                    "binding": "KV_CONFIG",
+                    "id": "d9e21398be6e43b78237cdf1d6ad5635",
+                },
+            ],
+            "r2_buckets": [
+                {
+                    "binding": "R2_KB",
+                    "bucket_name": "kyaloon-rag-source",
+                },
+            ],
+            "ai": {
+                "binding": "AI",
+                "remote": true,
+            },
+            "vars": {
+                "AI_GATEWAY_ID": "PLACEHOLDER_PRODUCTION_AI_GATEWAY_ID",
+                "AI_SEARCH_FACTS": "supplement-facts",
+                "AI_SEARCH_SAFETY": "supplement-safety",
+                "THINKING_PRESERVATION_STRATEGY": "turn",
+            },
+        },
+    },
 }

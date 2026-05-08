@@ -9,6 +9,8 @@
     "types": "wrangler types",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:integration": "VITEST_PROJECT=integration vitest run",
+    "capture-fixtures": "tsx scripts/capture-kimi-fixtures.ts",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate"
   },
@@ -22,5 +24,6 @@
   "dependencies": {
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.16"
-  }
+  },
+  "packageManager": "pnpm@10.28.1+sha1.20817ab95fb7f61154ba5ff3bcb61f27defb6142"
 }

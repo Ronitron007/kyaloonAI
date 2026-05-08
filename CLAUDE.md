@@ -15,12 +15,12 @@ TypeScript Cloudflare Workers backend. Migration target of `supplement-chat-lamb
 | Tool loop, dispatch, ack-only fast path | spec §7 |
 | LLM call shape, prompt caching, AI Gateway | spec §11 (observability) + §6.5 (translator) |
 | RAG (AI Search × 2, ingest/query) | spec §8 |
-| Chat sharing (`temp-` flow, KV index, cloneInto) | spec §9 + `docs/reference/lambda-frontend-integration.md` (current Lambda's matrix) |
+| Chat sharing (`temp-` flow, KV index, cloneInto) | spec §9 |
 | Throttle (per-user sliding-window) | spec §10 |
 | Observability (correlationId, structured logs, AI Gateway metadata) | spec §11 |
 | Debugger endpoint port | `docs/reference/debugger.html` (file to serve as-is) |
 | Local dev / wrangler / deploy / CI | spec §13 |
-| Anything about the system being migrated FROM (current Lambda contract) | `docs/reference/lambda-frontend-integration.md` |
+| Frontend wire-protocol contract / what clients expect | `/Users/rohanmalik/RealDose/web/` (Next.js app — `WorkerWebSocketChatStreamConsumer.ts` is the source of truth for inbound frames) |
 
 ## Project-wide invariants (NEVER violate)
 
@@ -29,7 +29,7 @@ TypeScript Cloudflare Workers backend. Migration target of `supplement-chat-lamb
 3. **Never overwrite expensive outputs** (per global CLAUDE.md). LLM eval files, AI-generated assets, fixture captures — always timestamp / version, never silently replace.
 4. **Drizzle: `db.select()` builder ONLY.** Never `db.query.*` relational API (skill rule). One-to-many = two queries, not `with:`.
 5. **Strict TS, no escapes.** `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, no `any`. `pnpm typecheck` must pass before any commit.
-6. **DO discipline:** constructor runs every wake from hibernation — keep it cheap and idempotent. Wrap LLM tool loop in `ctx.blockConcurrencyWhile` (external `fetch` breaks input gates). WS upgrade uses `ctx.acceptWebSocket(server)` (NOT `server.accept`) for hibernation. Per-WS context via `ws.serializeAttachment({user_id, chat_id})`. No instance-var caches; reload from SQLite each handler.
+6. **DO discipline:** constructor runs every wake from hibernation — keep it cheap and idempotent (use `blockConcurrencyWhile` for migration setup only). Never wrap LLM streaming or external fetch in `blockConcurrencyWhile`. ChatDO turn execution is scheduled through persisted SQLite `turn_runs` rows plus DO alarms, not instance-var queues or `ctx.waitUntil`. WS upgrade uses `ctx.acceptWebSocket(server)` (NOT `server.accept`) for hibernation. Per-WS context via `ws.serializeAttachment({user_id, chat_id})`. No instance-var caches; reload from SQLite each handler.
 7. **Auth is trust-proxy** — Worker reads `user_id` from query param, no JWT validation. The proxy upstream signs/validates. If the proxy is bypassed, callers can spoof — that's an upstream concern by design.
 8. **Never `--legacy-peer-deps`.** Resolve conflicts directly.
 9. **When delegating to subagents, include ALL relevant instructions.** Subagents don't inherit conversation context. Spawn prompts in the conversation log are designed to be self-contained for this reason.
