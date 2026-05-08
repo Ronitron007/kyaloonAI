@@ -72,78 +72,77 @@ Production streaming-chat backends in 2026 (Vercel AI SDK + `chat-sdk`, `@cloudf
 
 ### 4.1 TurnQueue (cross-turn ordering)
 
-A promise-chain queue that serializes runTurns at the application level without holding the input gate. Copy verbatim from `cloudflare/agents` `packages/agents/src/chat/turn-queue.ts` to `src/durable-objects/turn-queue.ts`. Shape:
+A promise-chain queue that serializes runTurns at the application level without holding the input gate. Copied verbatim from `cloudflare/agents` `packages/agents/src/chat/turn-queue.ts` (117 LOC) to `src/durable-objects/turn-queue.ts`. Public surface:
 
 ```ts
 export type TurnResult<T> =
-  | { status: 'completed'; value: T }
-  | { status: 'stale' }
-  | { status: 'failed'; error: unknown };
+  | { status: "completed"; value: T }
+  | { status: "stale" };
+
+export interface EnqueueOptions {
+  generation?: number;
+}
 
 export class TurnQueue {
-  private _queue: Promise<void> = Promise.resolve();
-  private _generation = 0;
-  private _activeRequestId: string | null = null;
-
-  async enqueue<T>(requestId: string, fn: () => Promise<T>): Promise<TurnResult<T>> {
-    const previousTurn = this._queue;
-    let releaseTurn!: () => void;
-    this._queue = new Promise<void>((resolve) => { releaseTurn = resolve; });
-    const capturedGeneration = this._generation;
-    try {
-      await previousTurn;
-      if (this._generation !== capturedGeneration) {
-        return { status: 'stale' };
-      }
-      this._activeRequestId = requestId;
-      const value = await fn();
-      return { status: 'completed', value };
-    } catch (error) {
-      return { status: 'failed', error };
-    } finally {
-      this._activeRequestId = null;
-      releaseTurn();
-    }
-  }
-
-  invalidate(): void { this._generation++; }
-  get activeRequestId(): string | null { return this._activeRequestId; }
+  get generation(): number;
+  get activeRequestId(): string | null;
+  get isActive(): boolean;
+  enqueue<T>(requestId: string, fn: () => Promise<T>, options?: EnqueueOptions): Promise<TurnResult<T>>;
+  reset(): void;            // advance generation; older queued turns become 'stale'
+  waitForIdle(): Promise<void>;
+  queuedCount(generation?: number): number;
 }
 ```
 
-`ChatDO` holds one `TurnQueue` instance (constructor-allocated; safe — TurnQueue holds only an in-memory promise chain, hibernation-survivable because all in-flight turns must persist their state to SQLite anyway and a fresh queue on next wake is correct).
+Note (vs. earlier draft): no `failed` variant on `TurnResult`. `enqueue` does **not** catch exceptions thrown by `fn`; it only cleans up state in `finally` and re-throws. For our use, that's fine — `runTurn` has its own top-level try/catch (LLM-layer spec §6.4 L5) that emits an `error` + `turn_end` frame and resolves normally before throwing escapes. `ctx.waitUntil` swallows any residual rejection silently — same semantics the spec already assumes.
 
-### 4.2 Atomic placeholder INSERT (per-iteration seq reservation)
+`ChatDO` holds one `TurnQueue` instance (constructor-allocated; safe — holds only an in-memory promise chain, hibernation-survivable because all in-flight turns must persist their state to SQLite anyway and a fresh queue on next wake is correct).
 
-Replace the two-statement `nextSeq()` + `insertMessage()` pattern with one atomic INSERT that reserves seq AND creates a placeholder assistant row. After `consumeStream` returns, UPDATE the row with the actual content.
+### 4.2 Atomic seq reservation (assistant row + tool_result row)
 
-New `ChatStore` method:
+The two-statement `nextSeq()` + `insertMessage()` pattern in `runIterationLoop` has TWO race windows, not one:
+
+1. **Assistant row** ([tool_loop.ts:148, 185-191](../../../src/llm/tool_loop.ts:148)) — `nextSeq()` then `insertMessage()` separated by `await env.AI.run(...)` + `await consumeStream(...)`. Fix: placeholder INSERT + later UPDATE.
+2. **Tool-result row** ([tool_loop.ts:243-249](../../../src/llm/tool_loop.ts:243)) — `nextSeq()` then `insertMessage()` separated by `await Promise.all(internalUses.map(dispatchInternalTool))`. Fix: use `insertSyntheticUserMessage` which already exists and uses atomic SQL.
+
+**ChatStore additions** (`src/database/chat-store.ts`):
 
 ```ts
 reserveAssistantRow(now: number): { seq: number } {
-  const result = this.sql.exec<{ seq: number }>(`
-    INSERT INTO messages (seq, role, content_json, created_at, turn_id)
-    VALUES (
-      (SELECT COALESCE(MAX(seq), 0) + 1 FROM messages),
-      'assistant', '[]', ?, NULL
-    )
-    RETURNING seq
-  `, now).one();
-  return { seq: result.seq };
+  const inserted = this.db
+    .insert(messages)
+    .values({
+      seq: this.nextSeqExpression(),   // atomic SQL — single statement
+      role: 'assistant',
+      content_json: '[]',
+      created_at: now,
+      turn_id: null,
+    })
+    .returning({ seq: messages.seq })
+    .all();
+  return { seq: inserted[0]!.seq };
 }
 
-fillAssistantContent(seq: number, contentJson: string): void {
-  this.sql.exec(
-    `UPDATE messages SET content_json = ? WHERE seq = ?`,
-    contentJson, seq,
-  );
+fillAssistantContent(seq: number, content_json: string): void {
+  this.db
+    .update(messages)
+    .set({ content_json })
+    .where(eq(messages.seq, seq))
+    .run();
 }
 ```
 
-The INSERT is one SQLite statement → atomic w.r.t. concurrent INSERTs in the same DO. No race window.
+`nextSeqExpression()` is the existing private SQL builder (`COALESCE((SELECT MAX(seq) FROM messages), 0) + 1` inlined into the INSERT). Single SQLite statement → atomic w.r.t. concurrent INSERTs in the same DO.
+
+**Tool-result row in `runIterationLoop`** uses the existing `insertSyntheticUserMessage(content_json, now)` ([chat-store.ts:135-137](../../../src/database/chat-store.ts:135)) — already atomic via the same `nextSeqExpression`. No new method needed; just swap the call site.
+
+**Delete the public `nextSeq()` method** ([chat-store.ts:178-186](../../../src/database/chat-store.ts:178)) once these two call sites stop using it. Per project's no-backwards-compat rule.
 
 ### 4.3 Updated `runIterationLoop`
 
+Two changed sites — both seq reservations become atomic.
+
+**Assistant row (per iteration):**
 ```ts
 // Before:
 const iterSeq = store.nextSeq();
@@ -156,8 +155,23 @@ store.insertMessage({ seq: iterSeq, role: 'assistant', content_json: JSON.string
 const { seq: iterSeq } = store.reserveAssistantRow(Date.now());
 chatStream.setIterSeq(iterSeq);
 const llmStream = await env.AI.run(...);
-const blocks = await consumeStream(llmStream, chatStream);   // chatStream is ChatStream, not the old sink
+const blocks = await consumeStream(llmStream, chatStream);   // ChatStream, not the old sink
 store.fillAssistantContent(iterSeq, JSON.stringify(blocks));
+```
+
+**Tool-result row (after internal dispatch):**
+```ts
+// Before:
+store.insertMessage({
+  seq: store.nextSeq(),
+  role: 'user',
+  content_json: JSON.stringify(toolResultBlocks),
+  created_at: Date.now(),
+  turn_id: null,
+});
+
+// After:
+store.insertSyntheticUserMessage(JSON.stringify(toolResultBlocks), Date.now());
 ```
 
 `consumeStream` is rewritten to call semantic methods on `ChatStream` (`textDelta`, `reasoningDelta`, `textBlockEnd`, etc.) instead of building wire frames. The wire-frame translation lives behind the interface (§4.7). Mixed-turn rewrite path (`updateMessageContentBySeq`) survives unchanged.
