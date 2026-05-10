@@ -300,6 +300,124 @@ describe('runTurn — iteration body', () => {
     });
   });
 
+  it('proxy data tool emits tool_use and waits for proxy tool_result', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-proxy-data'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-proxy-data', 'u-proxy', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u-proxy')).getProfile('u-proxy');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't-proxy')`,
+        JSON.stringify([{ type: 'text', text: 'find creatine' }]),
+        now,
+      );
+
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => fakeStreamFromChunks([
+        JSON.stringify({
+          choices: [{
+            delta: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [{
+                id: 'functions.search_products:0',
+                type: 'function',
+                index: 0,
+                function: { name: 'search_products', arguments: '{"category":"creatine","limit":3}' },
+              }],
+            },
+            finish_reason: 'tool_calls',
+            index: 0,
+          }],
+        }),
+      ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u-proxy', chat_id: 'iter-proxy-data' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      const outcome = await runTurn(ctx, env, 't-proxy', 'u-proxy', 'iter-proxy-data', 'turn');
+
+      expect(outcome).toEqual({
+        status: 'waiting_tool_result',
+        tool_use_id: 'functions.search_products:0',
+      });
+      expect(aiSpy).toHaveBeenCalledTimes(1);
+      expect(frames).toContainEqual(expect.objectContaining({
+        type: 'tool_use',
+        block: expect.objectContaining({ name: 'search_products' }),
+      }));
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('display effect emits tool_use and completes without waiting for a tool_result', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-display-effect'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-display-effect', 'u-display', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u-display')).getProfile('u-display');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't-display')`,
+        JSON.stringify([{ type: 'text', text: 'show these products' }]),
+        now,
+      );
+
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => fakeStreamFromChunks([
+        JSON.stringify({
+          choices: [{
+            delta: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [{
+                id: 'functions.show_product_recommendations:0',
+                type: 'function',
+                index: 0,
+                function: {
+                  name: 'show_product_recommendations',
+                  arguments: '{"heading":"Top picks","products":[{"id":"p1","verdict":"Best value"}],"reasoning":"Good fit"}',
+                },
+              }],
+            },
+            finish_reason: 'tool_calls',
+            index: 0,
+          }],
+        }),
+      ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u-display', chat_id: 'iter-display-effect' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      const outcome = await runTurn(ctx, env, 't-display', 'u-display', 'iter-display-effect', 'turn');
+
+      expect(outcome).toEqual({ status: 'completed' });
+      expect(aiSpy).toHaveBeenCalledTimes(1);
+      expect(frames).toContainEqual(expect.objectContaining({
+        type: 'tool_use',
+        block: expect.objectContaining({ name: 'show_product_recommendations' }),
+      }));
+
+      aiSpy.mockRestore();
+    });
+  });
+
   it('5-iter cap: emits error{iteration_cap_reached} + turn_end', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-cap'));
     await runInDurableObject(stub, async (_instance, ctx) => {

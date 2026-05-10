@@ -8,6 +8,7 @@ import {
   type Message,
   type TurnRun,
 } from './schemas/chat';
+import type { ContentBlock } from '../wire/frames';
 
 type DurableDb = ReturnType<typeof drizzle>;
 export const STALE_RUNNING_MS = 5 * 60 * 1000;
@@ -361,6 +362,42 @@ export class ChatStore {
       now,
       tool_use_id,
     ).toArray()[0];
+  }
+
+  requeueWaitingFrontendToolRun(tool_use_id: string, now: number): TurnRun | undefined {
+    return this.storage.sql.exec<TurnRun>(
+      `UPDATE turn_runs
+       SET status = 'pending',
+           started_at = NULL,
+           pending_tool_use_id = NULL,
+           updated_at = ?
+       WHERE status = 'waiting_frontend_tool'
+         AND pending_tool_use_id = ?
+       RETURNING turn_id, user_id, chat_id, status, thinking_strategy,
+         pending_tool_use_id, attempt_count, last_error, created_at,
+         started_at, updated_at`,
+      now,
+      tool_use_id,
+    ).toArray()[0];
+  }
+
+  findToolUseName(tool_use_id: string): string | undefined {
+    const rows = this.db
+      .select({ content_json: messages.content_json })
+      .from(messages)
+      .orderBy(messages.seq)
+      .all();
+
+    for (const row of rows) {
+      const parsed = JSON.parse(row.content_json) as ContentBlock[];
+      for (const block of parsed) {
+        if (block.type === 'tool_use' && block.id === tool_use_id) {
+          return block.name;
+        }
+      }
+    }
+
+    return undefined;
   }
 
   completeTurnRun(turn_id: string, now: number): void {

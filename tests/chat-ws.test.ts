@@ -39,6 +39,19 @@ function mockAIUnavailable() {
   });
 }
 
+function mockAIText(text: string) {
+  const enc = new TextEncoder();
+  return vi.spyOn(env.AI, 'run').mockImplementation(async () => new ReadableStream({
+    start(controller) {
+      controller.enqueue(enc.encode(`data: ${JSON.stringify({
+        choices: [{ delta: { role: 'assistant', content: text }, finish_reason: 'stop', index: 0 }],
+      })}\n\n`));
+      controller.enqueue(enc.encode('data: [DONE]\n\n'));
+      controller.close();
+    },
+  }) as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+}
+
 async function settleScheduledTurn(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 50));
 }
@@ -264,7 +277,7 @@ describe('ChatDO.handleResume', () => {
 });
 
 describe('ChatDO.handleRenderAck', () => {
-  it('persists a synthetic user-role tool_result message with NULL turn_id', async () => {
+  it('does not persist model-visible history when no run is waiting for the ack', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('ra-1'));
     await setupChat(stub, 'ra-1', 'u-ra');
     const w = await attach(stub, { user_id: 'u-ra', chat_id: 'ra-1' });
@@ -277,16 +290,10 @@ describe('ChatDO.handleRenderAck', () => {
 
     await runInDurableObject(stub, async (_, ctx) => {
       const rows = ctx.storage.sql.exec('SELECT * FROM messages WHERE role=?', 'user').toArray();
-      expect(rows).toHaveLength(1);
-      expect(rows[0]!['turn_id']).toBeNull();
-      const content = JSON.parse(String(rows[0]!['content_json']));
-      expect(content).toEqual([{
-        type: 'tool_result', tool_use_id: 'tu-42',
-        content: [{ type: 'text', text: 'displayed' }],
-      }]);
+      expect(rows).toHaveLength(0);
     });
 
-    // No broadcast (ack is for LLM history only).
+    // No broadcast; display ack is runtime bookkeeping.
     expect(sent).toEqual([]);
   });
 });
@@ -321,6 +328,83 @@ describe('ChatDO throttle integration', () => {
 });
 
 describe('ChatDO.handleToolResult', () => {
+  it('treats proxy data tool_result as same-run data and requeues the original turn', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tr-proxy-data'));
+    await setupChat(stub, 'tr-proxy-data', 'u-tr-proxy');
+    const w = await attach(stub, { user_id: 'u-tr-proxy', chat_id: 'tr-proxy-data' });
+    const aiSpy = mockAIText('done');
+
+    await runInDurableObject(stub, async (_, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, ?)`,
+        JSON.stringify([{ type: 'text', text: 'find creatine' }]),
+        now,
+        'original-turn',
+      );
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at)
+         VALUES (2, 'assistant', ?, ?)`,
+        JSON.stringify([{
+          type: 'tool_use',
+          id: 'functions.search_products:0',
+          name: 'search_products',
+          input: { category: 'creatine' },
+        }]),
+        now,
+      );
+      ctx.storage.sql.exec(
+        `INSERT INTO turn_runs (
+          turn_id, user_id, chat_id, status, thinking_strategy,
+          pending_tool_use_id, attempt_count, created_at, started_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        'original-turn',
+        'u-tr-proxy',
+        'tr-proxy-data',
+        'waiting_frontend_tool',
+        'turn',
+        'functions.search_products:0',
+        1,
+        now,
+        now,
+        now,
+      );
+    });
+
+    const content = [{
+      type: 'tool_result', tool_use_id: 'functions.search_products:0',
+      content: [{ type: 'text', text: '{"products":[],"total":0}' }],
+    }];
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({
+        type: 'tool_result',
+        turn_id: 'original-turn',
+        tool_use_id: 'functions.search_products:0',
+        content,
+      }));
+    });
+
+    await runInDurableObject(stub, async (_, ctx) => {
+      const rows = ctx.storage.sql.exec(
+        "SELECT role, turn_id, content_json FROM messages WHERE seq = 3",
+      ).toArray();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!['role']).toBe('user');
+      expect(rows[0]!['turn_id']).toBeNull();
+      expect(JSON.parse(String(rows[0]!['content_json']))).toEqual(content);
+
+      expect(ctx.storage.sql.exec(
+        "SELECT status, pending_tool_use_id FROM turn_runs WHERE turn_id = 'original-turn'",
+      ).one()).toMatchObject({
+        status: 'pending',
+        pending_tool_use_id: null,
+      });
+    });
+
+    aiSpy.mockRestore();
+  });
+
   it('persists a user-role row with the frame turn_id, content verbatim, then starts a turn', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tr-1'));
     await setupChat(stub, 'tr-1', 'u-tr');

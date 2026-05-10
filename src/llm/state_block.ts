@@ -1,7 +1,5 @@
-// Verbatim port of stages/orchestration/system_prompt.py:build_state_block.
-// Pure function. Output is the trailing <state>...</state> block injected by toOpenAI.
-
-import type { Lane } from './lane';
+// Compact runtime context block injected by toOpenAI.
+// It is advisory memory/profile context, not a controller for model behavior.
 
 export const CHAT_STATE_FIELDS: ReadonlySet<string> = new Set([
   'primary_goal',
@@ -53,7 +51,6 @@ function pickFields(
 export function buildStateBlock(
   chat: Record<string, unknown>,
   profile: Record<string, unknown>,
-  lane: Lane,
 ): string {
   const body = JSON.stringify(
     {
@@ -64,5 +61,5 @@ export function buildStateBlock(
     2,
   );
 
-  return `<state>\n${body}\nactive_lane: ${lane}\n</state>`;
+  return `<context>\n${body}\n</context>`;
 }

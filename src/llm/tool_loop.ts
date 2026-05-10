@@ -14,7 +14,13 @@ import { maybePromotePending, type TriggerRow } from './confirmation';
 import { classifyLLMError } from './errors';
 import { consumeStream, createSink, type StreamSink } from './stream';
 import { COMPLETE_SYSTEM_PROMPT } from './system_prompt';
-import { INTERNAL_TOOL_NAMES, TOOL_SPECS, isInternalTool } from './tool_specs';
+import {
+    TOOL_SPECS,
+    isDisplayEffectTool,
+    isHumanInputTool,
+    isInternalTool,
+    isProxyDataTool,
+} from './tool_specs';
 import {
     toOpenAI,
     toOpenAITools,
@@ -29,7 +35,7 @@ const EMPTY_PROFILE: Record<string, unknown> = {};
 
 export type RunTurnOutcome =
     | { status: 'completed' }
-    | { status: 'waiting_frontend_tool'; tool_use_id: string };
+    | { status: 'waiting_tool_result'; tool_use_id: string };
 
 export interface DispatchCtx {
     env: Env;
@@ -109,11 +115,23 @@ function parseJsonObject(text: string): Record<string, unknown> {
 }
 
 function isInternalToolUse(block: ContentBlock): block is ToolUseBlock {
-    return block.type === 'tool_use' && INTERNAL_TOOL_NAMES.has(block.name);
+    return block.type === 'tool_use' && isInternalTool(block.name);
 }
 
-function isFrontendToolUse(block: ContentBlock): block is ToolUseBlock {
-    return block.type === 'tool_use' && !INTERNAL_TOOL_NAMES.has(block.name);
+function isProxyDataToolUse(block: ContentBlock): block is ToolUseBlock {
+    return block.type === 'tool_use' && isProxyDataTool(block.name);
+}
+
+function isDisplayEffectToolUse(block: ContentBlock): block is ToolUseBlock {
+    return block.type === 'tool_use' && isDisplayEffectTool(block.name);
+}
+
+function isHumanInputToolUse(block: ContentBlock): block is ToolUseBlock {
+    return block.type === 'tool_use' && isHumanInputTool(block.name);
+}
+
+function isExternalToolUse(block: ContentBlock): block is ToolUseBlock {
+    return isProxyDataToolUse(block) || isDisplayEffectToolUse(block) || isHumanInputToolUse(block);
 }
 
 async function runIterationLoop(
@@ -196,21 +214,36 @@ async function runIterationLoop(
         store.fillAssistantContent(iterSeq, JSON.stringify(blocks));
 
         const internalUses = blocks.filter(isInternalToolUse);
-        const frontendUses = blocks.filter(isFrontendToolUse);
+        const proxyDataUses = blocks.filter(isProxyDataToolUse);
+        const displayUses = blocks.filter(isDisplayEffectToolUse);
+        const humanInputUses = blocks.filter(isHumanInputToolUse);
+        const externalUses = blocks.filter(isExternalToolUse);
 
-        if (internalUses.length === 0 && frontendUses.length === 0) {
+        if (internalUses.length === 0 && externalUses.length === 0) {
             return { status: 'completed' };
         }
 
-        if (frontendUses.length > 0 && internalUses.length === 0) {
-            for (const block of frontendUses) {
-                sink.emit({ type: 'tool_use', seq: iterSeq, block });
-            }
-            return { status: 'waiting_frontend_tool', tool_use_id: frontendUses[0]!.id };
+        if (internalUses.length === 0 && proxyDataUses.length > 0) {
+            const block = proxyDataUses[0]!;
+            sink.emit({ type: 'tool_use', seq: iterSeq, block });
+            return { status: 'waiting_tool_result', tool_use_id: block.id };
         }
 
-        if (frontendUses.length > 0 && internalUses.length > 0) {
-            const stripped = blocks.filter((block) => !isFrontendToolUse(block));
+        if (internalUses.length === 0 && humanInputUses.length > 0) {
+            const block = humanInputUses[0]!;
+            sink.emit({ type: 'tool_use', seq: iterSeq, block });
+            return { status: 'waiting_tool_result', tool_use_id: block.id };
+        }
+
+        if (internalUses.length === 0 && displayUses.length > 0) {
+            for (const block of displayUses) {
+                sink.emit({ type: 'tool_use', seq: iterSeq, block });
+            }
+            return { status: 'completed' };
+        }
+
+        if (externalUses.length > 0 && internalUses.length > 0) {
+            const stripped = blocks.filter((block) => !isExternalToolUse(block));
             store.updateMessageContentBySeq(iterSeq, JSON.stringify(stripped));
         }
 

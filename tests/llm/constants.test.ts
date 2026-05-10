@@ -1,23 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import {
-  KYALOON_CATEGORIES, SUPPLEMENT_FORMS, PRODUCT_SORT_KEYS,
+  KYALOON_CATEGORIES, PRODUCT_SORT_KEYS,
   ACTIVITY_LEVELS, GENDERS, DIETARY_PREFERENCES,
 } from '../../src/llm/constants';
 
 describe('constants port', () => {
-  it('KYALOON_CATEGORIES matches Lambda', () => {
+  it('KYALOON_CATEGORIES matches the RealDose proxy category slugs', () => {
     expect(KYALOON_CATEGORIES).toEqual([
       'ashwagandha','collagen','creatine','magnesium','melatonin','omega-3',
-      'prebiotics','probiotics','shilajit','vitamin-b-complex','whey-protein','yeast-protein',
+      'prebiotics','prebiotics+probiotics','shilajit','vitamin-b-complex','whey-protein','yeast-protein',
     ]);
   });
 
-  it('SUPPLEMENT_FORMS matches Lambda', () => {
-    expect(SUPPLEMENT_FORMS).toEqual(['powder','capsule','tablet','gummy','liquid']);
-  });
-
-  it('PRODUCT_SORT_KEYS matches Lambda', () => {
-    expect(PRODUCT_SORT_KEYS).toEqual(['price_asc','price_desc','score_desc','popularity','newest']);
+  it('PRODUCT_SORT_KEYS matches the RealDose proxy sort keys', () => {
+    expect(PRODUCT_SORT_KEYS).toEqual(['score','value','price_asc','price_desc']);
   });
 
   it('ACTIVITY_LEVELS matches Lambda', () => {

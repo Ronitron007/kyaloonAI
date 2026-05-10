@@ -8,20 +8,21 @@ describe('system prompt port', () => {
     )).toBe(true);
   });
 
-  it('contains the lane sections', () => {
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/## lane: novice/);
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/## lane: narrowing/);
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/## lane: search/);
+  it('does not contain the legacy lane controller', () => {
+    expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/## lane:/);
+    expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/active_lane:/);
   });
 
-  it('contains the state block format docs', () => {
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/<state>/);
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/active_lane:/);
+  it('documents the advisory context block format', () => {
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/<context>/);
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/This context is advisory/);
   });
 
-  it('contains the interop rules', () => {
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/ONE ACTION PER TURN/);
+  it('contains capability-oriented tool-use rules', () => {
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/Product data tools can be followed by another model step/);
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/Human-input tools should be reserved/);
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/agent_inferred/);
+    expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/ONE ACTION PER TURN/);
   });
 
   it('does NOT contain the <thinking> tag instruction (per L of L7-L11 — dropped)', () => {
