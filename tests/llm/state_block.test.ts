@@ -42,15 +42,15 @@ function emptyProfile(): Record<string, unknown> {
 }
 
 describe('buildStateBlock', () => {
-  it('emits <state>...</state> wrapper with active_lane', () => {
-    const out = buildStateBlock(emptyChat(), emptyProfile(), 'novice');
-    expect(out.startsWith('<state>')).toBe(true);
-    expect(out.endsWith('</state>')).toBe(true);
-    expect(out).toMatch(/active_lane: novice/);
+  it('emits advisory <context>...</context> wrapper without active_lane', () => {
+    const out = buildStateBlock(emptyChat(), emptyProfile());
+    expect(out.startsWith('<context>')).toBe(true);
+    expect(out.endsWith('</context>')).toBe(true);
+    expect(out).not.toMatch(/active_lane/);
   });
 
   it('includes pretty-printed JSON with chat + profile keys', () => {
-    const out = buildStateBlock(emptyChat(), emptyProfile(), 'narrowing');
+    const out = buildStateBlock(emptyChat(), emptyProfile());
     expect(out).toMatch(/"chat":/);
     expect(out).toMatch(/"profile":/);
     expect(out).toMatch(/\n  "chat":/);
@@ -58,21 +58,21 @@ describe('buildStateBlock', () => {
 
   it('includes user-supplied chat fields', () => {
     const chat = { ...emptyChat(), primary_goal: 'energy', category_in_focus: 'creatine' };
-    const out = buildStateBlock(chat, emptyProfile(), 'narrowing');
+    const out = buildStateBlock(chat, emptyProfile());
     expect(out).toMatch(/"primary_goal": "energy"/);
     expect(out).toMatch(/"category_in_focus": "creatine"/);
   });
 
   it('includes user-supplied profile fields', () => {
     const profile = { ...emptyProfile(), age: 28, gender: 'male' };
-    const out = buildStateBlock(emptyChat(), profile, 'novice');
+    const out = buildStateBlock(emptyChat(), profile);
     expect(out).toMatch(/"age": 28/);
     expect(out).toMatch(/"gender": "male"/);
   });
 
   it('does not leak DO/DynamoDB meta fields not in whitelist', () => {
     const chat = { ...emptyChat(), user_id: 'u1', chat_id: 'c1', version_lock: 7 };
-    const out = buildStateBlock(chat, emptyProfile(), 'novice');
+    const out = buildStateBlock(chat, emptyProfile());
     expect(out).not.toMatch(/"version_lock"/);
     expect(out).not.toMatch(/"user_id"/);
     expect(out).not.toMatch(/"chat_id"/);

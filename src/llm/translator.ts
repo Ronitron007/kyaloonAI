@@ -3,7 +3,6 @@
 
 import type { Message } from '../database/schemas/chat';
 import type { ContentBlock, ToolUseBlock } from '../wire/frames';
-import { pickLane, type ChatStateLike } from './lane';
 import { buildStateBlock } from './state_block';
 import type { ToolSpec } from './tool_specs';
 
@@ -78,34 +77,6 @@ function isToolUseBlock(block: ContentBlock): block is ToolUseBlock {
 
 function isToolResultBlock(block: ContentBlock): block is ToolResultBlock {
   return block.type === 'tool_result';
-}
-
-function recordValue(input: Record<string, unknown>, key: string): unknown {
-  return input[key];
-}
-
-function nullableString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null;
-}
-
-function nullableNumber(value: unknown): number | null {
-  return typeof value === 'number' ? value : null;
-}
-
-function recordOrEmpty(value: unknown): Record<string, unknown> {
-  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-  return {};
-}
-
-function chatStateForLane(state: Record<string, unknown>): ChatStateLike {
-  return {
-    category_in_focus: nullableString(recordValue(state, 'category_in_focus')),
-    budget_min: nullableNumber(recordValue(state, 'budget_min')),
-    budget_max: nullableNumber(recordValue(state, 'budget_max')),
-    constraints: recordOrEmpty(recordValue(state, 'constraints')),
-  };
 }
 
 function shouldKeepThinking(
@@ -265,8 +236,7 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
     messages.push(assistant);
   }
 
-  const lane = pickLane(chatStateForLane(input.state));
-  const stateBlock = buildStateBlock(input.state, input.profile, lane);
+  const stateBlock = buildStateBlock(input.state, input.profile);
 
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]!;

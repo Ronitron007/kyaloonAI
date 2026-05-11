@@ -1,5 +1,35 @@
 import { describe, it, expect } from 'vitest';
-import { SELF, env } from 'cloudflare:test';
+import { SELF, env, runInDurableObject } from 'cloudflare:test';
+
+async function seedChatHistory(
+  chatId: string,
+  ownerUserId: string,
+  rows: Array<{ seq: number; role: 'user' | 'assistant'; content: unknown[]; turn_id?: string | null }>,
+): Promise<void> {
+  const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName(chatId));
+  await runInDurableObject(stub, async (_instance, ctx) => {
+    const now = Date.now();
+    ctx.storage.sql.exec(
+      `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+       VALUES (1, ?, ?, '{}', ?, ?)`,
+      chatId,
+      ownerUserId,
+      now,
+      now,
+    );
+    for (const row of rows) {
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (?, ?, ?, ?, ?)`,
+        row.seq,
+        row.role,
+        JSON.stringify(row.content),
+        now + row.seq,
+        row.turn_id ?? null,
+      );
+    }
+  });
+}
 
 describe('HTTP routing', () => {
   it('GET / returns 200', async () => {
@@ -22,6 +52,91 @@ describe('HTTP routing', () => {
   it('GET /chat/get rejects missing chat_id with 400', async () => {
     const res = await SELF.fetch('http://x/chat/get?user_id=u-1');
     expect(res.status).toBe(400);
+  });
+
+  it('GET /chat/get returns the full Worker history envelope', async () => {
+    await seedChatHistory('route-history-1', 'u-history-1', [
+      { seq: 1, role: 'user', turn_id: 'turn-u', content: [{ type: 'text', text: 'hello' }] },
+      { seq: 2, role: 'assistant', content: [{ type: 'text', text: 'hi back' }] },
+    ]);
+
+    const res = await SELF.fetch('http://x/chat/get?chat_id=route-history-1&user_id=u-history-1');
+
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      version: number;
+      messages: Array<{ seq: number; role: string; content: unknown[] }>;
+    };
+    expect(body.version).toBe(2);
+    expect(body.messages).toEqual([
+      { seq: 1, role: 'user', content: [{ type: 'text', text: 'hello' }] },
+      { seq: 2, role: 'assistant', content: [{ type: 'text', text: 'hi back' }] },
+    ]);
+  });
+
+  it('POST /chat/get accepts the proxy body shape', async () => {
+    await seedChatHistory('route-history-post', 'u-history-post', [
+      { seq: 1, role: 'user', turn_id: 'turn-post', content: [{ type: 'text', text: 'from post' }] },
+    ]);
+
+    const res = await SELF.fetch('http://x/chat/get', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: 'route-history-post', user_id: 'u-history-post' }),
+    });
+
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      version: number;
+      messages: Array<{ seq: number; role: string; content: unknown[] }>;
+    };
+    expect(body.version).toBe(1);
+    expect(body.messages).toEqual([
+      { seq: 1, role: 'user', content: [{ type: 'text', text: 'from post' }] },
+    ]);
+  });
+
+  it('GET /chat/get returns 404 for an unknown chat', async () => {
+    const res = await SELF.fetch('http://x/chat/get?chat_id=route-missing&user_id=u-missing');
+    expect(res.status).toBe(404);
+  });
+
+  it('GET /chat/get returns 403 for non-owners before Plan 4 sharing', async () => {
+    await seedChatHistory('route-owned', 'u-owner', [
+      { seq: 1, role: 'user', turn_id: 'turn-owned', content: [{ type: 'text', text: 'private' }] },
+    ]);
+
+    const res = await SELF.fetch('http://x/chat/get?chat_id=route-owned&user_id=u-not-owner');
+
+    expect(res.status).toBe(403);
+  });
+
+  it('GET /chat/history returns proxy-friendly conversation metadata', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('u-history-list'));
+    await stub.addChat('route-list-a', { title: 'Older', last_msg_at: 1_000 });
+    await stub.addChat('route-list-b', { title: 'Newer', last_msg_at: 2_000 });
+
+    const res = await SELF.fetch('http://x/chat/history?user_id=u-history-list');
+
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      conversations: Array<{
+        chat_id: string;
+        user_id: string;
+        version: number;
+        title: string | null;
+        created_at: string;
+        updated_at: string;
+      }>;
+    };
+    expect(body.conversations.map((chat) => chat.chat_id)).toEqual(['route-list-b', 'route-list-a']);
+    expect(body.conversations[0]).toMatchObject({
+      chat_id: 'route-list-b',
+      user_id: 'u-history-list',
+      version: 0,
+      title: 'Newer',
+      updated_at: new Date(2_000).toISOString(),
+    });
   });
 
   it('GET /chat without user_id returns 400', async () => {

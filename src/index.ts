@@ -1,10 +1,82 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { AuthError, requireChatId, requireUserId } from './auth';
+import type { GetHistoryResult } from './durable-objects/chat';
 
 export { ChatDO } from './durable-objects/chat';
 export { UserDO } from './durable-objects/user';
 
 const app = new Hono<{ Bindings: Env }>();
+
+type AppContext = Context<{ Bindings: Env }>;
+
+interface ChatGetParams {
+  chatId: string;
+  userId: string;
+}
+
+interface ChatHistoryReader {
+  getHistory(viewer_user_id: string): Promise<GetHistoryResult>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
+}
+
+async function readJsonRecord(c: AppContext): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed: unknown = await c.req.raw.clone().json();
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function requireUserIdFromRequest(c: AppContext): Promise<string> {
+  const url = new URL(c.req.url);
+  const fromQuery = nonEmptyString(url.searchParams.get('user_id'));
+  if (fromQuery !== undefined) return fromQuery;
+
+  const body = await readJsonRecord(c);
+  const fromBody = nonEmptyString(body?.['user_id']);
+  if (fromBody !== undefined) return fromBody;
+
+  throw new AuthError('missing user_id');
+}
+
+async function requireChatGetParams(c: AppContext): Promise<ChatGetParams> {
+  const url = new URL(c.req.url);
+  const body = c.req.method === 'GET' ? null : await readJsonRecord(c);
+
+  const userId = nonEmptyString(url.searchParams.get('user_id'))
+    ?? nonEmptyString(body?.['user_id']);
+  const chatId = nonEmptyString(url.searchParams.get('chat_id'))
+    ?? nonEmptyString(body?.['chat_id']);
+
+  if (userId === undefined) throw new AuthError('missing user_id');
+  if (chatId === undefined) throw new AuthError('missing chat_id');
+  return { userId, chatId };
+}
+
+function msEpochToIso(ts: number): string {
+  return new Date(ts).toISOString();
+}
+
+async function handleChatGet(c: AppContext): Promise<Response> {
+  const { chatId, userId } = await requireChatGetParams(c);
+  const stub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(chatId)) as unknown as ChatHistoryReader;
+  const result = await stub.getHistory(userId);
+  if (result.ok && result.version !== undefined && result.messages !== undefined) {
+    return c.json({ version: result.version, messages: result.messages });
+  }
+  if (result.reason === 'not_found' || result.reason === undefined) {
+    return c.json({ error: 'unknown_chat' }, 404);
+  }
+  return c.json({ error: 'not_owner' }, 403);
+}
 
 // Translate AuthError to 400 globally.
 app.onError((err, c) => {
@@ -22,8 +94,7 @@ app.get('/', (c) => c.text('kyaloon-ai foundation up'));
 // user can't reconnect a dropped WS until the window clears — accepted
 // until/unless we get user reports of legitimate reconnects being blocked.
 app.use('/chat/*', async (c, next) => {
-  const url = new URL(c.req.url);
-  const userId = requireUserId(url);
+  const userId = await requireUserIdFromRequest(c);
   const result = await c.env.USER_DO.get(c.env.USER_DO.idFromName(userId)).checkThrottle();
   if (!result.ok) return c.text('rate_limited', 429);
   return next();
@@ -37,13 +108,24 @@ app.get('/chat/list', async (c) => {
   return c.json(chats);
 });
 
-app.get('/chat/get', async (c) => {
+app.get('/chat/history', async (c) => {
   const url = new URL(c.req.url);
-  requireUserId(url);
-  requireChatId(url);
-  // Phase 5 (KYA-74) implements real history read; placeholder for now.
-  return c.json({ messages: [] });
+  const userId = requireUserId(url);
+  const chats = await c.env.USER_DO.get(c.env.USER_DO.idFromName(userId)).listChats();
+  return c.json({
+    conversations: chats.map((chat) => ({
+      chat_id: chat.chat_id,
+      user_id: userId,
+      version: 0,
+      title: chat.title,
+      created_at: msEpochToIso(chat.created_at),
+      updated_at: msEpochToIso(chat.last_msg_at),
+    })),
+  });
 });
+
+app.get('/chat/get', handleChatGet);
+app.post('/chat/get', handleChatGet);
 
 app.post('/chat/delete', async (c) => {
   const url = new URL(c.req.url);

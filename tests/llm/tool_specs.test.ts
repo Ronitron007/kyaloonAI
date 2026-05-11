@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { TOOL_SPECS, INTERNAL_TOOL_NAMES, FRONTEND_TOOL_NAMES } from '../../src/llm/tool_specs';
+import {
+  CAPABILITY_DEFINITIONS,
+  DISPLAY_EFFECT_TOOL_NAMES,
+  FRONTEND_TOOL_NAMES,
+  HUMAN_INPUT_TOOL_NAMES,
+  INTERNAL_TOOL_NAMES,
+  PROXY_DATA_TOOL_NAMES,
+  TOOL_SPECS,
+  getCapabilityDefinition,
+  snapshotCapabilities,
+} from '../../src/llm/tool_specs';
 
 describe('tool specs', () => {
   it('total count is 15', () => {
@@ -29,6 +39,59 @@ describe('tool specs', () => {
     for (const n of FRONTEND_TOOL_NAMES) expect(all.has(n)).toBe(true);
   });
 
+  it('generates the model-visible tool specs from capability definitions', () => {
+    expect(CAPABILITY_DEFINITIONS).toHaveLength(15);
+    expect(TOOL_SPECS).toEqual(
+      CAPABILITY_DEFINITIONS.map((definition) => ({
+        name: definition.name,
+        description: definition.description,
+        inputSchema: definition.inputSchema,
+      })),
+    );
+  });
+
+  it('classifies proxy data, display, and human-input tools separately', () => {
+    expect(PROXY_DATA_TOOL_NAMES).toEqual(new Set([
+      'search_products', 'get_product_detail', 'compare_products',
+    ]));
+    expect(DISPLAY_EFFECT_TOOL_NAMES).toEqual(new Set([
+      'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
+      'show_supplement_suggestions',
+    ]));
+    expect(HUMAN_INPUT_TOOL_NAMES).toEqual(new Set([
+      'show_multiple_choice_questions',
+    ]));
+  });
+
+  it('keeps kind and executor independent in the registry', () => {
+    expect(getCapabilityDefinition('lookup_safety')).toMatchObject({
+      kind: 'data_query',
+      executor: 'ai_search',
+    });
+    expect(getCapabilityDefinition('search_products')).toMatchObject({
+      kind: 'data_query',
+      executor: 'proxy',
+      progressVisible: true,
+    });
+    expect(getCapabilityDefinition('show_product_recommendations')).toMatchObject({
+      kind: 'display_effect',
+      executor: 'frontend',
+    });
+  });
+
+  it('supports dropping tools from a snapshot without mutating the registry', () => {
+    const snapshot = snapshotCapabilities({
+      disabledTools: ['get_chat_state', 'update_chat_state', 'search_products'],
+    });
+
+    expect(snapshot.toolNames.has('get_chat_state')).toBe(false);
+    expect(snapshot.toolNames.has('update_chat_state')).toBe(false);
+    expect(snapshot.toolNames.has('search_products')).toBe(false);
+    expect(snapshot.toolNames.has('show_product_recommendations')).toBe(true);
+    expect(snapshot.tools.map((tool) => tool.name)).not.toContain('search_products');
+    expect(TOOL_SPECS.map((tool) => tool.name)).toContain('search_products');
+  });
+
   it('each spec has name + description + inputSchema with type:object', () => {
     for (const s of TOOL_SPECS) {
       expect(typeof s.name).toBe('string');
@@ -43,5 +106,66 @@ describe('tool specs', () => {
     const { KYALOON_CATEGORIES } = await import('../../src/llm/constants');
     const sp = TOOL_SPECS.find(s => s.name === 'search_products')!;
     expect((sp.inputSchema.properties as any).category.enum).toEqual([...KYALOON_CATEGORIES]);
+  });
+
+  it('category and sort enums match the RealDose proxy tool contract', async () => {
+    const { KYALOON_CATEGORIES, PRODUCT_SORT_KEYS } = await import('../../src/llm/constants');
+
+    expect([...KYALOON_CATEGORIES]).toEqual([
+      'ashwagandha',
+      'collagen',
+      'creatine',
+      'magnesium',
+      'melatonin',
+      'omega-3',
+      'prebiotics',
+      'prebiotics+probiotics',
+      'shilajit',
+      'vitamin-b-complex',
+      'whey-protein',
+      'yeast-protein',
+    ]);
+    expect([...PRODUCT_SORT_KEYS]).toEqual(['score', 'value', 'price_asc', 'price_desc']);
+  });
+
+  it('show_product_detail emits an id-based payload for the RealDose renderer', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'show_product_detail')!;
+    const properties = spec.inputSchema.properties as any;
+
+    expect(properties.id).toMatchObject({ type: 'string' });
+    expect(spec.inputSchema.required).toEqual(['id', 'highlights']);
+    expect(properties.highlights.items.required).toEqual(['label', 'note']);
+    expect(properties.product).toBeUndefined();
+  });
+
+  it('search_products uses RealDose fuzzy form matching and 1-5 score scale', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'search_products')!;
+    const properties = spec.inputSchema.properties as any;
+
+    expect(properties.form).toMatchObject({ type: 'string' });
+    expect(properties.form.enum).toBeUndefined();
+    expect(properties.min_score).toMatchObject({ type: 'number', minimum: 1, maximum: 5 });
+  });
+
+  it('show_product_recommendations requires id and verdict refs plus heading and reasoning', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'show_product_recommendations')!;
+    const products = (spec.inputSchema.properties as any).products;
+
+    expect(products.minItems).toBe(1);
+    expect(products.maxItems).toBe(3);
+    expect(products.items.required).toEqual(['id', 'verdict']);
+    expect(spec.inputSchema.required).toEqual(['heading', 'products', 'reasoning']);
+  });
+
+  it('show_multiple_choice_questions requires title and questions for the RealDose human-input tool', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'show_multiple_choice_questions')!;
+
+    expect(spec.inputSchema.required).toEqual(['title', 'questions']);
+  });
+
+  it('show_product_comparison requires products and verdict for the RealDose renderer', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'show_product_comparison')!;
+
+    expect(spec.inputSchema.required).toEqual(['products', 'verdict']);
   });
 });

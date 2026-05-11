@@ -3,7 +3,7 @@ import { ChatStore } from '../database/chat-store';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
-import { INTERNAL_TOOL_NAMES } from '../llm/tool_specs';
+import { INTERNAL_TOOL_NAMES, isHumanInputTool, isProxyDataTool } from '../llm/tool_specs';
 import type { ThinkingStrategy } from '../llm/translator';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 
@@ -11,6 +11,28 @@ interface WsAttachment {
   user_id: string;
   chat_id: string;
   thinking_strategy?: ThinkingStrategy;
+}
+
+export interface ChatHistoryMessage {
+  role: 'user' | 'assistant';
+  seq: number;
+  content: Record<string, unknown>[];
+}
+
+export interface GetHistoryResult {
+  ok: boolean;
+  version?: number;
+  messages?: ChatHistoryMessage[];
+  reason?: 'not_found' | 'not_owner';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseHistoryContent(contentJson: string): Record<string, unknown>[] {
+  const parsed: unknown = JSON.parse(contentJson);
+  return Array.isArray(parsed) ? parsed.filter(isRecord) : [];
 }
 
 function parseThinkingStrategy(value: string | null): ThinkingStrategy | undefined {
@@ -77,6 +99,23 @@ export class ChatDO extends DurableObject<Env> {
     console.error('ws_error', { err: err instanceof Error ? err.message : String(err) });
   }
 
+  async getHistory(viewer_user_id: string): Promise<GetHistoryResult> {
+    const store = new ChatStore(this.ctx.storage);
+    const meta = store.getMeta();
+    if (meta === undefined) return { ok: false, reason: 'not_found' };
+    if (meta.owner_user_id !== viewer_user_id) return { ok: false, reason: 'not_owner' };
+
+    return {
+      ok: true,
+      version: store.maxReplayableSeq(),
+      messages: store.listMessages().map((row) => ({
+        seq: row.seq,
+        role: row.role,
+        content: parseHistoryContent(row.content_json),
+      })),
+    };
+  }
+
   private resolveThinkingStrategy(att: WsAttachment): ThinkingStrategy {
     return att.thinking_strategy
       ?? parseThinkingStrategy(this.env.THINKING_PRESERVATION_STRATEGY)
@@ -102,7 +141,7 @@ export class ChatDO extends DurableObject<Env> {
       );
 
       const finishedAt = Date.now();
-      if (outcome.status === 'waiting_frontend_tool') {
+      if (outcome.status === 'waiting_tool_result') {
         store.markTurnRunWaitingForFrontendTool(
           run.turn_id,
           outcome.tool_use_id,
@@ -173,7 +212,11 @@ export class ChatDO extends DurableObject<Env> {
     const contentJson = JSON.stringify(frame.content);
     const store = new ChatStore(this.ctx.storage);
 
-    if (store.hasWaitingFrontendToolRun()) {
+    const waitingRun = store.getWaitingFrontendToolRun();
+    const waitingToolName = waitingRun?.pending_tool_use_id == null
+      ? undefined
+      : store.findToolUseName(waitingRun.pending_tool_use_id);
+    if (waitingRun !== undefined && (waitingToolName === undefined || isHumanInputTool(waitingToolName))) {
       ws.send(buildServerFrame({
         type: 'error',
         code: 'tool_pending',
@@ -244,20 +287,13 @@ export class ChatDO extends DurableObject<Env> {
     _ws: WebSocket,
     frame: Extract<ClientFrame, { type: 'render_ack' }>,
   ): Promise<void> {
-    const synthetic: ContentBlock[] = [{
-      type: 'tool_result', tool_use_id: frame.tool_use_id,
-      content: [{ type: 'text', text: 'displayed' }],
-    }];
     const store = new ChatStore(this.ctx.storage);
-    store.insertSyntheticUserMessage(
-      JSON.stringify(synthetic),
-      Date.now(),
-    );
     const resolved = store.completeWaitingFrontendToolRun(frame.tool_use_id, Date.now());
     if (resolved !== undefined && store.hasPendingTurnRuns()) {
       await this.ctx.storage.setAlarm(Date.now());
     }
-    // No broadcast, no chat_meta update (ack is internal — doesn't bump last_msg_at).
+    // Display acknowledgements are runtime receipts. New display effects do not
+    // become model-visible tool_result rows by default.
   }
 
   private async handleToolResult(
@@ -265,8 +301,6 @@ export class ChatDO extends DurableObject<Env> {
     frame: Extract<ClientFrame, { type: 'tool_result' }>,
   ): Promise<void> {
     const store = new ChatStore(this.ctx.storage);
-    if (store.getMessageByTurnId(frame.turn_id).length > 0) return;
-
     const waiting = store.getWaitingFrontendToolRun();
     if (waiting?.pending_tool_use_id !== frame.tool_use_id) {
       ws.send(buildServerFrame({
@@ -278,22 +312,36 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
 
+    const toolName = store.findToolUseName(frame.tool_use_id);
+    const now = Date.now();
+
+    if (toolName !== undefined && isProxyDataTool(toolName)) {
+      store.insertSyntheticUserMessage(JSON.stringify(frame.content), now);
+      const requeued = store.requeueWaitingFrontendToolRun(frame.tool_use_id, now);
+      if (requeued !== undefined) {
+        await this.ctx.storage.setAlarm(Date.now());
+      }
+      return;
+    }
+
+    if (store.getMessageByTurnId(frame.turn_id).length > 0) return;
+
     const inserted = store.insertToolResultMessage({
       turn_id: frame.turn_id,
       content_json: JSON.stringify(frame.content),
-      created_at: Date.now(),
+      created_at: now,
     });
     if (inserted.length === 0) return;
 
     const att = ws.deserializeAttachment() as WsAttachment;
     const thinkingStrategy = this.resolveThinkingStrategy(att);
-    store.completeWaitingFrontendToolRun(frame.tool_use_id, Date.now());
+    store.completeWaitingFrontendToolRun(frame.tool_use_id, now);
     store.createPendingTurnRun({
       turn_id: frame.turn_id,
       user_id: att.user_id,
       chat_id: att.chat_id,
       thinking_strategy: thinkingStrategy,
-      now: Date.now(),
+      now,
     });
     await this.ctx.storage.setAlarm(Date.now());
   }

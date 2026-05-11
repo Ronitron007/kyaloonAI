@@ -316,7 +316,7 @@ describe('toOpenAI', () => {
     expect(Array.isArray(last.content)).toBe(true);
     const parts = last.content as Array<{ type: 'text'; text: string }>;
     expect(parts[0]).toEqual({ type: 'text', text: 'hi' });
-    expect(parts[parts.length - 1]!.text.startsWith('<state>')).toBe(true);
+    expect(parts[parts.length - 1]!.text.startsWith('<context>')).toBe(true);
   });
 
   it('assistant message becomes role:"assistant" with content + tool_calls', () => {
@@ -440,7 +440,7 @@ describe('toOpenAI', () => {
 
     const user = userMessages(out)[0]!;
     const parts = user.content as Array<{ type: 'text'; text: string }>;
-    expect(parts[parts.length - 1]!.text).toMatch(/<state>/);
+    expect(parts[parts.length - 1]!.text).toMatch(/<context>/);
     expect(parts[parts.length - 1]!.text).toMatch(/"primary_goal": "energy"/);
     const tool = out.find((message) => message.role === 'tool')!;
     expect(tool.content).toBe('OK');
@@ -459,6 +459,6 @@ describe('toOpenAI', () => {
     expect(out).toHaveLength(2);
     expect(out[1]!.role).toBe('user');
     const parts = out[1]!.content as Array<{ type: 'text'; text: string }>;
-    expect(parts[0]!.text).toMatch(/<state>/);
+    expect(parts[0]!.text).toMatch(/<context>/);
   });
 });
