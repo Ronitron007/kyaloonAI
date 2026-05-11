@@ -23,6 +23,7 @@ export type ServerFrame =
   | { type: 'delta'; seq: number; block: Partial<ContentBlock> }
   | { type: 'block_end'; seq: number; block: ContentBlock }
   | { type: 'tool_use'; seq: number; block: ToolUseBlock }
+  | { type: 'chat_meta'; chat_id: string; version?: number; title?: string | null }
   | { type: 'turn_end'; turn_id?: string; seq: number }   // turn_id optional: omitted on resume-replay terminator
   | { type: 'error'; code: ErrorCode; message: string; turn_id?: string }
   | { type: 'pong' };
@@ -32,7 +33,11 @@ export type ErrorCode =
   | 'rate_limited'
   | 'unknown_chat'
   | 'not_owner'
-  | 'internal_error';
+  | 'internal_error'
+  | 'tool_pending'
+  | 'iteration_cap_reached'
+  | 'llm_unavailable'
+  | 'llm_timeout';
 
 export type ParseResult<T> =
   | { ok: true; frame: T }

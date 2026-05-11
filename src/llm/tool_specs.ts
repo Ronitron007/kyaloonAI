@@ -1,0 +1,516 @@
+// TS port of all 15 tool specs.
+// Sources: utils/{chat_state,user_profile}.py + stages/orchestration/{frontend_tools,knowledge_tools}.py.
+// Keep schemas verbatim from Python; only structural shape changed for TS.
+
+import {
+  KYALOON_CATEGORIES, PRODUCT_SORT_KEYS,
+  ACTIVITY_LEVELS, GENDERS, DIETARY_PREFERENCES,
+} from './constants';
+
+export interface ToolSpec {
+  name: string;
+  description: string;
+  inputSchema: {
+    type: 'object';
+    properties?: Record<string, unknown>;
+    required?: string[];
+  };
+}
+
+export type CapabilityKind =
+  | 'context_read'
+  | 'memory_write'
+  | 'data_query'
+  | 'display_effect'
+  | 'human_input';
+
+export type CapabilityExecutor =
+  | 'worker'
+  | 'user_do'
+  | 'ai_search'
+  | 'proxy'
+  | 'frontend';
+
+export type CapabilityIdempotency =
+  | 'read_only'
+  | 'idempotent_write'
+  | 'non_idempotent';
+
+export type CapabilityParallelism =
+  | 'parallel_ok'
+  | 'serialize_by_tool'
+  | 'serialize_by_run';
+
+export interface CapabilityDefinition extends ToolSpec {
+  kind: CapabilityKind;
+  executor: CapabilityExecutor;
+  progressVisible?: boolean;
+  idempotency: CapabilityIdempotency;
+  parallelism: CapabilityParallelism;
+}
+
+export interface CapabilitySnapshot {
+  definitions: CapabilityDefinition[];
+  tools: ToolSpec[];
+  toolNames: ReadonlySet<string>;
+  capabilitySetHash: string;
+  disabledToolNames: ReadonlySet<string>;
+}
+
+export interface CapabilitySnapshotOptions {
+  disabledTools?: Iterable<string>;
+}
+
+// --- chat_state tools ---
+
+const CHAT_STATE_SPECS: CapabilityDefinition[] = [
+  {
+    name: 'get_chat_state',
+    kind: 'context_read',
+    executor: 'worker',
+    idempotency: 'read_only',
+    parallelism: 'parallel_ok',
+    description: 'Read the current chat-scoped state (slots, asked questions, shown products).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'update_chat_state',
+    kind: 'memory_write',
+    executor: 'worker',
+    idempotency: 'idempotent_write',
+    parallelism: 'serialize_by_run',
+    description: 'Partial-merge updates into chat state. List fields dedup and cap at 20.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        updates: {
+          type: 'object',
+          description: 'Fields to merge. Lists dedup-append-cap; dicts shallow-merge.',
+          additionalProperties: true,
+        },
+      },
+      required: ['updates'],
+    },
+  },
+];
+
+// --- user_profile tools ---
+
+const USER_PROFILE_SPECS: CapabilityDefinition[] = [
+  {
+    name: 'get_user_profile',
+    kind: 'context_read',
+    executor: 'user_do',
+    idempotency: 'read_only',
+    parallelism: 'parallel_ok',
+    description: 'Read the durable user profile (demographics, dietary, health, supplement history).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'update_user_profile',
+    kind: 'memory_write',
+    executor: 'user_do',
+    idempotency: 'idempotent_write',
+    parallelism: 'serialize_by_run',
+    description:
+      "Update the durable user profile. " +
+      "source='user' commits immediately. " +
+      "source='agent_inferred' stages the update as pending — you MUST also call " +
+      "show_multiple_choice_questions in the same turn to confirm with the user.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        updates: {
+          type: 'object',
+          description:
+            'Profile fields to merge. Listed properties below are constrained; ' +
+            'other valid fields (age, height_cm, weight_kg, allergies, ' +
+            'health_conditions, medications, currently_taking, etc.) pass through unconstrained.',
+          properties: {
+            activity_level: { type: 'string', enum: [...ACTIVITY_LEVELS] },
+            gender: { type: 'string', enum: [...GENDERS] },
+            dietary_preferences: {
+              type: 'array',
+              items: { type: 'string', enum: [...DIETARY_PREFERENCES] },
+              description: 'List of dietary preferences. Each item must be one of the canonical labels.',
+            },
+          },
+          additionalProperties: true,
+        },
+        source: { type: 'string', enum: ['user', 'agent_inferred'] },
+      },
+      required: ['updates', 'source'],
+    },
+  },
+];
+
+// --- knowledge tools (RAG + recommend) ---
+
+const KNOWLEDGE_SPECS: CapabilityDefinition[] = [
+  {
+    name: 'lookup_supplement_facts',
+    kind: 'data_query',
+    executor: 'ai_search',
+    idempotency: 'read_only',
+    parallelism: 'parallel_ok',
+    description:
+      "RAG over the supplement knowledge base. Use for 'why' / 'is X good for Y' / " +
+      'category-internal trade-off questions. Returns a paragraph with citations.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        supplement: { type: 'string' },
+        ailment: { type: 'string' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'lookup_safety',
+    kind: 'data_query',
+    executor: 'ai_search',
+    idempotency: 'read_only',
+    parallelism: 'parallel_ok',
+    description:
+      'RAG for safety, contraindications, and drug interactions of a specific supplement ' +
+      'given the user\'s health context. Use BEFORE recommending if profile.health_conditions ' +
+      'or profile.medications is non-empty.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        supplement: { type: 'string' },
+        user_context: { type: 'string' },
+      },
+      required: ['supplement', 'user_context'],
+    },
+  },
+  {
+    name: 'recommend_categories_from_goals',
+    kind: 'data_query',
+    executor: 'worker',
+    idempotency: 'read_only',
+    parallelism: 'serialize_by_run',
+    description:
+      'Run the heavy ailment-classifier + matrix-scorer + per-supplement-RAG pipeline. ' +
+      'Use for zero-knowledge users where you have a paragraph of goals/issues and need to ' +
+      'surface 3 candidate supplement categories with justifications. Slow (~10s).',
+    inputSchema: {
+      type: 'object',
+      properties: { goals_paragraph: { type: 'string' } },
+      required: ['goals_paragraph'],
+    },
+  },
+];
+
+// --- frontend search tools ---
+
+const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
+  {
+    name: 'search_products',
+    kind: 'data_query',
+    executor: 'proxy',
+    progressVisible: true,
+    idempotency: 'read_only',
+    parallelism: 'serialize_by_run',
+    description:
+      'Search for products by category, price range, score, and other filters. ' +
+      'Results are executed by the RealDose proxy against the llm_products view. ' +
+      'Use show_product_recommendations after this.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        category: {
+          type: 'string',
+          enum: [...KYALOON_CATEGORIES],
+          description: 'Category slug. Must be one of the supported Kyaloon categories.',
+        },
+        stated_use: { type: 'string' },
+        max_price: { type: 'number', minimum: 0 },
+        min_price: { type: 'number', minimum: 0 },
+        min_score: { type: 'number', minimum: 1, maximum: 5 },
+        third_party_tested: { type: 'boolean' },
+        origin_country: { type: 'string' },
+        form: {
+          type: 'string',
+          description: 'Fuzzy physical form filter. Examples: powder, capsule, tablet, gummy, softgel.',
+        },
+        sort: {
+          type: 'string',
+          enum: [...PRODUCT_SORT_KEYS],
+          description: 'Sort order for results.',
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 20 },
+      },
+    },
+  },
+  {
+    name: 'get_product_detail',
+    kind: 'data_query',
+    executor: 'proxy',
+    progressVisible: true,
+    idempotency: 'read_only',
+    parallelism: 'serialize_by_run',
+    description: 'Get full details and evaluation data for a specific product ID.',
+    inputSchema: {
+      type: 'object',
+      properties: { product_id: { type: 'string', minLength: 1 } },
+      required: ['product_id'],
+    },
+  },
+  {
+    name: 'compare_products',
+    kind: 'data_query',
+    executor: 'proxy',
+    progressVisible: true,
+    idempotency: 'read_only',
+    parallelism: 'serialize_by_run',
+    description:
+      'Retrieve data to compare multiple products by their IDs. Multi product comparison should ' +
+      'use the comparison tool instead of get_product_detail. Use show_product_comparison to display the results.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        product_ids: {
+          type: 'array',
+          items: { type: 'string', minLength: 1 },
+          minItems: 2,
+          maxItems: 5,
+          description: 'Array of 2-5 product IDs to compare.',
+        },
+      },
+      required: ['product_ids'],
+    },
+  },
+];
+
+// --- frontend display tools ---
+
+const FRONTEND_DISPLAY_SPECS: CapabilityDefinition[] = [
+  {
+    name: 'show_product_recommendations',
+    kind: 'display_effect',
+    executor: 'frontend',
+    idempotency: 'non_idempotent',
+    parallelism: 'serialize_by_run',
+    description:
+      'Display product recommendations as cards with buy CTAs. Emit only product IDs from a prior search_products result plus one-line verdicts; the RealDose frontend fetches card data.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        heading: { type: 'string' },
+        products: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { id: { type: 'string' }, verdict: { type: 'string' } },
+            required: ['id', 'verdict'],
+          },
+          minItems: 1,
+          maxItems: 3,
+        },
+        reasoning: { type: 'string' },
+      },
+      required: ['heading', 'products', 'reasoning'],
+    },
+  },
+  {
+    name: 'show_product_detail',
+    kind: 'display_effect',
+    executor: 'frontend',
+    idempotency: 'non_idempotent',
+    parallelism: 'serialize_by_run',
+    description:
+      'Render an inline evaluation card with score bars for a specific product. Emit only the product ID plus curated highlights; the RealDose frontend fetches the full product.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Product UUID from a prior search_products or get_product_detail result.' },
+        highlights: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string' },
+              score: { type: 'number' },
+              max: { type: 'number' },
+              value: { type: 'string' },
+              note: { type: 'string' },
+            },
+            required: ['label', 'note'],
+          },
+          minItems: 1,
+          maxItems: 4,
+        },
+        answer_context: { type: 'string' },
+      },
+      required: ['id', 'highlights'],
+    },
+  },
+  {
+    name: 'show_product_comparison',
+    kind: 'display_effect',
+    executor: 'frontend',
+    idempotency: 'non_idempotent',
+    parallelism: 'serialize_by_run',
+    description: 'Display a side-by-side comparison of multiple products. Should be used instead of making a table.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        products: {
+          type: 'array',
+          items: { type: 'object' },
+          description: 'Array of product data objects to compare',
+        },
+        verdict: { type: 'string' },
+      },
+      required: ['products', 'verdict'],
+    },
+  },
+  {
+    name: 'show_supplement_suggestions',
+    kind: 'display_effect',
+    executor: 'frontend',
+    idempotency: 'non_idempotent',
+    parallelism: 'serialize_by_run',
+    description: 'Display category-level fallback supplement suggestions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        supplements: {
+          type: 'object',
+          additionalProperties: { type: 'string' },
+          description: 'Key-value pairs of supplement slugs to explanations',
+        },
+      },
+      required: ['supplements'],
+    },
+  },
+  {
+    name: 'show_multiple_choice_questions',
+    kind: 'human_input',
+    executor: 'frontend',
+    idempotency: 'non_idempotent',
+    parallelism: 'serialize_by_run',
+    description:
+      'Render one or more multiple-choice questions in the UI. ' +
+      'Set `multi_select: true` on a question to allow the user to choose more than one option (defaults to false / single-select). ' +
+      'User submission returns as a tool_result with shape `{ answers: [{ question_text: string, selected: string[] }] }` — ' +
+      '`selected` is always a list, length 1 for single-select questions, length 0..N for multi-select.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Short headline shown above the question card.' },
+        questions: {
+          type: 'array',
+          description: 'A list of multiple-choice questions to display.',
+          items: {
+            type: 'object',
+            properties: {
+              question_text: { type: 'string', description: 'The text of the question being asked.' },
+              options: {
+                type: 'array',
+                description: 'The available choices for the question.',
+                items: { type: 'string' },
+              },
+              multi_select: {
+                type: 'boolean',
+                description: 'If true, user can select multiple options. Defaults to false (single-select).',
+              },
+            },
+            required: ['question_text', 'options'],
+          },
+        },
+      },
+      required: ['title', 'questions'],
+    },
+  },
+];
+
+export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
+  ...CHAT_STATE_SPECS,
+  ...USER_PROFILE_SPECS,
+  ...KNOWLEDGE_SPECS,
+  ...FRONTEND_SEARCH_SPECS,
+  ...FRONTEND_DISPLAY_SPECS,
+];
+
+function stripCapabilityMetadata(definition: CapabilityDefinition): ToolSpec {
+  return {
+    name: definition.name,
+    description: definition.description,
+    inputSchema: definition.inputSchema,
+  };
+}
+
+export const TOOL_SPECS: ToolSpec[] = CAPABILITY_DEFINITIONS.map(stripCapabilityMetadata);
+
+export const INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set(
+  CAPABILITY_DEFINITIONS
+    .filter((definition) => definition.executor !== 'proxy' && definition.executor !== 'frontend')
+    .map((definition) => definition.name),
+);
+
+export const PROXY_DATA_TOOL_NAMES: ReadonlySet<string> = new Set(
+  CAPABILITY_DEFINITIONS
+    .filter((definition) => definition.kind === 'data_query' && definition.executor === 'proxy')
+    .map((definition) => definition.name),
+);
+
+export const DISPLAY_EFFECT_TOOL_NAMES: ReadonlySet<string> = new Set(
+  CAPABILITY_DEFINITIONS
+    .filter((definition) => definition.kind === 'display_effect')
+    .map((definition) => definition.name),
+);
+
+export const HUMAN_INPUT_TOOL_NAMES: ReadonlySet<string> = new Set(
+  CAPABILITY_DEFINITIONS
+    .filter((definition) => definition.kind === 'human_input')
+    .map((definition) => definition.name),
+);
+
+export const FRONTEND_TOOL_NAMES: ReadonlySet<string> = new Set(
+  CAPABILITY_DEFINITIONS
+    .filter((definition) => definition.executor === 'proxy' || definition.executor === 'frontend')
+    .map((definition) => definition.name),
+);
+
+const CAPABILITY_BY_NAME: ReadonlyMap<string, CapabilityDefinition> = new Map(
+  CAPABILITY_DEFINITIONS.map((definition) => [definition.name, definition]),
+);
+
+export function isInternalTool(name: string): boolean {
+  return INTERNAL_TOOL_NAMES.has(name);
+}
+
+export function getCapabilityDefinition(name: string): CapabilityDefinition | undefined {
+  return CAPABILITY_BY_NAME.get(name);
+}
+
+export function isProxyDataTool(name: string): boolean {
+  return PROXY_DATA_TOOL_NAMES.has(name);
+}
+
+export function isDisplayEffectTool(name: string): boolean {
+  return DISPLAY_EFFECT_TOOL_NAMES.has(name);
+}
+
+export function isHumanInputTool(name: string): boolean {
+  return HUMAN_INPUT_TOOL_NAMES.has(name);
+}
+
+export function snapshotCapabilities(
+  options: CapabilitySnapshotOptions = {},
+): CapabilitySnapshot {
+  const disabled = new Set(options.disabledTools ?? []);
+  const definitions = CAPABILITY_DEFINITIONS.filter((definition) => !disabled.has(definition.name));
+  const names = definitions.map((definition) => definition.name);
+
+  return {
+    definitions,
+    tools: definitions.map(stripCapabilityMetadata),
+    toolNames: new Set(names),
+    capabilitySetHash: names.join('|'),
+    disabledToolNames: disabled,
+  };
+}

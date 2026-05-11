@@ -226,7 +226,7 @@ type ServerFrame =
 
 - `seq` is monotonic per chat, stored on every `messages` row.
 - On reconnect client sends `{type:'resume', last_seq: N}`; ChatDO replays missed `messages` rows (seq > N).
-- Mid-LLM disconnect: `ctx.waitUntil(...)` lets the in-flight tool loop complete and persist; client gets the completed turn on reconnect via replay. **No mid-stream resume.**
+- Mid-LLM disconnect: ChatDO persists a `turn_runs` row and executes pending turns from its alarm handler; the alarm event remains active while the LLM stream is awaited. Client gets the completed turn on reconnect via replay. **No mid-stream resume.**
 - `turn_id` is client-supplied; ChatDO dedupes (idempotent retry of `user_msg` with same `turn_id` is a no-op).
 
 ### 6.5 Content block format (canonical)

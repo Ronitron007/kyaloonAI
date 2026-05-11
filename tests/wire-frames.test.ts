@@ -85,4 +85,15 @@ describe('buildServerFrame', () => {
     const out = buildServerFrame({ type: 'turn_end', seq: 7 });
     expect(JSON.parse(out)).toEqual({ type: 'turn_end', seq: 7 });
   });
+
+  it('serializes chat_meta for RealDose fork-on-mutate handoff', () => {
+    const out = buildServerFrame({
+      type: 'chat_meta',
+      chat_id: '33333333-3333-4333-8333-333333333333',
+    });
+    expect(JSON.parse(out)).toEqual({
+      type: 'chat_meta',
+      chat_id: '33333333-3333-4333-8333-333333333333',
+    });
+  });
 });

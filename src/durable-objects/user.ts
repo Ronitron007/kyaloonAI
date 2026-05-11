@@ -1,10 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
-import { drizzle } from 'drizzle-orm/durable-sqlite';
-import { desc } from 'drizzle-orm';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import type { Profile } from '../database/schemas/user';
-import { userChats, type UserChat } from '../database/schemas/user';
+import type { UserChat } from '../database/schemas/user';
+import { UserStore } from '../database/user-store';
 
 export type GetProfileResult =
   | { ok: true; profile: Profile }
@@ -23,10 +22,7 @@ export class UserDO extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    this.ctx.storage.sql.exec(
-      'DELETE FROM throttle_events WHERE ts < ?',
-      Date.now() - 86_400_000,
-    );
+    new UserStore(this.ctx.storage).pruneThrottleEventsBefore(Date.now() - 86_400_000);
     await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
   }
 
@@ -35,46 +31,26 @@ export class UserDO extends DurableObject<Env> {
   }
 
   async getProfile(user_id?: string): Promise<GetProfileResult> {
-    const sql = this.ctx.storage.sql;
-    const existing = sql.exec('SELECT * FROM profile WHERE id = 1').toArray();
-    if (existing.length > 0) {
-      const row = existing[0]!;
-      if (user_id !== undefined && row['user_id'] !== user_id) {
+    const store = new UserStore(this.ctx.storage);
+    const existing = store.getProfile();
+    if (existing !== undefined) {
+      if (user_id !== undefined && existing.user_id !== user_id) {
         return { ok: false, reason: 'mismatched_user' };
       }
-      return { ok: true, profile: row as unknown as Profile };
+      return { ok: true, profile: existing };
     }
     if (user_id === undefined) {
       return { ok: false, reason: 'user_id_required' };
     }
-    const now = Date.now();
-    sql.exec(
-      'INSERT INTO profile (id, user_id, last_updated_at) VALUES (1, ?, ?)',
-      user_id, now,
-    );
-    return {
-      ok: true,
-      profile: sql.exec('SELECT * FROM profile WHERE id = 1').one() as unknown as Profile,
-    };
+    return { ok: true, profile: store.createProfile(user_id, Date.now()) };
   }
 
   async updateProfile(patch: Record<string, unknown>, by_chat_id?: string): Promise<Profile> {
-    const sql = this.ctx.storage.sql;
-    const exists = sql.exec('SELECT id FROM profile WHERE id = 1').toArray();
-    if (exists.length === 0) {
+    const store = new UserStore(this.ctx.storage);
+    if (store.getProfile() === undefined) {
       throw new Error('updateProfile called before getProfile (no row to merge into)');
     }
-    const now = Date.now();
-    // Single atomic statement: json_patch does the RFC 7396 shallow merge.
-    sql.exec(
-      `UPDATE profile
-         SET data_json       = json_patch(data_json, ?),
-             last_updated_at = ?,
-             last_updated_by = ?
-       WHERE id = 1`,
-      JSON.stringify(patch), now, by_chat_id ?? null,
-    );
-    return sql.exec('SELECT * FROM profile WHERE id = 1').one() as unknown as Profile;
+    return store.updateProfileData(patch, Date.now(), by_chat_id);
   }
 
   async addChat(
@@ -82,34 +58,28 @@ export class UserDO extends DurableObject<Env> {
     opts?: { title?: string; last_msg_at?: number },
   ): Promise<void> {
     const now = Date.now();
-    this.ctx.storage.sql.exec(
-      `INSERT INTO user_chats (chat_id, title, last_msg_at, created_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(chat_id) DO UPDATE SET last_msg_at = excluded.last_msg_at`,
-      chat_id, opts?.title ?? null, opts?.last_msg_at ?? now, now,
-    );
+    new UserStore(this.ctx.storage).addChat(chat_id, {
+      ...(opts?.title !== undefined ? { title: opts.title } : {}),
+      ...(opts?.last_msg_at !== undefined ? { last_msg_at: opts.last_msg_at } : {}),
+      now,
+    });
   }
 
   async listChats(): Promise<UserChat[]> {
-    const db = drizzle(this.ctx.storage);
-    return db.select().from(userChats).orderBy(desc(userChats.last_msg_at));
+    return new UserStore(this.ctx.storage).listChats();
   }
 
   async checkThrottle(): Promise<{ ok: true } | { ok: false; reason: 'rate_limited' }> {
-    const sql = this.ctx.storage.sql;
+    const store = new UserStore(this.ctx.storage);
     const now = Date.now();
 
-    const minuteCount = Number(sql.exec(
-      'SELECT COUNT(*) AS c FROM throttle_events WHERE ts > ?', now - 600_000,
-    ).one()['c']);
+    const minuteCount = store.countThrottleEventsSince(now - 600_000);
     if (minuteCount >= 100) return { ok: false, reason: 'rate_limited' };
 
-    const dayCount = Number(sql.exec(
-      'SELECT COUNT(*) AS c FROM throttle_events WHERE ts > ?', now - 86_400_000,
-    ).one()['c']);
+    const dayCount = store.countThrottleEventsSince(now - 86_400_000);
     if (dayCount >= 1000) return { ok: false, reason: 'rate_limited' };
 
-    sql.exec('INSERT INTO throttle_events (ts) VALUES (?)', now);
+    store.insertThrottleEvent(now);
     return { ok: true };
   }
 }

@@ -37,3 +37,8 @@ coverage/
 .trae/
 .windsurf/
 .zencoder/
+.cursor/
+
+# Local Cloudflare API key + Claude scheduled-task lock — never commit.
+cfkey
+.claude/scheduled_tasks.lock
