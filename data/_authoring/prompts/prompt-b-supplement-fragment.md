@@ -40,7 +40,6 @@ Working directory: kyaloonAI repo. Fragment output path pattern:
 2. **Source documents** (the only files you read for content):
    - `~/RealDose/data/category-research/<SLUG>-research.md` — chat-tone research summary
    - `~/RealDose/data/rubrics/<SLUG>-evaluation-rubric-v2.md` — product evaluation rubric (use Evidence Brief sections; ignore Scoring Criteria and Application Examples)
-   - `data/wikipedia/<SLUG>.md` — narrow-section Wikipedia snapshot
 
 3. **The 12 canonical ailment IDs**: `sleep`, `stress_anxiety`, `energy`,
    `focus_cognition`, `joint_mobility`, `immunity`, `mood`, `gut_digestion`,

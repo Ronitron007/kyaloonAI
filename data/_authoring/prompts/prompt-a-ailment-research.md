@@ -53,10 +53,6 @@ Working directory: kyaloonAI repo. Final output path:
    - `~/RealDose/data/rubrics/<supplement>-evaluation-rubric-v2.md` × 13 files
    - Only deep-read the supplement files flagged in the matrix for your ailment
 
-3. **Wikipedia narrow snapshots** — `data/wikipedia/<supplement>.md`
-   (Pharmacology / Medical uses / Adverse effects / Drug interactions /
-   Mechanism of action sections only).
-
 ## Tools available
 
 - `Bash` — to invoke `parallel-cli` for Parallel AI deep research
@@ -73,19 +69,35 @@ Try `PARALLELS_API_KEY_0` first. If it returns auth error, fall back to
 `PARALLELS_API_KEY_1`. If both fail, **HALT** — do not silently fall back to
 web-only.
 
+**SYNCHRONOUS INVOCATION ONLY.** Use `parallel-cli research run "<question>"
+--processor ultra-fast --json` (synchronous — waits for result before
+returning). **DO NOT** add `--no-wait` and expect an external monitor to wake
+you. This pipeline's agents have NO re-wake mechanism — once your turn ends,
+your work ends. Wait for each call to return, then move to the next.
+
+**WATCHDOG NOTE:** Subagent stream watchdog kills agents after **600s (10 min)
+of no output**. Each `parallel-cli ultra-fast` run typically completes in
+~5–10 min — comfortably inside the watchdog window. **DO NOT use `ultra`** —
+when the Parallel account is contended, `ultra` runs queue and push past the
+600s watchdog, killing your agent mid-task. `ultra-fast` is the safe choice
+for ailment-brief research (the spec only mandates `ultra4x` for
+rubric-generation deep research, not chat-grounding briefs).
+
 ```bash
 # Try _0 first
 export PARALLEL_API_KEY=$(grep -E "^PARALLELS_API_KEY_0=" /Users/rohanmalik/RealDose/.env | cut -d= -f2-)
 
 # Pose research question, capture stdout+stderr
-RESULT=$(parallel-cli research run "<question text>" --processor ultra --json 2>&1)
+RESULT=$(parallel-cli research run "<question text>" --processor ultra-fast --json 2>&1)
 
-# On auth/rate-limit failure, retry with _1
-if echo "$RESULT" | grep -qiE "unauthori[sz]ed|forbidden|invalid.api.key|^.*40[13]"; then
-  echo "Key _0 rejected, trying _1"
+# On auth-error OR insufficient-credit failure, retry with _1.
+# IMPORTANT: "Insufficient credit" is NOT an auth error string but should still
+# trigger fallback. Previous pipeline failures were caused by missing this case.
+if echo "$RESULT" | grep -qiE "unauthori[sz]ed|forbidden|invalid.api.key|insufficient.credit|insufficient.balance|^.*40[13]"; then
+  echo "Key _0 rejected (auth or credit), trying _1"
   export PARALLEL_API_KEY=$(grep -E "^PARALLELS_API_KEY_1=" /Users/rohanmalik/RealDose/.env | cut -d= -f2-)
-  RESULT=$(parallel-cli research run "<question text>" --processor ultra --json 2>&1)
-  if echo "$RESULT" | grep -qiE "unauthori[sz]ed|forbidden|invalid.api.key|^.*40[13]"; then
+  RESULT=$(parallel-cli research run "<question text>" --processor ultra-fast --json 2>&1)
+  if echo "$RESULT" | grep -qiE "unauthori[sz]ed|forbidden|invalid.api.key|insufficient.credit|insufficient.balance|^.*40[13]"; then
     echo "ERROR: both Parallel API keys failed. HALTING." >&2
     exit 1
   fi

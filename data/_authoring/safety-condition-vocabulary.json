@@ -1,0 +1,115 @@
+{
+  "version": "1.0.0",
+  "generated_at": "2026-05-13",
+  "description": "Universal 18-condition safety vocabulary applied to all 14 supplement safety docs. Each entry has slug, display_name, regex_pattern (case-insensitive, used by Phase 7c deterministic cross-check), and severity_default (used by agent as starting point — agent overrides based on source). Universal scope: same conditions checked across all supplements; empty sections in any supplement's doc are loud markers.",
+  "conditions": [
+    {
+      "id": "kidney_disease",
+      "display_name": "Kidney disease / impaired renal function",
+      "regex": "kidney|renal|nephr|eGFR|creatinine",
+      "severity_default": "high"
+    },
+    {
+      "id": "liver_disease",
+      "display_name": "Liver disease / hepatic impairment",
+      "regex": "liver|hepatic|hepato|cirrhos",
+      "severity_default": "high"
+    },
+    {
+      "id": "pregnancy",
+      "display_name": "Pregnancy",
+      "regex": "pregnan",
+      "severity_default": "high"
+    },
+    {
+      "id": "lactation",
+      "display_name": "Lactation / breastfeeding",
+      "regex": "lactat|breastfeed|nursing",
+      "severity_default": "moderate"
+    },
+    {
+      "id": "pediatric",
+      "display_name": "Pediatric / children under 18",
+      "regex": "pediatric|paediatric|children|infant|child\\b",
+      "severity_default": "high"
+    },
+    {
+      "id": "elderly",
+      "display_name": "Elderly (65+)",
+      "regex": "elderly|geriatric|aged 65|older adult",
+      "severity_default": "moderate"
+    },
+    {
+      "id": "hypertension",
+      "display_name": "Hypertension",
+      "regex": "hypertens|high blood pressure|high BP",
+      "severity_default": "moderate"
+    },
+    {
+      "id": "hypotension",
+      "display_name": "Hypotension",
+      "regex": "hypotens|low blood pressure|low BP",
+      "severity_default": "moderate"
+    },
+    {
+      "id": "diabetes",
+      "display_name": "Diabetes / glycemic disorders",
+      "regex": "diabet|insulin-dependent|hyperglyc|hypoglyc",
+      "severity_default": "moderate"
+    },
+    {
+      "id": "thyroid",
+      "display_name": "Thyroid disorders",
+      "regex": "thyroid|hyperthyroid|hypothyroid|levothyroxine",
+      "severity_default": "moderate"
+    },
+    {
+      "id": "autoimmune",
+      "display_name": "Autoimmune conditions",
+      "regex": "autoimmune|immunosuppress|lupus|\\bRA\\b|multiple sclerosis",
+      "severity_default": "high"
+    },
+    {
+      "id": "bleeding_disorder",
+      "display_name": "Bleeding disorders / on anticoagulants",
+      "regex": "bleeding disorder|anticoagulant|warfarin|hemophilia|hemorrh",
+      "severity_default": "high"
+    },
+    {
+      "id": "surgery",
+      "display_name": "Surgery (pre/post-operative)",
+      "regex": "surgery|surgical|pre-operative|post-operative|peri-operative",
+      "severity_default": "moderate"
+    },
+    {
+      "id": "cardiac",
+      "display_name": "Cardiac conditions",
+      "regex": "cardiac|heart disease|arrhythmia|\\bCHF\\b|heart failure",
+      "severity_default": "high"
+    },
+    {
+      "id": "mental_health_medication",
+      "display_name": "On psychiatric medication (SSRI / SNRI / MAOI / lithium)",
+      "regex": "SSRI|SNRI|MAOI|fluvoxamine|lithium|antidepressant|serotonin syndrome",
+      "severity_default": "high"
+    },
+    {
+      "id": "gi_sensitivity",
+      "display_name": "GI sensitivity / IBS",
+      "regex": "\\bIBS\\b|sensitive stomach|GI tolerab|diarrhea-prone|gastrointestinal sensitivity",
+      "severity_default": "low"
+    },
+    {
+      "id": "cancer",
+      "display_name": "Active cancer / chemotherapy / radiation",
+      "regex": "cancer|chemo|oncolog|malignan|radiation therapy",
+      "severity_default": "high"
+    },
+    {
+      "id": "seizure_disorder",
+      "display_name": "Seizure disorders",
+      "regex": "seizure|epilep|anticonvulsant",
+      "severity_default": "high"
+    }
+  ]
+}

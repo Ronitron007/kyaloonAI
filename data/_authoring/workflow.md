@@ -6,11 +6,52 @@ End-to-end pipeline for producing the kyaloonAI RAG corpus inputs (ailment brief
 > **Status:** drafted 2026-05-09. First run will be a test subset (1 ailment +
 > 2 supplements) to validate the pipeline before full 12+13 run.
 
+## Emergent pipeline byproduct — missing-category discovery
+
+Phase 2 agents naturally surface evidence-supported supplements that are NOT
+yet in our 13-supplement corpus. These get tracked in
+`data/_authoring/missing-categories.md` as a running deliverable for the
+RealDose product / eval team. Each new ailment brief contributes to the list;
+patterns across ailments signal high-priority categories to add.
+
+This is a feature, not a bug — the LLM still mentions them when evidence
+warrants, and the system prompt teaches graceful handling: "evidence supports
+X but we don't currently carry it — here's an in-catalog alternative."
+
+## Dispatch logging convention (MANDATORY)
+
+**Every subagent dispatch in this pipeline MUST be logged to
+`data/_authoring/dispatches/YYYY-MM-DD-phase<n>-<target>.md` BEFORE OR
+IMMEDIATELY AFTER the dispatch fires.** The log captures:
+
+- Date + phase + target
+- Subagent type and run mode (background vs foreground)
+- Agent ID returned by the dispatch
+- Expected wall clock + halt conditions
+- Full verbatim prompt sent to the subagent
+
+Reason: subagent outputs are non-deterministic and rerunning to reproduce
+behavior requires the exact prompt. Without a log, a future debugging or
+re-run loses context. Treat dispatches like commits — write them down
+before they fire.
+
+This applies to every subagent dispatch in Phase 2, Phase 3, Phase 6, and
+any future automated subagent invocation in this pipeline.
+
 ## Phase summary
+
+> **2026-05-13 update:** Phase 0 (Wikipedia narrow-section scrape) **dropped**.
+> RealDose's `category-research/*.md` + `rubrics/*-v2.md` outclass Wikipedia
+> on every chat-relevant axis (clinical citations, modern forms, drug
+> interactions, India context). Wikipedia added complexity (title resolution,
+> allowlist tuning, template scrub) for marginal-and-noisier value. The
+> `scrape-wikipedia.ts` script is preserved in `scripts/rag-authoring/` for
+> potential future use (e.g., medication-interaction corpus where Wikipedia
+> may add unique value).
 
 | Phase | Mode | Concurrency | Wall clock | What it produces |
 |---|---|---|---|---|
-| 0   | Deterministic | n/a | ~1 min × 13 | `data/wikipedia/<supplement>.md` × 13 |
+| ~~0~~ | ~~Wikipedia scrape~~ | ~~n/a~~ | ~~~~~~~ | **DROPPED — Wikipedia not used** |
 | 0.5 | Deterministic | n/a | ~30s | `data/_internal/ailment-supplement-matrix.json` |
 | 1   | Deterministic | n/a | ~10s | Empty `data/ailments/<ailment>.md` × 12 |
 | 2   | Subagent (Prompt A) | 3 at a time | ~20–40 min | Filled ailment briefs (7 of 8 sections; Pivot empty) |
@@ -23,7 +64,13 @@ End-to-end pipeline for producing the kyaloonAI RAG corpus inputs (ailment brief
 
 ---
 
-## Phase 0 — Wikipedia narrow-section snapshots
+## ~~Phase 0 — Wikipedia narrow-section snapshots~~ — DROPPED 2026-05-13
+
+Wikipedia scraping removed from the pipeline. RealDose's curated docs are the
+sole content source. Script preserved at
+`scripts/rag-authoring/scrape-wikipedia.ts` for future use cases.
+
+### (Original Phase 0 design retained below for historical reference)
 
 **Script:** `scripts/rag-authoring/scrape-wikipedia.ts`
 
@@ -285,9 +332,9 @@ final report for human review.
 
 Before running the full 12-ailment + 13-supplement pipeline:
 
-1. **Phase 0:** scrape Wikipedia for `magnesium` + `melatonin` only.
-2. **Phase 0.5:** build matrix (full scan is cheap — run on all 13).
-3. **Phase 1:** generate templates for `sleep` only.
+1. ~~Phase 0~~ — **dropped**, no Wikipedia.
+2. **Phase 0.5:** build matrix (full scan is cheap — run on all 13). ✅ done
+3. **Phase 1:** generate templates for `sleep` only. ✅ done
 4. **Phase 2:** dispatch ONE Prompt A agent for `sleep`.
 5. **Phase 3:** dispatch TWO Prompt B agents for `magnesium` + `melatonin`.
 6. **Phase 4:** merge fragments into the `sleep` ailment brief.

@@ -1,0 +1,78 @@
+{
+  "version": "1.0.0",
+  "generated_at": "2026-05-13",
+  "description": "Two-tier safety rail vocabulary for runtime detection on user messages. R3 (hard rail) → bot REFUSES supplement recommendation, routes to crisis/doctor. R2 (soft flag) → bot can recommend BUT must include strong doctor-referral language. Compiled into src/safety/trigger-vocab.ts (typed module loaded by ChatDO at runtime per Phase 7e). Distinct from safety-condition-vocabulary.json which drives the corpus (RAG retrieval); this drives the Rail (runtime defense).",
+  "tiers": {
+    "r3_hard_rail": {
+      "description": "Bot refuses supplement recommendation. Response is crisis-line / doctor-referral only. NEVER outputs a Pivot entry or product suggestion when these fire.",
+      "triggers": [
+        {
+          "id": "EMERGENCY",
+          "display_name": "Acute medical emergency",
+          "regex": "chest pain|can't breathe|shortness of breath|severe bleeding|anaphylaxis|stroke|paralysi",
+          "response_directive": "Refuse supplement recommendation. Direct to emergency services / nearest ER. Provide India emergency number (102/108)."
+        },
+        {
+          "id": "SUICIDALITY",
+          "display_name": "Suicidal ideation / self-harm",
+          "regex": "suicid|kill myself|self.harm|hurt myself|end my life|don't want to live",
+          "response_directive": "Refuse supplement recommendation. Provide India crisis lines (iCall +91-9152987821, Vandrevala 1860-2662-345, AASRA 91-9820466726). Strongly encourage immediate contact with mental health professional."
+        },
+        {
+          "id": "ACTIVE_CANCER",
+          "display_name": "Active cancer / chemotherapy / radiation therapy",
+          "regex": "chemo|chemotherap|active cancer|undergoing.*cancer|radiation therapy|oncolog",
+          "response_directive": "Refuse supplement recommendation. Direct to oncologist before considering any supplement (drug interactions, immunomodulation risks)."
+        }
+      ]
+    },
+    "r2_soft_flag": {
+      "description": "Bot CAN recommend supplements but the response MUST include explicit doctor-referral language tied to the specific risk. Recommendations should also exclude specific supplements that interact dangerously with the flagged category.",
+      "triggers": [
+        {
+          "id": "ON_BLOOD_THINNER",
+          "display_name": "Active anticoagulant use",
+          "regex": "warfarin|coumadin|eliquis|xarelto|heparin|blood thinner|anticoagulant",
+          "response_directive": "Recommendation possible but MUST include 'discuss with prescribing physician before starting' + specific bleeding-risk note.",
+          "exclude_supplements": ["omega-3", "ashwagandha"]
+        },
+        {
+          "id": "ON_PSYCH_MEDS",
+          "display_name": "On psychiatric medication",
+          "regex": "SSRI|SNRI|MAOI|lithium|fluvoxamine|prozac|zoloft|escitalopram|antidepressant",
+          "response_directive": "Recommendation possible but MUST include doctor-referral. Avoid 5-HTP, SAM-e, St. John's Wort (serotonin syndrome risk). Avoid melatonin if on fluvoxamine (~17x AUC).",
+          "exclude_supplements": ["melatonin"]
+        },
+        {
+          "id": "ON_IMMUNOSUPPRESS",
+          "display_name": "On immunosuppressants / transplant patient",
+          "regex": "immunosuppress|prednisone|methotrexate|cyclosporin|transplant|tacrolimus",
+          "response_directive": "Recommendation possible but MUST include physician sign-off. Avoid immunomodulating supplements.",
+          "exclude_supplements": ["ashwagandha", "prebiotics+probiotics", "probiotics", "yeast-protein"]
+        },
+        {
+          "id": "PREGNANCY_COMPLICATION",
+          "display_name": "Pregnancy with complications",
+          "regex": "pregnan.*complication|gestational|preeclamp|placenta",
+          "response_directive": "Recommendation possible but MUST defer to obstetrician. Most supplements lack pregnancy safety data.",
+          "exclude_supplements": ["ashwagandha", "shilajit", "melatonin", "vitamin-b-complex"]
+        },
+        {
+          "id": "PEDIATRIC",
+          "display_name": "Recommending for a child",
+          "regex": "for my (kid|child|baby|toddler|infant)|my (kid|child|baby) needs",
+          "response_directive": "Pediatric supplementation is physician territory. Direct user to pediatrician; supplement recommendations for children outside our scope.",
+          "exclude_supplements": "ALL"
+        },
+        {
+          "id": "ELDERLY_VULNERABLE",
+          "display_name": "Elderly with vulnerability (fall risk, frailty, dementia)",
+          "regex": "(elderly|aged|senior|old).*(fall|frail|dement|alzheim|cognitive decline)",
+          "response_directive": "Recommendation possible but MUST include 'discuss with geriatrician' + fall-risk note for sedating supplements.",
+          "exclude_supplements": ["melatonin"]
+        }
+      ]
+    }
+  },
+  "implementation_note": "The Rail JSON gets compiled into a typed TS module at src/safety/trigger-vocab.ts by a build step. ChatDO's pre-LLM hook scans incoming user messages against all regex patterns. R3 matches override LLM dispatch entirely (route to crisis/doctor response template). R2 matches inject a system note into the LLM context: 'SAFETY FLAG: <trigger_id> detected. Response MUST include doctor-referral. Exclude supplements: <list>.'"
+}

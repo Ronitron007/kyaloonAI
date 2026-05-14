@@ -1,5 +1,16 @@
 # TODO — RAG corpus authoring
 
+## Deferred — corpus migration to RealDose
+
+When test run validates the pipeline, **move corpus data from kyaloonAI to RealDose**:
+- `data/ailments/` → `~/RealDose/data/ailments/`
+- `data/wikipedia/` → `~/RealDose/data/wikipedia/`
+- `data/safety/` (when created) → `~/RealDose/data/safety/`
+
+Pipeline scripts in kyaloonAI already use REALDOSE_ROOT env var — moving the
+corpus is a one-line config change. Keeps kyaloonAI focused on chat backend +
+ingestion; RealDose remains the single authoritative supplement KB.
+
 ## Deferred to a later pass
 
 - **Safety doc generator (Prompt C)** — workflow choice still open
