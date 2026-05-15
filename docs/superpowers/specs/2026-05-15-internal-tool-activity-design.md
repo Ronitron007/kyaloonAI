@@ -34,28 +34,32 @@ Today these internal calls are invisible to the proxy/frontend. That preserves p
 
 - Do not make RealDose execute internal Worker tools.
 - Do not expose raw internal `tool_use` blocks for internal tools.
-- Do not persist activity events as chat history content in V1.
-- Do not replay past activity events from `/chat/get` or `resume` in V1.
+- Do not expose raw tool inputs, raw tool outputs, profile values, chat state values, RAG query text, or RAG chunks through activity events.
 - Do not change model-visible internal `tool_result` behavior.
 
 ## 4. Wire Contract
 
-Add one server-to-client frame:
+Add one sanitized content block and one matching server-to-client frame:
 
 ```ts
-type AgentActivityFrame = {
+type AgentActivityBlock = {
   type: 'agent_activity';
-  seq: number;
   tool_use_id: string;
   name: InternalToolName;
   label: string;
   status: 'running' | 'complete' | 'error';
 };
+
+type AgentActivityFrame = {
+  type: 'agent_activity';
+  seq: number;
+  block: AgentActivityBlock;
+};
 ```
 
-`name` is the internal tool name. `label` is a sanitized user-facing phrase chosen by the Worker. `seq` uses the current assistant iteration seq, matching nearby `delta`, `block_end`, and external tool frames for that iteration.
+`AgentActivityBlock` is part of the persisted message transcript. `AgentActivityFrame` is the live/replay wrapper for sending that same block to the proxy/frontend. `name` is the internal tool name. `label` is a sanitized user-facing phrase chosen by the Worker. `seq` uses the current assistant iteration seq, matching nearby `delta`, `block_end`, and external tool frames for that iteration.
 
-No `input`, `result`, `error`, `profile`, `state`, or RAG content fields are allowed on this frame.
+No `input`, `result`, `error`, `profile`, `state`, or RAG content fields are allowed on this block or frame.
 
 ## 5. Labels
 
@@ -75,11 +79,13 @@ Labels are intentionally broad. They should explain activity without revealing p
 
 ## 6. Worker Behavior
 
-During `dispatchInternalTool`, emit:
+During `dispatchInternalTool`, append a sanitized `agent_activity` block to the current assistant message row and emit the matching `agent_activity` frame:
 
 1. `agent_activity{status:'running'}` immediately before dispatch begins.
 2. `agent_activity{status:'complete'}` when the internal tool returns successfully.
 3. `agent_activity{status:'error'}` if dispatch returns the existing soft-error result.
+
+The transcript may therefore contain both `running` and terminal events for the same `tool_use_id`. Consumers should collapse by `tool_use_id` when presenting a compact step list, while still preserving the raw event sequence for debugging.
 
 The existing model-visible behavior remains unchanged:
 
@@ -87,39 +93,42 @@ The existing model-visible behavior remains unchanged:
 - Failed internal results become synthetic `tool_result` blocks with `is_error:true`.
 - The model gets another iteration unless the iteration cap is reached.
 
-For mixed internal + external tool turns, activity frames may still be emitted for internal tools because those tools actually ran. External tool uses remain hidden until they are cleanly emitted by a later pure-external iteration.
+For mixed internal + external tool turns, activity blocks remain in the assistant message because those internal tools actually ran. External tool uses remain hidden until they are cleanly emitted by a later pure-external iteration.
+
+The LLM translator must ignore `agent_activity` blocks when constructing future model input. They are transcript/UX trace, not additional model instructions or tool results.
 
 ## 7. Proxy Behavior
 
-RealDose should forward `agent_activity` to the frontend as a progress/event message. It must not route this frame through `executeTool`.
+RealDose should forward `agent_activity` frames to the frontend as progress/event messages. It must not route this frame through `executeTool`.
 
 The existing tool taxonomy remains:
 
 - `tool_use` for proxy data tools, display effects, and human input.
-- `agent_activity` for Worker-internal progress.
+- `agent_activity` for Worker-internal progress and transcript trace.
 
-Unknown `agent_activity.name` values should be forwarded only if the frame has no disallowed data fields. Otherwise the proxy should drop the frame and log a warning.
+Unknown `agent_activity.block.name` values should be forwarded only if the frame and block have no disallowed data fields. Otherwise the proxy should drop the frame and log a warning.
 
 ## 8. Frontend Behavior
 
-The frontend may show `agent_activity` as ephemeral turn progress, such as a small status row or spinner text.
+The frontend should show `agent_activity` as a compact step trace, similar to "Completed 2 steps" with expandable rows. During an active turn it can behave like progress; after the turn completes it becomes part of the durable transcript display.
 
 Frontend display rules:
 
 - Replace or collapse repeated activity for the same `tool_use_id`.
-- Hide `complete` events after a short delay.
-- Show `error` as a neutral fallback such as "Had trouble checking context" only if the turn remains active long enough for the message to matter.
-- Do not add these events to durable chat message history.
+- Render the latest terminal status for each step in history views.
+- Show `error` as a neutral fallback such as "Had trouble checking context".
+- Keep activity visually distinct from assistant prose so status text is not mistaken for the assistant's answer.
 
 ## 9. Persistence And Replay
 
-V1 activity events are live-only:
+V1 activity events are transcript blocks:
 
-- They are not inserted into `messages`.
-- `/chat/get` does not return them.
-- `resume` does not replay them.
+- They are inserted into the current assistant `messages.content_json` as sanitized `agent_activity` blocks.
+- `/chat/get` returns them as part of the message content array.
+- `resume` replays them as `agent_activity` frames, not generic `block_end` frames.
+- The LLM translator filters them out of model input.
 
-This keeps history clean and avoids stale progress appearing as conversation content. If product later wants activity history, add a separate `activity_events` table or explicit history projection rather than overloading message content blocks.
+This keeps the user-visible transcript honest about what happened while preventing UI status text from becoming model-visible context.
 
 ## 10. Privacy Rules
 
@@ -127,12 +136,14 @@ The Worker is the privacy boundary for internal tool data.
 
 Allowed on `agent_activity`:
 
-- `type`
 - `seq`
-- `tool_use_id`
-- `name`
-- `label`
-- `status`
+- frame `type`
+- frame `block`
+- block `type`
+- block `tool_use_id`
+- block `name`
+- block `label`
+- block `status`
 
 Forbidden on `agent_activity`:
 
@@ -154,8 +165,12 @@ Worker unit tests:
 - Pure internal tool emits `running` then `complete`.
 - Internal dispatch error emits `running` then `error` and still synthesizes model-visible `tool_result`.
 - Activity frames contain only allowlisted fields.
+- Activity blocks are persisted in `messages.content_json`.
+- `/chat/get` returns persisted activity blocks.
+- `resume` replays persisted activity blocks as `agent_activity` frames.
+- `toOpenAI` ignores `agent_activity` blocks.
 - Mixed internal + external turn emits internal activity but no external `tool_use` in the mixed iteration.
-- `resume` skips internal `tool_use` blocks as today and does not replay activity.
+- `resume` skips internal `tool_use` blocks as today.
 
 Proxy tests:
 
@@ -165,12 +180,12 @@ Proxy tests:
 
 Frontend tests:
 
-- Activity events render as ephemeral progress.
-- Complete events collapse/clear.
-- Activity events are not written into durable chat history.
+- Activity events render as progress during an active turn.
+- Fetched history renders completed activity as a compact step trace.
+- Activity events remain visually distinct from assistant prose.
 
 ## 12. Rollout
 
-This is a backward-compatible server-frame addition. Older proxies that forward unknown frames will expose the event to clients without special handling. Proxies that strictly filter server frames need one allowlist update.
+This is a server-frame and content-block addition. Proxies that strictly filter server frames or history content blocks need allowlist updates.
 
 Implement Worker and proxy support first. Frontend can then render the events without changing the agent loop contract.
