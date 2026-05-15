@@ -72,11 +72,28 @@ If source mentions a specific medication relevant to the condition (e.g., warfar
 - Drug interaction warning that maps to that condition's typical medication
 - Dose cap tied to that condition
 - Demographic-specific warning (pregnancy / pediatric / elderly)
+- **Demographic-specific DOSE GUIDANCE** (added 2026-05-15 post-Phase-7d
+  review). Clinically actionable dose-titration for pregnancy / pediatric /
+  elderly is itself a safety concern, NOT just contraindications. Examples:
+  - "Older adults require 0.10-0.14 g/kg/day creatine instead of flat 3-5g"
+    → fill `elderly` (Chilibeck 2017)
+  - "Elderly need 30-40g whey per meal due to anabolic resistance"
+    → fill `elderly` (Bauer 2015 PROVIDE)
+  - "Pregnancy: prefer X form over Y" → fill `pregnancy`
+- **Documented adjunct combinations with prescription medications** — if
+  source describes an RCT testing the supplement WITH a specific medication
+  class (e.g., creatine + SSRI for depression, Lyoo 2012), that's a
+  combination users on those meds will ask about. Fill the corresponding
+  medication-class entry (e.g., `mental_health_medication`) with the framing
+  "documented adjunct, not contraindicated, but stacking warrants prescribing-
+  physician input."
 
 **DO NOT fill IF the source:**
 - Doesn't mention the condition at all
 - Has only an incidental keyword match (no clinical warning) — e.g., "kidney health" mentioned as a benefit doesn't mean kidney_disease entry warranted
 - Has a general safety note that doesn't tie to a specific condition
+- Frames the supplement as **beneficial** for the condition (that's a Pivot-
+  overview/Comparison-logic content for the ailment brief, NOT a safety entry)
 
 When in doubt — leave EMPTY. False negatives in the corpus are caught by the cross-check; false positives (speculative entries) corrupt the corpus.
 

@@ -83,6 +83,23 @@ when the Parallel account is contended, `ultra` runs queue and push past the
 for ailment-brief research (the spec only mandates `ultra4x` for
 rubric-generation deep research, not chat-grounding briefs).
 
+**SILENT-SYNTHESIS PROTECTION (CRITICAL):** Past agents have stalled DURING
+the synthesis step — they had all 3 Parallel results in hand, then spent
+>10 min silently composing the brief, and got killed by the watchdog mid-write.
+**To prevent this, EMIT PROGRESS TEXT between major phases.** Examples:
+
+- Before each Parallel call: `echo "Submitting Q1 (supplements/sub-presentations)..."`
+- After Parallel returns: `echo "Q1 result received, X tokens"`
+- Before reading supplement files: `echo "Reading 4 supplement source files..."`
+- Before drafting each `##` section of the brief: `echo "Drafting Discovery questions..."`
+- Before writing the file: `echo "Composing final brief..."`
+- After Write completes: `echo "File written, verifying front-matter..."`
+
+Each `echo` (or `print` from Bash) generates output → resets the watchdog.
+Aim for at least one output every 3–5 minutes. **Silent thinking is the
+single most common failure mode in this pipeline.** Pre-emit progress text
+even before "thinking" steps so the watchdog stays satisfied.
+
 ```bash
 # Try _0 first
 export PARALLEL_API_KEY=$(grep -E "^PARALLELS_API_KEY_0=" /Users/rohanmalik/RealDose/.env | cut -d= -f2-)

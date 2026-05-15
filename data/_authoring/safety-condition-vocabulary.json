@@ -1,19 +1,22 @@
 {
   "version": "1.0.0",
   "generated_at": "2026-05-13",
-  "description": "Universal 18-condition safety vocabulary applied to all 14 supplement safety docs. Each entry has slug, display_name, regex_pattern (case-insensitive, used by Phase 7c deterministic cross-check), and severity_default (used by agent as starting point — agent overrides based on source). Universal scope: same conditions checked across all supplements; empty sections in any supplement's doc are loud markers.",
+  "description": "Universal 18-condition safety vocabulary applied to all 14 supplement safety docs. Each entry has slug, display_name, regex_pattern (case-insensitive, used by Phase 7c deterministic cross-check), severity_default (used by agent as starting point — agent overrides based on source), and optional regex_notes documenting word-boundary tuning. Universal scope: same conditions checked across all supplements; empty sections in any supplement's doc are loud markers.\n\nv1.1.0 (2026-05-15): added word-boundary anchors to kidney_disease, liver_disease, lactation, seizure_disorder regexes after Phase 7d auto-classifier surfaced 12/13 false positives from `liver` matching in `deliver*` etc.",
+  "version_note": "1.1.0 — regex word-boundary fixes per Phase 7d findings",
   "conditions": [
     {
       "id": "kidney_disease",
       "display_name": "Kidney disease / impaired renal function",
-      "regex": "kidney|renal|nephr|eGFR|creatinine",
-      "severity_default": "high"
+      "regex": "\\bkidney\\b|\\brenal\\b|\\bnephr|\\beGFR\\b|\\bcreatinine\\b",
+      "severity_default": "high",
+      "regex_notes": "word-boundaries prevent 'renal'-in-'adrenal' false positives"
     },
     {
       "id": "liver_disease",
       "display_name": "Liver disease / hepatic impairment",
-      "regex": "liver|hepatic|hepato|cirrhos",
-      "severity_default": "high"
+      "regex": "\\bliver\\b|\\bhepatic\\b|\\bhepato|\\bcirrhos",
+      "severity_default": "high",
+      "regex_notes": "word-boundary on 'liver' prevents 'deliver/delivery/delivering' cascade — was the dominant Phase 7c FP source"
     },
     {
       "id": "pregnancy",
@@ -24,8 +27,9 @@
     {
       "id": "lactation",
       "display_name": "Lactation / breastfeeding",
-      "regex": "lactat|breastfeed|nursing",
-      "severity_default": "moderate"
+      "regex": "\\blactati|\\blactating|\\bbreastfeed|\\bnursing\\b",
+      "severity_default": "moderate",
+      "regex_notes": "tightened to avoid 'lactate' (chemical salt) false positives; '\\bnursing\\b' avoids 'nursing home' regulatory references"
     },
     {
       "id": "pediatric",
@@ -108,8 +112,9 @@
     {
       "id": "seizure_disorder",
       "display_name": "Seizure disorders",
-      "regex": "seizure|epilep|anticonvulsant",
-      "severity_default": "high"
+      "regex": "\\bepilep|\\banticonvulsant|\\bseizure[s]? (disorder|threshold|activity)|patient.*seizure",
+      "severity_default": "high",
+      "regex_notes": "tightened to clinical contexts; bare 'seizures' alone matched FSSAI regulatory product-seizures — now requires accompanying clinical context word"
     }
   ]
 }
