@@ -110,17 +110,33 @@ describe('dispatchInternalTool', () => {
     });
   });
 
-  it('routes lookup_supplement_facts to RAG stub', async () => {
+  it('routes lookup_supplement_facts to the facts AI Search binding', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tool-loop-chat-4'));
     await runInDurableObject(stub, async (_instance, ctx) => {
+      const factsSearch = vi.fn(async () => ({
+        search_query: 'Supplement: melatonin\nAilment: sleep\nis melatonin useful for sleep onset?',
+        chunks: [
+          {
+            id: 'facts-chunk-1',
+            type: 'text',
+            score: 0.88,
+            text: 'Melatonin reduces sleep onset latency modestly in meta-analyses.',
+            item: { key: 'facts/category-research/melatonin-research.md' },
+            scoring_details: { reranking_score: 0.92 },
+          },
+        ],
+      }));
       const block: ToolUseBlock = {
         type: 'tool_use',
         id: 'tu4',
         name: 'lookup_supplement_facts',
-        input: { query: 'is creatine safe?' },
+        input: { query: 'is melatonin useful for sleep onset?', supplement: 'melatonin', ailment: 'sleep' },
       };
-      const dispatchCtx: DispatchCtx = {
-        env,
+	    const dispatchCtx: DispatchCtx = {
+	      env: {
+	        ...env,
+	        AI_SEARCH_FACTS_BINDING: { search: factsSearch },
+	      } as unknown as Env,
         storage: ctx.storage,
         user_id: 'u4',
         chat_id: 'tool-loop-chat-4',
@@ -132,7 +148,75 @@ describe('dispatchInternalTool', () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.result).toMatchObject({ text: expect.stringMatching(/Plan 4/) });
+        expect(factsSearch).toHaveBeenCalledTimes(1);
+        expect(result.result).toMatchObject({
+          answer_brief: 'Melatonin reduces sleep onset latency modestly in meta-analyses.',
+          key_points: ['Melatonin reduces sleep onset latency modestly in meta-analyses.'],
+          sources: [
+            {
+              key: 'facts/category-research/melatonin-research.md',
+              score: 0.88,
+              reranking_score: 0.92,
+            },
+          ],
+        });
+      }
+    });
+  });
+
+  it('routes lookup_safety to the safety AI Search binding with severity extraction', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tool-loop-chat-5'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const safetySearch = vi.fn(async () => ({
+        search_query: 'Supplement: melatonin\nCondition hints: mental_health_medication\nI take fluvoxamine',
+        chunks: [
+          {
+            id: 'safety-chunk-1',
+            type: 'text',
+            score: 0.79,
+            text: '- **Severity:** high\n- **Rationale:** Fluvoxamine can increase melatonin exposure dramatically.',
+            item: { key: 'safety/melatonin.md' },
+            scoring_details: { reranking_score: 0.84 },
+          },
+        ],
+      }));
+      const block: ToolUseBlock = {
+        type: 'tool_use',
+        id: 'tu5',
+        name: 'lookup_safety',
+        input: { supplement: 'melatonin', user_context: 'I take fluvoxamine' },
+      };
+	    const dispatchCtx: DispatchCtx = {
+	      env: {
+	        ...env,
+	        AI_SEARCH_SAFETY_BINDING: { search: safetySearch },
+	      } as unknown as Env,
+        storage: ctx.storage,
+        user_id: 'u5',
+        chat_id: 'tool-loop-chat-5',
+        turn_id: 'turn-5',
+        iteration: 1,
+      };
+
+      const result = await dispatchInternalTool(block, dispatchCtx);
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(safetySearch).toHaveBeenCalledTimes(1);
+        expect(result.result).toMatchObject({
+          answer_brief: '- **Severity:** high\n- **Rationale:** Fluvoxamine can increase melatonin exposure dramatically.',
+          safety_flags: [
+            '- **Severity:** high\n- **Rationale:** Fluvoxamine can increase melatonin exposure dramatically.',
+          ],
+          severity_max: 'high',
+          sources: [
+            {
+              key: 'safety/melatonin.md',
+              score: 0.79,
+              reranking_score: 0.84,
+            },
+          ],
+        });
       }
     });
   });

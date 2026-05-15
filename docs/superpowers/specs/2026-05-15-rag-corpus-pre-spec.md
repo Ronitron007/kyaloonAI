@@ -2,10 +2,9 @@
 
 **Date:** 2026-05-15
 **Status:** Pre-spec (consolidation of authoring work). Will be promoted to a
-full formal spec via the `superpowers:writing-plans` skill once Phase 7c+d
-and the open decisions resolve.
+full formal spec once the RAG architecture scope is approved.
 **Branch:** `rohan/rag-authoring-pipeline`
-**Last commit:** `93e5e97` (Phase 2 partial + Phase 3 done + safety scaffolds)
+**Last commit:** `b3b3a9f` (pre-spec: clarify V2 rubric ingestion + lock Decision 6 NO)
 
 ## Purpose
 
@@ -70,9 +69,9 @@ Located in `kyaloonAI/scripts/rag-authoring/` and `kyaloonAI/data/_authoring/`:
 |---|---|---|
 | **Wikipedia in corpus** | Dropped | RealDose's curated docs outclass Wikipedia on every chat-relevant axis. Wikipedia added complexity (title resolution, allowlist tuning, template scrub) for marginal-and-noisier value. |
 | **Index topology** | 2 indexes: `supplement-facts` + `supplement-safety` | Per the broader spec direction — keeps safety separated from facts for different rerank thresholds and consumer requirements. |
-| **Chunking strategy** | Markdown-structure-aware (1 chunk per `###` section, recursive sub-split if >512 tokens) + Anthropic contextual retrieval (prepended ingredient + section name). | Per research Agent 2 findings — 49–67% retrieval improvement with contextual prepending vs. fixed-size chunking. |
-| **Tool surface** | 3 capabilities: `lookup_supplement_facts`, `lookup_safety`, `recommend_categories_from_goals` | Confirmed during the brainstorm — different request shapes (open query vs. evaluate vs. pipeline), different rerank semantics. **Shared internal `searchKB()` implementation** to avoid code duplication. |
-| **Product catalog ownership** | **DECISION 6 LOCKED 2026-05-15: NO change for now.** Chat-side product search/comparison/recommendation tools stay proxy-executed (current Lambda pattern). `recommend_categories_from_goals` will surface categories but NOT return ranked products in V1. Worker-side migration via Hyperdrive→Supabase deferred to a follow-up PR after the RAG-narrow PR ships. | Locked. |
+| **Chunking strategy** | **V1 baseline: no manual chunking.** Upload whole source documents / extracted source sections and rely on Cloudflare AI Search's native conversion, recursive chunking, hybrid search, query rewrite, context expansion, and reranking. Manual H2/H3 splitting + contextual prepending are deferred optimizations, only introduced if retrieval evals show a concrete gap. | Keeps the RAG-narrow PR simple and Cloudflare-native. Avoids building bespoke chunking before we know where AI Search actually fails. |
+| **Tool surface** | **RAG-narrow V1: 2 capabilities only — `lookup_supplement_facts`, `lookup_safety`.** `recommend_categories_from_goals` is a separate pipeline architecture and is out of this RAG-narrow implementation scope. | Facts/safety are retrieval tools. Category recommendation needs classifier + matrix scoring + safety gate and should not be entangled with first-pass RAG ingestion. |
+| **Product catalog ownership** | **DECISION 6 LOCKED 2026-05-15: NO change for now.** Chat-side product search/comparison/recommendation tools stay proxy-executed (current Lambda pattern). Worker-side migration via Hyperdrive→Supabase is deferred. | Locked. Product catalog is available through existing tool calls but not owned by this RAG architecture. |
 | **Safety architecture** | Two-layer: Corpus (this authoring) + Rail (runtime defense). Path A locked. | Conversation 2026-05-13: rail catches what corpus misses; corpus alone leaves chat exposed to interaction space. |
 | **Safety condition vocabulary scope** | Universal 18-condition list applied to all 14 supplements | Empty sections are "loud" via Phase 7c cross-check; agent decides per cell. Simpler than per-supplement curation. |
 | **Combo handling** | Combos get their own safety docs + can write supplement-pass fragments ONLY for synergistic-vs-additive evidence | Phase 3 combo agents wrote a total of 4 fragments (3 synbiotic, 1 creatine+whey) — confirmed combos add unique evidence when genuinely synergistic. |
@@ -95,27 +94,30 @@ Merge + cross-check ran cleanly on 6 ailments mid-sprint:
 
 ---
 
-## 2. What's still pending in this sprint
+## 2. Corpus readiness
 
-### 2.1 In flight (background agents)
+### 2.1 Completed corpus gates
 
 | Task | Status |
 |---|---|
-| Phase 2 ailment retries | 4 still running (mood, gut_digestion, recovery_muscle, cardiometabolic) — will land momentarily |
+| Phase 2 ailment briefs | Complete — all 12 canonical ailment briefs authored |
+| Phase 4 merge | Complete — fragments merged into ailment briefs |
+| Phase 5 cross-check | Complete — consolidated gap report produced |
+| Phase 7b safety docs | Complete — safety sections filled where source warranted |
+| Phase 7c safety cross-check | Complete — deterministic gap report produced |
+| Phase 7d safety review | Complete — human review committed |
 
-### 2.2 Immediate next steps
+### 2.2 Remaining scoping work before formal spec
 
 | Step | Description | Cost |
 |---|---|---|
-| Final Phase 4 merge for all 12 ailments | After retries land — single command, ~30s | trivial |
-| Final Phase 5 cross-check consolidated | Single gap report across all 12 × 14 supplements | ~10s |
-| **Phase 7c — Safety cross-check** (deterministic) | For each (supplement, condition) cell: regex-scan source for condition keywords; if matched AND template body empty → record gap. Reuses the same pattern as Phase 5 cross-check. Need to write the script — `scripts/rag-authoring/cross-check-safety.ts` — modeled on the existing `cross-check.ts`. | ~1 hour dev + 10s runtime |
-| **Phase 7d — Human review of safety gaps** | User reads the gap report, decides per row: ADD entry / NO ENTRY NEEDED / RENAME / CONSOLIDATE. Possibly dispatches one-off corrective agents for ADDs needing source-research. | ~30 min user-time |
-| Commit Phase 2 + Phase 7b complete state | Snapshot the corpus before implementation work begins | trivial |
+| Confirm V1 ingestion model | Baseline is Cloudflare-native whole-document ingestion with eval-driven optimization. | discussion |
+| Confirm RAG tool scope | RAG-narrow V1 includes `lookup_supplement_facts` + `lookup_safety` only. | discussion |
+| Promote to formal spec | Convert this pre-spec into an executable architecture spec + implementation plan. | follow-up |
 
 ### 2.3 Decisions still open
 
-- **Decision 6 — Product catalog ownership** (Hyperdrive→Supabase recommended; awaiting user confirm). Blocks the `recommend_categories_from_goals` capability implementation but does NOT block ingestion of the corpus we just authored.
+- None for the RAG-narrow V1 scope.
 
 ---
 
@@ -130,17 +132,17 @@ Goal: take the authored corpus + the selectively-ingestible RealDose source cont
 
 **Sources ingested into `supplement-facts` index (chat-facing supplement-level + ailment-level depth):**
 
-| Source path | Content | Chunking |
+| Source path | Content | V1 ingestion |
 |---|---|---|
-| `data/ailments/<id>.md` × 12 (kyaloonAI, derived) | Ailment briefs with 8 sections per file | Markdown-structure-aware: 1 chunk per `##` H2 section, recursive sub-split if >512 tokens |
-| `~/RealDose/data/category-research/<id>-research.md` × 14 (RealDose, primary supplement primers) | Chat-tone research summaries: Mechanisms / Forms / Dose Ranges by Use Case / India Context / Open Debates | Markdown-structure-aware: 1 chunk per `##` H2 section |
-| `~/RealDose/data/rubrics/<id>-evaluation-rubric-v2.md` × 14 — **"## Evidence Landscape Brief" section ONLY** (RealDose, partial) | Mechanisms, forms/bioavailability, dose-by-use-case, fillers/additives, India-specific epidemiology | Markdown-structure-aware: 1 chunk per `###` H3 sub-section. **Skip "## Scoring Criteria", "## What We Like", "## Application Examples", "## Study Catalog" (becomes optional bibliography metadata), "## Dose Thresholds Metadata" (becomes typed config, see §3.x).** |
+| `data/ailments/<id>.md` × 12 (kyaloonAI, derived) | Ailment briefs with 8 sections per file | Upload whole Markdown files; rely on Cloudflare AI Search native chunking / hybrid retrieval / reranking. |
+| `~/RealDose/data/category-research/<id>-research.md` × 14 (RealDose, primary supplement primers) | Chat-tone research summaries: Mechanisms / Forms / Dose Ranges by Use Case / India Context / Safety / Open Debates | Upload whole Markdown files; rely on Cloudflare AI Search native chunking / hybrid retrieval / reranking. |
+| `~/RealDose/data/rubrics/<id>-evaluation-rubric-v2.md` × 14 — **"## Evidence Landscape Brief" section ONLY** (RealDose, partial) | Mechanisms, forms/bioavailability, dose-by-use-case, fillers/additives, India-specific epidemiology | Extract this section into generated upload artifacts, one per supplement. **Never upload whole V2 rubric docs.** Skip all sections not named here. |
 
 **Sources ingested into `supplement-safety` index:**
 
-| Source path | Content | Chunking |
+| Source path | Content | V1 ingestion |
 |---|---|---|
-| `data/safety/<id>.md` × 14 (kyaloonAI, derived) | 18 condition-keyed sections per file, ~29% filled | 1 chunk per non-empty `## Safety: <condition>` section |
+| `data/safety/<id>.md` × 14 (kyaloonAI, derived) | 18 condition-keyed sections per file, ~29% filled | Upload whole Markdown files; rely on Cloudflare AI Search native chunking / hybrid retrieval / reranking. Empty sections are acceptable source markers but should not be treated as retrieved evidence. |
 
 **Sources NOT ingested but used by other paths:**
 
@@ -150,25 +152,26 @@ Goal: take the authored corpus + the selectively-ingestible RealDose source cont
 | V2 rubric "## Dose Thresholds Metadata" | Structured tables — typed config consumer, not RAG retrieval | `check_dose_threshold()` helper in `recommend` backend; surfaced as a typed map in `src/llm/dose-thresholds.ts` (compiled once at deploy) |
 | V2 rubric "## Application Examples" | Worked product scoring examples | Eval fixtures for `recommend` ranking (when that ships) |
 | V2 rubric "## What We Like" Highlight Templates | Pre-canned phrasings for product surface | Future `recommend` UI templating (not chat-side) |
+| Whole V2 rubric files | Too much product-eval machinery for chat retrieval; risks leaking scoring criteria / examples into generic answers | Extract only `## Evidence Landscape Brief` for RAG ingestion |
 | `data/ailments/_fragments/*/` (gitignored) | Intermediate Phase 3 artifacts | Phase 4 merge consumes; not retrievable |
 
 | Component | Sketch |
 |---|---|
-| Ingestion script | `scripts/rag-ingest.ts` — reads from all 4 source patterns above. Applies markdown-structure-aware chunking + Anthropic contextual prepending. Uploads to R2 prefix `r2://kyaloonai-corpus/{facts,safety}/`. Triggers AI Search re-index via force-sync. |
-| Chunk metadata schema | `supplement_id?`, `ailment_id?`, `content_type` (mechanism/evidence/forms/dose/refuted_claim/discovery_question/safety_warning/pivot_overview/redirect/demographic/india_context), `severity?` (safety chunks), `condition_keyword?` (safety chunks), `evidence_tier?` (fragment chunks), `region: 'india'` (always), `source: 'ailment_brief\|category_research\|v2_rubric_evidence_brief\|safety_doc'` |
-| R2 layout | `r2://kyaloonai-corpus/facts/<supplement_or_ailment>-<source>.md` (deterministic naming for re-upload). `r2://kyaloonai-corpus/safety/<supplement>.md`. Re-uploadable; AI Search picks up on next sync. |
-| Index topology | `supplement-facts` index for all 4 fact-side sources; `supplement-safety` index for safety docs. Same AI Search account; different rerank thresholds (facts ~0.35, safety ~0.20 — high recall for safety). |
+| Ingestion script | `scripts/rag-ingest.ts` — reads source patterns above, extracts only allowed V2 rubric sections, uploads Markdown artifacts to R2 prefix `r2://kyaloonai-corpus/{facts,safety}/`, and triggers AI Search re-index via force-sync. **No manual chunking in V1. No contextual prepending in V1.** |
+| Metadata / filters | Keep minimal. V1 should not depend on rich custom metadata because AI Search custom metadata is limited. Prefer folder / filename / source content first; add custom metadata only after evals prove a recurring filter gap. |
+| R2 layout | Deterministic source layout, not chunk layout: `facts/ailments/<id>.md`, `facts/category-research/<id>-research.md`, `facts/rubric-evidence-brief/<id>.md`, `safety/<id>.md`. Re-uploadable; AI Search picks up on next sync. |
+| Index topology | `supplement-facts` index for all fact-side sources; `supplement-safety` index for safety docs. Same AI Search account; different rerank thresholds (facts ~0.35, safety ~0.20 — high recall for safety). |
 | Force-sync trigger | One-shot script for after ingestion to bypass the 6h auto-sync; rate-limited 3min cooldown. |
+| Retrieval eval gate | Before adding chunking / metadata / contextual retrieval, run a small golden query set against V1 AI Search output. Optimize only the concrete failing cases. |
 
 ### 3.2 Tool surface
 
-Goal: wire 3 RAG tools the LLM calls during a chat turn.
+Goal: wire 2 RAG tools the LLM calls during a chat turn.
 
 | Tool | Signature | Behavior |
 |---|---|---|
-| `lookup_supplement_facts` | `(query: string, supplement?: string, ailment?: string) → {answer_brief, key_points[], sources[], safety_flags?}` | RAG search against `supplement-facts` with metadata filter (supplement and/or ailment). Reranker threshold ~0.35. Returns distilled answer with citations. |
-| `lookup_safety` | `(supplement: string, user_context: string) → {answer_brief, safety_flags[], severity_max, sources[]}` | RAG search against `supplement-safety` with `supplement` filter + condition-keyword extraction from `user_context`. Always-on `severity_max` field for the chat to gate `recommend`. Lower rerank threshold ~0.20 (high recall). |
-| `recommend_categories_from_goals` | `(goals_paragraph: string) → ranked CATEGORIES with justifications` | **Pipeline tool** — multi-stage: (1) ailment classifier from goals, (2) matrix scoring per supplement, (3) per-supplement RAG for justification text, (4) safety gate. **In V1 (per Decision 6 NO), returns CATEGORY-level recommendations only — does NOT rank specific products.** Worker-side product ranking deferred. Product display + cart-add remain proxy-side frontend tools as in the current Lambda. |
+| `lookup_supplement_facts` | `(query: string, supplement?: string, ailment?: string) → {answer_brief, key_points[], sources[], safety_flags?}` | RAG search against `supplement-facts`. V1 uses query wording + AI Search retrieval first; supplement/ailment filters are optional and should be added only where they improve eval results. Reranker threshold starts around ~0.35. Returns distilled answer with citations. |
+| `lookup_safety` | `(supplement: string, user_context: string) → {answer_brief, safety_flags[], severity_max, sources[]}` | RAG search against `supplement-safety`. V1 query includes supplement + extracted condition keywords from `user_context`; hard metadata filters are optional. Always returns `severity_max` for downstream recommendation gating. Lower rerank threshold starts around ~0.20 (high recall). |
 
 Shared internal `searchKB(index, filter, query)` implementation; only the external tool contracts differ (per the brainstorm: different request shapes, different prompt directives).
 
@@ -184,27 +187,25 @@ Goal: runtime defense that catches what the Corpus doesn't.
 | **R4 — Disclaimer footer** | System prompt directive: every response that includes a supplement recommendation has a footer disclaimer ("not medical advice; talk to your doctor"). Tested via eval fixtures. |
 | **R5 — Safety telemetry events** | Extend the 12-event taxonomy with: `safety_signal_detected`, `doctor_referral_emitted`, `safety_signal_unaddressed` (heuristic post-hoc), `critical_rail_engaged`. Feeds the post-hoc miss-detection review. |
 
-### 3.4 Product search (Decision 6 dependent)
+### 3.4 Product search / category recommendation deferral
 
-Goal: chat-side product search/comparison/recommendation tools.
+Product search, comparison, and cart/product UI remain available through the
+existing proxy/frontend tool-call path. This RAG-narrow PR does **not** move
+product data access into the Worker and does **not** implement
+`recommend_categories_from_goals`.
 
-**Recommended path (awaiting confirm):** Hyperdrive → Supabase materialized views (`llm_products`, `llm_evaluations`). Worker queries the existing RealDose database directly via Hyperdrive binding; no D1 duplication; no data sync engineering. Supabase remains the source-of-truth.
-
-| Tool | Backend |
-|---|---|
-| `search_products(filters)` | `SELECT FROM llm_products WHERE filters` via Hyperdrive |
-| `get_product_detail(product_id)` | `SELECT FROM llm_products + llm_evaluations` via Hyperdrive |
-| `compare_products(product_ids[])` | `SELECT FROM llm_products WHERE id IN (...)` via Hyperdrive |
-| Inside `recommend_categories_from_goals` | Same Hyperdrive query + rubric-scored ranking in-Worker |
-
-Alternative path (B): backend calls Fastify proxy upstream. Higher latency, more architectural symmetry. Not recommended but on the table.
+The future category recommendation pipeline should be scoped separately because
+it has a different architecture: ailment classifier, matrix scoring, optional
+RAG justification, safety gate, and product-tool handoff. Hyperdrive→Supabase
+remains a possible future product-data path, not part of this PR.
 
 ### 3.5 Telemetry & eval fixtures
 
 | Component | Description |
 |---|---|
 | Telemetry event vocabulary | 12 events from research Agent 3 (turn-level, session-level, funnel) + R5 safety events. Logged to Workers Logs with `correlation_id = chat_id`. |
-| Eval fixtures | 5 golden-path scenarios per research Agent 3: "good first chat", "goal to category", "category to product", "safety-sensitive", "comparison". Each scenario is a JSONL of expected (user message → tool calls → response shape) sequences. Run on every change to system prompt or tool dispatch. |
+| Retrieval eval fixtures | Golden query set for V1 AI Search quality: fact lookup, dose lookup, form comparison, India-context query, safety-sensitive query, and negative/refuted-claim query. Each fixture captures expected top sources, minimum useful evidence, and unacceptable misses. |
+| V2 rubric extraction test | Deterministic test that proves only `## Evidence Landscape Brief` is extracted/uploaded from each V2 rubric file. Whole V2 rubric files must never be uploaded to AI Search. |
 | Classifier eval harness | For the future hybrid confirmation classifier (BGE k-NN + LLM fallback). N=50 labeled examples per class. CI runs harness on every change. Threshold tuning produces confusion matrix. |
 
 ### 3.6 Move corpus to RealDose
@@ -225,6 +226,9 @@ This is operational, low-risk, can happen before or after the implementation PR 
 |---|---|---|
 | **T2 — Medication-interaction RAG corpus** | Requires drug-supplement interaction database (RxNorm + interaction tables). Significant scope. Phase 7b agents intentionally name medications only where source already warrants, never speculatively. | Future PR |
 | **Study cards (research-paper depth)** | Per Agent 2 research, ingestible as 200-token structured extracts. Phase 7b agents cited "Author Year" only; full study cards would add depth for "what did the actual study say?" queries. | Next-next PR |
+| **Manual chunking / contextual retrieval prepends** | V1 relies on Cloudflare AI Search native chunking. Add manual chunking only for eval-proven failures. | Follow-up optimization if needed |
+| **`recommend_categories_from_goals` implementation** | Different architecture from lookup tools: classifier + matrix scorer + safety gate + product handoff. | Separate spec / PR |
+| **Product catalog migration to Worker / Hyperdrive** | Product tools remain proxy/frontend-executed. | Separate spec / PR |
 | **Frontend changes** | Proxy/frontend team owns wire-protocol consumption + UI affordances (e.g., `focus_changed` frame rendering). | Outside this scope |
 | **Wikipedia ingestion** | Dropped. Marginal value vs. RealDose; reactivatable for the medication-interaction corpus where Wikipedia coverage is genuinely unique. | Deferred indefinitely |
 
@@ -273,7 +277,8 @@ a project memory feedback entry.
 Phase 7b agents authored 72 of 252 possible safety cells (29% fill rate).
 The high empty rate is by design: agents were instructed to leave bodies
 EMPTY when source is genuinely silent, rather than fabricating speculative
-entries. Phase 7c cross-check + Phase 7d human review will catch real gaps.
+entries. Phase 7c cross-check + Phase 7d human review caught real gaps without
+encouraging agents to fabricate around source silence.
 
 Magnesium is the extreme example — agent filled 1 of 18 cells, intentionally
 leaving 17 empty including kidney_disease (no v2 rubric warning despite the
@@ -320,13 +325,12 @@ authoring.
 
 ## 7. Path to the formal spec
 
-Once Phase 2 retries land + Phase 7c+d gap review completes:
+Once the V1 Cloudflare-native ingestion direction is approved:
 
-1. **Resolve Decision 6** (product catalog ownership) — discuss with user; recommend Hyperdrive→Supabase
-2. **Invoke `superpowers:writing-plans` skill** to produce the executable spec
-3. The formal spec consumes this pre-spec as input + adds implementation-level detail (concrete code stubs, file paths, test recipes, deployment commands)
-4. The formal spec follows the structure of `docs/superpowers/specs/2026-05-01-cloudflare-migration-design.md` (the existing migration design doc) for consistency
-5. After spec approved: write the implementation plan, execute via the implementation skills
+1. Promote this pre-spec into the formal RAG-narrow spec.
+2. The formal spec consumes this pre-spec as input + adds implementation-level detail (concrete code stubs, file paths, test recipes, deployment commands).
+3. The formal spec follows the structure of `docs/superpowers/specs/2026-05-01-cloudflare-migration-design.md` (the existing migration design doc) for consistency.
+4. After spec approval: write the implementation plan, execute via the implementation skills.
 
 The pre-spec is short enough to read in one sitting; the formal spec will be
 longer (~800–1500 lines) and prescriptive enough for an agent to execute.

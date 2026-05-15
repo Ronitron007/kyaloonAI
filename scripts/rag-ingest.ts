@@ -1,0 +1,82 @@
+/**
+ * Build and optionally upload the V1 RAG corpus artifacts.
+ *
+ * Defaults to dry-run mode. To upload, set RAG_UPLOAD_URL to the Worker
+ * /rag/upload endpoint and pass --upload.
+ *
+ *   pnpm tsx scripts/rag-ingest.ts --dry-run
+ *   RAG_UPLOAD_URL=https://.../rag/upload pnpm tsx scripts/rag-ingest.ts --upload
+ */
+
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildRagUploadArtifacts, type RagSourceFile } from "../src/rag/ingest_artifacts";
+
+const __filename = fileURLToPath(import.meta.url);
+const REPO_ROOT = resolve(dirname(__filename), "..");
+const REALDOSE_ROOT = process.env.REALDOSE_ROOT ?? resolve(REPO_ROOT, "..", "RealDose");
+
+function hasFlag(name: string): boolean {
+  return process.argv.includes(name);
+}
+
+function readMarkdownDir(dir: string): RagSourceFile[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((fileName) => fileName.endsWith(".md"))
+    .sort()
+    .map((fileName) => ({
+      fileName,
+      content: readFileSync(join(dir, fileName), "utf8"),
+    }));
+}
+
+async function uploadArtifact(url: string, artifact: ReturnType<typeof buildRagUploadArtifacts>[number]): Promise<void> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      index: artifact.index,
+      key: artifact.key,
+      content: artifact.content,
+      source_kind: artifact.sourceKind,
+      source_file_name: artifact.sourceFileName,
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`upload failed for ${artifact.key}: ${res.status} ${body}`);
+  }
+}
+
+async function main(): Promise<void> {
+  const artifacts = buildRagUploadArtifacts({
+    ailments: readMarkdownDir(join(REPO_ROOT, "data", "ailments")),
+    categoryResearch: readMarkdownDir(join(REALDOSE_ROOT, "data", "category-research")),
+    rubrics: readMarkdownDir(join(REALDOSE_ROOT, "data", "rubrics")),
+    safety: readMarkdownDir(join(REPO_ROOT, "data", "safety")),
+  });
+
+  const upload = hasFlag("--upload");
+  const uploadUrl = process.env.RAG_UPLOAD_URL;
+
+  console.log(`built ${artifacts.length} RAG upload artifacts`);
+  for (const artifact of artifacts) {
+    console.log(`${artifact.index}\t${artifact.key}\t${artifact.content.length} bytes`);
+  }
+
+  if (!upload) return;
+  if (uploadUrl === undefined || uploadUrl.length === 0) {
+    throw new Error("RAG_UPLOAD_URL is required with --upload");
+  }
+
+  for (const artifact of artifacts) {
+    await uploadArtifact(uploadUrl, artifact);
+  }
+}
+
+void main().catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});

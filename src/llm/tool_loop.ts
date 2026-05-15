@@ -399,13 +399,13 @@ async function dispatchCore(block: ToolUseBlock, ctx: DispatchCtx): Promise<obje
                 query: stringInput(input, 'query'),
                 ...(typeof input.supplement === 'string' ? { supplement: input.supplement } : {}),
                 ...(typeof input.ailment === 'string' ? { ailment: input.ailment } : {}),
-            });
+            }, { env: ctx.env });
 
         case 'lookup_safety':
             return lookupSafety({
                 supplement: stringInput(input, 'supplement'),
                 user_context: stringInput(input, 'user_context'),
-            });
+            }, { env: ctx.env });
 
         case 'recommend_categories_from_goals':
             return recommendCategoriesFromGoals(

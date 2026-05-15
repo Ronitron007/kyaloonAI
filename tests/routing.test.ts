@@ -155,6 +155,12 @@ describe('HTTP routing', () => {
     const res = await SELF.fetch('http://x/unknown');
     expect(res.status).toBe(404);
   });
+
+  it('GET /rag/query rejects missing q with 400', async () => {
+    const res = await SELF.fetch('http://x/rag/query?index=facts');
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: 'missing_q' });
+  });
 });
 
 // Static-source regression: the routing layer in src/index.ts must not clone

@@ -25,6 +25,11 @@ describe('system prompt port', () => {
     expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/ONE ACTION PER TURN/);
   });
 
+  it('does not advertise the deferred category recommendation pipeline', () => {
+    expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/recommend_categories_from_goals/);
+    expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/heavy ailment-classifier/);
+  });
+
   it('does NOT contain the <thinking> tag instruction (per L of L7-L11 — dropped)', () => {
     expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/wrap that reasoning in `?<thinking>/);
     expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/# Reasoning visibility/);

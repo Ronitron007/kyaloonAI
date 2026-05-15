@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { AuthError, requireChatId, requireUserId } from './auth';
 import type { GetHistoryResult } from './durable-objects/chat';
+import { handleRagQuery, handleRagUpload } from './rag/http';
 
 export { ChatDO } from './durable-objects/chat';
 export { UserDO } from './durable-objects/user';
@@ -134,6 +135,9 @@ app.post('/chat/delete', async (c) => {
   // Phase 5+ implements; placeholder.
   return c.body(null, 204);
 });
+
+app.get('/rag/query', (c) => handleRagQuery(c.req.raw, c.env));
+app.post('/rag/upload', (c) => handleRagUpload(c.req.raw, c.env));
 
 // WebSocket upgrade — forwards to the ChatDO. ChatDO reads user_id from the URL.
 app.get('/chat', async (c) => {

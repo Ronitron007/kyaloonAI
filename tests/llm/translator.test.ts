@@ -100,7 +100,7 @@ function userMessages(messages: OpenAIMessage[]): Extract<OpenAIMessage, { role:
 describe('toOpenAITools', () => {
   it('converts every spec to {type:"function", function:{name, description, parameters}}', () => {
     const out = toOpenAITools(TOOL_SPECS);
-    expect(out).toHaveLength(15);
+    expect(out).toHaveLength(TOOL_SPECS.length);
 
     for (let i = 0; i < TOOL_SPECS.length; i++) {
       const spec = TOOL_SPECS[i]!;

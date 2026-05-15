@@ -63,6 +63,19 @@
         "remote": true,
     },
 
+    "ai_search": [
+        {
+            "binding": "AI_SEARCH_FACTS_BINDING",
+            "instance_name": "supplement-facts",
+            "remote": true,
+        },
+        {
+            "binding": "AI_SEARCH_SAFETY_BINDING",
+            "instance_name": "supplement-safety",
+            "remote": true,
+        },
+    ],
+
     "vars": {
         "AI_GATEWAY_ID": "PLACEHOLDER_DEFAULT_AI_GATEWAY_ID",
         "AI_SEARCH_FACTS": "supplement-facts",
@@ -126,10 +139,22 @@
                 "binding": "AI",
                 "remote": true,
             },
+            "ai_search": [
+                {
+                    "binding": "AI_SEARCH_FACTS_BINDING",
+                    "instance_name": "supplement-facts",
+                    "remote": true,
+                },
+                {
+                    "binding": "AI_SEARCH_SAFETY_BINDING",
+                    "instance_name": "supplement-safety",
+                    "remote": true,
+                },
+            ],
             "vars": {
                 "AI_GATEWAY_ID": "gateway-1",
-                "AI_SEARCH_FACTS": "supplement-facts-staging",
-                "AI_SEARCH_SAFETY": "supplement-safety-staging",
+                "AI_SEARCH_FACTS": "supplement-facts",
+                "AI_SEARCH_SAFETY": "supplement-safety",
                 "THINKING_PRESERVATION_STRATEGY": "turn",
             },
         },
@@ -188,6 +213,18 @@
                 "binding": "AI",
                 "remote": true,
             },
+            "ai_search": [
+                {
+                    "binding": "AI_SEARCH_FACTS_BINDING",
+                    "instance_name": "supplement-facts",
+                    "remote": true,
+                },
+                {
+                    "binding": "AI_SEARCH_SAFETY_BINDING",
+                    "instance_name": "supplement-safety",
+                    "remote": true,
+                },
+            ],
             "vars": {
                 "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_FACTS": "supplement-facts",
