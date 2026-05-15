@@ -52,10 +52,10 @@ async function uploadArtifact(url: string, artifact: ReturnType<typeof buildRagU
 
 async function main(): Promise<void> {
   const artifacts = buildRagUploadArtifacts({
-    ailments: readMarkdownDir(join(REPO_ROOT, "data", "ailments")),
+    ailments: readMarkdownDir(join(REALDOSE_ROOT, "data", "ailments")),
     categoryResearch: readMarkdownDir(join(REALDOSE_ROOT, "data", "category-research")),
     rubrics: readMarkdownDir(join(REALDOSE_ROOT, "data", "rubrics")),
-    safety: readMarkdownDir(join(REPO_ROOT, "data", "safety")),
+    safety: readMarkdownDir(join(REALDOSE_ROOT, "data", "safety")),
   });
 
   const upload = hasFlag("--upload");

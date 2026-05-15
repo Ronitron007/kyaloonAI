@@ -22,7 +22,7 @@
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AILMENT_IDS, type AilmentId } from "../../data/_authoring/ailment-vocab.js";
+import { AILMENT_IDS, type AilmentId } from "./ailment-vocab.js";
 import { PATHS } from "./lib.js";
 
 interface FragmentFrontmatter {

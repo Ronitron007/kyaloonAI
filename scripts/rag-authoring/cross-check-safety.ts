@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const REPO_ROOT = join(dirname(__filename), "..", "..");
 const REALDOSE_ROOT =
-  process.env.REALDOSE_ROOT ?? "/Users/rohanmalik/RealDose";
+  process.env.REALDOSE_ROOT ?? join(REPO_ROOT, "..", "RealDose");
 
 interface ConditionEntry {
   id: string;
@@ -91,7 +91,7 @@ function parseArgs(argv: string[]): { supplements: string[] | null } {
 
 function loadVocab(): ConditionEntry[] {
   const path = join(
-    REPO_ROOT,
+    REALDOSE_ROOT,
     "data/_authoring/safety-condition-vocabulary.json"
   );
   const raw: SafetyVocabFile = JSON.parse(readFileSync(path, "utf-8"));
@@ -100,7 +100,7 @@ function loadVocab(): ConditionEntry[] {
 
 function loadSupplements(): Supplement[] {
   const path = join(
-    REPO_ROOT,
+    REALDOSE_ROOT,
     "data/_authoring/canonical-supplements.json"
   );
   const raw: CanonicalSupplementsFile = JSON.parse(
@@ -184,7 +184,7 @@ function main(): void {
       join(REALDOSE_ROOT, `data/category-research/${slug}-research.md`),
       join(REALDOSE_ROOT, `data/rubrics/${slug}-evaluation-rubric-v2.md`),
     ];
-    const safetyDoc = join(REPO_ROOT, `data/safety/${slug}.md`);
+    const safetyDoc = join(REALDOSE_ROOT, `data/safety/${slug}.md`);
 
     for (const condition of vocab) {
       cellsChecked++;
@@ -259,7 +259,7 @@ function main(): void {
     summary_by_supplement: summaryBySupplement,
   };
 
-  const outPath = join(REPO_ROOT, "data/_internal/safety-cross-check-report.json");
+  const outPath = join(REALDOSE_ROOT, "data/_internal/safety-cross-check-report.json");
   writeFileSync(outPath, JSON.stringify(report, null, 2));
 
   console.log(`\nSafety cross-check report: ${outPath}`);

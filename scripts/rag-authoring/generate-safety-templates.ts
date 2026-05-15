@@ -23,6 +23,8 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const REPO_ROOT = join(dirname(__filename), '..', '..');
+const REALDOSE_ROOT =
+  process.env.REALDOSE_ROOT ?? join(REPO_ROOT, '..', 'RealDose');
 
 interface Supplement {
   supplement_id: string;
@@ -62,13 +64,13 @@ function parseArgs(argv: string[]): { force: boolean; supplements: string[] | nu
 }
 
 function loadCanonicalSupplements(): Supplement[] {
-  const path = join(REPO_ROOT, 'data/_authoring/canonical-supplements.json');
+  const path = join(REALDOSE_ROOT, 'data/_authoring/canonical-supplements.json');
   const raw: CanonicalSupplements = JSON.parse(readFileSync(path, 'utf-8'));
   return raw.supplements;
 }
 
 function loadSafetyVocabulary(): Condition[] {
-  const path = join(REPO_ROOT, 'data/_authoring/safety-condition-vocabulary.json');
+  const path = join(REALDOSE_ROOT, 'data/_authoring/safety-condition-vocabulary.json');
   const raw: SafetyVocabulary = JSON.parse(readFileSync(path, 'utf-8'));
   return raw.conditions;
 }
@@ -123,7 +125,7 @@ function main(): void {
     process.exit(1);
   }
 
-  const safetyDir = join(REPO_ROOT, 'data/safety');
+  const safetyDir = join(REALDOSE_ROOT, 'data/safety');
   if (!existsSync(safetyDir)) mkdirSync(safetyDir, { recursive: true });
 
   let created = 0;
