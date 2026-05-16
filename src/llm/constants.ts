@@ -3,7 +3,7 @@
 
 export const KYALOON_CATEGORIES = [
   'ashwagandha', 'collagen', 'creatine', 'magnesium', 'melatonin', 'omega-3',
-  'prebiotics', 'prebiotics+probiotics', 'shilajit', 'vitamin-b-complex', 'whey-protein', 'yeast-protein',
+  'prebiotics', 'prebiotics+probiotics', 'shilajit', 'vitamin-b-complex', 'vitamin-d3-k2', 'whey-protein', 'yeast-protein',
 ] as const;
 export type KyaloonCategory = typeof KYALOON_CATEGORIES[number];
 

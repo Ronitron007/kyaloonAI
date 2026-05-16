@@ -8,7 +8,7 @@ describe('constants port', () => {
   it('KYALOON_CATEGORIES matches the RealDose proxy category slugs', () => {
     expect(KYALOON_CATEGORIES).toEqual([
       'ashwagandha','collagen','creatine','magnesium','melatonin','omega-3',
-      'prebiotics','prebiotics+probiotics','shilajit','vitamin-b-complex','whey-protein','yeast-protein',
+      'prebiotics','prebiotics+probiotics','shilajit','vitamin-b-complex','vitamin-d3-k2','whey-protein','yeast-protein',
     ]);
   });
 

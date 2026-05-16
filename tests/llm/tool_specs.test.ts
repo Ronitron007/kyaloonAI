@@ -122,6 +122,7 @@ describe('tool specs', () => {
       'prebiotics+probiotics',
       'shilajit',
       'vitamin-b-complex',
+      'vitamin-d3-k2',
       'whey-protein',
       'yeast-protein',
     ]);
