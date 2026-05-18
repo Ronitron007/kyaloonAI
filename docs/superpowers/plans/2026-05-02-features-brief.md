@@ -7,7 +7,7 @@
 **Spec sections:** §8 (RAG), §9 (sharing), §11 (observability), §12 (debugger).
 
 **Tickets in this plan:**
-- [KYA-71](https://linear.app/kyaloon/issue/KYA-71) — Phase 9: RAG (AI Search × 2 + ingest/query endpoints)
+- [KYA-71](https://linear.app/kyaloon/issue/KYA-71) — Phase 9: RAG (single AI Search + ingest/query endpoints)
 - [KYA-78](https://linear.app/kyaloon/issue/KYA-78) — Phase 10: Chat sharing (temp- flow + KV index + cloneInto)
 - [KYA-79](https://linear.app/kyaloon/issue/KYA-79) — Phase 11: Observability (AI Gateway + structured logging)
 - [KYA-80](https://linear.app/kyaloon/issue/KYA-80) — Phase 12: Debugger endpoint
@@ -20,17 +20,17 @@
 
 ## Deliverables by ticket
 
-### KYA-71: RAG (AI Search × 2 + ingest/query endpoints)
+### KYA-71: RAG (single AI Search + ingest/query endpoints)
 - **Provisioning** (one-time, separate script `scripts/provision-ai-search.ts` or Cloudflare dashboard):
-  - R2 bucket `kyaloon-rag-source` with prefix layout `facts/` and `safety/`.
-  - Two AI Search instances: `supplement-facts` (source: `R2 kyaloon-rag-source/facts/`) and `supplement-safety` (source: `R2 kyaloon-rag-source/safety/`).
-  - Embedder: `@cf/baai/bge-base-en-v1.5` (768d) — set at instance creation, immutable.
+  - R2 bucket `kyaloon-rag-source` for source material.
+  - One AI Search instance: `supplement-rag`. `facts` and `safety` are logical retrieval modes only.
+  - Embedder: `@cf/qwen/qwen3-embedding-0.6b` — set at instance creation, immutable.
   - Reranker: built-in, enabled.
 - **Endpoints** (in `src/index.ts`):
-  - `POST /rag/upload` — multipart form. Fields: `index=facts|safety`, `file=<binary>`, `key=<optional path>`. Worker writes to `env.R2_KB.put('${index}/${key}', file)`. Returns 202. AI Search picks up on next 6h auto re-index, or via force-sync (rate-limited 30s).
-  - `GET /rag/query?index=facts|safety&q=...&topK=5&rerank=true` — calls `env.AI.autorag(env.AI_SEARCH_FACTS).search(q, { topK, rerank })` (or `AI_SEARCH_SAFETY`). Returns `{chunks: [{text, score, source, metadata}], rerank_scores: [...]}`. This is the user-facing reranker test surface.
+  - `POST /rag/upload` — JSON body `{ index, key, content, source_kind?, source_file_name? }`. Returns 202 after uploading to the shared AI Search instance.
+  - `GET /rag/query?index=facts|safety&q=...&topK=5&rerank=true` — calls `env.AI_SEARCH_BINDING.search(...)`. Returns `{search_query, chunks: [{id, text, score, source, reranking_score?}]}`. This is the user-facing reranker test surface.
 - **Wire `lookup_supplement_facts` / `lookup_safety` in the dispatch table** (`src/llm/dispatch.ts`):
-  - Replace Plan 3 stubs with real calls to `env.AI.autorag(...).search(query)`.
+  - Replace Plan 3 stubs with real calls to the shared AI Search binding.
   - Tool result shape: `{chunks: [...]}` returned to the model.
 - **Tests:**
   - Round-trip an uploaded test doc: upload → force-sync (or wait 6h, but tests force-sync) → query returns it with non-zero score.

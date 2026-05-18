@@ -68,7 +68,7 @@ Located in `kyaloonAI/scripts/rag-authoring/` and `kyaloonAI/data/_authoring/`:
 | Decision | Choice | Rationale |
 |---|---|---|
 | **Wikipedia in corpus** | Dropped | RealDose's curated docs outclass Wikipedia on every chat-relevant axis. Wikipedia added complexity (title resolution, allowlist tuning, template scrub) for marginal-and-noisier value. |
-| **Index topology** | 2 indexes: `supplement-facts` + `supplement-safety` | Per the broader spec direction — keeps safety separated from facts for different rerank thresholds and consumer requirements. |
+| **Index topology** | 1 index: `supplement-rag` | Facts and safety now share one physical AI Search instance; logical retrieval modes keep different query wording and thresholds. |
 | **Chunking strategy** | **V1 baseline: no manual chunking.** Upload whole source documents / extracted source sections and rely on Cloudflare AI Search's native conversion, recursive chunking, hybrid search, query rewrite, context expansion, and reranking. Manual H2/H3 splitting + contextual prepending are deferred optimizations, only introduced if retrieval evals show a concrete gap. | Keeps the RAG-narrow PR simple and Cloudflare-native. Avoids building bespoke chunking before we know where AI Search actually fails. |
 | **Tool surface** | **RAG-narrow V1: 2 capabilities only — `lookup_supplement_facts`, `lookup_safety`.** `recommend_categories_from_goals` is a separate pipeline architecture and is out of this RAG-narrow implementation scope. | Facts/safety are retrieval tools. Category recommendation needs classifier + matrix scoring + safety gate and should not be entangled with first-pass RAG ingestion. |
 | **Product catalog ownership** | **DECISION 6 LOCKED 2026-05-15: NO change for now.** Chat-side product search/comparison/recommendation tools stay proxy-executed (current Lambda pattern). Worker-side migration via Hyperdrive→Supabase is deferred. | Locked. Product catalog is available through existing tool calls but not owned by this RAG architecture. |
@@ -128,9 +128,9 @@ are the bridge between "corpus exists" and "chat retrieval works in production".
 
 ### 3.1 RAG ingestion pipeline
 
-Goal: take the authored corpus + the selectively-ingestible RealDose source content, and ingest into Cloudflare AI Search indexes for runtime retrieval.
+Goal: take the authored corpus + the selectively-ingestible RealDose source content, and ingest into a shared Cloudflare AI Search index for runtime retrieval.
 
-**Sources ingested into `supplement-facts` index (chat-facing supplement-level + ailment-level depth):**
+**Fact-side sources ingested into `supplement-rag` (chat-facing supplement-level + ailment-level depth):**
 
 | Source path | Content | V1 ingestion |
 |---|---|---|
@@ -138,7 +138,7 @@ Goal: take the authored corpus + the selectively-ingestible RealDose source cont
 | `~/RealDose/data/category-research/<id>-research.md` × 14 (RealDose, primary supplement primers) | Chat-tone research summaries: Mechanisms / Forms / Dose Ranges by Use Case / India Context / Safety / Open Debates | Upload whole Markdown files; rely on Cloudflare AI Search native chunking / hybrid retrieval / reranking. |
 | `~/RealDose/data/rubrics/<id>-evaluation-rubric-v2.md` × 14 — **"## Evidence Landscape Brief" section ONLY** (RealDose, partial) | Mechanisms, forms/bioavailability, dose-by-use-case, fillers/additives, India-specific epidemiology | Extract this section into generated upload artifacts, one per supplement. **Never upload whole V2 rubric docs.** Skip all sections not named here. |
 
-**Sources ingested into `supplement-safety` index:**
+**Safety-side sources ingested into `supplement-rag`:**
 
 | Source path | Content | V1 ingestion |
 |---|---|---|
@@ -157,10 +157,10 @@ Goal: take the authored corpus + the selectively-ingestible RealDose source cont
 
 | Component | Sketch |
 |---|---|
-| Ingestion script | `scripts/rag-ingest.ts` — reads source patterns above, extracts only allowed V2 rubric sections, uploads Markdown artifacts to R2 prefix `r2://kyaloonai-corpus/{facts,safety}/`, and triggers AI Search re-index via force-sync. **No manual chunking in V1. No contextual prepending in V1.** |
+| Ingestion script | `scripts/rag-ingest.ts` — reads source patterns above, extracts only allowed V2 rubric sections, and uploads Markdown artifacts to the shared AI Search instance. **No manual chunking in V1. No contextual prepending in V1.** |
 | Metadata / filters | Keep minimal. V1 should not depend on rich custom metadata because AI Search custom metadata is limited. Prefer folder / filename / source content first; add custom metadata only after evals prove a recurring filter gap. |
-| R2 layout | Deterministic source layout, not chunk layout: `facts/ailments/<id>.md`, `facts/category-research/<id>-research.md`, `facts/rubric-evidence-brief/<id>.md`, `safety/<id>.md`. Re-uploadable; AI Search picks up on next sync. |
-| Index topology | `supplement-facts` index for all fact-side sources; `supplement-safety` index for safety docs. Same AI Search account; different rerank thresholds (facts ~0.35, safety ~0.20 — high recall for safety). |
+| Key layout | Deterministic source layout, not chunk layout: `facts/ailments/<id>.md`, `facts/category-research/<id>-research.md`, `facts/rubric-evidence-brief/<id>.md`, `safety/<id>.md`. Re-uploadable. |
+| Index topology | `supplement-rag` for all fact-side and safety sources. Retrieval modes keep different rerank thresholds (facts ~0.35, safety ~0.20 — high recall for safety). |
 | Force-sync trigger | One-shot script for after ingestion to bypass the 6h auto-sync; rate-limited 3min cooldown. |
 | Retrieval eval gate | Before adding chunking / metadata / contextual retrieval, run a small golden query set against V1 AI Search output. Optimize only the concrete failing cases. |
 
@@ -170,8 +170,8 @@ Goal: wire 2 RAG tools the LLM calls during a chat turn.
 
 | Tool | Signature | Behavior |
 |---|---|---|
-| `lookup_supplement_facts` | `(query: string, supplement?: string, ailment?: string) → {answer_brief, key_points[], sources[], safety_flags?}` | RAG search against `supplement-facts`. V1 uses query wording + AI Search retrieval first; supplement/ailment filters are optional and should be added only where they improve eval results. Reranker threshold starts around ~0.35. Returns distilled answer with citations. |
-| `lookup_safety` | `(supplement: string, user_context: string) → {answer_brief, safety_flags[], severity_max, sources[]}` | RAG search against `supplement-safety`. V1 query includes supplement + extracted condition keywords from `user_context`; hard metadata filters are optional. Always returns `severity_max` for downstream recommendation gating. Lower rerank threshold starts around ~0.20 (high recall). |
+| `lookup_supplement_facts` | `(query: string, supplement?: string, ailment?: string) → {answer_brief, key_points[], sources[], safety_flags?}` | RAG search against `supplement-rag` using fact-mode query wording and threshold. Supplement/ailment filters are optional and should be added only where they improve eval results. Reranker threshold starts around ~0.35. Returns distilled answer with citations. |
+| `lookup_safety` | `(supplement: string, user_context: string) → {answer_brief, safety_flags[], severity_max, sources[]}` | RAG search against `supplement-rag` using safety-mode query wording and threshold. V1 query includes supplement + extracted condition keywords from `user_context`; hard metadata filters are optional. Always returns `severity_max` for downstream recommendation gating. Lower rerank threshold starts around ~0.20 (high recall). |
 
 Shared internal `searchKB(index, filter, query)` implementation; only the external tool contracts differ (per the brainstorm: different request shapes, different prompt directives).
 

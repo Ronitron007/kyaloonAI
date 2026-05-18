@@ -29,7 +29,7 @@ Frontend ──wss──► Worker (router) ──┬─► ChatDO  (per chat)
                                     │     - SQLite: messages, chat_state
                                     │     - Tool loop, streams tokens
                                     │     - RPCs UserDO for profile
-                                    │     - Calls env.AI.autorag(facts|safety)
+                                    │     - Calls the shared AI Search binding
                                     │     - Calls env.AI.run(Kimi) via AI Gateway
                                     │
                                     └─► UserDO  (per user)
@@ -41,8 +41,9 @@ Worker bindings:
   KV_SHARES                 chat_id → owner_user_id (sharing index)
   KV_CONFIG                 enums, constants (replaces utils/constants.py)
   AI                        Workers AI binding (used for both env.AI.run and env.AI.autorag)
-  R2_KB                     source bucket for AI Search ingestion
-  vars.AI_SEARCH_FACTS, vars.AI_SEARCH_SAFETY   AI Search instance names
+  R2_KB                     source bucket for AI Search source material
+  AI_SEARCH_BINDING         shared AI Search instance for facts + safety retrieval
+  vars.AI_SEARCH_INDEX      AI Search instance name
   AI_GATEWAY_ID             env var
 ```
 
@@ -86,10 +87,13 @@ Worker bindings:
 
   "ai": { "binding": "AI" },
 
+  "ai_search": [
+    { "binding": "AI_SEARCH_BINDING", "instance_name": "supplement-rag", "remote": true }
+  ],
+
   "vars": {
     "AI_GATEWAY_ID": "kyaloon-prod",
-    "AI_SEARCH_FACTS": "supplement-facts",
-    "AI_SEARCH_SAFETY": "supplement-safety"
+    "AI_SEARCH_INDEX": "supplement-rag"
   }
 }
 ```
@@ -169,8 +173,8 @@ export const throttleEvents = sqliteTable('throttle_events', {
 | `/chat/list?user_id=Y` | GET | List user's chats (RPC into UserDO) |
 | `/chat/get?chat_id=X&user_id=Y` | GET | Read history (also for shared/temp- chats) |
 | `/chat/delete?chat_id=X&user_id=Y` | POST | Delete (owner only) |
-| `/rag/upload` | POST | Add doc to AI Search source bucket |
-| `/rag/query?index=facts|safety&q=...` | GET | Test retrieval + reranker |
+| `/rag/upload` | POST | Add doc to the shared AI Search instance |
+| `/rag/query?index=facts|safety&q=...` | GET | Test retrieval + reranker (`index` is a retrieval mode) |
 | `/debug` | GET | Static HTML — `debugger.html` port |
 
 Auth: trusted-proxy model. Worker reads `user_id` from query param (signed by upstream proxy). No JWT validation in this Worker. Identical to current Lambda contract.
@@ -285,9 +289,10 @@ ChatDO.runTurn():
 
 ### 8.1 Setup
 
-- Two AI Search instances: `supplement-facts`, `supplement-safety`.
-- Source: R2 bucket `kyaloon-rag-source/{facts,safety}/`. Markdown / PDF / txt / json supported.
-- Embedder: `@cf/baai/bge-base-en-v1.5` (768d) — set at instance creation, immutable.
+- One AI Search instance: `supplement-rag`.
+- `facts` and `safety` are logical retrieval modes, not separate physical indexes.
+- Source material still uses deterministic keys under `facts/...` and `safety/...` so uploads remain traceable.
+- Embedder: `@cf/qwen/qwen3-embedding-0.6b` — set at instance creation, immutable.
 - Reranker: built-in, configurable via instance settings.
 - Re-index cycle: 6h auto, force-sync available (rate-limited 30s).
 
@@ -295,14 +300,13 @@ ChatDO.runTurn():
 
 ```
 POST /rag/upload
-  Content-Type: multipart/form-data
-  Fields: index=facts|safety, file=<binary>, key=<optional path>
-  → 202 Accepted; Worker writes to R2; AI Search picks up on next index cycle.
+  Content-Type: application/json
+  Body: { index: "facts"|"safety", key, content, source_kind?, source_file_name? }
+  → 202 Accepted; Worker uploads the item to AI Search.
 
 GET /rag/query?index=facts|safety&q=<query>&topK=5&rerank=true
-  → 200 { chunks: [{text, score, source, metadata}], rerank_scores: [...] }
-  Calls env.AI_FACTS.search(q, { topK, rerank }) — or AI_SAFETY equivalent.
-  Returns chunks AND rerank scores so we can eyeball reranker behavior.
+  → 200 { search_query, chunks: [{id, text, score, source, reranking_score?}] }
+  Calls env.AI_SEARCH_BINDING.search(...). The index parameter selects retrieval tuning.
 ```
 
 `/rag/query` is the test-the-reranker surface. Power-user query string supports `force_sync=1` to trigger re-index before query.
@@ -411,7 +415,7 @@ Sequenced, each step independently reviewable:
 6. **LLM translator** — Anthropic-block ↔ Workers AI OpenAI-shape. Unit tests both directions on real fixtures from current Lambda. **Out:** src/llm/translator.ts.
 7. **Tool loop** — internal tool dispatch table, mixed-turn handling, ack-only fast path, AI Gateway metadata. **Out:** src/llm/tool_loop.ts, src/internal_tools/.
 8. **Streaming** — wire LLM stream → WS `delta` frames, finalize on done. **Out:** integration into ChatDO.
-9. **RAG** — provision two AI Search instances + R2 bucket; implement /rag/upload and /rag/query; wire `lookup_supplement_facts` / `lookup_safety` tool dispatch. **Out:** src/rag/.
+9. **RAG** — provision one AI Search instance + R2 source bucket; implement /rag/upload and /rag/query; wire `lookup_supplement_facts` / `lookup_safety` tool dispatch. **Out:** src/rag/.
 10. **Chat sharing** — KV_SHARES, share resolver in Worker, ChatDO.cloneInto. **Out:** src/sharing.ts.
 11. **Observability** — log() helper everywhere, AI Gateway metadata, structured event vocabulary. **Out:** src/util/log.ts + audit pass.
 12. **Debugger** — serve debugger.html at /debug. **Out:** src/static/.

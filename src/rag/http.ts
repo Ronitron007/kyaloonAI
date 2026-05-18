@@ -40,8 +40,8 @@ function parseIndex(value: string | null): RagIndex | undefined {
   return undefined;
 }
 
-function bindingForIndex(env: Env, index: RagIndex): UploadableAiSearchInstance {
-  return index === 'facts' ? env.AI_SEARCH_FACTS_BINDING : env.AI_SEARCH_SAFETY_BINDING;
+function ragBinding(env: Env): UploadableAiSearchInstance {
+  return env.AI_SEARCH_BINDING;
 }
 
 function parseTopK(value: string | null): number {
@@ -58,7 +58,7 @@ export async function handleRagQuery(request: Request, env: Env): Promise<Respon
   const query = nonEmptyString(url.searchParams.get('q'));
   if (query === undefined) return json({ error: 'missing_q' }, 400);
 
-  const result = await searchKB(bindingForIndex(env, index), {
+  const result = await searchKB(ragBinding(env), {
     query,
     matchThreshold: index === 'safety' ? 0.20 : 0.35,
     maxNumResults: parseTopK(url.searchParams.get('topK')),
@@ -91,7 +91,7 @@ export async function handleRagUpload(request: Request, env: Env): Promise<Respo
   if (sourceKind !== undefined) metadata.source_kind = sourceKind;
   if (sourceFileName !== undefined) metadata.source_file_name = sourceFileName;
 
-  const info = await bindingForIndex(env, index).items.upload(
+  const info = await ragBinding(env).items.upload(
     key,
     content,
     { metadata },
