@@ -65,21 +65,15 @@
 
     "ai_search": [
         {
-            "binding": "AI_SEARCH_FACTS_BINDING",
-            "instance_name": "supplement-facts",
-            "remote": true,
-        },
-        {
-            "binding": "AI_SEARCH_SAFETY_BINDING",
-            "instance_name": "supplement-safety",
+            "binding": "AI_SEARCH_BINDING",
+            "instance_name": "supplement-rag",
             "remote": true,
         },
     ],
 
     "vars": {
         "AI_GATEWAY_ID": "PLACEHOLDER_DEFAULT_AI_GATEWAY_ID",
-        "AI_SEARCH_FACTS": "supplement-facts",
-        "AI_SEARCH_SAFETY": "supplement-safety",
+        "AI_SEARCH_INDEX": "supplement-rag",
         "THINKING_PRESERVATION_STRATEGY": "turn",
     },
 
@@ -141,20 +135,14 @@
             },
             "ai_search": [
                 {
-                    "binding": "AI_SEARCH_FACTS_BINDING",
-                    "instance_name": "supplement-facts",
-                    "remote": true,
-                },
-                {
-                    "binding": "AI_SEARCH_SAFETY_BINDING",
-                    "instance_name": "supplement-safety",
+                    "binding": "AI_SEARCH_BINDING",
+                    "instance_name": "supplement-rag",
                     "remote": true,
                 },
             ],
             "vars": {
                 "AI_GATEWAY_ID": "gateway-1",
-                "AI_SEARCH_FACTS": "supplement-facts",
-                "AI_SEARCH_SAFETY": "supplement-safety",
+                "AI_SEARCH_INDEX": "supplement-rag",
                 "THINKING_PRESERVATION_STRATEGY": "turn",
             },
         },
@@ -215,20 +203,14 @@
             },
             "ai_search": [
                 {
-                    "binding": "AI_SEARCH_FACTS_BINDING",
-                    "instance_name": "supplement-facts",
-                    "remote": true,
-                },
-                {
-                    "binding": "AI_SEARCH_SAFETY_BINDING",
-                    "instance_name": "supplement-safety",
+                    "binding": "AI_SEARCH_BINDING",
+                    "instance_name": "supplement-rag",
                     "remote": true,
                 },
             ],
             "vars": {
                 "AI_GATEWAY_ID": "gateway-1",
-                "AI_SEARCH_FACTS": "supplement-facts",
-                "AI_SEARCH_SAFETY": "supplement-safety",
+                "AI_SEARCH_INDEX": "supplement-rag",
                 "THINKING_PRESERVATION_STRATEGY": "turn",
             },
         },

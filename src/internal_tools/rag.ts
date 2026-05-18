@@ -83,7 +83,7 @@ export async function lookupSupplementFacts(
   input: { query: string; supplement?: string; ailment?: string },
   ctx: RagToolCtx,
 ): Promise<SupplementFactsResult> {
-  const result = await searchFacts(ctx.env.AI_SEARCH_FACTS_BINDING, input);
+  const result = await searchFacts(ctx.env.AI_SEARCH_BINDING, input);
   return {
     answer_brief: answerBrief(result.chunks),
     key_points: chunkTexts(result.chunks, 3),
@@ -95,7 +95,7 @@ export async function lookupSafety(
   input: { supplement: string; user_context: string },
   ctx: RagToolCtx,
 ): Promise<SafetyLookupResult> {
-  const result = await searchSafety(ctx.env.AI_SEARCH_SAFETY_BINDING, {
+  const result = await searchSafety(ctx.env.AI_SEARCH_BINDING, {
     supplement: input.supplement,
     userContext: input.user_context,
   });

@@ -4,7 +4,7 @@
 
 **Goal:** Ship the V1 Cloudflare-native RAG baseline for facts and safety lookup without manual chunking.
 
-**Architecture:** The local ingestion script prepares approved Markdown artifacts and never uploads whole V2 rubric files. The Worker binds directly to two AI Search instances and exposes a shared search wrapper used by `lookup_supplement_facts`, `lookup_safety`, and lightweight `/rag/*` debugging endpoints. Retrieval tuning stays eval-driven; V1 relies on AI Search native chunking, hybrid retrieval, query rewrite, context expansion, and reranking.
+**Architecture:** The local ingestion script prepares approved Markdown artifacts and never uploads whole V2 rubric files. The Worker binds directly to one shared AI Search instance (`supplement-rag`) used by `lookup_supplement_facts`, `lookup_safety`, and lightweight `/rag/*` debugging endpoints. `facts` and `safety` remain logical retrieval modes only. Retrieval tuning stays eval-driven; V1 relies on AI Search native chunking, hybrid retrieval, query rewrite, context expansion, and reranking.
 
 **Tech Stack:** TypeScript, Cloudflare Workers, AI Search Worker bindings, Hono, Vitest, pnpm.
 
@@ -86,7 +86,7 @@ Expected: FAIL because RAG tools still return Plan 4 stub text.
 
 - [ ] **Step 3: Add bindings**
 
-Add `AI_SEARCH_FACTS_BINDING` and `AI_SEARCH_SAFETY_BINDING` to top-level, staging, and production `ai_search` arrays in `wrangler.jsonc`; run `pnpm types`.
+Add `AI_SEARCH_BINDING` to top-level, staging, and production `ai_search` arrays in `wrangler.jsonc`; run `pnpm types`.
 
 - [ ] **Step 4: Implement tools**
 

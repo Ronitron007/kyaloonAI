@@ -151,10 +151,10 @@ describe('dispatchInternalTool', () => {
     });
   });
 
-  it('routes lookup_supplement_facts to the facts AI Search binding', async () => {
+  it('routes lookup_supplement_facts to the shared AI Search binding', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tool-loop-chat-4'));
     await runInDurableObject(stub, async (_instance, ctx) => {
-      const factsSearch = vi.fn(async () => ({
+      const search = vi.fn(async () => ({
         search_query: 'Supplement: melatonin\nAilment: sleep\nis melatonin useful for sleep onset?',
         chunks: [
           {
@@ -173,11 +173,11 @@ describe('dispatchInternalTool', () => {
         name: 'lookup_supplement_facts',
         input: { query: 'is melatonin useful for sleep onset?', supplement: 'melatonin', ailment: 'sleep' },
       };
-	    const dispatchCtx: DispatchCtx = {
-	      env: {
-	        ...env,
-	        AI_SEARCH_FACTS_BINDING: { search: factsSearch },
-	      } as unknown as Env,
+      const dispatchCtx: DispatchCtx = {
+        env: {
+          ...env,
+          AI_SEARCH_BINDING: { search },
+        } as unknown as Env,
         storage: ctx.storage,
         user_id: 'u4',
         chat_id: 'tool-loop-chat-4',
@@ -189,7 +189,7 @@ describe('dispatchInternalTool', () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(factsSearch).toHaveBeenCalledTimes(1);
+        expect(search).toHaveBeenCalledTimes(1);
         expect(result.result).toMatchObject({
           answer_brief: 'Melatonin reduces sleep onset latency modestly in meta-analyses.',
           key_points: ['Melatonin reduces sleep onset latency modestly in meta-analyses.'],
@@ -205,10 +205,10 @@ describe('dispatchInternalTool', () => {
     });
   });
 
-  it('routes lookup_safety to the safety AI Search binding with severity extraction', async () => {
+  it('routes lookup_safety to the shared AI Search binding with severity extraction', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tool-loop-chat-5'));
     await runInDurableObject(stub, async (_instance, ctx) => {
-      const safetySearch = vi.fn(async () => ({
+      const search = vi.fn(async () => ({
         search_query: 'Supplement: melatonin\nCondition hints: mental_health_medication\nI take fluvoxamine',
         chunks: [
           {
@@ -227,11 +227,11 @@ describe('dispatchInternalTool', () => {
         name: 'lookup_safety',
         input: { supplement: 'melatonin', user_context: 'I take fluvoxamine' },
       };
-	    const dispatchCtx: DispatchCtx = {
-	      env: {
-	        ...env,
-	        AI_SEARCH_SAFETY_BINDING: { search: safetySearch },
-	      } as unknown as Env,
+      const dispatchCtx: DispatchCtx = {
+        env: {
+          ...env,
+          AI_SEARCH_BINDING: { search },
+        } as unknown as Env,
         storage: ctx.storage,
         user_id: 'u5',
         chat_id: 'tool-loop-chat-5',
@@ -243,7 +243,7 @@ describe('dispatchInternalTool', () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(safetySearch).toHaveBeenCalledTimes(1);
+        expect(search).toHaveBeenCalledTimes(1);
         expect(result.result).toMatchObject({
           answer_brief: '- **Severity:** high\n- **Rationale:** Fluvoxamine can increase melatonin exposure dramatically.',
           safety_flags: [
