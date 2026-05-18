@@ -96,4 +96,30 @@ describe('buildServerFrame', () => {
       chat_id: '33333333-3333-4333-8333-333333333333',
     });
   });
+
+  it('serializes agent_activity frames with only the sanitized block', () => {
+    const out = buildServerFrame({
+      type: 'agent_activity',
+      seq: 9,
+      block: {
+        type: 'agent_activity',
+        tool_use_id: 'tu_state',
+        name: 'get_chat_state',
+        label: 'Checking chat context',
+        status: 'running',
+      },
+    });
+
+    expect(JSON.parse(out)).toEqual({
+      type: 'agent_activity',
+      seq: 9,
+      block: {
+        type: 'agent_activity',
+        tool_use_id: 'tu_state',
+        name: 'get_chat_state',
+        label: 'Checking chat context',
+        status: 'running',
+      },
+    });
+  });
 });

@@ -10,6 +10,8 @@ import {
 import { lookupSafety, lookupSupplementFacts } from '../internal_tools/rag';
 import { recommendCategoriesFromGoals } from '../internal_tools/recommend';
 import { getUserProfile, updateUserProfile } from '../internal_tools/user_profile';
+import type { AgentActivityBlock } from '../wire/frames';
+import { buildAgentActivityBlock } from './agent_activity';
 import { maybePromotePending, type TriggerRow } from './confirmation';
 import { classifyLLMError } from './errors';
 import { consumeStream, createSink, type StreamSink } from './stream';
@@ -44,6 +46,7 @@ export interface DispatchCtx {
     chat_id: string;
     turn_id: string;
     iteration: number;
+    recordActivity?: (block: AgentActivityBlock) => void;
 }
 
 export type ToolDispatchResult =
@@ -211,13 +214,16 @@ async function runIterationLoop(
 
         const blocks = await consumeStream(stream, sink, { iterSeq });
 
-        store.fillAssistantContent(iterSeq, JSON.stringify(blocks));
-
         const internalUses = blocks.filter(isInternalToolUse);
         const proxyDataUses = blocks.filter(isProxyDataToolUse);
         const displayUses = blocks.filter(isDisplayEffectToolUse);
         const humanInputUses = blocks.filter(isHumanInputToolUse);
         const externalUses = blocks.filter(isExternalToolUse);
+
+        const persistedBlocks = externalUses.length > 0 && internalUses.length > 0
+            ? blocks.filter((block) => !isExternalToolUse(block))
+            : [...blocks];
+        store.fillAssistantContent(iterSeq, JSON.stringify(persistedBlocks));
 
         if (internalUses.length === 0 && externalUses.length === 0) {
             return { status: 'completed' };
@@ -242,10 +248,11 @@ async function runIterationLoop(
             return { status: 'completed' };
         }
 
-        if (externalUses.length > 0 && internalUses.length > 0) {
-            const stripped = blocks.filter((block) => !isExternalToolUse(block));
-            store.updateMessageContentBySeq(iterSeq, JSON.stringify(stripped));
-        }
+        const recordActivity = (block: AgentActivityBlock): void => {
+            persistedBlocks.push(block);
+            store.updateMessageContentBySeq(iterSeq, JSON.stringify(persistedBlocks));
+            sink.emit({ type: 'agent_activity', seq: iterSeq, block });
+        };
 
         const dispatchResults = await Promise.all(
             internalUses.map((block) =>
@@ -256,6 +263,7 @@ async function runIterationLoop(
                     chat_id,
                     turn_id: triggerTurnId,
                     iteration,
+                    recordActivity,
                 }),
             ),
         );
@@ -328,13 +336,18 @@ export async function dispatchInternalTool(
     ctx: DispatchCtx,
 ): Promise<ToolDispatchResult> {
     const start = Date.now();
+    let emittedRunningActivity = false;
 
     try {
         if (!isInternalTool(block.name)) {
             throw new Error(`unknown internal tool: ${block.name}`);
         }
 
+        ctx.recordActivity?.(buildAgentActivityBlock(block, 'running'));
+        emittedRunningActivity = true;
+
         const result = await dispatchCore(block, ctx);
+        ctx.recordActivity?.(buildAgentActivityBlock(block, 'complete'));
         console.log(
             JSON.stringify({
                 event: 'tool_dispatch',
@@ -350,6 +363,9 @@ export async function dispatchInternalTool(
         return { ok: true, tool_use_id: block.id, result };
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
+        if (emittedRunningActivity) {
+            ctx.recordActivity?.(buildAgentActivityBlock(block, 'error'));
+        }
         console.log(
             JSON.stringify({
                 event: 'tool_dispatch',
@@ -399,13 +415,13 @@ async function dispatchCore(block: ToolUseBlock, ctx: DispatchCtx): Promise<obje
                 query: stringInput(input, 'query'),
                 ...(typeof input.supplement === 'string' ? { supplement: input.supplement } : {}),
                 ...(typeof input.ailment === 'string' ? { ailment: input.ailment } : {}),
-            });
+            }, { env: ctx.env });
 
         case 'lookup_safety':
             return lookupSafety({
                 supplement: stringInput(input, 'supplement'),
                 user_context: stringInput(input, 'user_context'),
-            });
+            }, { env: ctx.env });
 
         case 'recommend_categories_from_goals':
             return recommendCategoriesFromGoals(

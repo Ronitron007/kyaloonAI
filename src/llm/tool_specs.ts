@@ -185,22 +185,6 @@ const KNOWLEDGE_SPECS: CapabilityDefinition[] = [
       required: ['supplement', 'user_context'],
     },
   },
-  {
-    name: 'recommend_categories_from_goals',
-    kind: 'data_query',
-    executor: 'worker',
-    idempotency: 'read_only',
-    parallelism: 'serialize_by_run',
-    description:
-      'Run the heavy ailment-classifier + matrix-scorer + per-supplement-RAG pipeline. ' +
-      'Use for zero-knowledge users where you have a paragraph of goals/issues and need to ' +
-      'surface 3 candidate supplement categories with justifications. Slow (~10s).',
-    inputSchema: {
-      type: 'object',
-      properties: { goals_paragraph: { type: 'string' } },
-      required: ['goals_paragraph'],
-    },
-  },
 ];
 
 // --- frontend search tools ---

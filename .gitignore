@@ -42,3 +42,11 @@ coverage/
 # Local Cloudflare API key + Claude scheduled-task lock — never commit.
 cfkey
 .claude/scheduled_tasks.lock
+
+# RAG authoring generated artifacts (regenerable via scripts/rag-authoring/*)
+data/_internal/
+data/ailments/_fragments/
+
+# Subagent scratch directories under dispatches/ (raw Parallel JSONs, pids, logs).
+# Top-level *.md dispatch log files are committed; subdirs are intermediate-only.
+data/_authoring/dispatches/*/

@@ -190,4 +190,20 @@ describe('UserStore', () => {
       ]);
     });
   });
+
+  it('fills a missing chat title without replacing an existing one', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('store-user-title-fill'));
+
+    await runInDurableObject(stub, async (_, ctx) => {
+      const store = new UserStore(ctx.storage);
+
+      store.addChat('c-1', { last_msg_at: 100, now: 90 });
+      store.addChat('c-1', { title: 'first real prompt', last_msg_at: 200, now: 190 });
+      store.addChat('c-1', { title: 'later prompt should not replace it', last_msg_at: 300, now: 290 });
+
+      expect(store.listChats()).toEqual([
+        { chat_id: 'c-1', title: 'first real prompt', last_msg_at: 300, created_at: 90 },
+      ]);
+    });
+  });
 });

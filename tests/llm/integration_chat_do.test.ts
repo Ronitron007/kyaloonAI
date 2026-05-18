@@ -680,4 +680,40 @@ describe('Resume frame-shape parity with live emit (KYA-77)', () => {
       expect(allFrameNames).not.toContain('get_chat_state');
     });
   });
+
+  it('replays agent_activity frames and hides internal tool payloads on resume', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('resume-activity'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'resume-activity', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at)
+         VALUES (1, 'assistant', ?, ?)`,
+        JSON.stringify([
+          { type: 'tool_use', id: 'tu_internal', name: 'get_chat_state', input: { private: true } },
+          { type: 'agent_activity', tool_use_id: 'tu_internal', name: 'get_chat_state', label: 'Checking chat context', status: 'running' },
+          { type: 'agent_activity', tool_use_id: 'tu_internal', name: 'get_chat_state', label: 'Checking chat context', status: 'complete' },
+        ]),
+        now,
+      );
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'resume-activity' });
+      const replayed: ServerFrame[] = [];
+      captureSend(server, replayed);
+
+      await instance.webSocketMessage(server, JSON.stringify({ type: 'resume', last_seq: 0 }));
+
+      expect(replayed.filter((frame) => frame.type === 'agent_activity')).toHaveLength(2);
+      expect(JSON.stringify(replayed)).toContain('Checking chat context');
+      expect(JSON.stringify(replayed)).not.toContain('private');
+      expect(replayed.filter((frame) => frame.type === 'tool_use')).toHaveLength(0);
+    });
+  });
 });

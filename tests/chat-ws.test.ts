@@ -205,6 +205,56 @@ describe('ChatDO.handleUserMsg', () => {
     aiSpy.mockRestore();
   });
 
+  it('stores a chat title from the first user text when the chat index has none', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('um-title-1'));
+    await setupChat(stub, 'um-title-1', 'u-title-1');
+    const w = await attach(stub, { user_id: 'u-title-1', chat_id: 'um-title-1' });
+    const aiSpy = mockAIUnavailable();
+
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'title-turn-1',
+        content: [{ type: 'text', text: '  What magnesium should I take before bed?  ' }],
+      }));
+    });
+    await settleScheduledTurn();
+
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-title-1'));
+    const list = await userStub.listChats();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      chat_id: 'um-title-1',
+      title: 'What magnesium should I take before bed?',
+    });
+    aiSpy.mockRestore();
+  });
+
+  it('stores a chat title from legacy Bedrock-style text blocks', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('um-title-legacy'));
+    await setupChat(stub, 'um-title-legacy', 'u-title-legacy');
+    const w = await attach(stub, { user_id: 'u-title-legacy', chat_id: 'um-title-legacy' });
+    const aiSpy = mockAIUnavailable();
+
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'title-turn-legacy',
+        content: [{ text: 'Legacy text block still names the chat' }],
+      }));
+    });
+    await settleScheduledTurn();
+
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-title-legacy'));
+    const list = await userStub.listChats();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      chat_id: 'um-title-legacy',
+      title: 'Legacy text block still names the chat',
+    });
+    aiSpy.mockRestore();
+  });
+
   it('replies with error frame on invalid frame', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('um-4'));
     await setupChat(stub, 'um-4', 'u-4');

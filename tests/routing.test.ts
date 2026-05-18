@@ -74,6 +74,55 @@ describe('HTTP routing', () => {
     ]);
   });
 
+  it('GET /chat/get returns agent activity but hides raw internal tool payloads', async () => {
+    await seedChatHistory('route-history-activity', 'u-history-activity', [
+      { seq: 1, role: 'user', turn_id: 'turn-activity', content: [{ type: 'text', text: 'check context' }] },
+      {
+        seq: 2,
+        role: 'assistant',
+        content: [
+          { type: 'tool_use', id: 'tu_internal', name: 'get_chat_state', input: { secret: 'state input' } },
+          { type: 'agent_activity', tool_use_id: 'tu_internal', name: 'get_chat_state', label: 'Checking chat context', status: 'running' },
+          { type: 'agent_activity', tool_use_id: 'tu_internal', name: 'get_chat_state', label: 'Checking chat context', status: 'complete' },
+          { type: 'tool_use', id: 'tu_frontend', name: 'show_multiple_choice_questions', input: { title: 'Pick', questions: [] } },
+        ],
+      },
+      {
+        seq: 3,
+        role: 'user',
+        content: [{
+          type: 'tool_result',
+          tool_use_id: 'tu_internal',
+          content: [{ type: 'text', text: '{"state":"private"}' }],
+        }],
+      },
+    ]);
+
+    const res = await SELF.fetch('http://x/chat/get?chat_id=route-history-activity&user_id=u-history-activity');
+
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      messages: Array<{ seq: number; role: string; content: Array<Record<string, unknown>> }>;
+    };
+    const blocks = body.messages.flatMap((message) => message.content);
+    const toolUseNames = blocks
+      .filter((block) => block['type'] === 'tool_use')
+      .map((block) => block['name']);
+    const activityBlocks = blocks.filter((block) => block['type'] === 'agent_activity');
+    const toolResultIds = blocks
+      .filter((block) => block['type'] === 'tool_result')
+      .map((block) => block['tool_use_id']);
+
+    expect(activityBlocks).toEqual([
+      { type: 'agent_activity', tool_use_id: 'tu_internal', name: 'get_chat_state', label: 'Checking chat context', status: 'running' },
+      { type: 'agent_activity', tool_use_id: 'tu_internal', name: 'get_chat_state', label: 'Checking chat context', status: 'complete' },
+    ]);
+    expect(toolUseNames).toEqual(['show_multiple_choice_questions']);
+    expect(toolResultIds).not.toContain('tu_internal');
+    expect(JSON.stringify(body)).not.toContain('state input');
+    expect(JSON.stringify(body)).not.toContain('private');
+  });
+
   it('POST /chat/get accepts the proxy body shape', async () => {
     await seedChatHistory('route-history-post', 'u-history-post', [
       { seq: 1, role: 'user', turn_id: 'turn-post', content: [{ type: 'text', text: 'from post' }] },
@@ -139,6 +188,35 @@ describe('HTTP routing', () => {
     });
   });
 
+  it('GET /chat/history backfills missing titles from existing chat messages', async () => {
+    await seedChatHistory('route-title-backfill', 'u-title-backfill', [
+      { seq: 1, role: 'user', turn_id: 'turn-backfill', content: [{ type: 'text', text: 'Backfill this old chat title' }] },
+      { seq: 2, role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+    ]);
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('u-title-backfill'));
+    await stub.addChat('route-title-backfill', { last_msg_at: 2_000 });
+
+    const res = await SELF.fetch('http://x/chat/history?user_id=u-title-backfill');
+
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      conversations: Array<{ chat_id: string; title: string | null }>;
+    };
+    expect(body.conversations).toHaveLength(1);
+    expect(body.conversations[0]).toMatchObject({
+      chat_id: 'route-title-backfill',
+      title: 'Backfill this old chat title',
+    });
+    await expect(stub.listChats()).resolves.toEqual([
+      {
+        chat_id: 'route-title-backfill',
+        title: 'Backfill this old chat title',
+        last_msg_at: 2_000,
+        created_at: expect.any(Number) as number,
+      },
+    ]);
+  });
+
   it('GET /chat without user_id returns 400', async () => {
     const res = await SELF.fetch('http://x/chat?chat_id=c-1', {
       headers: { Upgrade: 'websocket' },
@@ -154,6 +232,12 @@ describe('HTTP routing', () => {
   it('GET /unknown returns 404', async () => {
     const res = await SELF.fetch('http://x/unknown');
     expect(res.status).toBe(404);
+  });
+
+  it('GET /rag/query rejects missing q with 400', async () => {
+    const res = await SELF.fetch('http://x/rag/query?index=facts');
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: 'missing_q' });
   });
 });
 

@@ -1,6 +1,8 @@
 import { Hono, type Context } from 'hono';
 import { AuthError, requireChatId, requireUserId } from './auth';
-import type { GetHistoryResult } from './durable-objects/chat';
+import type { UserChat } from './database/schemas/user';
+import type { GetHistoryResult, GetTitleResult } from './durable-objects/chat';
+import { handleRagQuery, handleRagUpload } from './rag/http';
 
 export { ChatDO } from './durable-objects/chat';
 export { UserDO } from './durable-objects/user';
@@ -16,6 +18,10 @@ interface ChatGetParams {
 
 interface ChatHistoryReader {
   getHistory(viewer_user_id: string): Promise<GetHistoryResult>;
+}
+
+interface ChatTitleReader {
+  getTitle(viewer_user_id: string): Promise<GetTitleResult>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -65,6 +71,32 @@ function msEpochToIso(ts: number): string {
   return new Date(ts).toISOString();
 }
 
+function needsTitleBackfill(title: string | null): boolean {
+  return title === null || title.trim().length === 0;
+}
+
+async function listChatsWithBackfilledTitles(
+  c: AppContext,
+  userId: string,
+): Promise<UserChat[]> {
+  const userStub = c.env.USER_DO.get(c.env.USER_DO.idFromName(userId));
+  const chats = await userStub.listChats();
+
+  return Promise.all(chats.map(async (chat) => {
+    if (!needsTitleBackfill(chat.title)) return chat;
+
+    const chatStub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(chat.chat_id)) as unknown as ChatTitleReader;
+    const titleResult = await chatStub.getTitle(userId);
+    if (!titleResult.ok || titleResult.title === null || titleResult.title === undefined) return chat;
+
+    await userStub.addChat(chat.chat_id, {
+      title: titleResult.title,
+      last_msg_at: chat.last_msg_at,
+    });
+    return { ...chat, title: titleResult.title };
+  }));
+}
+
 async function handleChatGet(c: AppContext): Promise<Response> {
   const { chatId, userId } = await requireChatGetParams(c);
   const stub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(chatId)) as unknown as ChatHistoryReader;
@@ -103,15 +135,14 @@ app.use('/chat/*', async (c, next) => {
 app.get('/chat/list', async (c) => {
   const url = new URL(c.req.url);
   const userId = requireUserId(url);
-  const stub = c.env.USER_DO.get(c.env.USER_DO.idFromName(userId));
-  const chats = await stub.listChats();
+  const chats = await listChatsWithBackfilledTitles(c, userId);
   return c.json(chats);
 });
 
 app.get('/chat/history', async (c) => {
   const url = new URL(c.req.url);
   const userId = requireUserId(url);
-  const chats = await c.env.USER_DO.get(c.env.USER_DO.idFromName(userId)).listChats();
+  const chats = await listChatsWithBackfilledTitles(c, userId);
   return c.json({
     conversations: chats.map((chat) => ({
       chat_id: chat.chat_id,
@@ -134,6 +165,9 @@ app.post('/chat/delete', async (c) => {
   // Phase 5+ implements; placeholder.
   return c.body(null, 204);
 });
+
+app.get('/rag/query', (c) => handleRagQuery(c.req.raw, c.env));
+app.post('/rag/upload', (c) => handleRagUpload(c.req.raw, c.env));
 
 // WebSocket upgrade — forwards to the ChatDO. ChatDO reads user_id from the URL.
 app.get('/chat', async (c) => {

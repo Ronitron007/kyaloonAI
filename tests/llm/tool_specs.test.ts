@@ -12,15 +12,16 @@ import {
 } from '../../src/llm/tool_specs';
 
 describe('tool specs', () => {
-  it('total count is 15', () => {
-    expect(TOOL_SPECS).toHaveLength(15);
+  it('total count is 14 with deferred category recommendation hidden in V1', () => {
+    expect(TOOL_SPECS).toHaveLength(14);
+    expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('recommend_categories_from_goals');
   });
 
-  it('INTERNAL_TOOL_NAMES has 7 entries (chat_state×2 + user_profile×2 + knowledge×3)', () => {
+  it('INTERNAL_TOOL_NAMES has 6 entries (chat_state×2 + user_profile×2 + RAG lookup×2)', () => {
     expect(INTERNAL_TOOL_NAMES).toEqual(new Set([
       'get_chat_state', 'update_chat_state',
       'get_user_profile', 'update_user_profile',
-      'lookup_supplement_facts', 'lookup_safety', 'recommend_categories_from_goals',
+      'lookup_supplement_facts', 'lookup_safety',
     ]));
   });
 
@@ -34,13 +35,13 @@ describe('tool specs', () => {
 
   it('INTERNAL + FRONTEND partition the full set', () => {
     const all = new Set(TOOL_SPECS.map(s => s.name));
-    expect(all.size).toBe(15);
+    expect(all.size).toBe(14);
     for (const n of INTERNAL_TOOL_NAMES) expect(all.has(n)).toBe(true);
     for (const n of FRONTEND_TOOL_NAMES) expect(all.has(n)).toBe(true);
   });
 
   it('generates the model-visible tool specs from capability definitions', () => {
-    expect(CAPABILITY_DEFINITIONS).toHaveLength(15);
+    expect(CAPABILITY_DEFINITIONS).toHaveLength(14);
     expect(TOOL_SPECS).toEqual(
       CAPABILITY_DEFINITIONS.map((definition) => ({
         name: definition.name,

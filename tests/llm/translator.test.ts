@@ -100,7 +100,7 @@ function userMessages(messages: OpenAIMessage[]): Extract<OpenAIMessage, { role:
 describe('toOpenAITools', () => {
   it('converts every spec to {type:"function", function:{name, description, parameters}}', () => {
     const out = toOpenAITools(TOOL_SPECS);
-    expect(out).toHaveLength(15);
+    expect(out).toHaveLength(TOOL_SPECS.length);
 
     for (let i = 0; i < TOOL_SPECS.length; i++) {
       const spec = TOOL_SPECS[i]!;
@@ -344,6 +344,41 @@ describe('toOpenAI', () => {
     expect(assistant.tool_calls![0]!.id).toBe('tu_1');
     expect(assistant.tool_calls![0]!.function.name).toBe('search_products');
     expect(assistant.tool_calls![0]!.function.arguments).toBe(JSON.stringify({ category: 'creatine' }));
+  });
+
+  it('ignores agent_activity blocks when constructing model input', () => {
+    const out = toOpenAI({
+      history: [
+        persistedUserText(1, 'q', 't1'),
+        persistedAssistant(2, [
+          {
+            type: 'agent_activity',
+            tool_use_id: 'tu_1',
+            name: 'get_chat_state',
+            label: 'Checking chat context',
+            status: 'running',
+          },
+          { type: 'text', text: 'answer' },
+          {
+            type: 'agent_activity',
+            tool_use_id: 'tu_1',
+            name: 'get_chat_state',
+            label: 'Checking chat context',
+            status: 'complete',
+          },
+        ]),
+      ],
+      currentTurnSeqAnchor: 1,
+      systemPrompt: 's',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'all',
+    });
+
+    const assistant = assistantMessages(out)[0]!;
+    expect(assistant.content).toBe('answer');
+    expect(JSON.stringify(out)).not.toContain('agent_activity');
+    expect(JSON.stringify(out)).not.toContain('Checking chat context');
   });
 
   it('tool_result row becomes role:"tool" with tool_call_id', () => {
