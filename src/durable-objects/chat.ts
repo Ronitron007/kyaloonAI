@@ -6,6 +6,7 @@ import { runTurn } from '../llm/tool_loop';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool, isProxyDataTool } from '../llm/tool_specs';
 import type { ThinkingStrategy } from '../llm/translator';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
+import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages } from '../wire/public-content';
 
 interface WsAttachment {
   user_id: string;
@@ -16,7 +17,7 @@ interface WsAttachment {
 export interface ChatHistoryMessage {
   role: 'user' | 'assistant';
   seq: number;
-  content: Record<string, unknown>[];
+  content: ContentBlock[];
 }
 
 export interface GetHistoryResult {
@@ -24,15 +25,6 @@ export interface GetHistoryResult {
   version?: number;
   messages?: ChatHistoryMessage[];
   reason?: 'not_found' | 'not_owner';
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function parseHistoryContent(contentJson: string): Record<string, unknown>[] {
-  const parsed: unknown = JSON.parse(contentJson);
-  return Array.isArray(parsed) ? parsed.filter(isRecord) : [];
 }
 
 function parseThinkingStrategy(value: string | null): ThinkingStrategy | undefined {
@@ -108,11 +100,7 @@ export class ChatDO extends DurableObject<Env> {
     return {
       ok: true,
       version: store.maxReplayableSeq(),
-      messages: store.listMessages().map((row) => ({
-        seq: row.seq,
-        role: row.role,
-        content: parseHistoryContent(row.content_json),
-      })),
+      messages: projectPublicMessages(store.listMessages()),
     };
   }
 
@@ -179,20 +167,26 @@ export class ChatDO extends DurableObject<Env> {
     ws: WebSocket,
     frame: Extract<ClientFrame, { type: 'resume' }>,
   ): Promise<void> {
-    const rows = new ChatStore(this.ctx.storage).replayAfter(frame.last_seq);
+    const store = new ChatStore(this.ctx.storage);
+    const rows = store.replayAfter(frame.last_seq);
+    const internalToolUseIds = collectInternalToolUseIds(store.listMessages());
 
     let highest = frame.last_seq;
     for (const row of rows) {
       const seq = Number(row['seq']);
-      const content = JSON.parse(String(row['content_json'])) as ContentBlock[];
+      const rawContent = JSON.parse(String(row['content_json'])) as ContentBlock[];
+      const content = projectPublicContent(rawContent, internalToolUseIds);
       for (const block of content) {
         // Mirror live emission semantics (tool_loop.ts):
         // - frontend tool_use blocks were emitted live as { type: 'tool_use' }; replay the same shape
         // - internal tool_use blocks are server-side only — live flow never emits them; skip on replay too
+        // - agent_activity blocks were emitted live as { type: 'agent_activity' }; replay the same shape
         // - text/thinking/tool_result blocks were emitted (or not emitted) as block_end; keep that
         if (block.type === 'tool_use') {
           if (INTERNAL_TOOL_NAMES.has(block.name)) continue;
           ws.send(buildServerFrame({ type: 'tool_use', seq, block }));
+        } else if (block.type === 'agent_activity') {
+          ws.send(buildServerFrame({ type: 'agent_activity', seq, block }));
         } else {
           ws.send(buildServerFrame({ type: 'block_end', seq, block }));
         }

@@ -346,6 +346,41 @@ describe('toOpenAI', () => {
     expect(assistant.tool_calls![0]!.function.arguments).toBe(JSON.stringify({ category: 'creatine' }));
   });
 
+  it('ignores agent_activity blocks when constructing model input', () => {
+    const out = toOpenAI({
+      history: [
+        persistedUserText(1, 'q', 't1'),
+        persistedAssistant(2, [
+          {
+            type: 'agent_activity',
+            tool_use_id: 'tu_1',
+            name: 'get_chat_state',
+            label: 'Checking chat context',
+            status: 'running',
+          },
+          { type: 'text', text: 'answer' },
+          {
+            type: 'agent_activity',
+            tool_use_id: 'tu_1',
+            name: 'get_chat_state',
+            label: 'Checking chat context',
+            status: 'complete',
+          },
+        ]),
+      ],
+      currentTurnSeqAnchor: 1,
+      systemPrompt: 's',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+      thinkingStrategy: 'all',
+    });
+
+    const assistant = assistantMessages(out)[0]!;
+    expect(assistant.content).toBe('answer');
+    expect(JSON.stringify(out)).not.toContain('agent_activity');
+    expect(JSON.stringify(out)).not.toContain('Checking chat context');
+  });
+
   it('tool_result row becomes role:"tool" with tool_call_id', () => {
     const out = toOpenAI({
       history: [
