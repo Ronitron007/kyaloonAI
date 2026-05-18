@@ -5,6 +5,7 @@ import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool, isProxyDataTool } from '../llm/tool_specs';
 import type { ThinkingStrategy } from '../llm/translator';
+import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages } from '../wire/public-content';
 
@@ -13,8 +14,6 @@ interface WsAttachment {
   chat_id: string;
   thinking_strategy?: ThinkingStrategy;
 }
-
-const CHAT_TITLE_MAX_CHARS = 80;
 
 export interface ChatHistoryMessage {
   role: 'user' | 'assistant';
@@ -29,24 +28,16 @@ export interface GetHistoryResult {
   reason?: 'not_found' | 'not_owner';
 }
 
+export interface GetTitleResult {
+  ok: boolean;
+  title?: string | null;
+  reason?: 'not_found' | 'not_owner';
+}
+
 function parseThinkingStrategy(value: string | null): ThinkingStrategy | undefined {
   return value === 'none' || value === 'last' || value === 'turn' || value === 'all'
     ? value
     : undefined;
-}
-
-function titleFromUserContent(content: ContentBlock[]): string | undefined {
-  const normalized = content
-    .filter((block): block is Extract<ContentBlock, { type: 'text' }> => block.type === 'text')
-    .map((block) => block.text)
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (normalized.length === 0) return undefined;
-  if (normalized.length <= CHAT_TITLE_MAX_CHARS) return normalized;
-
-  return `${normalized.slice(0, CHAT_TITLE_MAX_CHARS - 3).trimEnd()}...`;
 }
 
 export class ChatDO extends DurableObject<Env> {
@@ -118,6 +109,23 @@ export class ChatDO extends DurableObject<Env> {
       version: store.maxReplayableSeq(),
       messages: projectPublicMessages(store.listMessages()),
     };
+  }
+
+  async getTitle(viewer_user_id: string): Promise<GetTitleResult> {
+    const store = new ChatStore(this.ctx.storage);
+    const meta = store.getMeta();
+    if (meta === undefined) return { ok: false, reason: 'not_found' };
+    if (meta.owner_user_id !== viewer_user_id) return { ok: false, reason: 'not_owner' };
+
+    for (const message of store.listMessages()) {
+      if (message.role !== 'user') continue;
+      const parsed: unknown = JSON.parse(message.content_json);
+      if (!Array.isArray(parsed)) continue;
+      const title = titleFromContentBlocks(parsed);
+      if (title !== undefined) return { ok: true, title };
+    }
+
+    return { ok: true, title: null };
   }
 
   private resolveThinkingStrategy(att: WsAttachment): ThinkingStrategy {
@@ -279,7 +287,7 @@ export class ChatDO extends DurableObject<Env> {
 
     // Sync recency on chat_meta + user's chat index.
     store.updateLastMessageAt(now);
-    const title = titleFromUserContent(frame.content);
+    const title = titleFromContentBlocks(frame.content);
     await this.env.USER_DO.get(this.env.USER_DO.idFromName(user_id))
       .addChat(chat_id, {
         last_msg_at: now,
