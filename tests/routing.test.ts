@@ -188,6 +188,35 @@ describe('HTTP routing', () => {
     });
   });
 
+  it('GET /chat/history backfills missing titles from existing chat messages', async () => {
+    await seedChatHistory('route-title-backfill', 'u-title-backfill', [
+      { seq: 1, role: 'user', turn_id: 'turn-backfill', content: [{ type: 'text', text: 'Backfill this old chat title' }] },
+      { seq: 2, role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+    ]);
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('u-title-backfill'));
+    await stub.addChat('route-title-backfill', { last_msg_at: 2_000 });
+
+    const res = await SELF.fetch('http://x/chat/history?user_id=u-title-backfill');
+
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      conversations: Array<{ chat_id: string; title: string | null }>;
+    };
+    expect(body.conversations).toHaveLength(1);
+    expect(body.conversations[0]).toMatchObject({
+      chat_id: 'route-title-backfill',
+      title: 'Backfill this old chat title',
+    });
+    await expect(stub.listChats()).resolves.toEqual([
+      {
+        chat_id: 'route-title-backfill',
+        title: 'Backfill this old chat title',
+        last_msg_at: 2_000,
+        created_at: expect.any(Number) as number,
+      },
+    ]);
+  });
+
   it('GET /chat without user_id returns 400', async () => {
     const res = await SELF.fetch('http://x/chat?chat_id=c-1', {
       headers: { Upgrade: 'websocket' },
