@@ -19,7 +19,7 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { AILMENT_IDS, AILMENT_KEYWORDS } from "../../data/_authoring/ailment-vocab.js";
+import { AILMENT_IDS, AILMENT_KEYWORDS } from "./ailment-vocab.js";
 import {
   PATHS,
   discoverSupplementIds,

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { dispatchInternalTool, runTurn, type DispatchCtx } from '../../src/llm/tool_loop';
 import type { ToolUseBlock } from '../../src/llm/translator';
-import type { ServerFrame } from '../../src/wire/frames';
+import type { AgentActivityBlock, ServerFrame } from '../../src/wire/frames';
 
 function fakeStreamFromChunks(chunks: string[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -106,6 +106,47 @@ describe('dispatchInternalTool', () => {
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error).toMatch(/unknown.*tool/i);
+      }
+    });
+  });
+
+  it('records sanitized running and error activity for failing internal dispatch', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tool-loop-chat-activity-error'));
+    await runInDurableObject(stub, async (_instance, _ctx) => {
+      const activity: AgentActivityBlock[] = [];
+      const block: ToolUseBlock = { type: 'tool_use', id: 'tu-err', name: 'get_chat_state', input: { secret: 'do not leak' } };
+      const dispatchCtx: DispatchCtx = {
+        env,
+        storage: undefined as unknown as DurableObjectStorage,
+        user_id: 'u-err',
+        chat_id: 'tool-loop-chat-activity-error',
+        turn_id: 'turn-err',
+        iteration: 1,
+        recordActivity: (event) => activity.push(event),
+      };
+
+      const result = await dispatchInternalTool(block, dispatchCtx);
+
+      expect(result.ok).toBe(false);
+      expect(activity).toEqual([
+        {
+          type: 'agent_activity',
+          tool_use_id: 'tu-err',
+          name: 'get_chat_state',
+          label: 'Checking chat context',
+          status: 'running',
+        },
+        {
+          type: 'agent_activity',
+          tool_use_id: 'tu-err',
+          name: 'get_chat_state',
+          label: 'Checking chat context',
+          status: 'error',
+        },
+      ]);
+      expect(JSON.stringify(activity)).not.toContain('secret');
+      if (!result.ok) {
+        expect(JSON.stringify(activity)).not.toContain(result.error);
       }
     });
   });
@@ -368,6 +409,8 @@ describe('runTurn — iteration body', () => {
       const { 1: server } = new WebSocketPair();
       ctx.acceptWebSocket(server);
       server.serializeAttachment({ user_id: 'u2', chat_id: 'iter-internal' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
 
       await runTurn(ctx, env, 't-int', 'u2', 'iter-internal', 'turn');
 
@@ -379,6 +422,50 @@ describe('runTurn — iteration body', () => {
       expect(rows[1]!['role']).toBe('assistant');
       expect(rows[2]!['role']).toBe('user');
       expect(rows[3]!['role']).toBe('assistant');
+      const activityFrames = frames.filter((frame) => frame.type === 'agent_activity');
+      expect(activityFrames).toEqual([
+        {
+          type: 'agent_activity',
+          seq: 2,
+          block: {
+            type: 'agent_activity',
+            tool_use_id: 'tu1',
+            name: 'get_chat_state',
+            label: 'Checking chat context',
+            status: 'running',
+          },
+        },
+        {
+          type: 'agent_activity',
+          seq: 2,
+          block: {
+            type: 'agent_activity',
+            tool_use_id: 'tu1',
+            name: 'get_chat_state',
+            label: 'Checking chat context',
+            status: 'complete',
+          },
+        },
+      ]);
+      const firstAssistantBlocks = JSON.parse(String(rows[1]!['content_json'])) as Array<Record<string, unknown>>;
+      expect(firstAssistantBlocks.filter((block) => block['type'] === 'agent_activity')).toEqual([
+        {
+          type: 'agent_activity',
+          tool_use_id: 'tu1',
+          name: 'get_chat_state',
+          label: 'Checking chat context',
+          status: 'running',
+        },
+        {
+          type: 'agent_activity',
+          tool_use_id: 'tu1',
+          name: 'get_chat_state',
+          label: 'Checking chat context',
+          status: 'complete',
+        },
+      ]);
+      expect(JSON.stringify(activityFrames)).not.toContain('input');
+      expect(JSON.stringify(activityFrames)).not.toContain('result');
 
       aiSpy.mockRestore();
     });

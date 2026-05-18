@@ -21,6 +21,14 @@ function hasFlag(name: string): boolean {
   return process.argv.includes(name);
 }
 
+function getFlagValue(name: string): string | undefined {
+  const prefix = `${name}=`;
+  for (const arg of process.argv) {
+    if (arg.startsWith(prefix)) return arg.slice(prefix.length);
+  }
+  return undefined;
+}
+
 function readMarkdownDir(dir: string): RagSourceFile[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
@@ -52,17 +60,23 @@ async function uploadArtifact(url: string, artifact: ReturnType<typeof buildRagU
 
 async function main(): Promise<void> {
   const artifacts = buildRagUploadArtifacts({
-    ailments: readMarkdownDir(join(REPO_ROOT, "data", "ailments")),
+    ailments: readMarkdownDir(join(REALDOSE_ROOT, "data", "ailments")),
     categoryResearch: readMarkdownDir(join(REALDOSE_ROOT, "data", "category-research")),
     rubrics: readMarkdownDir(join(REALDOSE_ROOT, "data", "rubrics")),
-    safety: readMarkdownDir(join(REPO_ROOT, "data", "safety")),
+    safety: readMarkdownDir(join(REALDOSE_ROOT, "data", "safety")),
   });
 
   const upload = hasFlag("--upload");
   const uploadUrl = process.env.RAG_UPLOAD_URL;
+  const onlyCsv = getFlagValue("--only");
+  const onlyTokens = onlyCsv ? onlyCsv.split(",").map((s) => s.trim()).filter((s) => s.length > 0) : null;
 
-  console.log(`built ${artifacts.length} RAG upload artifacts`);
-  for (const artifact of artifacts) {
+  const filtered = onlyTokens
+    ? artifacts.filter((a) => onlyTokens.some((t) => a.key.includes(t)))
+    : artifacts;
+
+  console.log(`built ${artifacts.length} artifacts; uploading ${filtered.length}${onlyTokens ? ` (filter: ${onlyTokens.join(",")})` : ""}`);
+  for (const artifact of filtered) {
     console.log(`${artifact.index}\t${artifact.key}\t${artifact.content.length} bytes`);
   }
 
@@ -71,7 +85,7 @@ async function main(): Promise<void> {
     throw new Error("RAG_UPLOAD_URL is required with --upload");
   }
 
-  for (const artifact of artifacts) {
+  for (const artifact of filtered) {
     await uploadArtifact(uploadUrl, artifact);
   }
 }
