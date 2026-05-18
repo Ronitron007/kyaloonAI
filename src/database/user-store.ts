@@ -16,6 +16,11 @@ export interface AddChatInput {
   now: number;
 }
 
+function normalizeStoredTitle(title: string | undefined): string | null {
+  const normalized = title?.replace(/\s+/g, ' ').trim();
+  return normalized === undefined || normalized.length === 0 ? null : normalized;
+}
+
 export class UserStore {
   private readonly db: DurableDb;
 
@@ -49,17 +54,21 @@ export class UserStore {
   }
 
   addChat(chat_id: string, input: AddChatInput): void {
+    const title = normalizeStoredTitle(input.title);
     this.db
       .insert(userChats)
       .values({
         chat_id,
-        title: input.title ?? null,
+        title,
         last_msg_at: input.last_msg_at ?? input.now,
         created_at: input.now,
       })
       .onConflictDoUpdate({
         target: userChats.chat_id,
-        set: { last_msg_at: sql<number>`excluded.last_msg_at` },
+        set: {
+          title: sql<string | null>`COALESCE(NULLIF(${userChats.title}, ''), excluded.title)`,
+          last_msg_at: sql<number>`excluded.last_msg_at`,
+        },
       })
       .run();
   }
