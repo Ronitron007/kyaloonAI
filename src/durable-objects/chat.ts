@@ -14,6 +14,8 @@ interface WsAttachment {
   thinking_strategy?: ThinkingStrategy;
 }
 
+const CHAT_TITLE_MAX_CHARS = 80;
+
 export interface ChatHistoryMessage {
   role: 'user' | 'assistant';
   seq: number;
@@ -31,6 +33,20 @@ function parseThinkingStrategy(value: string | null): ThinkingStrategy | undefin
   return value === 'none' || value === 'last' || value === 'turn' || value === 'all'
     ? value
     : undefined;
+}
+
+function titleFromUserContent(content: ContentBlock[]): string | undefined {
+  const normalized = content
+    .filter((block): block is Extract<ContentBlock, { type: 'text' }> => block.type === 'text')
+    .map((block) => block.text)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (normalized.length === 0) return undefined;
+  if (normalized.length <= CHAT_TITLE_MAX_CHARS) return normalized;
+
+  return `${normalized.slice(0, CHAT_TITLE_MAX_CHARS - 3).trimEnd()}...`;
 }
 
 export class ChatDO extends DurableObject<Env> {
@@ -263,8 +279,12 @@ export class ChatDO extends DurableObject<Env> {
 
     // Sync recency on chat_meta + user's chat index.
     store.updateLastMessageAt(now);
+    const title = titleFromUserContent(frame.content);
     await this.env.USER_DO.get(this.env.USER_DO.idFromName(user_id))
-      .addChat(chat_id, { last_msg_at: now });
+      .addChat(chat_id, {
+        last_msg_at: now,
+        ...(title !== undefined ? { title } : {}),
+      });
 
     // Broadcast block_end to ALL attached WSes including sender. One per content block.
     for (const block of frame.content) {
