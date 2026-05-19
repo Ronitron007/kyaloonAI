@@ -50,3 +50,50 @@ export function transformCategories(raw: readonly RawCategory[]): Category[] {
 
     return out;
 }
+
+function tsString(s: string): string {
+    return `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
+function tsStringArray(arr: readonly string[]): string {
+    return `[${arr.map(tsString).join(', ')}]`;
+}
+
+function renderCategoryEntry(c: Category): string {
+    return `    { slug: ${tsString(c.slug)}, display_name: ${tsString(c.display_name)}, is_combo: ${c.is_combo}, parent_slugs: ${tsStringArray(c.parent_slugs)} },`;
+}
+
+export function renderCategoriesFile(categories: readonly Category[]): string {
+    const header =
+`// THIS FILE IS GENERATED. Do not edit by hand.
+// Regenerate: pnpm gen:categories
+// Source: Supabase \`categories\` table.
+
+export interface Category {
+    slug: string;
+    display_name: string;
+    is_combo: boolean;
+    parent_slugs: readonly string[];
+}
+
+`;
+
+    const arrayBlock = categories.length === 0
+        ? `export const CATEGORIES: readonly Category[] = [] as const;\n`
+        : `export const CATEGORIES: readonly Category[] = [\n${categories.map(renderCategoryEntry).join('\n')}\n] as const;\n`;
+
+    const derived =
+`
+export const CATEGORY_SLUGS = CATEGORIES.map((c) => c.slug);
+export type KyaloonCategory = (typeof CATEGORIES)[number]['slug'];
+
+export const CATEGORY_DISPLAY_LIST = CATEGORIES.filter((c) => !c.is_combo)
+    .map((c) => c.display_name)
+    .join(', ');
+export const CATEGORY_COMBO_LIST = CATEGORIES.filter((c) => c.is_combo)
+    .map((c) => c.display_name)
+    .join(', ');
+`;
+
+    return header + arrayBlock + derived;
+}
