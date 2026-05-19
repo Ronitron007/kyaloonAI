@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "wrangler dev --local",
     "deploy": "wrangler deploy",
+    "predeploy": "pnpm gen:categories",
+    "gen:categories": "tsx scripts/gen-categories.ts",
+    "gen:categories:check": "tsx scripts/gen-categories.ts --check",
     "types": "wrangler types",
     "test": "vitest run",
     "test:watch": "vitest",
