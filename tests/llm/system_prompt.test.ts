@@ -29,8 +29,9 @@ describe('system prompt port', () => {
   it('contains current tool-use and memory rules', () => {
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/Product data tools come BEFORE display tools/);
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/show_multiple_choice_questions is shape 08 ONLY/);
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/recommend_categories_from_goals/);
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/agent_inferred/);
+    expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/Call get_user_profile early/);
+    expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/context tools/);
     expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/ONE ACTION PER TURN/);
   });
 

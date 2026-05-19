@@ -427,7 +427,13 @@ function stripCapabilityMetadata(definition: CapabilityDefinition): ToolSpec {
   };
 }
 
-export const TOOL_SPECS: ToolSpec[] = CAPABILITY_DEFINITIONS.map(stripCapabilityMetadata);
+function isModelVisibleTool(definition: CapabilityDefinition): boolean {
+  return definition.kind !== 'context_read';
+}
+
+export const TOOL_SPECS: ToolSpec[] = CAPABILITY_DEFINITIONS
+  .filter(isModelVisibleTool)
+  .map(stripCapabilityMetadata);
 
 export const INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set(
   CAPABILITY_DEFINITIONS

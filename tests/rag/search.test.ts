@@ -6,7 +6,7 @@ import {
 } from '../../src/rag/search';
 
 describe('searchKB', () => {
-  it('uses Cloudflare-native hybrid retrieval, rewrite, reranking, and context expansion', async () => {
+  it('uses Cloudflare-native hybrid retrieval without LLM-backed rewrite or reranking by default', async () => {
     const search = vi.fn(async (_request: AiSearchSearchRequest) => ({
       search_query: 'melatonin sleep onset',
       chunks: [
@@ -46,8 +46,8 @@ describe('searchKB', () => {
           context_expansion: 1,
           return_on_failure: true,
         },
-        query_rewrite: { enabled: true },
-        reranking: { enabled: true, match_threshold: 0.35 },
+        query_rewrite: { enabled: false },
+        reranking: { enabled: false, match_threshold: 0.35 },
       },
     });
     expect(result.chunks).toEqual([

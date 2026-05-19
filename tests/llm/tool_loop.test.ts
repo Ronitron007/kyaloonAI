@@ -471,6 +471,92 @@ describe('runTurn — iteration body', () => {
     });
   });
 
+  it('loads the user profile once per turn and reuses it across iterations', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-profile-once'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-profile-once', 'u-profile-once', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      const getProfile = vi.fn(async () => ({
+        ok: true as const,
+        profile: {
+          id: 1,
+          user_id: 'u-profile-once',
+          data_json: '{"goals":["sleep"]}',
+          pending_json: '{}',
+          last_updated_at: now,
+          last_updated_by: null,
+        },
+      }));
+      const testEnv = {
+        ...env,
+        USER_DO: {
+          idFromName: vi.fn((name: string) => name),
+          get: vi.fn(() => ({
+            getProfile,
+            updateProfile: vi.fn(),
+          })),
+        },
+      } as unknown as Env;
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't-profile-once')`,
+        JSON.stringify([{ type: 'text', text: 'check state' }]),
+        now,
+      );
+
+      let callCount = 0;
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          return fakeStreamFromChunks([
+            JSON.stringify({
+              choices: [{
+                delta: {
+                  role: 'assistant',
+                  content: null,
+                  reasoning_content: null,
+                  tool_calls: [{
+                    id: 'tu-profile-once',
+                    type: 'function',
+                    index: 0,
+                    function: { name: 'get_chat_state', arguments: '{}' },
+                  }],
+                },
+                finish_reason: 'tool_calls',
+                index: 0,
+              }],
+            }),
+          ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+        }
+        return fakeStreamFromChunks([
+          JSON.stringify({
+            choices: [{
+              delta: { role: 'assistant', content: 'state read', reasoning_content: null },
+              finish_reason: 'stop',
+              index: 0,
+            }],
+          }),
+        ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u-profile-once', chat_id: 'iter-profile-once' });
+
+      await runTurn(ctx, testEnv, 't-profile-once', 'u-profile-once', 'iter-profile-once', 'turn');
+
+      expect(aiSpy).toHaveBeenCalledTimes(2);
+      expect(getProfile).toHaveBeenCalledTimes(1);
+
+      aiSpy.mockRestore();
+    });
+  });
+
   it('proxy data tool emits tool_use and waits for proxy tool_result', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-proxy-data'));
     await runInDurableObject(stub, async (_instance, ctx) => {
