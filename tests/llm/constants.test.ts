@@ -5,11 +5,10 @@ import {
 } from '../../src/llm/constants';
 
 describe('constants port', () => {
-  it('KYALOON_CATEGORIES matches the RealDose proxy category slugs', () => {
-    expect(KYALOON_CATEGORIES).toEqual([
-      'ashwagandha','collagen','creatine','magnesium','melatonin','omega-3',
-      'prebiotics','prebiotics+probiotics','shilajit','vitamin-b-complex','whey-protein','yeast-protein',
-    ]);
+  it('KYALOON_CATEGORIES is re-exported from categories.gen.ts and non-empty', async () => {
+    const gen = await import('../../src/llm/categories.gen');
+    expect(KYALOON_CATEGORIES).toBe(gen.CATEGORY_SLUGS);
+    expect(KYALOON_CATEGORIES.length).toBeGreaterThan(0);
   });
 
   it('PRODUCT_SORT_KEYS matches the RealDose proxy sort keys', () => {
