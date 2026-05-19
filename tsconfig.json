@@ -6,7 +6,8 @@
     "lib": ["ES2022"],
     // wrangler types now generates self-contained runtime types into worker-configuration.d.ts.
     // We only need the vitest-pool-workers ambient types here.
-    "types": ["@cloudflare/vitest-pool-workers/types"],
+    // @types/node is needed for scripts/gen-categories.ts (imported by tests/codegen).
+    "types": ["@cloudflare/vitest-pool-workers/types", "node"],
     "strict": true,
     "noImplicitAny": true,
     "noUncheckedIndexedAccess": true,
