@@ -16,7 +16,10 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.15.2",
+    "@supabase/supabase-js": "^2.106.0",
+    "dotenv": "^17.4.2",
     "drizzle-kit": "^0.31.10",
+    "tsx": "^4.22.3",
     "typescript": "^6.0.3",
     "vitest": "^4.1.5",
     "wrangler": "^4.87.0"
