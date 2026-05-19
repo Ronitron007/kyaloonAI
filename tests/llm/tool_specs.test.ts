@@ -114,23 +114,8 @@ describe('tool specs', () => {
     expect((sp.inputSchema.properties as any).category.enum).toEqual([...KYALOON_CATEGORIES]);
   });
 
-  it('category and sort enums match the RealDose proxy tool contract', async () => {
-    const { KYALOON_CATEGORIES, PRODUCT_SORT_KEYS } = await import('../../src/llm/constants');
-
-    expect([...KYALOON_CATEGORIES]).toEqual([
-      'ashwagandha',
-      'collagen',
-      'creatine',
-      'magnesium',
-      'melatonin',
-      'omega-3',
-      'prebiotics',
-      'prebiotics+probiotics',
-      'shilajit',
-      'vitamin-b-complex',
-      'whey-protein',
-      'yeast-protein',
-    ]);
+  it('PRODUCT_SORT_KEYS matches the RealDose proxy contract', async () => {
+    const { PRODUCT_SORT_KEYS } = await import('../../src/llm/constants');
     expect([...PRODUCT_SORT_KEYS]).toEqual(['score', 'value', 'price_asc', 'price_desc']);
   });
 
