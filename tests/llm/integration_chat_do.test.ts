@@ -541,7 +541,9 @@ describe('Resume replay matches persisted turn frames', () => {
         content: [{ type: 'text', text: 'ping' }],
       }));
 
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      // Deterministic: fire the scheduled turn-run alarm. A fixed setTimeout here
+      // raced under slow CI ("SQLite alarm overdue, running despite AlarmManager mismatch").
+      await instance.alarm();
 
       const asstRow = ctx.storage.sql.exec(
         "SELECT seq, content_json FROM messages WHERE role='assistant' ORDER BY seq DESC LIMIT 1",
