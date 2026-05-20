@@ -194,8 +194,7 @@ Create `wrangler.jsonc`:
 
   "vars": {
     "AI_GATEWAY_ID": "kyaloon-prod",
-    "AI_SEARCH_FACTS": "supplement-facts",
-    "AI_SEARCH_SAFETY": "supplement-safety"
+    "AI_SEARCH_INDEX": "supplement-rag"
   }
 }
 ```

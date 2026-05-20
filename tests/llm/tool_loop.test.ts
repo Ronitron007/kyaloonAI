@@ -151,10 +151,10 @@ describe('dispatchInternalTool', () => {
     });
   });
 
-  it('routes lookup_supplement_facts to the facts AI Search binding', async () => {
+  it('routes lookup_supplement_facts to the shared AI Search binding', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tool-loop-chat-4'));
     await runInDurableObject(stub, async (_instance, ctx) => {
-      const factsSearch = vi.fn(async () => ({
+      const search = vi.fn(async () => ({
         search_query: 'Supplement: melatonin\nAilment: sleep\nis melatonin useful for sleep onset?',
         chunks: [
           {
@@ -173,11 +173,11 @@ describe('dispatchInternalTool', () => {
         name: 'lookup_supplement_facts',
         input: { query: 'is melatonin useful for sleep onset?', supplement: 'melatonin', ailment: 'sleep' },
       };
-	    const dispatchCtx: DispatchCtx = {
-	      env: {
-	        ...env,
-	        AI_SEARCH_FACTS_BINDING: { search: factsSearch },
-	      } as unknown as Env,
+      const dispatchCtx: DispatchCtx = {
+        env: {
+          ...env,
+          AI_SEARCH_BINDING: { search },
+        } as unknown as Env,
         storage: ctx.storage,
         user_id: 'u4',
         chat_id: 'tool-loop-chat-4',
@@ -189,7 +189,7 @@ describe('dispatchInternalTool', () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(factsSearch).toHaveBeenCalledTimes(1);
+        expect(search).toHaveBeenCalledTimes(1);
         expect(result.result).toMatchObject({
           answer_brief: 'Melatonin reduces sleep onset latency modestly in meta-analyses.',
           key_points: ['Melatonin reduces sleep onset latency modestly in meta-analyses.'],
@@ -205,10 +205,10 @@ describe('dispatchInternalTool', () => {
     });
   });
 
-  it('routes lookup_safety to the safety AI Search binding with severity extraction', async () => {
+  it('routes lookup_safety to the shared AI Search binding with severity extraction', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tool-loop-chat-5'));
     await runInDurableObject(stub, async (_instance, ctx) => {
-      const safetySearch = vi.fn(async () => ({
+      const search = vi.fn(async () => ({
         search_query: 'Supplement: melatonin\nCondition hints: mental_health_medication\nI take fluvoxamine',
         chunks: [
           {
@@ -227,11 +227,11 @@ describe('dispatchInternalTool', () => {
         name: 'lookup_safety',
         input: { supplement: 'melatonin', user_context: 'I take fluvoxamine' },
       };
-	    const dispatchCtx: DispatchCtx = {
-	      env: {
-	        ...env,
-	        AI_SEARCH_SAFETY_BINDING: { search: safetySearch },
-	      } as unknown as Env,
+      const dispatchCtx: DispatchCtx = {
+        env: {
+          ...env,
+          AI_SEARCH_BINDING: { search },
+        } as unknown as Env,
         storage: ctx.storage,
         user_id: 'u5',
         chat_id: 'tool-loop-chat-5',
@@ -243,7 +243,7 @@ describe('dispatchInternalTool', () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(safetySearch).toHaveBeenCalledTimes(1);
+        expect(search).toHaveBeenCalledTimes(1);
         expect(result.result).toMatchObject({
           answer_brief: '- **Severity:** high\n- **Rationale:** Fluvoxamine can increase melatonin exposure dramatically.',
           safety_flags: [
@@ -466,6 +466,92 @@ describe('runTurn — iteration body', () => {
       ]);
       expect(JSON.stringify(activityFrames)).not.toContain('input');
       expect(JSON.stringify(activityFrames)).not.toContain('result');
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('loads the user profile once per turn and reuses it across iterations', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-profile-once'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-profile-once', 'u-profile-once', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      const getProfile = vi.fn(async () => ({
+        ok: true as const,
+        profile: {
+          id: 1,
+          user_id: 'u-profile-once',
+          data_json: '{"goals":["sleep"]}',
+          pending_json: '{}',
+          last_updated_at: now,
+          last_updated_by: null,
+        },
+      }));
+      const testEnv = {
+        ...env,
+        USER_DO: {
+          idFromName: vi.fn((name: string) => name),
+          get: vi.fn(() => ({
+            getProfile,
+            updateProfile: vi.fn(),
+          })),
+        },
+      } as unknown as Env;
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't-profile-once')`,
+        JSON.stringify([{ type: 'text', text: 'check state' }]),
+        now,
+      );
+
+      let callCount = 0;
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          return fakeStreamFromChunks([
+            JSON.stringify({
+              choices: [{
+                delta: {
+                  role: 'assistant',
+                  content: null,
+                  reasoning_content: null,
+                  tool_calls: [{
+                    id: 'tu-profile-once',
+                    type: 'function',
+                    index: 0,
+                    function: { name: 'get_chat_state', arguments: '{}' },
+                  }],
+                },
+                finish_reason: 'tool_calls',
+                index: 0,
+              }],
+            }),
+          ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+        }
+        return fakeStreamFromChunks([
+          JSON.stringify({
+            choices: [{
+              delta: { role: 'assistant', content: 'state read', reasoning_content: null },
+              finish_reason: 'stop',
+              index: 0,
+            }],
+          }),
+        ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u-profile-once', chat_id: 'iter-profile-once' });
+
+      await runTurn(ctx, testEnv, 't-profile-once', 'u-profile-once', 'iter-profile-once', 'turn');
+
+      expect(aiSpy).toHaveBeenCalledTimes(2);
+      expect(getProfile).toHaveBeenCalledTimes(1);
 
       aiSpy.mockRestore();
     });

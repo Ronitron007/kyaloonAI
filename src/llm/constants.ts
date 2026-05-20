@@ -1,11 +1,13 @@
-// Verbatim port of utils/constants.py (Lambda).
-// Source-of-truth for tool-spec enums. Keep alphabetically + insertion-ordered to match Python.
+// Source-of-truth for tool-spec enums.
+// Category slugs come from src/llm/categories.gen.ts (generated from Supabase).
+// All other consts here are hand-edited; keep alphabetically + insertion-ordered to match the original Python port.
 
-export const KYALOON_CATEGORIES = [
-  'ashwagandha', 'collagen', 'creatine', 'magnesium', 'melatonin', 'omega-3',
-  'prebiotics', 'prebiotics+probiotics', 'shilajit', 'vitamin-b-complex', 'whey-protein', 'yeast-protein',
-] as const;
-export type KyaloonCategory = typeof KYALOON_CATEGORIES[number];
+export {
+    CATEGORY_SLUGS as KYALOON_CATEGORIES,
+    CATEGORIES,
+    type Category,
+    type KyaloonCategory,
+} from './categories.gen';
 
 export const PRODUCT_SORT_KEYS = ['score', 'value', 'price_asc', 'price_desc'] as const;
 export type ProductSortKey = typeof PRODUCT_SORT_KEYS[number];

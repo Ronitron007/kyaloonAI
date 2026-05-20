@@ -12,12 +12,14 @@ import {
 } from '../../src/llm/tool_specs';
 
 describe('tool specs', () => {
-  it('total count is 14 with deferred category recommendation hidden in V1', () => {
-    expect(TOOL_SPECS).toHaveLength(14);
+  it('exposes only actionable tools to the model', () => {
+    expect(TOOL_SPECS).toHaveLength(12);
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('recommend_categories_from_goals');
+    expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_chat_state');
+    expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_user_profile');
   });
 
-  it('INTERNAL_TOOL_NAMES has 6 entries (chat_state×2 + user_profile×2 + RAG lookup×2)', () => {
+  it('INTERNAL_TOOL_NAMES retains dispatch compatibility for context reads', () => {
     expect(INTERNAL_TOOL_NAMES).toEqual(new Set([
       'get_chat_state', 'update_chat_state',
       'get_user_profile', 'update_user_profile',
@@ -35,8 +37,11 @@ describe('tool specs', () => {
 
   it('INTERNAL + FRONTEND partition the full set', () => {
     const all = new Set(TOOL_SPECS.map(s => s.name));
-    expect(all.size).toBe(14);
-    for (const n of INTERNAL_TOOL_NAMES) expect(all.has(n)).toBe(true);
+    expect(all.size).toBe(12);
+    for (const n of INTERNAL_TOOL_NAMES) {
+      if (n.startsWith('get_')) continue;
+      expect(all.has(n)).toBe(true);
+    }
     for (const n of FRONTEND_TOOL_NAMES) expect(all.has(n)).toBe(true);
   });
 
@@ -47,7 +52,7 @@ describe('tool specs', () => {
         name: definition.name,
         description: definition.description,
         inputSchema: definition.inputSchema,
-      })),
+      })).filter((definition) => !['get_chat_state', 'get_user_profile'].includes(definition.name)),
     );
   });
 
@@ -109,23 +114,8 @@ describe('tool specs', () => {
     expect((sp.inputSchema.properties as any).category.enum).toEqual([...KYALOON_CATEGORIES]);
   });
 
-  it('category and sort enums match the RealDose proxy tool contract', async () => {
-    const { KYALOON_CATEGORIES, PRODUCT_SORT_KEYS } = await import('../../src/llm/constants');
-
-    expect([...KYALOON_CATEGORIES]).toEqual([
-      'ashwagandha',
-      'collagen',
-      'creatine',
-      'magnesium',
-      'melatonin',
-      'omega-3',
-      'prebiotics',
-      'prebiotics+probiotics',
-      'shilajit',
-      'vitamin-b-complex',
-      'whey-protein',
-      'yeast-protein',
-    ]);
+  it('PRODUCT_SORT_KEYS matches the RealDose proxy contract', async () => {
+    const { PRODUCT_SORT_KEYS } = await import('../../src/llm/constants');
     expect([...PRODUCT_SORT_KEYS]).toEqual(['score', 'value', 'price_asc', 'price_desc']);
   });
 

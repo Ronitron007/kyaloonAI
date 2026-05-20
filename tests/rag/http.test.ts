@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { handleRagQuery, handleRagUpload } from '../../src/rag/http';
 
 function fakeSearchEnv() {
-  const factsSearch = vi.fn(async (_request: AiSearchSearchRequest) => ({
+  const search = vi.fn(async (_request: AiSearchSearchRequest) => ({
     search_query: 'melatonin',
     chunks: [
       {
@@ -22,23 +22,19 @@ function fakeSearchEnv() {
 
   return {
     env: {
-      AI_SEARCH_FACTS_BINDING: {
-        search: factsSearch,
+      AI_SEARCH_BINDING: {
+        search,
         items: { upload },
       },
-      AI_SEARCH_SAFETY_BINDING: {
-        search: vi.fn(async () => ({ search_query: 'x', chunks: [] })),
-        items: { upload: vi.fn() },
-      },
     } as unknown as Env,
-    factsSearch,
+    search,
     upload,
   };
 }
 
 describe('handleRagQuery', () => {
-  it('queries the selected AI Search index and returns normalized chunks', async () => {
-    const { env, factsSearch } = fakeSearchEnv();
+  it('queries the shared AI Search binding and returns normalized chunks', async () => {
+    const { env, search } = fakeSearchEnv();
 
     const res = await handleRagQuery(
       new Request('http://x/rag/query?index=facts&q=melatonin&topK=3'),
@@ -46,8 +42,8 @@ describe('handleRagQuery', () => {
     );
 
     expect(res.status).toBe(200);
-    expect(factsSearch).toHaveBeenCalledTimes(1);
-    const searchRequest = factsSearch.mock.calls[0]![0];
+    expect(search).toHaveBeenCalledTimes(1);
+    const searchRequest = search.mock.calls[0]![0];
     expect(searchRequest.ai_search_options?.retrieval?.max_num_results).toBe(3);
     await expect(res.json()).resolves.toMatchObject({
       search_query: 'melatonin',
@@ -61,6 +57,20 @@ describe('handleRagQuery', () => {
     });
   });
 
+  it('keeps safety as a retrieval mode on the shared AI Search binding', async () => {
+    const { env, search } = fakeSearchEnv();
+
+    const res = await handleRagQuery(
+      new Request('http://x/rag/query?index=safety&q=melatonin%20fluvoxamine'),
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    expect(search).toHaveBeenCalledTimes(1);
+    const searchRequest = search.mock.calls[0]![0];
+    expect(searchRequest.ai_search_options?.retrieval?.match_threshold).toBe(0.20);
+  });
+
   it('rejects missing q', async () => {
     const { env } = fakeSearchEnv();
 
@@ -72,7 +82,7 @@ describe('handleRagQuery', () => {
 });
 
 describe('handleRagUpload', () => {
-  it('uploads JSON artifacts with source metadata', async () => {
+  it('uploads JSON artifacts to the shared AI Search binding with source metadata', async () => {
     const { env, upload } = fakeSearchEnv();
 
     const res = await handleRagUpload(
@@ -105,5 +115,29 @@ describe('handleRagUpload', () => {
       key: 'facts/ailments/sleep.md',
       status: 'queued',
     });
+  });
+
+  it('accepts safety artifacts on the shared AI Search binding', async () => {
+    const { env, upload } = fakeSearchEnv();
+
+    const res = await handleRagUpload(
+      new Request('http://x/rag/upload', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          index: 'safety',
+          key: 'safety/melatonin.md',
+          content: '# Melatonin Safety',
+        }),
+      }),
+      env,
+    );
+
+    expect(res.status).toBe(202);
+    expect(upload).toHaveBeenCalledWith(
+      'safety/melatonin.md',
+      '# Melatonin Safety',
+      { metadata: {} },
+    );
   });
 });

@@ -117,6 +117,10 @@ function parseJsonObject(text: string): Record<string, unknown> {
     return {};
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function isInternalToolUse(block: ContentBlock): block is ToolUseBlock {
     return block.type === 'tool_use' && isInternalTool(block.name);
 }
@@ -148,6 +152,13 @@ async function runIterationLoop(
     thinkingStrategy: ThinkingStrategy,
 ): Promise<RunTurnOutcome> {
     const store = new ChatStore(ctx.storage);
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName(user_id));
+    let profile = EMPTY_PROFILE;
+    try {
+        profile = await getUserProfile(userStub, user_id);
+    } catch {
+        profile = EMPTY_PROFILE;
+    }
 
     for (let iteration = 1; iteration <= ITERATION_CAP; iteration++) {
         const history = store.listMessages();
@@ -156,14 +167,6 @@ async function runIterationLoop(
             ...EMPTY_CHAT_STATE,
             ...parseJsonObject(store.getStateJson() ?? '{}'),
         };
-
-        const userStub = env.USER_DO.get(env.USER_DO.idFromName(user_id));
-        let profile = EMPTY_PROFILE;
-        try {
-            profile = await getUserProfile(userStub, user_id);
-        } catch {
-            profile = EMPTY_PROFILE;
-        }
 
         const openaiMessages = toOpenAI({
             history,
@@ -267,6 +270,14 @@ async function runIterationLoop(
                 }),
             ),
         );
+
+        for (let i = 0; i < dispatchResults.length; i++) {
+            const result = dispatchResults[i]!;
+            const toolUse = internalUses[i]!;
+            if (toolUse.name === 'update_user_profile' && result.ok && isRecord(result.result)) {
+                profile = result.result;
+            }
+        }
 
         const toolResultBlocks: ContentBlock[] = dispatchResults.map((result) => {
             if (result.ok) {

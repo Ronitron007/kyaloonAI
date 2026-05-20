@@ -94,8 +94,8 @@ export async function searchKB(
         context_expansion: options.contextExpansion,
         return_on_failure: true,
       },
-      query_rewrite: { enabled: true },
-      reranking: { enabled: true, match_threshold: options.matchThreshold },
+      query_rewrite: { enabled: false },
+      reranking: { enabled: false, match_threshold: options.matchThreshold },
     },
   });
 
