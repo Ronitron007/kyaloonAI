@@ -13,6 +13,7 @@ export const CATEGORIES: readonly Category[] = [
     { slug: 'ashwagandha', display_name: 'Ashwagandha', is_combo: false, parent_slugs: [] },
     { slug: 'collagen', display_name: 'Collagen', is_combo: false, parent_slugs: [] },
     { slug: 'creatine', display_name: 'Creatine', is_combo: false, parent_slugs: [] },
+    { slug: 'l-theanine', display_name: 'L-Theanine', is_combo: false, parent_slugs: [] },
     { slug: 'magnesium', display_name: 'Magnesium', is_combo: false, parent_slugs: [] },
     { slug: 'melatonin', display_name: 'Melatonin', is_combo: false, parent_slugs: [] },
     { slug: 'omega-3', display_name: 'Omega 3', is_combo: false, parent_slugs: [] },
@@ -22,7 +23,9 @@ export const CATEGORIES: readonly Category[] = [
     { slug: 'vitamin-b-complex', display_name: 'Vitamin B Complex', is_combo: false, parent_slugs: [] },
     { slug: 'whey-protein', display_name: 'Whey Protein', is_combo: false, parent_slugs: [] },
     { slug: 'yeast-protein', display_name: 'Yeast Protein', is_combo: false, parent_slugs: [] },
-    { slug: 'prebiotics+probiotics', display_name: 'Prebiotics + Probiotics', is_combo: true, parent_slugs: ['prebiotics', 'probiotics'] },
+    { slug: 'creatine+whey-protein', display_name: 'Whey Protein + Creatine Blends', is_combo: true, parent_slugs: ['creatine', 'whey-protein'] },
+    { slug: 'l-theanine+vitamin-b-complex', display_name: 'L-Theanine + Vitamin B Complex', is_combo: true, parent_slugs: ['l-theanine', 'vitamin-b-complex'] },
+    { slug: 'prebiotics+probiotics', display_name: 'Prebiotic + Probiotic (Synbiotic) Blends', is_combo: true, parent_slugs: ['prebiotics', 'probiotics'] },
 ] as const;
 
 export const CATEGORY_SLUGS = CATEGORIES.map((c) => c.slug);
