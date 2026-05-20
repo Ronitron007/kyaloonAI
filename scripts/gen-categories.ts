@@ -4,7 +4,7 @@
 //   pnpm gen:categories             # write src/llm/categories.gen.ts
 //   pnpm gen:categories --check     # exit 1 if regenerating would change the file
 //
-// Env (write/check modes): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+// Env (write/check modes): SUPABASE_URL, SUPABASE_API_KEY (use a publishable key — sb_publishable_...)
 
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -107,9 +107,9 @@ export const CATEGORY_COMBO_LIST = CATEGORIES.filter((c) => c.is_combo)
 
 async function fetchCategoriesFromSupabase(): Promise<RawCategory[]> {
     const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const key = process.env.SUPABASE_API_KEY;
     if (!url) throw new Error('SUPABASE_URL is required');
-    if (!key) throw new Error('SUPABASE_SERVICE_ROLE_KEY is required');
+    if (!key) throw new Error('SUPABASE_API_KEY is required');
 
     const supabase = createClient(url, key, { auth: { persistSession: false } });
     const { data, error } = await supabase
