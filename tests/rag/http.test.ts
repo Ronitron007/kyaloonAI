@@ -37,7 +37,7 @@ describe('handleRagQuery', () => {
     const { env, search } = fakeSearchEnv();
 
     const res = await handleRagQuery(
-      new Request('http://x/rag/query?index=facts&q=melatonin&topK=3'),
+      new Request('http://x/rag/query?index=facts&q=melatonin&supplement=melatonin&topK=3'),
       env,
     );
 
@@ -45,8 +45,21 @@ describe('handleRagQuery', () => {
     expect(search).toHaveBeenCalledTimes(1);
     const searchRequest = search.mock.calls[0]![0];
     expect(searchRequest.ai_search_options?.retrieval?.max_num_results).toBe(3);
+    expect(searchRequest.ai_search_options?.retrieval?.filters).toMatchObject({
+      folder: { $gte: 'facts/', $lt: 'facts0' },
+      source_file_name: {
+        $in: ['melatonin-research.md', 'melatonin-evaluation-rubric-v2.md'],
+      },
+    });
     await expect(res.json()).resolves.toMatchObject({
       search_query: 'melatonin',
+      metrics: {
+        chunk_count: 1,
+        retrieval_type: 'hybrid',
+        max_num_results: 3,
+        context_expansion: 1,
+        filters_enabled: true,
+      },
       chunks: [
         {
           id: 'c1',
@@ -61,7 +74,7 @@ describe('handleRagQuery', () => {
     const { env, search } = fakeSearchEnv();
 
     const res = await handleRagQuery(
-      new Request('http://x/rag/query?index=safety&q=melatonin%20fluvoxamine'),
+      new Request('http://x/rag/query?index=safety&q=melatonin%20fluvoxamine&supplement=melatonin'),
       env,
     );
 
@@ -69,6 +82,56 @@ describe('handleRagQuery', () => {
     expect(search).toHaveBeenCalledTimes(1);
     const searchRequest = search.mock.calls[0]![0];
     expect(searchRequest.ai_search_options?.retrieval?.match_threshold).toBe(0.20);
+    expect(searchRequest.ai_search_options?.retrieval?.max_num_results).toBe(5);
+    expect(searchRequest.ai_search_options?.retrieval?.filters).toMatchObject({
+      folder: 'safety/',
+      source_kind: 'safety_doc',
+      source_file_name: 'melatonin.md',
+    });
+  });
+
+  it('accepts benchmark knobs for retrieval type, context expansion, cache threshold, and filters', async () => {
+    const { env, search } = fakeSearchEnv();
+
+    const res = await handleRagQuery(
+      new Request('http://x/rag/query?index=safety&q=melatonin%20fluvoxamine&supplement=melatonin&retrieval=keyword&contextExpansion=0&cache=super_strict_match&filters=off'),
+      env,
+    );
+
+    expect(res.status).toBe(200);
+    const searchRequest = search.mock.calls[0]![0];
+    expect(searchRequest.ai_search_options).toMatchObject({
+      retrieval: {
+        retrieval_type: 'keyword',
+        keyword_match_mode: 'or',
+        context_expansion: 0,
+      },
+      cache: {
+        enabled: true,
+        cache_threshold: 'super_strict_match',
+      },
+    });
+    expect(searchRequest.ai_search_options?.retrieval?.filters).toBeUndefined();
+    await expect(res.json()).resolves.toMatchObject({
+      metrics: {
+        retrieval_type: 'keyword',
+        context_expansion: 0,
+        cache_threshold: 'super_strict_match',
+        filters_enabled: false,
+      },
+    });
+  });
+
+  it('rejects invalid benchmark knobs', async () => {
+    const { env } = fakeSearchEnv();
+
+    const res = await handleRagQuery(
+      new Request('http://x/rag/query?index=facts&q=melatonin&retrieval=semantic'),
+      env,
+    );
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: 'invalid_retrieval' });
   });
 
   it('rejects missing q', async () => {
