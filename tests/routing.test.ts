@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 
+type JsonRecord = Record<string, unknown>;
+
 async function seedChatHistory(
   chatId: string,
   ownerUserId: string,
@@ -28,6 +30,23 @@ async function seedChatHistory(
         row.turn_id ?? null,
       );
     }
+  });
+}
+
+function messageDataToString(data: unknown): string {
+  if (typeof data === 'string') return data;
+  if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
+  return String(data);
+}
+
+async function firstServerFrame(ws: WebSocket): Promise<JsonRecord> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timed out waiting for WS frame')), 1_000);
+    ws.accept();
+    ws.addEventListener('message', (event) => {
+      clearTimeout(timer);
+      resolve(JSON.parse(messageDataToString(event.data)) as JsonRecord);
+    });
   });
 }
 
@@ -150,7 +169,7 @@ describe('HTTP routing', () => {
     expect(res.status).toBe(404);
   });
 
-  it('GET /chat/get returns 403 for non-owners before Plan 4 sharing', async () => {
+  it('GET /chat/get returns 403 for private non-owners', async () => {
     await seedChatHistory('route-owned', 'u-owner', [
       { seq: 1, role: 'user', turn_id: 'turn-owned', content: [{ type: 'text', text: 'private' }] },
     ]);
@@ -158,6 +177,113 @@ describe('HTTP routing', () => {
     const res = await SELF.fetch('http://x/chat/get?chat_id=route-owned&user_id=u-not-owner');
 
     expect(res.status).toBe(403);
+  });
+
+  it('GET /chat/get lets signed-in viewers read temp-owned chats without adopting them', async () => {
+    await seedChatHistory('route-temp-read', 'temp-route-owner', [
+      { seq: 1, role: 'user', turn_id: 'turn-temp-read', content: [{ type: 'text', text: 'guest question' }] },
+      { seq: 2, role: 'assistant', content: [{ type: 'text', text: 'guest answer' }] },
+    ]);
+    await env.KV_SHARES.put('route-temp-read', 'temp-route-owner');
+
+    const res = await SELF.fetch('http://x/chat/get?chat_id=route-temp-read&user_id=u-route-viewer');
+
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      version: number;
+      messages: Array<{ seq: number; role: string; content: unknown[] }>;
+    };
+    expect(body.version).toBe(2);
+    expect(body.messages).toEqual([
+      { seq: 1, role: 'user', content: [{ type: 'text', text: 'guest question' }] },
+      { seq: 2, role: 'assistant', content: [{ type: 'text', text: 'guest answer' }] },
+    ]);
+    await expect(env.USER_DO.get(env.USER_DO.idFromName('u-route-viewer')).listChats())
+      .resolves.toEqual([]);
+  });
+
+  it('GET /chat forks a temp-owned websocket into the signed-in viewer history', async () => {
+    await seedChatHistory('route-temp-ws', 'temp-route-ws-owner', [
+      { seq: 1, role: 'user', turn_id: 'turn-temp-ws', content: [{ type: 'text', text: 'adopt me' }] },
+    ]);
+    await env.KV_SHARES.put('route-temp-ws', 'temp-route-ws-owner');
+
+    const res = await SELF.fetch('http://x/chat?chat_id=route-temp-ws&user_id=u-route-adopter', {
+      headers: { Upgrade: 'websocket' },
+    });
+
+    expect(res.status).toBe(101);
+    expect(res.webSocket).toBeDefined();
+    const frame = await firstServerFrame(res.webSocket!);
+    expect(frame['type']).toBe('chat_meta');
+    expect(typeof frame['chat_id']).toBe('string');
+    expect(frame['chat_id']).not.toBe('route-temp-ws');
+
+    const newChatId = String(frame['chat_id']);
+    await expect(env.USER_DO.get(env.USER_DO.idFromName('u-route-adopter')).listChats())
+      .resolves.toEqual([
+        expect.objectContaining({
+          chat_id: newChatId,
+          title: 'adopt me',
+        }),
+      ]);
+
+    const forkedHistory = await SELF.fetch(`http://x/chat/get?chat_id=${newChatId}&user_id=u-route-adopter`);
+    expect(forkedHistory.status).toBe(200);
+    await expect(forkedHistory.json()).resolves.toMatchObject({
+      version: 1,
+      messages: [
+        { seq: 1, role: 'user', content: [{ type: 'text', text: 'adopt me' }] },
+      ],
+    });
+  });
+
+  it('POST /chat/associate clones temp-owned chats into the signed-in user history', async () => {
+    await seedChatHistory('route-temp-associate', 'temp-route-associate-owner', [
+      { seq: 1, role: 'user', turn_id: 'turn-temp-associate', content: [{ type: 'text', text: 'move me' }] },
+      { seq: 2, role: 'assistant', content: [{ type: 'text', text: 'moved' }] },
+    ]);
+    await env.KV_SHARES.put('route-temp-associate', 'temp-route-associate-owner');
+    await env.USER_DO.get(env.USER_DO.idFromName('temp-route-associate-owner'))
+      .addChat('route-temp-associate', { title: 'move me', last_msg_at: 2_000 });
+
+    const res = await SELF.fetch('http://x/chat/associate', {
+      method: 'POST',
+      body: JSON.stringify({
+        old_user_id: 'temp-route-associate-owner',
+        new_user_id: 'u-route-associate-viewer',
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      migrated: number;
+      chats: Array<{ old_chat_id: string; new_chat_id: string }>;
+    };
+    expect(body.migrated).toBe(1);
+    expect(body.chats).toHaveLength(1);
+    expect(body.chats[0]!.old_chat_id).toBe('route-temp-associate');
+    expect(body.chats[0]!.new_chat_id).not.toBe('route-temp-associate');
+
+    await expect(env.USER_DO.get(env.USER_DO.idFromName('u-route-associate-viewer')).listChats())
+      .resolves.toEqual([
+        expect.objectContaining({
+          chat_id: body.chats[0]!.new_chat_id,
+          title: 'move me',
+        }),
+      ]);
+
+    const forkedHistory = await SELF.fetch(
+      `http://x/chat/get?chat_id=${body.chats[0]!.new_chat_id}&user_id=u-route-associate-viewer`,
+    );
+    expect(forkedHistory.status).toBe(200);
+    await expect(forkedHistory.json()).resolves.toMatchObject({
+      version: 2,
+      messages: [
+        { seq: 1, role: 'user', content: [{ type: 'text', text: 'move me' }] },
+        { seq: 2, role: 'assistant', content: [{ type: 'text', text: 'moved' }] },
+      ],
+    });
   });
 
   it('GET /chat/history returns proxy-friendly conversation metadata', async () => {

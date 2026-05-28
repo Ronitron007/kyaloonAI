@@ -1,9 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
-import { ChatStore } from '../database/chat-store';
+import {
+  ChatStore,
+  type CloneMessage,
+  type LoadCloneInput,
+} from '../database/chat-store';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool, isProxyDataTool } from '../llm/tool_specs';
+import { isTempUser } from '../sharing';
 import type { ThinkingStrategy } from '../llm/translator';
 import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
@@ -34,10 +39,43 @@ export interface GetTitleResult {
   reason?: 'not_found' | 'not_owner';
 }
 
+export type ChatAccessResult =
+  | { kind: 'missing' }
+  | { kind: 'owned'; owner_user_id: string }
+  | { kind: 'shared_temp'; owner_user_id: string }
+  | { kind: 'private'; owner_user_id: string };
+
+export type LoadCloneResult =
+  | { ok: true }
+  | { ok: false; reason: 'target_exists' };
+
+export type CloneIntoResult =
+  | { ok: true; chat_id: string; version: number; title: string | null }
+  | { ok: false; reason: 'not_found' | 'not_shareable' | 'target_exists' };
+
+interface ChatCloneLoader {
+  loadFromClone(input: LoadCloneInput): Promise<LoadCloneResult>;
+}
+
 function parseThinkingStrategy(value: string | null): ThinkingStrategy | undefined {
   return value === 'none' || value === 'last' || value === 'turn' || value === 'all'
     ? value
     : undefined;
+}
+
+function titleFromCloneMessages(messages: CloneMessage[]): string | null {
+  for (const message of messages) {
+    if (message.role !== 'user') continue;
+    const parsed: unknown = JSON.parse(message.content_json);
+    if (!Array.isArray(parsed)) continue;
+    const title = titleFromContentBlocks(parsed);
+    if (title !== undefined) return title;
+  }
+  return null;
+}
+
+function maxCloneSeq(messages: CloneMessage[]): number {
+  return messages.reduce((max, message) => Math.max(max, message.seq), 0);
 }
 
 export class ChatDO extends DurableObject<Env> {
@@ -64,6 +102,27 @@ export class ChatDO extends DurableObject<Env> {
       return new Response('missing user_id or chat_id', { status: 400 });
     }
     const thinkingStrategy = parseThinkingStrategy(url.searchParams.get('thinking_strategy'));
+    const announceChatMeta = url.searchParams.get('announce_chat_meta') === '1';
+
+    const store = new ChatStore(this.ctx.storage);
+
+    const now = Date.now();
+    let meta = store.getMeta();
+    if (meta === undefined) {
+      store.initChatMeta(chatId, userId, now);
+      if (isTempUser(userId)) {
+        await this.env.KV_SHARES.put(chatId, userId);
+      }
+      meta = store.getMeta();
+    }
+
+    if (meta === undefined) {
+      return new Response('chat init failed', { status: 500 });
+    }
+
+    if (meta.owner_user_id !== userId && !isTempUser(meta.owner_user_id)) {
+      return new Response('not_owner', { status: 403 });
+    }
 
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
@@ -73,18 +132,20 @@ export class ChatDO extends DurableObject<Env> {
       ...(thinkingStrategy !== undefined ? { thinking_strategy: thinkingStrategy } : {}),
     } satisfies WsAttachment);
 
-    const store = new ChatStore(this.ctx.storage);
-
-    // Lazy chat_meta init — single atomic insert-if-absent.
-    const now = Date.now();
-    store.initChatMeta(chatId, userId, now);
-
-    // Mirror in user's chat index ONLY for the actual owner. In Plan 2 every
-    // connect IS the owner; the guard is forward-compat for Plan 4 sharing.
-    const meta = store.getMeta();
+    // Mirror in user's chat index only for the actual owner. Non-owner temp
+    // viewers either read the source or get routed to a clone before mutation.
     if (meta?.owner_user_id === userId) {
       await this.env.USER_DO.get(this.env.USER_DO.idFromName(userId))
         .addChat(chatId, { last_msg_at: now });
+    }
+
+    if (announceChatMeta) {
+      server.send(buildServerFrame({
+        type: 'chat_meta',
+        chat_id: chatId,
+        version: store.maxReplayableSeq(),
+        title: titleFromCloneMessages(store.getCloneSnapshot()?.messages ?? []),
+      }));
     }
 
     return new Response(null, { status: 101, webSocket: client });
@@ -126,6 +187,66 @@ export class ChatDO extends DurableObject<Env> {
     }
 
     return { ok: true, title: null };
+  }
+
+  async getAccess(viewer_user_id: string): Promise<ChatAccessResult> {
+    const meta = new ChatStore(this.ctx.storage).getMeta();
+    if (meta === undefined) return { kind: 'missing' };
+    if (meta.owner_user_id === viewer_user_id) {
+      return { kind: 'owned', owner_user_id: meta.owner_user_id };
+    }
+    if (isTempUser(meta.owner_user_id)) {
+      return { kind: 'shared_temp', owner_user_id: meta.owner_user_id };
+    }
+    return { kind: 'private', owner_user_id: meta.owner_user_id };
+  }
+
+  async loadFromClone(input: LoadCloneInput): Promise<LoadCloneResult> {
+    const loaded = this.ctx.storage.transactionSync(() => (
+      new ChatStore(this.ctx.storage).loadFromClone(input)
+    ));
+    return loaded ? { ok: true } : { ok: false, reason: 'target_exists' };
+  }
+
+  async cloneInto(viewer_user_id: string, new_chat_id: string): Promise<CloneIntoResult> {
+    const source = new ChatStore(this.ctx.storage).getCloneSnapshot();
+    if (source === undefined) return { ok: false, reason: 'not_found' };
+    if (!isTempUser(source.owner_user_id) || source.owner_user_id === viewer_user_id) {
+      return { ok: false, reason: 'not_shareable' };
+    }
+
+    const now = Date.now();
+    const title = titleFromCloneMessages(source.messages);
+    const dest = this.env.CHAT_DO.get(
+      this.env.CHAT_DO.idFromName(new_chat_id),
+    ) as unknown as ChatCloneLoader;
+
+    const loaded = await dest.loadFromClone({
+      chat_id: new_chat_id,
+      owner_user_id: viewer_user_id,
+      state_json: source.state_json,
+      created_at: now,
+      last_msg_at: source.last_msg_at,
+      messages: source.messages,
+    });
+    if (!loaded.ok) return { ok: false, reason: loaded.reason };
+
+    await this.env.USER_DO.get(this.env.USER_DO.idFromName(viewer_user_id))
+      .addChat(new_chat_id, {
+        last_msg_at: source.last_msg_at,
+        ...(title !== null ? { title } : {}),
+      });
+
+    if (isTempUser(viewer_user_id)) {
+      await this.env.KV_SHARES.put(new_chat_id, viewer_user_id);
+    }
+
+    return {
+      ok: true,
+      chat_id: new_chat_id,
+      version: maxCloneSeq(source.messages),
+      title,
+    };
   }
 
   private resolveThinkingStrategy(att: WsAttachment): ThinkingStrategy {
@@ -179,12 +300,44 @@ export class ChatDO extends DurableObject<Env> {
     }
     const { user_id, chat_id } = ws.deserializeAttachment() as WsAttachment;
     const frame = result.frame;
+    const turnId = frame.type === 'user_msg' || frame.type === 'tool_result'
+      ? frame.turn_id
+      : undefined;
+    if (frame.type !== 'resume' && !this.ensureOwnerForMutation(ws, user_id, turnId)) {
+      return;
+    }
     switch (frame.type) {
       case 'user_msg':    return this.handleUserMsg(ws, frame, user_id, chat_id);
       case 'tool_result': return this.handleToolResult(ws, frame);
       case 'render_ack':  return this.handleRenderAck(ws, frame);
       case 'resume':      return this.handleResume(ws, frame);
     }
+  }
+
+  private ensureOwnerForMutation(
+    ws: WebSocket,
+    user_id: string,
+    turn_id?: string,
+  ): boolean {
+    const meta = new ChatStore(this.ctx.storage).getMeta();
+    if (meta === undefined) {
+      ws.send(buildServerFrame({
+        type: 'error',
+        code: 'unknown_chat',
+        message: 'chat not found',
+        ...(turn_id !== undefined ? { turn_id } : {}),
+      }));
+      return false;
+    }
+    if (meta.owner_user_id === user_id) return true;
+
+    ws.send(buildServerFrame({
+      type: 'error',
+      code: 'not_owner',
+      message: 'connect to the forked chat before mutating this shared chat',
+      ...(turn_id !== undefined ? { turn_id } : {}),
+    }));
+    return false;
   }
 
   private async handleResume(
