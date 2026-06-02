@@ -94,6 +94,7 @@ export class ChatDO extends DurableObject<Env> {
       return new Response('missing user_id or chat_id', { status: 400 });
     }
     const announceChatMeta = url.searchParams.get('announce_chat_meta') === '1';
+    const announceTitle = url.searchParams.get('announce_title');
 
     const store = new ChatStore(this.ctx.storage);
 
@@ -126,17 +127,21 @@ export class ChatDO extends DurableObject<Env> {
 
     // Mirror in user's chat index only for the actual owner. Non-owner temp
     // viewers either read the source or get routed to a clone before mutation.
-    if (meta?.owner_user_id === userId) {
+    if (meta.owner_user_id === userId) {
       await this.env.USER_DO.get(this.env.USER_DO.idFromName(userId))
         .addChat(chatId, { last_msg_at: now });
     }
 
     if (announceChatMeta) {
+      // title is threaded from cloneInto (CloneIntoResult.title) so this hot
+      // connection-setup path doesn't re-scan the whole message table to
+      // re-derive it. version stays an authoritative read — a reused fork may
+      // hold more messages than the source snapshot's count.
       server.send(buildServerFrame({
         type: 'chat_meta',
         chat_id: chatId,
         version: store.maxReplayableSeq(),
-        title: titleFromCloneMessages(store.getCloneSnapshot()?.messages ?? []),
+        title: announceTitle,
       }));
     }
 

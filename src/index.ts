@@ -209,6 +209,7 @@ async function routeChatWebSocket(c: AppContext, userId: string, chatId: string)
   const url = new URL(c.req.url);
   url.searchParams.set('chat_id', cloned.chat_id);
   url.searchParams.set('announce_chat_meta', '1');
+  if (cloned.title !== null) url.searchParams.set('announce_title', cloned.title);
   const forkedRequest = new Request(url.toString(), c.req.raw);
   const forkedStub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(cloned.chat_id));
   return forkedStub.fetch(forkedRequest);
