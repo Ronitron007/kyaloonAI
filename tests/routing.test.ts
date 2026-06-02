@@ -286,6 +286,75 @@ describe('HTTP routing', () => {
     });
   });
 
+  it('POST /chat/associate is idempotent: repeated calls reuse one fork', async () => {
+    await seedChatHistory('route-assoc-idem', 'temp-assoc-idem-owner', [
+      { seq: 1, role: 'user', turn_id: 'turn-assoc-idem', content: [{ type: 'text', text: 'dedupe me' }] },
+      { seq: 2, role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+    ]);
+    await env.KV_SHARES.put('route-assoc-idem', 'temp-assoc-idem-owner');
+    await env.USER_DO.get(env.USER_DO.idFromName('temp-assoc-idem-owner'))
+      .addChat('route-assoc-idem', { title: 'dedupe me', last_msg_at: 2_000 });
+
+    const associate = async () => {
+      const res = await SELF.fetch('http://x/chat/associate', {
+        method: 'POST',
+        body: JSON.stringify({
+          old_user_id: 'temp-assoc-idem-owner',
+          new_user_id: 'u-assoc-idem-viewer',
+        }),
+      });
+      expect(res.status).toBe(200);
+      return res.json() as Promise<{
+        migrated: number;
+        chats: Array<{ old_chat_id: string; new_chat_id: string }>;
+      }>;
+    };
+
+    const first = await associate();
+    const second = await associate();
+
+    expect(first.chats).toHaveLength(1);
+    expect(second.chats).toHaveLength(1);
+    expect(second.chats[0]!.new_chat_id).toBe(first.chats[0]!.new_chat_id);
+
+    await expect(env.USER_DO.get(env.USER_DO.idFromName('u-assoc-idem-viewer')).listChats())
+      .resolves.toEqual([
+        expect.objectContaining({
+          chat_id: first.chats[0]!.new_chat_id,
+          title: 'dedupe me',
+        }),
+      ]);
+  });
+
+  it('GET /chat fork is idempotent: reconnects reuse one fork', async () => {
+    await seedChatHistory('route-ws-idem', 'temp-ws-idem-owner', [
+      { seq: 1, role: 'user', turn_id: 'turn-ws-idem', content: [{ type: 'text', text: 'reconnect me' }] },
+    ]);
+    await env.KV_SHARES.put('route-ws-idem', 'temp-ws-idem-owner');
+
+    const connectFork = async () => {
+      const res = await SELF.fetch('http://x/chat?chat_id=route-ws-idem&user_id=u-ws-idem-viewer', {
+        headers: { Upgrade: 'websocket' },
+      });
+      expect(res.status).toBe(101);
+      expect(res.webSocket).toBeDefined();
+      const frame = await firstServerFrame(res.webSocket!);
+      expect(frame['type']).toBe('chat_meta');
+      return String(frame['chat_id']);
+    };
+
+    const firstChatId = await connectFork();
+    const secondChatId = await connectFork();
+
+    expect(firstChatId).not.toBe('route-ws-idem');
+    expect(secondChatId).toBe(firstChatId);
+
+    await expect(env.USER_DO.get(env.USER_DO.idFromName('u-ws-idem-viewer')).listChats())
+      .resolves.toEqual([
+        expect.objectContaining({ chat_id: firstChatId }),
+      ]);
+  });
+
   it('GET /chat/history returns proxy-friendly conversation metadata', async () => {
     const stub = env.USER_DO.get(env.USER_DO.idFromName('u-history-list'));
     await stub.addChat('route-list-a', { title: 'Older', last_msg_at: 1_000 });

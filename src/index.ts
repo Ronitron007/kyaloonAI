@@ -8,7 +8,7 @@ import type {
   GetTitleResult,
 } from './durable-objects/chat';
 import { handleRagQuery, handleRagUpload } from './rag/http';
-import { createChatId, isTempUser } from './sharing';
+import { isTempUser } from './sharing';
 
 export { ChatDO } from './durable-objects/chat';
 export { UserDO } from './durable-objects/user';
@@ -32,7 +32,7 @@ interface ChatTitleReader {
 
 interface ChatAccessReader extends ChatHistoryReader, ChatTitleReader {
   getAccess(viewer_user_id: string): Promise<ChatAccessResult>;
-  cloneInto(viewer_user_id: string, new_chat_id: string): Promise<CloneIntoResult>;
+  cloneInto(viewer_user_id: string): Promise<CloneIntoResult>;
 }
 
 interface ChatAssociation {
@@ -152,7 +152,7 @@ async function cloneTempChat(
   const access = await sourceStub.getAccess(newUserId);
   if (access.kind !== 'shared_temp' || access.owner_user_id !== oldUserId) return null;
 
-  const cloned = await sourceStub.cloneInto(newUserId, createChatId());
+  const cloned = await sourceStub.cloneInto(newUserId);
   if (!cloned.ok) return null;
   return { old_chat_id: sourceChatId, new_chat_id: cloned.chat_id };
 }
@@ -198,13 +198,11 @@ async function routeChatWebSocket(c: AppContext, userId: string, chatId: string)
   }
 
   await c.env.KV_SHARES.put(chatId, access.owner_user_id);
-  const newChatId = createChatId();
-  const cloned = await sourceStub.cloneInto(userId, newChatId);
+  const cloned = await sourceStub.cloneInto(userId);
 
   if (!cloned.ok) {
     if (cloned.reason === 'not_found') return c.json({ error: 'unknown_chat' }, 404);
-    if (cloned.reason === 'not_shareable') return c.json({ error: 'not_owner' }, 403);
-    return c.json({ error: 'clone_target_exists' }, 409);
+    return c.json({ error: 'not_owner' }, 403);
   }
 
   const url = new URL(c.req.url);

@@ -8,7 +8,7 @@ import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool, isProxyDataTool } from '../llm/tool_specs';
-import { isTempUser } from '../sharing';
+import { forkChatId, isTempUser } from '../sharing';
 import type { ThinkingStrategy } from '../llm/translator';
 import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
@@ -51,7 +51,7 @@ export type LoadCloneResult =
 
 export type CloneIntoResult =
   | { ok: true; chat_id: string; version: number; title: string | null }
-  | { ok: false; reason: 'not_found' | 'not_shareable' | 'target_exists' };
+  | { ok: false; reason: 'not_found' | 'not_shareable' };
 
 interface ChatCloneLoader {
   loadFromClone(input: LoadCloneInput): Promise<LoadCloneResult>;
@@ -208,42 +208,52 @@ export class ChatDO extends DurableObject<Env> {
     return loaded ? { ok: true } : { ok: false, reason: 'target_exists' };
   }
 
-  async cloneInto(viewer_user_id: string, new_chat_id: string): Promise<CloneIntoResult> {
+  async cloneInto(viewer_user_id: string): Promise<CloneIntoResult> {
     const source = new ChatStore(this.ctx.storage).getCloneSnapshot();
     if (source === undefined) return { ok: false, reason: 'not_found' };
     if (!isTempUser(source.owner_user_id) || source.owner_user_id === viewer_user_id) {
       return { ok: false, reason: 'not_shareable' };
     }
 
+    // Derive a deterministic destination id from (viewer, source) so repeated
+    // forks converge on one DO. target_exists then means "fork already minted"
+    // and we reuse it idempotently rather than minting a duplicate.
+    const destId = await forkChatId(viewer_user_id, source.chat_id);
     const now = Date.now();
     const title = titleFromCloneMessages(source.messages);
     const dest = this.env.CHAT_DO.get(
-      this.env.CHAT_DO.idFromName(new_chat_id),
+      this.env.CHAT_DO.idFromName(destId),
     ) as unknown as ChatCloneLoader;
 
     const loaded = await dest.loadFromClone({
-      chat_id: new_chat_id,
+      chat_id: destId,
       owner_user_id: viewer_user_id,
       state_json: source.state_json,
       created_at: now,
       last_msg_at: source.last_msg_at,
       messages: source.messages,
     });
-    if (!loaded.ok) return { ok: false, reason: loaded.reason };
+    // Whether this was a fresh load (ok) or a reuse (target_exists), the fork
+    // contents are identical, so we always (re)assert the UserDO chat index and
+    // KV_SHARES entry idempotently. addChat upserts on chat_id (PK), so re-adding
+    // never duplicates the index row.
+    if (!loaded.ok && loaded.reason !== 'target_exists') {
+      return { ok: false, reason: loaded.reason };
+    }
 
     await this.env.USER_DO.get(this.env.USER_DO.idFromName(viewer_user_id))
-      .addChat(new_chat_id, {
+      .addChat(destId, {
         last_msg_at: source.last_msg_at,
         ...(title !== null ? { title } : {}),
       });
 
     if (isTempUser(viewer_user_id)) {
-      await this.env.KV_SHARES.put(new_chat_id, viewer_user_id);
+      await this.env.KV_SHARES.put(destId, viewer_user_id);
     }
 
     return {
       ok: true,
-      chat_id: new_chat_id,
+      chat_id: destId,
       version: maxCloneSeq(source.messages),
       title,
     };
