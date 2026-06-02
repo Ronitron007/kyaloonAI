@@ -104,21 +104,18 @@ describe('ChatStore', () => {
         turn_id: 'run-a',
         user_id: 'u',
         chat_id: 'c',
-        thinking_strategy: 'turn',
         now: 100,
       })).toBe(true);
       expect(store.createPendingTurnRun({
         turn_id: 'run-b',
         user_id: 'u',
         chat_id: 'c',
-        thinking_strategy: 'last',
         now: 200,
       })).toBe(true);
       expect(store.createPendingTurnRun({
         turn_id: 'run-a',
         user_id: 'u',
         chat_id: 'c',
-        thinking_strategy: 'turn',
         now: 300,
       })).toBe(false);
 
@@ -147,7 +144,6 @@ describe('ChatStore', () => {
         turn_id: 'run-wait',
         user_id: 'u',
         chat_id: 'c',
-        thinking_strategy: 'turn',
         now: 100,
       });
       store.claimNextPendingTurnRun(150);
@@ -177,7 +173,6 @@ describe('ChatStore', () => {
         turn_id: 'retry-me',
         user_id: 'u',
         chat_id: 'c',
-        thinking_strategy: 'turn',
         now: 100,
       });
       store.claimNextPendingTurnRun(200);

@@ -14,7 +14,6 @@ type DurableDb = ReturnType<typeof drizzle>;
 export const STALE_RUNNING_MS = 5 * 60 * 1000;
 
 export type TurnRunStatus = TurnRun['status'];
-export type TurnRunThinkingStrategy = TurnRun['thinking_strategy'];
 
 export interface InsertUserMessageInput {
   turn_id: string;
@@ -321,7 +320,6 @@ export class ChatStore {
     turn_id: string;
     user_id: string;
     chat_id: string;
-    thinking_strategy: TurnRunThinkingStrategy;
     now: number;
   }): boolean {
     const inserted = this.db
@@ -331,7 +329,9 @@ export class ChatStore {
         user_id: input.user_id,
         chat_id: input.chat_id,
         status: 'pending',
-        thinking_strategy: input.thinking_strategy,
+        // Vestigial NOT NULL column; ThinkingStrategy machinery removed (Kimi
+        // reasoning is a binary env flag now). Drop the column in a later migration.
+        thinking_strategy: 'none',
         pending_tool_use_id: null,
         attempt_count: 0,
         last_error: null,

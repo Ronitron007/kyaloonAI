@@ -280,7 +280,7 @@ describe('runTurn — error envelope', () => {
       const out: ServerFrame[] = [];
       captureSend(server, out);
 
-      await runTurn(ctx, env, 'nonexistent-turn-id', 'u', 'rt-missing-trigger', 'turn');
+      await runTurn(ctx, env, 'nonexistent-turn-id', 'u', 'rt-missing-trigger');
 
       expect(out.map((frame) => frame.type)).toEqual(['error', 'turn_end']);
       const errFrame = out.find((frame) => frame.type === 'error');
@@ -336,7 +336,7 @@ describe('runTurn — iteration body', () => {
       const out: ServerFrame[] = [];
       captureSend(server, out);
 
-      await runTurn(ctx, env, 'tt', 'u', 'iter-text', 'turn');
+      await runTurn(ctx, env, 'tt', 'u', 'iter-text');
 
       expect(aiSpy).toHaveBeenCalledTimes(1);
       expect(aiSpy.mock.calls[0]?.[1]).toMatchObject({
@@ -412,7 +412,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      const outcome = await runTurn(ctx, env, 't-model-mcq', 'u-model-mcq', 'iter-model-mcq', 'turn');
+      const outcome = await runTurn(ctx, env, 't-model-mcq', 'u-model-mcq', 'iter-model-mcq');
 
       expect(aiSpy).toHaveBeenCalled();
       expect(outcome).toEqual({ status: 'waiting_tool_result', tool_use_id: 'mcq-model-1' });
@@ -485,7 +485,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 't-int', 'u2', 'iter-internal', 'turn');
+      await runTurn(ctx, env, 't-int', 'u2', 'iter-internal');
 
       expect(aiSpy).toHaveBeenCalledTimes(2);
       const rows = ctx.storage.sql.exec(
@@ -621,7 +621,7 @@ describe('runTurn — iteration body', () => {
       ctx.acceptWebSocket(server);
       server.serializeAttachment({ user_id: 'u-profile-once', chat_id: 'iter-profile-once' });
 
-      await runTurn(ctx, testEnv, 't-profile-once', 'u-profile-once', 'iter-profile-once', 'turn');
+      await runTurn(ctx, testEnv, 't-profile-once', 'u-profile-once', 'iter-profile-once');
 
       expect(aiSpy).toHaveBeenCalledTimes(2);
       expect(getProfile).toHaveBeenCalledTimes(1);
@@ -673,7 +673,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      const outcome = await runTurn(ctx, env, 't-proxy', 'u-proxy', 'iter-proxy-data', 'turn');
+      const outcome = await runTurn(ctx, env, 't-proxy', 'u-proxy', 'iter-proxy-data');
 
       expect(outcome).toEqual({
         status: 'waiting_tool_result',
@@ -735,7 +735,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      const outcome = await runTurn(ctx, env, 't-display', 'u-display', 'iter-display-effect', 'turn');
+      const outcome = await runTurn(ctx, env, 't-display', 'u-display', 'iter-display-effect');
 
       expect(outcome).toEqual({ status: 'completed' });
       expect(aiSpy).toHaveBeenCalledTimes(1);
@@ -791,7 +791,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 't-cap', 'u3', 'iter-cap', 'turn');
+      await runTurn(ctx, env, 't-cap', 'u3', 'iter-cap');
 
       expect(aiSpy).toHaveBeenCalledTimes(5);
       const errorFrame = frames.find((frame) => frame.type === 'error');
@@ -830,7 +830,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 't-throw', 'u4', 'iter-throw', 'turn');
+      await runTurn(ctx, env, 't-throw', 'u4', 'iter-throw');
 
       const errorFrame = frames.find((frame) => frame.type === 'error');
       expect(errorFrame).toMatchObject({ code: 'llm_unavailable' });

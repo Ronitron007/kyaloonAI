@@ -27,7 +27,6 @@ import {
     toOpenAI,
     toOpenAITools,
     type ContentBlock,
-    type ThinkingStrategy,
     type ToolUseBlock,
 } from './translator';
 
@@ -59,7 +58,6 @@ export async function runTurn(
     triggerTurnId: string,
     user_id: string,
     chat_id: string,
-    thinkingStrategy: ThinkingStrategy,
 ): Promise<RunTurnOutcome> {
     const store = new ChatStore(ctx.storage);
     const sink = createSink(ctx);
@@ -80,10 +78,8 @@ export async function runTurn(
             env,
             sink,
             triggerTurnId,
-            triggerSeq,
             user_id,
             chat_id,
-            thinkingStrategy,
         );
 
         sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: store.maxReplayableSeq() });
@@ -146,10 +142,8 @@ async function runIterationLoop(
     env: Env,
     sink: StreamSink,
     triggerTurnId: string,
-    triggerSeq: number,
     user_id: string,
     chat_id: string,
-    thinkingStrategy: ThinkingStrategy,
 ): Promise<RunTurnOutcome> {
     const store = new ChatStore(ctx.storage);
     const userStub = env.USER_DO.get(env.USER_DO.idFromName(user_id));
@@ -159,6 +153,9 @@ async function runIterationLoop(
     } catch {
         profile = EMPTY_PROFILE;
     }
+
+    // Kimi K2.6 reasoning is a binary on/off; off by default for latency.
+    const thinkingEnabled = String(env.THINKING_ENABLED) === 'true';
 
     for (let iteration = 1; iteration <= ITERATION_CAP; iteration++) {
         const history = store.listMessages();
@@ -170,11 +167,9 @@ async function runIterationLoop(
 
         const openaiMessages = toOpenAI({
             history,
-            currentTurnSeqAnchor: triggerSeq,
             systemPrompt: COMPLETE_SYSTEM_PROMPT,
             state,
             profile,
-            thinkingStrategy,
         });
 
         const { seq: iterSeq } = store.reserveAssistantRow(Date.now());
@@ -185,7 +180,7 @@ async function runIterationLoop(
             {
                 messages: openaiMessages,
                 reasoning_effort: 'low',
-                chat_template_kwargs: { thinking: false },
+                chat_template_kwargs: { thinking: thinkingEnabled },
                 tools: toOpenAITools(TOOL_SPECS),
                 stream: true,
             },
@@ -197,7 +192,6 @@ async function runIterationLoop(
                         user_id,
                         turn_id: triggerTurnId,
                         iteration,
-                        thinking_strategy: thinkingStrategy,
                     },
                 },
             },
@@ -211,7 +205,6 @@ async function runIterationLoop(
                 turn_id: triggerTurnId,
                 iteration,
                 model: KIMI_MODEL,
-                thinking_strategy: thinkingStrategy,
                 ai_gateway_log_id: env.AI.aiGatewayLogId,
             }),
         );

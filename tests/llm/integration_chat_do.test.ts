@@ -141,63 +141,6 @@ describe('ChatDO idempotency', () => {
   });
 });
 
-function attachmentRecord(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {};
-}
-
-describe('ws attachment thinking_strategy', () => {
-  it('reads ?thinking_strategy=last from URL into attachment', async () => {
-    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('attach-1'));
-    await runInDurableObject(stub, async (instance, ctx) => {
-      const req = new Request(
-        'http://chat-do/ws?user_id=u&chat_id=attach-1&thinking_strategy=last',
-        { headers: { Upgrade: 'websocket' } },
-      );
-
-      const resp = await instance.fetch(req);
-
-      expect(resp.status).toBe(101);
-      const att = attachmentRecord(ctx.getWebSockets()[0]!.deserializeAttachment());
-      expect(att.user_id).toBe('u');
-      expect(att.chat_id).toBe('attach-1');
-      expect(att.thinking_strategy).toBe('last');
-    });
-  });
-
-  it('omits thinking_strategy from attachment when not in URL', async () => {
-    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('attach-2'));
-    await runInDurableObject(stub, async (instance, ctx) => {
-      const req = new Request(
-        'http://chat-do/ws?user_id=u&chat_id=attach-2',
-        { headers: { Upgrade: 'websocket' } },
-      );
-
-      const resp = await instance.fetch(req);
-
-      expect(resp.status).toBe(101);
-      const att = attachmentRecord(ctx.getWebSockets()[0]!.deserializeAttachment());
-      expect(att.thinking_strategy).toBeUndefined();
-    });
-  });
-
-  it('drops invalid thinking_strategy values', async () => {
-    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('attach-3'));
-    await runInDurableObject(stub, async (instance, ctx) => {
-      const req = new Request(
-        'http://chat-do/ws?user_id=u&chat_id=attach-3&thinking_strategy=garbage',
-        { headers: { Upgrade: 'websocket' } },
-      );
-
-      const resp = await instance.fetch(req);
-
-      expect(resp.status).toBe(101);
-      const att = attachmentRecord(ctx.getWebSockets()[0]!.deserializeAttachment());
-      expect(att.thinking_strategy).toBeUndefined();
-    });
-  });
-});
 
 describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
   it('handleUserMsg creates a pending turn run and alarm() completes it', async () => {

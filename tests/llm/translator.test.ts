@@ -291,11 +291,9 @@ describe('toOpenAI', () => {
   it('places system prompt first', () => {
     const out = toOpenAI({
       history: [persistedUserText(1, 'hello', 't1')],
-      currentTurnSeqAnchor: 1,
       systemPrompt: 'YOU ARE',
       state: EMPTY_STATE,
       profile: EMPTY_PROFILE,
-      thinkingStrategy: 'turn',
     });
 
     expect(out[0]).toEqual({ role: 'system', content: 'YOU ARE' });
@@ -304,11 +302,9 @@ describe('toOpenAI', () => {
   it('user_msg with text becomes role:"user" with state block appended', () => {
     const out = toOpenAI({
       history: [persistedUserText(1, 'hi', 't1')],
-      currentTurnSeqAnchor: 1,
       systemPrompt: 's',
       state: EMPTY_STATE,
       profile: EMPTY_PROFILE,
-      thinkingStrategy: 'all',
     });
 
     const last = out[out.length - 1]!;
@@ -330,16 +326,15 @@ describe('toOpenAI', () => {
         persistedUserText(1, 'q', 't1'),
         persistedAssistant(2, blocks),
       ],
-      currentTurnSeqAnchor: 1,
       systemPrompt: 's',
       state: EMPTY_STATE,
       profile: EMPTY_PROFILE,
-      thinkingStrategy: 'all',
     });
 
     const assistant = assistantMessages(out)[0]!;
     expect(assistant.content).toBe('response');
-    expect(assistant.reasoning_content).toBe('r');
+    // Thinking blocks from history are no longer re-injected (ThinkingStrategy removed).
+    expect(assistant.reasoning_content).toBeUndefined();
     expect(assistant.tool_calls).toHaveLength(1);
     expect(assistant.tool_calls![0]!.id).toBe('tu_1');
     expect(assistant.tool_calls![0]!.function.name).toBe('search_products');
@@ -368,11 +363,9 @@ describe('toOpenAI', () => {
           },
         ]),
       ],
-      currentTurnSeqAnchor: 1,
       systemPrompt: 's',
       state: EMPTY_STATE,
       profile: EMPTY_PROFILE,
-      thinkingStrategy: 'all',
     });
 
     const assistant = assistantMessages(out)[0]!;
@@ -388,18 +381,16 @@ describe('toOpenAI', () => {
         persistedAssistant(2, [{ type: 'tool_use', id: 'tu_1', name: 'get_chat_state', input: {} }]),
         persistedToolResult(3, 'tu_1', 'OK'),
       ],
-      currentTurnSeqAnchor: 1,
       systemPrompt: 's',
       state: EMPTY_STATE,
       profile: EMPTY_PROFILE,
-      thinkingStrategy: 'turn',
     });
 
     const tool = out.find((message) => message.role === 'tool');
     expect(tool).toEqual({ role: 'tool', tool_call_id: 'tu_1', content: 'OK' });
   });
 
-  it('strategy="none" drops all thinking', () => {
+  it('drops thinking blocks from history (never re-injected into model input)', () => {
     const out = toOpenAI({
       history: [
         persistedUserText(1, 'q', 't1'),
@@ -407,56 +398,14 @@ describe('toOpenAI', () => {
         persistedUserText(3, 'q2', 't2'),
         persistedAssistant(4, [{ type: 'thinking', thinking: 'r2' }, { type: 'text', text: 'a2' }]),
       ],
-      currentTurnSeqAnchor: 3,
       systemPrompt: 's',
       state: EMPTY_STATE,
       profile: EMPTY_PROFILE,
-      thinkingStrategy: 'none',
     });
 
     for (const message of assistantMessages(out)) {
       expect(message.reasoning_content).toBeUndefined();
     }
-  });
-
-  it('strategy="last" keeps thinking only on last assistant', () => {
-    const out = toOpenAI({
-      history: [
-        persistedUserText(1, 'q', 't1'),
-        persistedAssistant(2, [{ type: 'thinking', thinking: 'r1' }, { type: 'text', text: 'a1' }]),
-        persistedUserText(3, 'q2', 't2'),
-        persistedAssistant(4, [{ type: 'thinking', thinking: 'r2' }, { type: 'text', text: 'a2' }]),
-      ],
-      currentTurnSeqAnchor: 3,
-      systemPrompt: 's',
-      state: EMPTY_STATE,
-      profile: EMPTY_PROFILE,
-      thinkingStrategy: 'last',
-    });
-
-    const assistants = assistantMessages(out);
-    expect(assistants[0]!.reasoning_content).toBeUndefined();
-    expect(assistants[1]!.reasoning_content).toBe('r2');
-  });
-
-  it('strategy="turn" keeps thinking only on assistants with seq > anchor', () => {
-    const out = toOpenAI({
-      history: [
-        persistedUserText(1, 'q1', 't1'),
-        persistedAssistant(2, [{ type: 'thinking', thinking: 'r1' }, { type: 'text', text: 'a1' }]),
-        persistedUserText(3, 'q2', 't2'),
-        persistedAssistant(4, [{ type: 'thinking', thinking: 'r2' }, { type: 'text', text: 'a2' }]),
-      ],
-      currentTurnSeqAnchor: 3,
-      systemPrompt: 's',
-      state: EMPTY_STATE,
-      profile: EMPTY_PROFILE,
-      thinkingStrategy: 'turn',
-    });
-
-    const assistants = assistantMessages(out);
-    expect(assistants[0]!.reasoning_content).toBeUndefined();
-    expect(assistants[1]!.reasoning_content).toBe('r2');
   });
 
   it('state block lands on last role:"user" message, not on role:"tool"', () => {
@@ -466,11 +415,9 @@ describe('toOpenAI', () => {
         persistedAssistant(2, [{ type: 'tool_use', id: 'tu_1', name: 'get_chat_state', input: {} }]),
         persistedToolResult(3, 'tu_1', 'OK'),
       ],
-      currentTurnSeqAnchor: 3,
       systemPrompt: 's',
       state: { ...EMPTY_STATE, primary_goal: 'energy' },
       profile: EMPTY_PROFILE,
-      thinkingStrategy: 'turn',
     });
 
     const user = userMessages(out)[0]!;
@@ -484,11 +431,9 @@ describe('toOpenAI', () => {
   it('fallback appends synthetic role:"user" with state block when none present', () => {
     const out = toOpenAI({
       history: [],
-      currentTurnSeqAnchor: 0,
       systemPrompt: 's',
       state: EMPTY_STATE,
       profile: EMPTY_PROFILE,
-      thinkingStrategy: 'turn',
     });
 
     expect(out).toHaveLength(2);

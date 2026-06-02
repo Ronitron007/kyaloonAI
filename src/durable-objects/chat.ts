@@ -9,7 +9,6 @@ import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool, isProxyDataTool } from '../llm/tool_specs';
 import { forkChatId, isTempUser } from '../sharing';
-import type { ThinkingStrategy } from '../llm/translator';
 import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages } from '../wire/public-content';
@@ -17,7 +16,6 @@ import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages 
 interface WsAttachment {
   user_id: string;
   chat_id: string;
-  thinking_strategy?: ThinkingStrategy;
 }
 
 export interface ChatHistoryMessage {
@@ -55,12 +53,6 @@ export type CloneIntoResult =
 
 interface ChatCloneLoader {
   loadFromClone(input: LoadCloneInput): Promise<LoadCloneResult>;
-}
-
-function parseThinkingStrategy(value: string | null): ThinkingStrategy | undefined {
-  return value === 'none' || value === 'last' || value === 'turn' || value === 'all'
-    ? value
-    : undefined;
 }
 
 function titleFromCloneMessages(messages: CloneMessage[]): string | null {
@@ -101,7 +93,6 @@ export class ChatDO extends DurableObject<Env> {
     if (!userId || !chatId) {
       return new Response('missing user_id or chat_id', { status: 400 });
     }
-    const thinkingStrategy = parseThinkingStrategy(url.searchParams.get('thinking_strategy'));
     const announceChatMeta = url.searchParams.get('announce_chat_meta') === '1';
 
     const store = new ChatStore(this.ctx.storage);
@@ -129,7 +120,6 @@ export class ChatDO extends DurableObject<Env> {
     server.serializeAttachment({
       user_id: userId,
       chat_id: chatId,
-      ...(thinkingStrategy !== undefined ? { thinking_strategy: thinkingStrategy } : {}),
     } satisfies WsAttachment);
 
     // Mirror in user's chat index only for the actual owner. Non-owner temp
@@ -259,12 +249,6 @@ export class ChatDO extends DurableObject<Env> {
     };
   }
 
-  private resolveThinkingStrategy(att: WsAttachment): ThinkingStrategy {
-    return att.thinking_strategy
-      ?? parseThinkingStrategy(this.env.THINKING_PRESERVATION_STRATEGY)
-      ?? 'turn';
-  }
-
   async alarm(): Promise<void> {
     const store = new ChatStore(this.ctx.storage);
     const now = Date.now();
@@ -280,7 +264,6 @@ export class ChatDO extends DurableObject<Env> {
         run.turn_id,
         run.user_id,
         run.chat_id,
-        run.thinking_strategy,
       );
 
       const finishedAt = Date.now();
@@ -417,9 +400,6 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
 
-    const att = ws.deserializeAttachment() as WsAttachment;
-    const thinkingStrategy = this.resolveThinkingStrategy(att);
-
     const inserted = store.insertUserMessage({
       turn_id: frame.turn_id,
       content_json: contentJson,
@@ -444,7 +424,6 @@ export class ChatDO extends DurableObject<Env> {
       turn_id: frame.turn_id,
       user_id,
       chat_id,
-      thinking_strategy: thinkingStrategy,
       now,
     });
 
@@ -519,13 +498,11 @@ export class ChatDO extends DurableObject<Env> {
     if (inserted.length === 0) return;
 
     const att = ws.deserializeAttachment() as WsAttachment;
-    const thinkingStrategy = this.resolveThinkingStrategy(att);
     store.completeWaitingFrontendToolRun(frame.tool_use_id, now);
     store.createPendingTurnRun({
       turn_id: frame.turn_id,
       user_id: att.user_id,
       chat_id: att.chat_id,
-      thinking_strategy: thinkingStrategy,
       now,
     });
     await this.ctx.storage.setAlarm(Date.now());
