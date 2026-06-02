@@ -320,7 +320,9 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         turn_id: 'tw1',
         content: [{ type: 'text', text: 'ping' }],
       }));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Fire the scheduled turn-run alarm deterministically instead of racing
+      // a fixed setTimeout (flaky under full-suite load — see 76b808f).
+      await instance.alarm();
 
       expect(aiSpy).toHaveBeenCalled();
       const rows = ctx.storage.sql.exec(
@@ -362,7 +364,9 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         turn_id: 'tw2',
         content: [{ type: 'text', text: 'retry' }],
       }));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Dedup hit schedules no turn-run; draining the alarm is a deterministic
+      // no-op that confirms nothing runs (replaces a flaky setTimeout).
+      await instance.alarm();
 
       expect(aiSpy).not.toHaveBeenCalled();
       aiSpy.mockRestore();
@@ -414,7 +418,10 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
           content: [{ type: 'text', text: 'second' }],
         })),
       ]);
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      // Drain both scheduled turn-runs deterministically (one per alarm) instead
+      // of racing a fixed setTimeout under load.
+      await instance.alarm();
+      await instance.alarm();
 
       expect(aiSpy).toHaveBeenCalledTimes(2);
       const assistantRows = ctx.storage.sql.exec(
@@ -716,6 +723,80 @@ describe('Resume frame-shape parity with live emit (KYA-77)', () => {
       expect(JSON.stringify(replayed)).toContain('Checking chat context');
       expect(JSON.stringify(replayed)).not.toContain('private');
       expect(replayed.filter((frame) => frame.type === 'tool_use')).toHaveLength(0);
+    });
+  });
+});
+
+describe('ChatDO mutation owner-guard (ensureOwnerForMutation)', () => {
+  it('rejects a non-owner user_msg on a temp-owned chat with not_owner and runs no turn', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('guard-not-owner'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'guard-not-owner', 'temp-owner', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        throw new Error('AI.run must not be called for a rejected mutation');
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      // Attach as a DIFFERENT user than the temp owner — the source-chat write guard.
+      server.serializeAttachment({ user_id: 'u-viewer', chat_id: 'guard-not-owner' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'guard-turn-1',
+        content: [{ type: 'text', text: 'let me write into your chat' }],
+      }));
+
+      const error = frames.find((frame) => frame.type === 'error');
+      expect(error).toMatchObject({ type: 'error', code: 'not_owner', turn_id: 'guard-turn-1' });
+      expect(aiSpy).not.toHaveBeenCalled();
+      // No message persisted, no turn scheduled, no alarm — the mutation is fully blocked.
+      expect(ctx.storage.sql.exec(
+        "SELECT COUNT(*) AS c FROM messages WHERE turn_id = 'guard-turn-1'",
+      ).one()['c']).toBe(0);
+      expect(ctx.storage.sql.exec("SELECT COUNT(*) AS c FROM messages WHERE role='assistant'").one()['c']).toBe(0);
+      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM turn_runs').one()['c']).toBe(0);
+      expect(await ctx.storage.getAlarm()).toBeNull();
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('rejects a user_msg when chat_meta is missing with unknown_chat', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('guard-missing-meta'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      // No chat_meta seeded — the meta-undefined branch of the guard.
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        throw new Error('AI.run must not be called when the chat is unknown');
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u-someone', chat_id: 'guard-missing-meta' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'guard-turn-2',
+        content: [{ type: 'text', text: 'hello?' }],
+      }));
+
+      const error = frames.find((frame) => frame.type === 'error');
+      expect(error).toMatchObject({ type: 'error', code: 'unknown_chat', turn_id: 'guard-turn-2' });
+      expect(aiSpy).not.toHaveBeenCalled();
+      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM messages').one()['c']).toBe(0);
+      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM turn_runs').one()['c']).toBe(0);
+
+      aiSpy.mockRestore();
     });
   });
 });
