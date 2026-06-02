@@ -141,79 +141,6 @@ function isExternalToolUse(block: ContentBlock): block is ToolUseBlock {
     return isProxyDataToolUse(block) || isDisplayEffectToolUse(block) || isHumanInputToolUse(block);
 }
 
-function textFromContentJson(contentJson: string): string {
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(contentJson) as unknown;
-    } catch {
-        return '';
-    }
-    if (!Array.isArray(parsed)) return '';
-    return parsed
-        .map((block) => {
-            if (!isRecord(block)) return '';
-            return typeof block['text'] === 'string' ? block['text'] : '';
-        })
-        .filter(Boolean)
-        .join('\n');
-}
-
-const SPECIFIC_GOAL_TERMS = [
-    'sleep',
-    'stress',
-    'anxiety',
-    'energy',
-    'fatigue',
-    'gut',
-    'digestion',
-    'muscle',
-    'strength',
-    'protein',
-    'workout',
-    'focus',
-    'immunity',
-    'hair',
-    'skin',
-    'joint',
-    'creatine',
-    'magnesium',
-    'melatonin',
-    'omega',
-    'ashwagandha',
-    'collagen',
-] as const;
-
-function needsBroadSupplementClarification(contentJson: string): boolean {
-    const text = textFromContentJson(contentJson).toLowerCase().replace(/\s+/g, ' ').trim();
-    if (text.length === 0) return false;
-    if (SPECIFIC_GOAL_TERMS.some((term) => text.includes(term))) return false;
-
-    return (
-        /\b(what|which)\s+supplements?\s+should\s+i\s+(take|get|buy|use)\b/.test(text) ||
-        /\bwhat\s+should\s+i\s+take\b/.test(text) ||
-        /\b(recommend|suggest)\s+(a\s+|some\s+)?supplements?\b/.test(text) ||
-        /\bnot\s+sure\s+(what|which).*\bsupplements?\b/.test(text)
-    );
-}
-
-function buildBroadSupplementClarificationToolUse(triggerTurnId: string): ToolUseBlock {
-    return {
-        type: 'tool_use',
-        id: `functions.show_multiple_choice_questions:${triggerTurnId}:0`,
-        name: 'show_multiple_choice_questions',
-        input: {
-            title: 'What should we optimize for?',
-            questions: [
-                {
-                    question_text: 'What are you trying to improve first?',
-                    options: ['Sleep', 'Stress', 'Energy', 'Gut health', 'Muscle or strength', 'General wellness'],
-                    multi_select: false,
-                },
-            ],
-        },
-    };
-}
-
 async function runIterationLoop(
     ctx: DurableObjectState,
     env: Env,
@@ -231,16 +158,6 @@ async function runIterationLoop(
         profile = await getUserProfile(userStub, user_id);
     } catch {
         profile = EMPTY_PROFILE;
-    }
-
-    const triggerRow = store.getTriggerRow(triggerTurnId);
-    if (triggerRow !== undefined && needsBroadSupplementClarification(triggerRow.content_json)) {
-        const block = buildBroadSupplementClarificationToolUse(triggerTurnId);
-        const { seq: iterSeq } = store.reserveAssistantRow(Date.now());
-        sink.setIterSeq(iterSeq);
-        store.fillAssistantContent(iterSeq, JSON.stringify([block]));
-        sink.emit({ type: 'tool_use', seq: iterSeq, block });
-        return { status: 'waiting_tool_result', tool_use_id: block.id };
     }
 
     for (let iteration = 1; iteration <= ITERATION_CAP; iteration++) {

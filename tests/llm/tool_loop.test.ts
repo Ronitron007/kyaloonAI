@@ -356,58 +356,71 @@ describe('runTurn — iteration body', () => {
     });
   });
 
-  it('broad supplement intake emits the MCQ human-input tool without calling the LLM', async () => {
-    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-broad-mcq'));
+  it('model-driven clarification: emits the MCQ tool_use and waits, LLM is called', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-model-mcq'));
     await runInDurableObject(stub, async (_instance, ctx) => {
       const now = Date.now();
       ctx.storage.sql.exec(
         `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
-         VALUES (1, 'iter-broad-mcq', 'u-broad-mcq', '{}', ?, ?)`,
+         VALUES (1, 'iter-model-mcq', 'u-model-mcq', '{}', ?, ?)`,
         now,
         now,
       );
-      await env.USER_DO.get(env.USER_DO.idFromName('u-broad-mcq')).getProfile('u-broad-mcq');
+      await env.USER_DO.get(env.USER_DO.idFromName('u-model-mcq')).getProfile('u-model-mcq');
       ctx.storage.sql.exec(
         `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
-         VALUES (1, 'user', ?, ?, 't-broad-mcq')`,
-        JSON.stringify([{ type: 'text', text: 'What supplement should I take?' }]),
+         VALUES (1, 'user', ?, ?, 't-model-mcq')`,
+        // This phrasing matched the OLD heuristic — pre-removal the LLM is never
+        // called (intercept short-circuits), so this test is red until removal.
+        JSON.stringify([{ type: 'text', text: 'what supplements should I take' }]),
         now,
       );
 
-      const aiSpy = vi.spyOn(env.AI, 'run');
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => fakeStreamFromChunks([
+        JSON.stringify({
+          choices: [{
+            delta: {
+              role: 'assistant',
+              content: null,
+              reasoning_content: null,
+              tool_calls: [{
+                id: 'mcq-model-1',
+                type: 'function',
+                index: 0,
+                function: {
+                  name: 'show_multiple_choice_questions',
+                  arguments: JSON.stringify({
+                    title: 'What should we optimize for?',
+                    questions: [{
+                      question_text: 'What are you trying to improve first?',
+                      options: ['Sleep', 'Stress', 'Energy'],
+                      multi_select: false,
+                    }],
+                  }),
+                },
+              }],
+            },
+            finish_reason: 'tool_calls',
+            index: 0,
+          }],
+        }),
+      ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+
       const { 1: server } = new WebSocketPair();
       ctx.acceptWebSocket(server);
-      server.serializeAttachment({ user_id: 'u-broad-mcq', chat_id: 'iter-broad-mcq' });
+      server.serializeAttachment({ user_id: 'u-model-mcq', chat_id: 'iter-model-mcq' });
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      const outcome = await runTurn(ctx, env, 't-broad-mcq', 'u-broad-mcq', 'iter-broad-mcq', 'turn');
+      const outcome = await runTurn(ctx, env, 't-model-mcq', 'u-model-mcq', 'iter-model-mcq', 'turn');
 
-      expect(aiSpy).not.toHaveBeenCalled();
-      expect(outcome.status).toBe('waiting_tool_result');
+      expect(aiSpy).toHaveBeenCalled();
+      expect(outcome).toEqual({ status: 'waiting_tool_result', tool_use_id: 'mcq-model-1' });
       const toolFrame = frames.find((frame) => frame.type === 'tool_use');
       expect(toolFrame).toMatchObject({
         type: 'tool_use',
-        block: {
-          type: 'tool_use',
-          name: 'show_multiple_choice_questions',
-          input: {
-            title: 'What should we optimize for?',
-            questions: [
-              {
-                question_text: 'What are you trying to improve first?',
-                options: ['Sleep', 'Stress', 'Energy', 'Gut health', 'Muscle or strength', 'General wellness'],
-              },
-            ],
-          },
-        },
+        block: { type: 'tool_use', name: 'show_multiple_choice_questions', id: 'mcq-model-1' },
       });
-
-      const assistantRows = ctx.storage.sql.exec(
-        "SELECT content_json FROM messages WHERE role='assistant'",
-      ).toArray();
-      expect(assistantRows).toHaveLength(1);
-      expect(String(assistantRows[0]!['content_json'])).toContain('show_multiple_choice_questions');
 
       aiSpy.mockRestore();
     });
