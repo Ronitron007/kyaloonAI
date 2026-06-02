@@ -8,10 +8,6 @@ import type { ToolSpec } from './tool_specs';
 
 export type { ContentBlock, ToolUseBlock };
 
-// --- Wire strategy ---
-
-export type ThinkingStrategy = 'none' | 'last' | 'turn' | 'all';
-
 // --- OpenAI shape (Workers AI Kimi K2.6) ---
 
 export type OpenAITextPart = { type: 'text'; text: string };
@@ -52,23 +48,16 @@ export type OpenAIResponse = {
 
 export interface ToOpenAIInput {
   history: Message[];
-  currentTurnSeqAnchor: number;
   systemPrompt: string;
   state: Record<string, unknown>;
   profile: Record<string, unknown>;
-  thinkingStrategy: ThinkingStrategy;
 }
 
 type TextBlock = Extract<ContentBlock, { type: 'text' }>;
-type ThinkingBlock = Extract<ContentBlock, { type: 'thinking' }>;
 type ToolResultBlock = Extract<ContentBlock, { type: 'tool_result' }>;
 
 function isTextBlock(block: ContentBlock): block is TextBlock {
   return block.type === 'text';
-}
-
-function isThinkingBlock(block: ContentBlock): block is ThinkingBlock {
-  return block.type === 'thinking';
 }
 
 function isToolUseBlock(block: ContentBlock): block is ToolUseBlock {
@@ -77,24 +66,6 @@ function isToolUseBlock(block: ContentBlock): block is ToolUseBlock {
 
 function isToolResultBlock(block: ContentBlock): block is ToolResultBlock {
   return block.type === 'tool_result';
-}
-
-function shouldKeepThinking(
-  strategy: ThinkingStrategy,
-  persistedSeq: number,
-  currentTurnSeqAnchor: number,
-  lastAssistantSeq: number,
-): boolean {
-  switch (strategy) {
-    case 'none':
-      return false;
-    case 'all':
-      return true;
-    case 'last':
-      return persistedSeq === lastAssistantSeq;
-    case 'turn':
-      return persistedSeq > currentTurnSeqAnchor;
-  }
 }
 
 export function toOpenAITools(specs: ToolSpec[]): OpenAITool[] {
@@ -167,15 +138,6 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
     { role: 'system', content: input.systemPrompt },
   ];
 
-  let lastAssistantSeq = -1;
-  for (let i = input.history.length - 1; i >= 0; i--) {
-    const persisted = input.history[i]!;
-    if (persisted.role === 'assistant') {
-      lastAssistantSeq = persisted.seq;
-      break;
-    }
-  }
-
   for (const persisted of input.history) {
     const blocks = JSON.parse(persisted.content_json) as ContentBlock[];
 
@@ -201,7 +163,6 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
       continue;
     }
 
-    const thinkingBlocks = blocks.filter(isThinkingBlock);
     const textBlocks = blocks.filter(isTextBlock);
     const toolUseBlocks = blocks.filter(isToolUseBlock);
 
@@ -209,18 +170,6 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
       role: 'assistant',
       content: textBlocks.length > 0 ? textBlocks.map((block) => block.text).join('') : null,
     };
-
-    if (
-      thinkingBlocks.length > 0 &&
-      shouldKeepThinking(
-        input.thinkingStrategy,
-        persisted.seq,
-        input.currentTurnSeqAnchor,
-        lastAssistantSeq,
-      )
-    ) {
-      assistant.reasoning_content = thinkingBlocks.map((block) => block.thinking).join('');
-    }
 
     if (toolUseBlocks.length > 0) {
       assistant.tool_calls = toolUseBlocks.map((toolUse) => ({

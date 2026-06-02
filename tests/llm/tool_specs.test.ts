@@ -154,6 +154,22 @@ describe('tool specs', () => {
     expect(spec.inputSchema.required).toEqual(['title', 'questions']);
   });
 
+  it('show_multiple_choice_questions tells the model it is the question UI', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'show_multiple_choice_questions')!;
+
+    expect(spec.description).toMatch(/sharpen, narrow, or safety-gate/);
+    expect(spec.description).toMatch(/The tool call IS the question UI/);
+    expect(spec.description).toMatch(/never also ask in prose/);
+  });
+
+  it('show_multiple_choice_questions caps questions at 4 per turn', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'show_multiple_choice_questions')!;
+    const questions = (spec.inputSchema.properties as any).questions;
+
+    expect(questions.minItems).toBe(1);
+    expect(questions.maxItems).toBe(4);
+  });
+
   it('show_product_comparison requires products and verdict for the RealDose renderer', () => {
     const spec = TOOL_SPECS.find(s => s.name === 'show_product_comparison')!;
 

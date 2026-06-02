@@ -426,16 +426,18 @@ describe('ChatDO.handleToolResult', () => {
       type: 'tool_result', tool_use_id: 'functions.search_products:0',
       content: [{ type: 'text', text: '{"products":[],"total":0}' }],
     }];
-    await runInDurableObject(stub, async (instance, _) => {
+    await runInDurableObject(stub, async (instance, ctx) => {
       await instance.webSocketMessage(w, JSON.stringify({
         type: 'tool_result',
         turn_id: 'original-turn',
         tool_use_id: 'functions.search_products:0',
         content,
       }));
-    });
 
-    await runInDurableObject(stub, async (_, ctx) => {
+      // Assert the requeue synchronously, within this callback: the input gate
+      // holds here, so the alarm scheduled by handleToolResult cannot run (and
+      // complete) the requeued turn before we read it. Splitting this into a
+      // second runInDurableObject block races the alarm and flakes.
       const rows = ctx.storage.sql.exec(
         "SELECT role, turn_id, content_json FROM messages WHERE seq = 3",
       ).toArray();

@@ -14,7 +14,6 @@ type DurableDb = ReturnType<typeof drizzle>;
 export const STALE_RUNNING_MS = 5 * 60 * 1000;
 
 export type TurnRunStatus = TurnRun['status'];
-export type TurnRunThinkingStrategy = TurnRun['thinking_strategy'];
 
 export interface InsertUserMessageInput {
   turn_id: string;
@@ -28,6 +27,32 @@ export interface InsertMessageInput {
   content_json: string;
   created_at: number;
   turn_id?: string | null;
+}
+
+export interface CloneMessage {
+  seq: number;
+  role: 'user' | 'assistant';
+  content_json: string;
+  created_at: number;
+  turn_id: string | null;
+}
+
+export interface CloneSnapshot {
+  chat_id: string;
+  owner_user_id: string;
+  state_json: string;
+  created_at: number;
+  last_msg_at: number;
+  messages: CloneMessage[];
+}
+
+export interface LoadCloneInput {
+  chat_id: string;
+  owner_user_id: string;
+  state_json: string;
+  created_at: number;
+  last_msg_at: number;
+  messages: CloneMessage[];
 }
 
 export class ChatStore {
@@ -55,6 +80,55 @@ export class ChatStore {
 
   getMeta(): ChatMeta | undefined {
     return this.db.select().from(chatMeta).where(eq(chatMeta.id, 1)).limit(1).all()[0];
+  }
+
+  getCloneSnapshot(): CloneSnapshot | undefined {
+    const meta = this.getMeta();
+    if (meta === undefined) return undefined;
+
+    const rows = this.db
+      .select({
+        seq: messages.seq,
+        role: messages.role,
+        content_json: messages.content_json,
+        created_at: messages.created_at,
+        turn_id: messages.turn_id,
+      })
+      .from(messages)
+      .where(sql`${messages.content_json} != '[]'`)
+      .orderBy(messages.seq)
+      .all();
+
+    return {
+      chat_id: meta.chat_id,
+      owner_user_id: meta.owner_user_id,
+      state_json: meta.state_json,
+      created_at: meta.created_at,
+      last_msg_at: meta.last_msg_at,
+      messages: rows,
+    };
+  }
+
+  loadFromClone(input: LoadCloneInput): boolean {
+    if (this.getMeta() !== undefined) return false;
+
+    this.db
+      .insert(chatMeta)
+      .values({
+        id: 1,
+        chat_id: input.chat_id,
+        owner_user_id: input.owner_user_id,
+        state_json: input.state_json,
+        created_at: input.created_at,
+        last_msg_at: input.last_msg_at,
+      })
+      .run();
+
+    for (const message of input.messages) {
+      this.insertMessage(message);
+    }
+
+    return true;
   }
 
   updateLastMessageAt(last_msg_at: number): void {
@@ -246,7 +320,6 @@ export class ChatStore {
     turn_id: string;
     user_id: string;
     chat_id: string;
-    thinking_strategy: TurnRunThinkingStrategy;
     now: number;
   }): boolean {
     const inserted = this.db
@@ -256,7 +329,9 @@ export class ChatStore {
         user_id: input.user_id,
         chat_id: input.chat_id,
         status: 'pending',
-        thinking_strategy: input.thinking_strategy,
+        // Vestigial NOT NULL column; ThinkingStrategy machinery removed (Kimi
+        // reasoning is a binary env flag now). Drop the column in a later migration.
+        thinking_strategy: 'none',
         pending_tool_use_id: null,
         attempt_count: 0,
         last_error: null,

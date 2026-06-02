@@ -280,7 +280,7 @@ describe('runTurn — error envelope', () => {
       const out: ServerFrame[] = [];
       captureSend(server, out);
 
-      await runTurn(ctx, env, 'nonexistent-turn-id', 'u', 'rt-missing-trigger', 'turn');
+      await runTurn(ctx, env, 'nonexistent-turn-id', 'u', 'rt-missing-trigger');
 
       expect(out.map((frame) => frame.type)).toEqual(['error', 'turn_end']);
       const errFrame = out.find((frame) => frame.type === 'error');
@@ -336,9 +336,12 @@ describe('runTurn — iteration body', () => {
       const out: ServerFrame[] = [];
       captureSend(server, out);
 
-      await runTurn(ctx, env, 'tt', 'u', 'iter-text', 'turn');
+      await runTurn(ctx, env, 'tt', 'u', 'iter-text');
 
       expect(aiSpy).toHaveBeenCalledTimes(1);
+      expect(aiSpy.mock.calls[0]?.[1]).toMatchObject({
+        chat_template_kwargs: { thinking: false },
+      });
       const rows = ctx.storage.sql.exec(
         "SELECT seq, role, turn_id, content_json FROM messages WHERE role='assistant' ORDER BY seq",
       ).toArray();
@@ -348,6 +351,76 @@ describe('runTurn — iteration body', () => {
       const blocks = JSON.parse(String(rows[0]!['content_json'])) as Array<{ type: string; text?: string }>;
       expect(blocks.some((block) => block.type === 'text' && block.text === 'hello back')).toBe(true);
       expect(out.some((frame) => frame.type === 'turn_end' && frame.seq === 2)).toBe(true);
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('model-driven clarification: emits the MCQ tool_use and waits, LLM is called', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-model-mcq'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-model-mcq', 'u-model-mcq', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u-model-mcq')).getProfile('u-model-mcq');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't-model-mcq')`,
+        // This phrasing matched the OLD heuristic — pre-removal the LLM is never
+        // called (intercept short-circuits), so this test is red until removal.
+        JSON.stringify([{ type: 'text', text: 'what supplements should I take' }]),
+        now,
+      );
+
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => fakeStreamFromChunks([
+        JSON.stringify({
+          choices: [{
+            delta: {
+              role: 'assistant',
+              content: null,
+              reasoning_content: null,
+              tool_calls: [{
+                id: 'mcq-model-1',
+                type: 'function',
+                index: 0,
+                function: {
+                  name: 'show_multiple_choice_questions',
+                  arguments: JSON.stringify({
+                    title: 'What should we optimize for?',
+                    questions: [{
+                      question_text: 'What are you trying to improve first?',
+                      options: ['Sleep', 'Stress', 'Energy'],
+                      multi_select: false,
+                    }],
+                  }),
+                },
+              }],
+            },
+            finish_reason: 'tool_calls',
+            index: 0,
+          }],
+        }),
+      ]) as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u-model-mcq', chat_id: 'iter-model-mcq' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      const outcome = await runTurn(ctx, env, 't-model-mcq', 'u-model-mcq', 'iter-model-mcq');
+
+      expect(aiSpy).toHaveBeenCalled();
+      expect(outcome).toEqual({ status: 'waiting_tool_result', tool_use_id: 'mcq-model-1' });
+      const toolFrame = frames.find((frame) => frame.type === 'tool_use');
+      expect(toolFrame).toMatchObject({
+        type: 'tool_use',
+        block: { type: 'tool_use', name: 'show_multiple_choice_questions', id: 'mcq-model-1' },
+      });
 
       aiSpy.mockRestore();
     });
@@ -412,7 +485,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 't-int', 'u2', 'iter-internal', 'turn');
+      await runTurn(ctx, env, 't-int', 'u2', 'iter-internal');
 
       expect(aiSpy).toHaveBeenCalledTimes(2);
       const rows = ctx.storage.sql.exec(
@@ -548,7 +621,7 @@ describe('runTurn — iteration body', () => {
       ctx.acceptWebSocket(server);
       server.serializeAttachment({ user_id: 'u-profile-once', chat_id: 'iter-profile-once' });
 
-      await runTurn(ctx, testEnv, 't-profile-once', 'u-profile-once', 'iter-profile-once', 'turn');
+      await runTurn(ctx, testEnv, 't-profile-once', 'u-profile-once', 'iter-profile-once');
 
       expect(aiSpy).toHaveBeenCalledTimes(2);
       expect(getProfile).toHaveBeenCalledTimes(1);
@@ -600,7 +673,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      const outcome = await runTurn(ctx, env, 't-proxy', 'u-proxy', 'iter-proxy-data', 'turn');
+      const outcome = await runTurn(ctx, env, 't-proxy', 'u-proxy', 'iter-proxy-data');
 
       expect(outcome).toEqual({
         status: 'waiting_tool_result',
@@ -662,7 +735,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      const outcome = await runTurn(ctx, env, 't-display', 'u-display', 'iter-display-effect', 'turn');
+      const outcome = await runTurn(ctx, env, 't-display', 'u-display', 'iter-display-effect');
 
       expect(outcome).toEqual({ status: 'completed' });
       expect(aiSpy).toHaveBeenCalledTimes(1);
@@ -718,7 +791,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 't-cap', 'u3', 'iter-cap', 'turn');
+      await runTurn(ctx, env, 't-cap', 'u3', 'iter-cap');
 
       expect(aiSpy).toHaveBeenCalledTimes(5);
       const errorFrame = frames.find((frame) => frame.type === 'error');
@@ -757,7 +830,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 't-throw', 'u4', 'iter-throw', 'turn');
+      await runTurn(ctx, env, 't-throw', 'u4', 'iter-throw');
 
       const errorFrame = frames.find((frame) => frame.type === 'error');
       expect(errorFrame).toMatchObject({ code: 'llm_unavailable' });
