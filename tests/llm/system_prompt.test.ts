@@ -29,7 +29,7 @@ describe('system prompt port', () => {
 
   it('contains current tool-use and memory rules', () => {
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/Product data tools come BEFORE display tools/);
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/show_multiple_choice_questions is shape 08 ONLY/);
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/not clarification only/);
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/agent_inferred/);
     expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/Call get_user_profile early/);
     expect(COMPLETE_SYSTEM_PROMPT).not.toMatch(/context tools/);
@@ -70,9 +70,11 @@ describe('system prompt port', () => {
     expect(advertisedToolNames.filter((name) => !visibleToolNames.has(name))).toEqual([]);
   });
 
-  it('makes structured clarification questions a tool-only interaction', () => {
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/If shape 08 applies, emit show_multiple_choice_questions/);
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/Do not ask the same choices in prose/);
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/The tool call is the question UI/);
+  it('frames MCQ as a cross-cutting ask-to-sharpen tool, not clarification-only', () => {
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/# Asking the user/);
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/NOT just for clarification/);
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/up to 4 questions per turn/);
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/The tool call IS the question UI/);
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/Never re-ask anything/);
   });
 });
