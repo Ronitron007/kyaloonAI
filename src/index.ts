@@ -197,7 +197,8 @@ async function routeChatWebSocket(c: AppContext, userId: string, chatId: string)
     return stub.fetch(c.req.raw);
   }
 
-  await c.env.KV_SHARES.put(chatId, access.owner_user_id);
+  // No KV_SHARES write here: the source temp chat's owner mapping was already
+  // written at creation (ChatDO.fetch), and cloneInto writes the fork's mapping.
   const cloned = await sourceStub.cloneInto(userId);
 
   if (!cloned.ok) {

@@ -102,6 +102,8 @@ export class ChatDO extends DurableObject<Env> {
     if (meta === undefined) {
       store.initChatMeta(chatId, userId, now);
       if (isTempUser(userId)) {
+        // Forward-compat chat_id→owner index (spec §9), written for the future
+        // Plan-5 owner-resolution reader. No reader consumes it yet.
         await this.env.KV_SHARES.put(chatId, userId);
       }
       meta = store.getMeta();
@@ -238,6 +240,7 @@ export class ChatDO extends DurableObject<Env> {
       });
 
     if (isTempUser(viewer_user_id)) {
+      // Forward-compat chat_id→owner index (spec §9); see fetch(). Not read yet.
       await this.env.KV_SHARES.put(destId, viewer_user_id);
     }
 
