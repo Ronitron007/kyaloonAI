@@ -154,6 +154,13 @@ describe('tool specs', () => {
     expect(spec.inputSchema.required).toEqual(['title', 'questions']);
   });
 
+  it('show_multiple_choice_questions tells the model it is the question UI', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'show_multiple_choice_questions')!;
+
+    expect(spec.description).toMatch(/Use instead of asking choices in prose/);
+    expect(spec.description).toMatch(/The tool call is the question UI/);
+  });
+
   it('show_product_comparison requires products and verdict for the RealDose renderer', () => {
     const spec = TOOL_SPECS.find(s => s.name === 'show_product_comparison')!;
 

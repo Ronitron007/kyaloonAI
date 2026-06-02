@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { COMPLETE_SYSTEM_PROMPT } from '../../src/llm/system_prompt';
+import { TOOL_SPECS } from '../../src/llm/tool_specs';
 
 describe('system prompt port', () => {
   it('anchors the assistant identity and recommendation boundary', () => {
@@ -49,5 +50,29 @@ describe('system prompt port', () => {
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/Categories you can search:/);
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/Ashwagandha/);
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/Whey Protein/);
+  });
+
+  it('does not advertise tools outside the model-visible registry', () => {
+    const visibleToolNames = new Set(TOOL_SPECS.map((tool) => tool.name));
+    const mentionedToolNames = new Set(
+      COMPLETE_SYSTEM_PROMPT.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [],
+    );
+    const advertisedToolNames = [...mentionedToolNames].filter((name) =>
+      name.startsWith('show_') ||
+      name.startsWith('search_') ||
+      name.startsWith('get_') ||
+      name.startsWith('compare_') ||
+      name.startsWith('lookup_') ||
+      name.startsWith('update_') ||
+      name.startsWith('suggest_'),
+    );
+
+    expect(advertisedToolNames.filter((name) => !visibleToolNames.has(name))).toEqual([]);
+  });
+
+  it('makes structured clarification questions a tool-only interaction', () => {
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/If shape 08 applies, emit show_multiple_choice_questions/);
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/Do not ask the same choices in prose/);
+    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/The tool call is the question UI/);
   });
 });

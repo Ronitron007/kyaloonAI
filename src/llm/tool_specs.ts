@@ -377,10 +377,10 @@ const FRONTEND_DISPLAY_SPECS: CapabilityDefinition[] = [
     idempotency: 'non_idempotent',
     parallelism: 'serialize_by_run',
     description:
-      'Render one or more multiple-choice questions in the UI. ' +
-      'Set `multi_select: true` on a question to allow the user to choose more than one option (defaults to false / single-select). ' +
-      'User submission returns as a tool_result with shape `{ answers: [{ question_text: string, selected: string[] }] }` — ' +
-      '`selected` is always a list, length 1 for single-select questions, length 0..N for multi-select.',
+      'Render one or more multiple-choice questions in the UI and pause the turn. ' +
+      'Use instead of asking choices in prose. The tool call is the question UI. ' +
+      'Set `multi_select: true` to allow more than one choice. ' +
+      'Result: `{ answers: [{ question_text: string, selected: string[] }] }`.',
     inputSchema: {
       type: 'object',
       properties: {

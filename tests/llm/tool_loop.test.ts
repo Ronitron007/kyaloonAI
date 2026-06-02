@@ -339,6 +339,9 @@ describe('runTurn — iteration body', () => {
       await runTurn(ctx, env, 'tt', 'u', 'iter-text', 'turn');
 
       expect(aiSpy).toHaveBeenCalledTimes(1);
+      expect(aiSpy.mock.calls[0]?.[1]).toMatchObject({
+        chat_template_kwargs: { thinking: false },
+      });
       const rows = ctx.storage.sql.exec(
         "SELECT seq, role, turn_id, content_json FROM messages WHERE role='assistant' ORDER BY seq",
       ).toArray();
@@ -348,6 +351,63 @@ describe('runTurn — iteration body', () => {
       const blocks = JSON.parse(String(rows[0]!['content_json'])) as Array<{ type: string; text?: string }>;
       expect(blocks.some((block) => block.type === 'text' && block.text === 'hello back')).toBe(true);
       expect(out.some((frame) => frame.type === 'turn_end' && frame.seq === 2)).toBe(true);
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('broad supplement intake emits the MCQ human-input tool without calling the LLM', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-broad-mcq'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-broad-mcq', 'u-broad-mcq', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u-broad-mcq')).getProfile('u-broad-mcq');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 't-broad-mcq')`,
+        JSON.stringify([{ type: 'text', text: 'What supplement should I take?' }]),
+        now,
+      );
+
+      const aiSpy = vi.spyOn(env.AI, 'run');
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u-broad-mcq', chat_id: 'iter-broad-mcq' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      const outcome = await runTurn(ctx, env, 't-broad-mcq', 'u-broad-mcq', 'iter-broad-mcq', 'turn');
+
+      expect(aiSpy).not.toHaveBeenCalled();
+      expect(outcome.status).toBe('waiting_tool_result');
+      const toolFrame = frames.find((frame) => frame.type === 'tool_use');
+      expect(toolFrame).toMatchObject({
+        type: 'tool_use',
+        block: {
+          type: 'tool_use',
+          name: 'show_multiple_choice_questions',
+          input: {
+            title: 'What should we optimize for?',
+            questions: [
+              {
+                question_text: 'What are you trying to improve first?',
+                options: ['Sleep', 'Stress', 'Energy', 'Gut health', 'Muscle or strength', 'General wellness'],
+              },
+            ],
+          },
+        },
+      });
+
+      const assistantRows = ctx.storage.sql.exec(
+        "SELECT content_json FROM messages WHERE role='assistant'",
+      ).toArray();
+      expect(assistantRows).toHaveLength(1);
+      expect(String(assistantRows[0]!['content_json'])).toContain('show_multiple_choice_questions');
 
       aiSpy.mockRestore();
     });
