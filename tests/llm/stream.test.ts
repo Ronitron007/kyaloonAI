@@ -209,4 +209,34 @@ describe('consumeStream', () => {
     // Reducer must NOT emit tool_use frames live (L3 — runTurn decides post-stream).
     expect(sink.frames.filter((f) => f.type === 'tool_use')).toHaveLength(0);
   });
+
+  it('emits tool_use_start once when a display tool name is seen', async () => {
+    const sink = new FakeSink();
+    sink.setIterSeq(700);
+    const text = [
+      `data: {"choices":[{"delta":{"tool_calls":[{"id":"rp-1","type":"function","index":0,"function":{"name":"render_products","arguments":"{\\"products\\":"}}]},"finish_reason":null,"index":0}]}`,
+      `data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"[{\\"id\\":\\"p1\\"}]}"},"index":0,"type":"function"}]},"finish_reason":"tool_calls","index":0}]}`,
+      `data: [DONE]`,
+    ].join('\n\n') + '\n\n';
+
+    const blocks = await consumeStream(streamFromText(text), sink, { iterSeq: 700 });
+
+    const starts = sink.frames.filter((f) => f.type === 'tool_use_start');
+    expect(starts).toHaveLength(1);
+    expect(starts[0]).toMatchObject({ type: 'tool_use_start', tool_use_id: 'rp-1', name: 'render_products', seq: 700 });
+    expect(blocks.some((b) => b.type === 'tool_use' && b.name === 'render_products')).toBe(true);
+  });
+
+  it('does NOT emit tool_use_start for internal tools', async () => {
+    const sink = new FakeSink();
+    sink.setIterSeq(800);
+    const text = [
+      `data: {"choices":[{"delta":{"tool_calls":[{"id":"gc-1","type":"function","index":0,"function":{"name":"get_chat_state","arguments":"{}"}}]},"finish_reason":"tool_calls","index":0}]}`,
+      `data: [DONE]`,
+    ].join('\n\n') + '\n\n';
+
+    await consumeStream(streamFromText(text), sink, { iterSeq: 800 });
+
+    expect(sink.frames.filter((f) => f.type === 'tool_use_start')).toHaveLength(0);
+  });
 });
