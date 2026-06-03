@@ -77,17 +77,19 @@ Today every display-effect tool ends the turn (`tool_loop.ts:241–246`). Unlike
 
 **Decision:** keep **terminal-by-default**; **refactor the terminal branch so "continue after a display tool" is a single-policy flip.** This makes E / follow-up MCQs a localized, deliberate change rather than an architectural assumption. Also fix the brittle edge where a message mixing a display tool with another external/internal tool **silently drops the display** (`tool_loop.ts:220–246`): the consolidated handling should render the display even when paired, or explicitly reject the mix.
 
-## Pipeline surfaces (3) + one thing to verify first
+## Pipeline surfaces — resolved topology (audited 2026-06-03)
 
-This spans **kyaloonAI** (tool spec + `stream.ts` start-frame + prompt + loop policy), the **RealDose/api proxy** (`render_products` → RenderEvent + the new `tool_use_start` pass-through + hydration question), and **RealDose/web** (`RENDER_TOOL_MAP` + `ChatPanel` switch + `<ChatProducts>` + skeleton handling).
+**3-hop proxied:** browser → `wss://<proxy>/api/chat/ws` → `wss://<worker>/chat` → ChatDO. Every frame transits the RealDose/api Fastify proxy (`src/routes/chat-worker-ws.ts`). But the surface split is favorable — Worker + frontend heavy, proxy nearly free:
 
-**Verify before estimating the proxy work:** the frontend consumes a typed `RenderEvent` and the events contract is *mirrored* between `api/src/chat/stream/events.ts` and the web app — implying the **RealDose/api proxy is in the streaming data path** and transforms Worker frames. But the migration TL;DR claims frames flow client↔ChatDO direct. **Resolve whether the proxy relays frames (3-hop) or only handles auth (2-hop)** — it determines whether `tool_use_start` needs a proxy change and is the single biggest unknown in the estimate.
+- **kyaloonAI (Worker) — bulk #1.** `render_products` tool spec + dispatch; the `tool_use_start` start-frame in `stream.ts`; prompt; the display-terminal loop policy.
+- **RealDose/web (frontend) — bulk #2.** The `tool_use → {type:'render', component, input}` transform lives **here**, not the proxy (`src/lib/chat/stream/worker-frames.ts:113–125`). Work: handle `tool_use_start` in `workerFrameToEvent` (today it returns `null` for unknown frames → would silently drop the skeleton signal); add `render_products` dispatch (`RENDER_TOOL_MAP` in `history-decode.ts` + `ChatProvider`/`ChatPanel`); build `<ChatProducts>` + skeleton + consolidate onto canonical `ProductCard`.
+- **RealDose/api (proxy) — nearly free.** `handleWorkerFrame` is **default-passthrough** (`src/chat/workerProxy.ts:309–312`): any non-`tool_use` frame is forwarded verbatim, so **`tool_use_start` relays with ZERO proxy changes**. The one proxy edit is adding `'render_products'` to `WORKER_DISPLAY_ONLY_TOOLS` (`workerProxy.ts:54–61`) so it classifies as `ui_effect` (gets the render-ack, silences a warning) — and even that is optional (the `unknown` lane still forwards). Render frames are **not** hydrated in the proxy (it forwards ids; frontend fetches `productChatContext`), so ids-first needs no proxy hydration. (The data executors `search_products`/`get_product_detail`/`compare_products` DO run in the proxy — `src/tools/executors.ts` — but that's the data-retrieval lane, not the render path.)
 
 ## Migration (phased)
 
 1. **Worker** — add `render_products` spec + dispatch + the `tool_use_start` frame + prompt; alias the old four display tools during migration (keep them working).
 2. **Frontend** — `<ChatProducts>` + canonical-`ProductCard` consolidation + skeleton on `tool_use_start` + `RENDER_TOOL_MAP` entry; retire the three bespoke cards.
-3. **Proxy** — map `render_products` → RenderEvent + relay `tool_use_start` (pending the verification above).
+3. **Proxy** — add `'render_products'` to `WORKER_DISPLAY_ONLY_TOOLS` (one line; `tool_use_start` already relays via default-passthrough; no hydration change).
 4. Flip the prompt to prefer `render_products`; **remove the v1 display tools** once deployed clients support v2.
 
 ## Non-goals / future phases
@@ -102,7 +104,7 @@ This spans **kyaloonAI** (tool spec + `stream.ts` start-frame + prompt + loop po
 - Frontend: `tool_use_start` mounts a skeleton; complete frame hydrates; one component renders all three layouts; comparison no longer inlines objects.
 
 ## Open questions (concise)
-- Proxy in the streaming path or auth-only? (gates 3-vs-2-hop; verify in RealDose/api).
+- ~~Proxy in the streaming path or auth-only?~~ **Resolved (2026-06-03):** 3-hop proxied, default-passthrough — `tool_use_start` is a free relay; transform is frontend-side; proxy work ≈ 1 line.
 - `highlights` on `compare` too, or strictly `detail`? (audit shows comparison already renders a dimension map — could reuse `highlights[]`).
 - Fold `show_supplement_suggestions` into a `render_products` `mode:'category'` later, or keep permanently separate?
 - Batch `productChatContext(ids[])` endpoint, or per-id fetch + client dedup?
