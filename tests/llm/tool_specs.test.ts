@@ -13,7 +13,7 @@ import {
 
 describe('tool specs', () => {
   it('exposes only actionable tools to the model', () => {
-    expect(TOOL_SPECS).toHaveLength(12);
+    expect(TOOL_SPECS).toHaveLength(13);
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('recommend_categories_from_goals');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_chat_state');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_user_profile');
@@ -27,17 +27,17 @@ describe('tool specs', () => {
     ]));
   });
 
-  it('FRONTEND_TOOL_NAMES has 8 entries (3 search + 5 display)', () => {
+  it('FRONTEND_TOOL_NAMES has 9 entries (3 search + 6 display)', () => {
     expect(FRONTEND_TOOL_NAMES).toEqual(new Set([
       'search_products', 'get_product_detail', 'compare_products',
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
-      'show_supplement_suggestions', 'show_multiple_choice_questions',
+      'show_supplement_suggestions', 'render_products', 'show_multiple_choice_questions',
     ]));
   });
 
   it('INTERNAL + FRONTEND partition the full set', () => {
     const all = new Set(TOOL_SPECS.map(s => s.name));
-    expect(all.size).toBe(12);
+    expect(all.size).toBe(13);
     for (const n of INTERNAL_TOOL_NAMES) {
       if (n.startsWith('get_')) continue;
       expect(all.has(n)).toBe(true);
@@ -46,7 +46,7 @@ describe('tool specs', () => {
   });
 
   it('generates the model-visible tool specs from capability definitions', () => {
-    expect(CAPABILITY_DEFINITIONS).toHaveLength(14);
+    expect(CAPABILITY_DEFINITIONS).toHaveLength(15);
     expect(TOOL_SPECS).toEqual(
       CAPABILITY_DEFINITIONS.map((definition) => ({
         name: definition.name,
@@ -62,11 +62,26 @@ describe('tool specs', () => {
     ]));
     expect(DISPLAY_EFFECT_TOOL_NAMES).toEqual(new Set([
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
-      'show_supplement_suggestions',
+      'show_supplement_suggestions', 'render_products',
     ]));
     expect(HUMAN_INPUT_TOOL_NAMES).toEqual(new Set([
       'show_multiple_choice_questions',
     ]));
+  });
+
+  it('render_products is an ids-first display tool capped at 5 products', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'render_products')!;
+    expect(spec).toBeDefined();
+    expect(DISPLAY_EFFECT_TOOL_NAMES.has('render_products')).toBe(true);
+    expect(spec.inputSchema.required).toEqual(['products']);
+
+    const products = (spec.inputSchema.properties as any).products;
+    expect(products.minItems).toBe(1);
+    expect(products.maxItems).toBe(5);
+    expect(products.items.required).toEqual(['id']);
+
+    const layout = (spec.inputSchema.properties as any).layout;
+    expect(layout.enum).toEqual(['auto', 'stack', 'detail', 'compare']);
   });
 
   it('keeps kind and executor independent in the registry', () => {
