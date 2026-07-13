@@ -32,6 +32,7 @@ export type ServerFrame =
     | { type: 'delta'; seq: number; block: Partial<ContentBlock> }
     | { type: 'block_end'; seq: number; block: ContentBlock }
     | { type: 'tool_use'; seq: number; block: ToolUseBlock }
+    | { type: 'tool_use_start'; seq: number; tool_use_id: string; name: string }
     | { type: 'agent_activity'; seq: number; block: AgentActivityBlock }
     | { type: 'chat_meta'; chat_id: string; version?: number; title?: string | null }
     | { type: 'turn_end'; turn_id?: string; seq: number } // turn_id optional: omitted on resume-replay terminator
