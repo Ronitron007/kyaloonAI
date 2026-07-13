@@ -713,17 +713,18 @@ describe('ChatDO mutation owner-guard (ensureOwnerForMutation)', () => {
     });
   });
 
-  it('rejects a user_msg when chat_meta is missing with unknown_chat', async () => {
+  it('claims the chat on a first user_msg when chat_meta is missing (lazy creation)', async () => {
+    // New contract: a user_msg on a metaless chat CREATES (claims) it rather
+    // than erroring. Spec: docs/superpowers/specs/2026-07-13-lazy-chat-creation-design.md.
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('guard-missing-meta'));
     await runInDurableObject(stub, async (instance, ctx) => {
-      // No chat_meta seeded — the meta-undefined branch of the guard.
       const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
-        throw new Error('AI.run must not be called when the chat is unknown');
+        throw new Error('synthetic test AI unavailable');
       });
 
       const { 1: server } = new WebSocketPair();
       ctx.acceptWebSocket(server);
-      server.serializeAttachment({ user_id: 'u-someone', chat_id: 'guard-missing-meta' });
+      server.serializeAttachment({ user_id: 'u-claimer', chat_id: 'guard-missing-meta' });
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
@@ -733,11 +734,46 @@ describe('ChatDO mutation owner-guard (ensureOwnerForMutation)', () => {
         content: [{ type: 'text', text: 'hello?' }],
       }));
 
+      // Claimed by the sender; message + turn persisted, no error.
+      expect(frames.find((frame) => frame.type === 'error')).toBeUndefined();
+      const meta = ctx.storage.sql.exec('SELECT * FROM chat_meta WHERE id=1').one();
+      expect(meta['chat_id']).toBe('guard-missing-meta');
+      expect(meta['owner_user_id']).toBe('u-claimer');
+      expect(ctx.storage.sql.exec(
+        "SELECT COUNT(*) AS c FROM messages WHERE turn_id = 'guard-turn-2'",
+      ).one()['c']).toBe(1);
+      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM turn_runs').one()['c']).toBe(1);
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('still rejects a tool_result when chat_meta is missing with unknown_chat', async () => {
+    // Non-claiming frames on a metaless chat stay hard errors — they presuppose
+    // a prior turn, so a missing chat is a protocol violation, not a create.
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('guard-missing-meta-tr'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        throw new Error('AI.run must not be called when the chat is unknown');
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u-someone', chat_id: 'guard-missing-meta-tr' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'tool_result',
+        turn_id: 'guard-turn-3',
+        tool_use_id: 'tu-x',
+        content: [{ type: 'tool_result', tool_use_id: 'tu-x', content: [{ type: 'text', text: 'x' }] }],
+      }));
+
       const error = frames.find((frame) => frame.type === 'error');
-      expect(error).toMatchObject({ type: 'error', code: 'unknown_chat', turn_id: 'guard-turn-2' });
+      expect(error).toMatchObject({ type: 'error', code: 'unknown_chat', turn_id: 'guard-turn-3' });
       expect(aiSpy).not.toHaveBeenCalled();
-      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM messages').one()['c']).toBe(0);
-      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM turn_runs').one()['c']).toBe(0);
+      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM chat_meta').one()['c']).toBe(0);
 
       aiSpy.mockRestore();
     });

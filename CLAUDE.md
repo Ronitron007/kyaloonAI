@@ -75,7 +75,7 @@ client ──wss──► Worker (src/index.ts, hono router)
             ChatDO.fetch (per-chat, idFromName(chat_id))
                  │  ctx.acceptWebSocket(server)
                  │  ws.serializeAttachment({user_id, chat_id})
-                 │  lazy chat_meta init if first connect
+                 │  side-effect-free connect (chat created on first user_msg)
                  │
             (frames flow client ↔ ChatDO directly via CF edge)
                  │

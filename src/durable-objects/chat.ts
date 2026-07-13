@@ -97,24 +97,22 @@ export class ChatDO extends DurableObject<Env> {
     const announceTitle = url.searchParams.get('announce_title');
 
     const store = new ChatStore(this.ctx.storage);
+    const meta = store.getMeta();
 
-    const now = Date.now();
-    let meta = store.getMeta();
-    if (meta === undefined) {
-      store.initChatMeta(chatId, userId, now);
-      if (isTempUser(userId)) {
-        // Forward-compat chat_id→owner index (spec §9), written for the future
-        // Plan-5 owner-resolution reader. No reader consumes it yet.
-        await this.env.KV_SHARES.put(chatId, userId);
-      }
-      meta = store.getMeta();
-    }
-
-    if (meta === undefined) {
-      return new Response('chat init failed', { status: 500 });
-    }
-
-    if (meta.owner_user_id !== userId && !isTempUser(meta.owner_user_id)) {
+    // Connect is side-effect-free. A metaless chat is NOT created here — the
+    // chat_meta row, KV_SHARES mapping, and UserDO chat-index entry are all
+    // written on the first user_msg (claim-on-first-write, see handleUserMsg).
+    // Spec: docs/superpowers/specs/2026-07-13-lazy-chat-creation-design.md.
+    // This lets the frontend pre-connect the socket while the user is still
+    // typing, without littering empty chats when the drawer is opened but
+    // never used. The connect-time recency bump (addChat) is likewise dropped:
+    // reopening a chat to read it no longer reorders it in history — only
+    // sending a message does (handleUserMsg).
+    if (
+      meta !== undefined
+      && meta.owner_user_id !== userId
+      && !isTempUser(meta.owner_user_id)
+    ) {
       return new Response('not_owner', { status: 403 });
     }
 
@@ -125,14 +123,9 @@ export class ChatDO extends DurableObject<Env> {
       chat_id: chatId,
     } satisfies WsAttachment);
 
-    // Mirror in user's chat index only for the actual owner. Non-owner temp
-    // viewers either read the source or get routed to a clone before mutation.
-    if (meta.owner_user_id === userId) {
-      await this.env.USER_DO.get(this.env.USER_DO.idFromName(userId))
-        .addChat(chatId, { last_msg_at: now });
-    }
-
     if (announceChatMeta) {
+      // Fork flow only: cloneInto already created the fork's meta + index, so
+      // meta exists here.
       // title is threaded from cloneInto (CloneIntoResult.title) so this hot
       // connection-setup path doesn't re-scan the whole message table to
       // re-derive it. version stays an authoritative read — a reused fork may
@@ -304,7 +297,13 @@ export class ChatDO extends DurableObject<Env> {
     const turnId = frame.type === 'user_msg' || frame.type === 'tool_result'
       ? frame.turn_id
       : undefined;
-    if (frame.type !== 'resume' && !this.ensureOwnerForMutation(ws, user_id, turnId)) {
+    // user_msg may claim a metaless chat (creates it on first write); every
+    // other mutation frame on a metaless chat stays a hard unknown_chat error.
+    const allowMetaless = frame.type === 'user_msg';
+    if (
+      frame.type !== 'resume'
+      && !this.ensureOwnerForMutation(ws, user_id, turnId, allowMetaless)
+    ) {
       return;
     }
     switch (frame.type) {
@@ -319,9 +318,15 @@ export class ChatDO extends DurableObject<Env> {
     ws: WebSocket,
     user_id: string,
     turn_id?: string,
+    allowMetaless = false,
   ): boolean {
     const meta = new ChatStore(this.ctx.storage).getMeta();
     if (meta === undefined) {
+      // Metaless + user_msg (allowMetaless): let it through; handleUserMsg
+      // claims the chat. Metaless + tool_result/render_ack: protocol violation
+      // — both presuppose a prior turn, so a missing chat is a hard error, not
+      // a silent create owned by whoever sent a stray frame.
+      if (allowMetaless) return true;
       ws.send(buildServerFrame({
         type: 'error',
         code: 'unknown_chat',
@@ -383,6 +388,19 @@ export class ChatDO extends DurableObject<Env> {
     const now = Date.now();
     const contentJson = JSON.stringify(frame.content);
     const store = new ChatStore(this.ctx.storage);
+
+    // Claim-on-first-write: a metaless chat is created here, on the first
+    // user_msg, not on WS connect (see fetch). initChatMeta is idempotent
+    // (INSERT OR IGNORE on the singleton row), so a concurrent second claim is
+    // a no-op and the first sender wins ownership; a later user_msg from a
+    // different user then fails ensureOwnerForMutation with not_owner.
+    if (store.getMeta() === undefined) {
+      store.initChatMeta(chat_id, user_id, now);
+      if (isTempUser(user_id)) {
+        // chat_id→owner index (spec §9), mirrored at claim time.
+        await this.env.KV_SHARES.put(chat_id, user_id);
+      }
+    }
 
     const waitingRun = store.getWaitingFrontendToolRun();
     const waitingToolName = waitingRun?.pending_tool_use_id == null
