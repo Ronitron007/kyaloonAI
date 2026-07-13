@@ -169,7 +169,7 @@ export const throttleEvents = sqliteTable('throttle_events', {
 
 | Path | Method | Purpose |
 |---|---|---|
-| `/chat?chat_id=X&user_id=Y` | GET (Upgrade) | WS — main chat stream. Lazy-creates the chat on first connect (see §6.2). |
+| `/chat?chat_id=X&user_id=Y` | GET (Upgrade) | WS — main chat stream. Connect is side-effect-free; the chat is created on first `user_msg` (see §6.2). |
 | `/chat/list?user_id=Y` | GET | List user's chats (RPC into UserDO) |
 | `/chat/get?chat_id=X&user_id=Y` | GET | Read history (also for shared/temp- chats) |
 | `/chat/delete?chat_id=X&user_id=Y` | POST | Delete (owner only) |
@@ -179,9 +179,11 @@ export const throttleEvents = sqliteTable('throttle_events', {
 
 Auth: trusted-proxy model. Worker reads `user_id` from query param (signed by upstream proxy). No JWT validation in this Worker. Identical to current Lambda contract.
 
-### 6.2 Chat creation — lazy on first WS connect
+### 6.2 Chat creation — lazy on first `user_msg`
 
-Frontend mints `chat_id` as `uuid4()` and immediately opens the WS. The ChatDO self-initializes if no `chat_meta` row exists. **No separate `/chat/new` endpoint** — matches the current Lambda's CREATE-then-lazy-lookup flow.
+> **Superseded (2026-07-13) by `docs/superpowers/specs/2026-07-13-lazy-chat-creation-design.md`.** Chat creation moved from *first WS connect* to *first `user_msg`* (claim-on-first-write). WS connect is now side-effect-free: it writes no `chat_meta`, no `user_chats` index row, and no `KV_SHARES` entry, so the frontend can pre-connect the socket without littering empty chats. The pseudocode below documents the original connect-time flow and is kept for history — the `INSERT chat_meta` + `addChat` steps now run in the `user_msg` handler, not in `fetch`.
+
+Frontend mints `chat_id` as `uuid4()` and opens the WS. The ChatDO creates the chat on the first `user_msg`, not on connect. **No separate `/chat/new` endpoint** — matches the current Lambda's CREATE-then-lazy-lookup flow.
 
 ```
 client mints chat_id, opens wss://api/chat?chat_id=NEW&user_id=Y
@@ -201,7 +203,7 @@ Idempotency rules:
 - Frontend retries WS open with same chat_id → row exists → no-op (chat resumes).
 - Two windows on same fresh chat_id → DO is single-threaded, first INSERT wins, second sees row.
 - `UserDO.addChat` is `INSERT OR IGNORE`, safe to re-call.
-- Empty chats (WS opened, no message sent) appear in user list — same semantic as current Lambda's CREATE-with-no-APPEND.
+- Empty pre-connected chats (WS opened, no message sent) create **nothing** — no `chat_meta`, no `user_chats` row, no `KV_SHARES` entry; only a materialized (empty) DO remains, invisible in every user surface. (Changed 2026-07-13; previously such chats appeared in the user list.)
 
 This is the only creation path for non-shared chats. Shared/duplicate creation (temp- flow, §9) is a separate path and uses `cloneInto` rather than this lazy-init logic.
 
@@ -316,7 +318,7 @@ GET /rag/query?index=facts|safety&q=<query>&topK=5&rerank=true
 Preserved verbatim semantics. Implementation:
 
 1. Frontend mints `temp-<uuid4>` user_ids for guests. Same convention as today.
-2. On chat creation under `temp-` user, Worker writes `KV_SHARES[chat_id] = temp-user_id`.
+2. On chat creation under `temp-` user, Worker writes `KV_SHARES[chat_id] = temp-user_id`. (Since 2026-07-13 this write happens on the first `user_msg` — the claim point — not on WS connect; see `2026-07-13-lazy-chat-creation-design.md`. The fork path in `cloneInto` is unchanged.)
 3. On any request with non-owner viewer, Worker:
    - tries `env.CHAT_DO.idFromName(chat_id)` first (owned by viewer? read directly).
    - else KV lookup → owner. If owner is `temp-`: SHARED_READ for GET, SHARED_DUPLICATE for APPEND/EDIT. If not: 403.

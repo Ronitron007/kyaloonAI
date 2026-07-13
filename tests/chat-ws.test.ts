@@ -76,7 +76,10 @@ describe('ChatDO WS lifecycle handlers (hibernation contract)', () => {
   });
 });
 
-describe('ChatDO WS upgrade + lazy chat_meta init', () => {
+// Spec: docs/superpowers/specs/2026-07-13-lazy-chat-creation-design.md
+// Connect is side-effect-free; the chat is created (claimed) on the first
+// user_msg, not on WS connect. Enables safe frontend pre-connect.
+describe('ChatDO WS upgrade — side-effect-free connect (lazy chat creation)', () => {
   it('returns 101 with a webSocket on upgrade and accepts via hibernation API', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('upg-1'));
     const res = await stub.fetch(upgradeReq('upg-1', 'u-1'));
@@ -84,35 +87,54 @@ describe('ChatDO WS upgrade + lazy chat_meta init', () => {
     expect(res.webSocket).toBeDefined();
   });
 
-  it('lazy-creates chat_meta with chat_id + owner_user_id from the URL', async () => {
+  it('creates NO chat_meta on connect (metaless until first user_msg)', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('upg-2'));
     await stub.fetch(upgradeReq('upg-2', 'u-2'));
     await runInDurableObject(stub, async (_, ctx) => {
-      const row = ctx.storage.sql.exec('SELECT * FROM chat_meta WHERE id=1').one();
-      expect(row['chat_id']).toBe('upg-2');
-      expect(row['owner_user_id']).toBe('u-2');
-      expect(Number(row['created_at'])).toBeGreaterThan(0);
+      const rows = ctx.storage.sql.exec('SELECT * FROM chat_meta').toArray();
+      expect(rows).toHaveLength(0);
     });
   });
 
-  it('a second connect to the same chat does not create a duplicate chat_meta', async () => {
+  it('does NOT write the user_chats index on connect', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('upg-4'));
+    await stub.fetch(upgradeReq('upg-4', 'u-4'));
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-4'));
+    const list = await userStub.listChats();
+    expect(list.map((c) => c.chat_id)).not.toContain('upg-4');
+  });
+
+  it('does NOT write KV_SHARES on connect, even for a temp user', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('upg-kv'));
+    await stub.fetch(upgradeReq('upg-kv', 'temp-guest-1'));
+    expect(await env.KV_SHARES.get('upg-kv')).toBeNull();
+  });
+
+  it('two connects (even different users) still create no chat_meta', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('upg-3'));
     await stub.fetch(upgradeReq('upg-3', 'u-3'));
     await stub.fetch(upgradeReq('upg-3', 'u-3-different'));
     await runInDurableObject(stub, async (_, ctx) => {
       const rows = ctx.storage.sql.exec('SELECT * FROM chat_meta').toArray();
-      expect(rows).toHaveLength(1);
-      // Owner is from the FIRST connect (INSERT OR IGNORE).
-      expect(rows[0]!['owner_user_id']).toBe('u-3');
+      expect(rows).toHaveLength(0);
     });
   });
 
-  it('mirrors the chat into the user_chats index via UserDO.addChat', async () => {
-    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('upg-4'));
-    await stub.fetch(upgradeReq('upg-4', 'u-4'));
-    const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-4'));
+  it('rejects a non-owner connect to an established PRIVATE chat with 403', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('upg-priv'));
+    await setupChat(stub, 'upg-priv', 'u-owner'); // non-temp owner → private
+    const res = await stub.fetch(upgradeReq('upg-priv', 'u-intruder'));
+    expect(res.status).toBe(403);
+  });
+
+  it('does NOT bump recency when reopening an existing owned chat', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('reopen-1'));
+    await setupChat(stub, 'reopen-1', 'u-ro');
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-ro'));
+    await userStub.addChat('reopen-1', { last_msg_at: 111 }); // seed index at T=111
+    await stub.fetch(upgradeReq('reopen-1', 'u-ro'));          // reopen (read)
     const list = await userStub.listChats();
-    expect(list.map((c) => c.chat_id)).toContain('upg-4');
+    expect(list.find((c) => c.chat_id === 'reopen-1')?.last_msg_at).toBe(111);
   });
 
   it('rejects non-upgrade requests with 426', async () => {
@@ -127,6 +149,129 @@ describe('ChatDO WS upgrade + lazy chat_meta init', () => {
       headers: { Upgrade: 'websocket', 'Sec-WebSocket-Key': 'test' },
     }));
     expect(res.status).toBe(400);
+  });
+});
+
+// Claim-on-first-write: the first user_msg creates the chat_meta row (+ KV for
+// temp users). Other frame types on a metaless chat stay hard errors.
+describe('ChatDO lazy chat creation — claim on first user_msg', () => {
+  it('first user_msg on a metaless chat claims it (owner = attachment user) + writes index', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('claim-1'));
+    const w = await attach(stub, { user_id: 'u-claim', chat_id: 'claim-1' });
+    const aiSpy = mockAIUnavailable();
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({
+        type: 'user_msg', turn_id: 't-claim', content: [{ type: 'text', text: 'hi' }],
+      }));
+    });
+    await settleScheduledTurn();
+    await runInDurableObject(stub, async (_, ctx) => {
+      const row = ctx.storage.sql.exec('SELECT * FROM chat_meta WHERE id=1').one();
+      expect(row['chat_id']).toBe('claim-1');
+      expect(row['owner_user_id']).toBe('u-claim');
+    });
+    const list = await env.USER_DO.get(env.USER_DO.idFromName('u-claim')).listChats();
+    expect(list.map((c) => c.chat_id)).toContain('claim-1');
+    aiSpy.mockRestore();
+  });
+
+  it('writes KV_SHARES at claim for a temp user, but not for a non-temp user', async () => {
+    const tempStub = env.CHAT_DO.get(env.CHAT_DO.idFromName('claim-temp'));
+    const wt = await attach(tempStub, { user_id: 'temp-guest-9', chat_id: 'claim-temp' });
+    const nonStub = env.CHAT_DO.get(env.CHAT_DO.idFromName('claim-nontemp'));
+    const wn = await attach(nonStub, { user_id: 'u-real', chat_id: 'claim-nontemp' });
+    const aiSpy = mockAIUnavailable();
+    await runInDurableObject(tempStub, async (instance, _) => {
+      await instance.webSocketMessage(wt, JSON.stringify({
+        type: 'user_msg', turn_id: 't-a', content: [{ type: 'text', text: 'a' }],
+      }));
+    });
+    await runInDurableObject(nonStub, async (instance, _) => {
+      await instance.webSocketMessage(wn, JSON.stringify({
+        type: 'user_msg', turn_id: 't-b', content: [{ type: 'text', text: 'b' }],
+      }));
+    });
+    await settleScheduledTurn();
+    expect(await env.KV_SHARES.get('claim-temp')).toBe('temp-guest-9');
+    expect(await env.KV_SHARES.get('claim-nontemp')).toBeNull();
+    aiSpy.mockRestore();
+  });
+
+  it('a second user cannot claim after the first claim (not_owner)', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('claim-race'));
+    const wA = await attach(stub, { user_id: 'u-A', chat_id: 'claim-race' });
+    const wB = await attach(stub, { user_id: 'u-B', chat_id: 'claim-race' });
+    const aiSpy = mockAIUnavailable();
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(wA, JSON.stringify({
+        type: 'user_msg', turn_id: 't-A', content: [{ type: 'text', text: 'mine' }],
+      }));
+    });
+    await settleScheduledTurn();
+    const sentB: string[] = [];
+    const origB = wB.send.bind(wB); wB.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sentB.push(String(d)); return origB(d); }) as typeof wB.send;
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(wB, JSON.stringify({
+        type: 'user_msg', turn_id: 't-B', content: [{ type: 'text', text: 'steal' }],
+      }));
+    });
+    const errB = sentB.map((s) => JSON.parse(s)).find((f) => f.type === 'error');
+    expect(errB?.code).toBe('not_owner');
+    await runInDurableObject(stub, async (_, ctx) => {
+      expect(ctx.storage.sql.exec('SELECT owner_user_id FROM chat_meta WHERE id=1').one()['owner_user_id']).toBe('u-A');
+      // u-B's message was rejected before persist.
+      expect(ctx.storage.sql.exec("SELECT COUNT(*) AS c FROM messages WHERE turn_id='t-B'").one()['c']).toBe(0);
+    });
+    aiSpy.mockRestore();
+  });
+
+  it('resume on a metaless chat replays nothing and creates nothing', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('claim-resume'));
+    const w = await attach(stub, { user_id: 'u-res', chat_id: 'claim-resume' });
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({ type: 'resume', last_seq: 0 }));
+    });
+    const frames = sent.map((s) => JSON.parse(s));
+    expect(frames.filter((f) => f.type === 'block_end')).toHaveLength(0);
+    expect(frames.find((f) => f.type === 'turn_end')).toBeDefined();
+    await runInDurableObject(stub, async (_, ctx) => {
+      expect(ctx.storage.sql.exec('SELECT * FROM chat_meta').toArray()).toHaveLength(0);
+    });
+  });
+
+  it('tool_result on a metaless chat is a hard unknown_chat error (no claim)', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('claim-tr'));
+    const w = await attach(stub, { user_id: 'u-tr', chat_id: 'claim-tr' });
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({
+        type: 'tool_result', turn_id: 't-tr', tool_use_id: 'tu-1',
+        content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: [{ type: 'text', text: 'x' }] }],
+      }));
+    });
+    const err = sent.map((s) => JSON.parse(s)).find((f) => f.type === 'error');
+    expect(err?.code).toBe('unknown_chat');
+    await runInDurableObject(stub, async (_, ctx) => {
+      expect(ctx.storage.sql.exec('SELECT * FROM chat_meta').toArray()).toHaveLength(0);
+    });
+  });
+
+  it('render_ack on a metaless chat is a hard unknown_chat error (no claim)', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('claim-ra'));
+    const w = await attach(stub, { user_id: 'u-ra', chat_id: 'claim-ra' });
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+    await runInDurableObject(stub, async (instance, _) => {
+      await instance.webSocketMessage(w, JSON.stringify({ type: 'render_ack', tool_use_id: 'tu-9' }));
+    });
+    const err = sent.map((s) => JSON.parse(s)).find((f) => f.type === 'error');
+    expect(err?.code).toBe('unknown_chat');
+    await runInDurableObject(stub, async (_, ctx) => {
+      expect(ctx.storage.sql.exec('SELECT * FROM chat_meta').toArray()).toHaveLength(0);
+    });
   });
 });
 
