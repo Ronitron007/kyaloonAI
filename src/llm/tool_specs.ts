@@ -272,6 +272,62 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
 
 const FRONTEND_DISPLAY_SPECS: CapabilityDefinition[] = [
   {
+    name: 'render_products',
+    kind: 'display_effect',
+    executor: 'frontend',
+    idempotency: 'non_idempotent',
+    parallelism: 'serialize_by_run',
+    description:
+      'Show one or more products as cards. Emit product IDs (from a prior search_products ' +
+      'or get_product_detail result) plus a one-line `verdict` each; the frontend fetches the ' +
+      'card data — never inline product objects. Use `layout` only to force a view (default ' +
+      'auto: 1 product = detail, 2-3 = side-by-side). Use `highlights` only for a single-product ' +
+      'detail card. The tool call IS the product UI — never list products in prose.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        heading: { type: 'string', description: 'Short headline shown above the cards.' },
+        products: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 5,
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', minLength: 1, description: 'Product UUID from a prior search/detail result.' },
+              verdict: { type: 'string', description: 'One-line advisor note for this product.' },
+              highlights: {
+                type: 'array',
+                minItems: 1,
+                maxItems: 4,
+                description: 'Detail-card emphasis (single-product detail only).',
+                items: {
+                  type: 'object',
+                  properties: {
+                    label: { type: 'string' },
+                    note: { type: 'string' },
+                    score: { type: 'number' },
+                    max: { type: 'number' },
+                    value: { type: 'string' },
+                  },
+                  required: ['label', 'note'],
+                },
+              },
+            },
+            required: ['id'],
+          },
+        },
+        layout: {
+          type: 'string',
+          enum: ['auto', 'stack', 'detail', 'compare'],
+          description: 'Layout hint; default auto.',
+        },
+        note: { type: 'string', description: 'Optional closing line.' },
+      },
+      required: ['products'],
+    },
+  },
+  {
     name: 'show_product_recommendations',
     kind: 'display_effect',
     executor: 'frontend',
@@ -377,10 +433,13 @@ const FRONTEND_DISPLAY_SPECS: CapabilityDefinition[] = [
     idempotency: 'non_idempotent',
     parallelism: 'serialize_by_run',
     description:
-      'Render one or more multiple-choice questions in the UI. ' +
-      'Set `multi_select: true` on a question to allow the user to choose more than one option (defaults to false / single-select). ' +
-      'User submission returns as a tool_result with shape `{ answers: [{ question_text: string, selected: string[] }] }` — ' +
-      '`selected` is always a list, length 1 for single-select questions, length 0..N for multi-select.',
+      'Ask the user focused questions when their answer would sharpen, narrow, or ' +
+      'safety-gate your response — clarifying a broad ask, narrowing a crowded ' +
+      'category, gating a safety-relevant recommendation, planning a budget stack, ' +
+      'or confirming an inferred profile fact. The tool call IS the question UI: ' +
+      'never also ask in prose. Pauses the turn until the user answers. ' +
+      'Set `multi_select: true` to allow more than one choice. ' +
+      'Result: `{ answers: [{ question_text: string, selected: string[] }] }`.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -388,6 +447,8 @@ const FRONTEND_DISPLAY_SPECS: CapabilityDefinition[] = [
         questions: {
           type: 'array',
           description: 'A list of multiple-choice questions to display.',
+          minItems: 1,
+          maxItems: 4,
           items: {
             type: 'object',
             properties: {
@@ -427,7 +488,13 @@ function stripCapabilityMetadata(definition: CapabilityDefinition): ToolSpec {
   };
 }
 
-export const TOOL_SPECS: ToolSpec[] = CAPABILITY_DEFINITIONS.map(stripCapabilityMetadata);
+function isModelVisibleTool(definition: CapabilityDefinition): boolean {
+  return definition.kind !== 'context_read';
+}
+
+export const TOOL_SPECS: ToolSpec[] = CAPABILITY_DEFINITIONS
+  .filter(isModelVisibleTool)
+  .map(stripCapabilityMetadata);
 
 export const INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set(
   CAPABILITY_DEFINITIONS

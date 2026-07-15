@@ -141,63 +141,6 @@ describe('ChatDO idempotency', () => {
   });
 });
 
-function attachmentRecord(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {};
-}
-
-describe('ws attachment thinking_strategy', () => {
-  it('reads ?thinking_strategy=last from URL into attachment', async () => {
-    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('attach-1'));
-    await runInDurableObject(stub, async (instance, ctx) => {
-      const req = new Request(
-        'http://chat-do/ws?user_id=u&chat_id=attach-1&thinking_strategy=last',
-        { headers: { Upgrade: 'websocket' } },
-      );
-
-      const resp = await instance.fetch(req);
-
-      expect(resp.status).toBe(101);
-      const att = attachmentRecord(ctx.getWebSockets()[0]!.deserializeAttachment());
-      expect(att.user_id).toBe('u');
-      expect(att.chat_id).toBe('attach-1');
-      expect(att.thinking_strategy).toBe('last');
-    });
-  });
-
-  it('omits thinking_strategy from attachment when not in URL', async () => {
-    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('attach-2'));
-    await runInDurableObject(stub, async (instance, ctx) => {
-      const req = new Request(
-        'http://chat-do/ws?user_id=u&chat_id=attach-2',
-        { headers: { Upgrade: 'websocket' } },
-      );
-
-      const resp = await instance.fetch(req);
-
-      expect(resp.status).toBe(101);
-      const att = attachmentRecord(ctx.getWebSockets()[0]!.deserializeAttachment());
-      expect(att.thinking_strategy).toBeUndefined();
-    });
-  });
-
-  it('drops invalid thinking_strategy values', async () => {
-    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('attach-3'));
-    await runInDurableObject(stub, async (instance, ctx) => {
-      const req = new Request(
-        'http://chat-do/ws?user_id=u&chat_id=attach-3&thinking_strategy=garbage',
-        { headers: { Upgrade: 'websocket' } },
-      );
-
-      const resp = await instance.fetch(req);
-
-      expect(resp.status).toBe(101);
-      const att = attachmentRecord(ctx.getWebSockets()[0]!.deserializeAttachment());
-      expect(att.thinking_strategy).toBeUndefined();
-    });
-  });
-});
 
 describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
   it('handleUserMsg creates a pending turn run and alarm() completes it', async () => {
@@ -320,7 +263,9 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         turn_id: 'tw1',
         content: [{ type: 'text', text: 'ping' }],
       }));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Fire the scheduled turn-run alarm deterministically instead of racing
+      // a fixed setTimeout (flaky under full-suite load — see 76b808f).
+      await instance.alarm();
 
       expect(aiSpy).toHaveBeenCalled();
       const rows = ctx.storage.sql.exec(
@@ -362,7 +307,9 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         turn_id: 'tw2',
         content: [{ type: 'text', text: 'retry' }],
       }));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Dedup hit schedules no turn-run; draining the alarm is a deterministic
+      // no-op that confirms nothing runs (replaces a flaky setTimeout).
+      await instance.alarm();
 
       expect(aiSpy).not.toHaveBeenCalled();
       aiSpy.mockRestore();
@@ -414,7 +361,10 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
           content: [{ type: 'text', text: 'second' }],
         })),
       ]);
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      // Drain both scheduled turn-runs deterministically (one per alarm) instead
+      // of racing a fixed setTimeout under load.
+      await instance.alarm();
+      await instance.alarm();
 
       expect(aiSpy).toHaveBeenCalledTimes(2);
       const assistantRows = ctx.storage.sql.exec(
@@ -541,7 +491,9 @@ describe('Resume replay matches persisted turn frames', () => {
         content: [{ type: 'text', text: 'ping' }],
       }));
 
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      // Deterministic: fire the scheduled turn-run alarm. A fixed setTimeout here
+      // raced under slow CI ("SQLite alarm overdue, running despite AlarmManager mismatch").
+      await instance.alarm();
 
       const asstRow = ctx.storage.sql.exec(
         "SELECT seq, content_json FROM messages WHERE role='assistant' ORDER BY seq DESC LIMIT 1",
@@ -714,6 +666,116 @@ describe('Resume frame-shape parity with live emit (KYA-77)', () => {
       expect(JSON.stringify(replayed)).toContain('Checking chat context');
       expect(JSON.stringify(replayed)).not.toContain('private');
       expect(replayed.filter((frame) => frame.type === 'tool_use')).toHaveLength(0);
+    });
+  });
+});
+
+describe('ChatDO mutation owner-guard (ensureOwnerForMutation)', () => {
+  it('rejects a non-owner user_msg on a temp-owned chat with not_owner and runs no turn', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('guard-not-owner'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'guard-not-owner', 'temp-owner', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        throw new Error('AI.run must not be called for a rejected mutation');
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      // Attach as a DIFFERENT user than the temp owner — the source-chat write guard.
+      server.serializeAttachment({ user_id: 'u-viewer', chat_id: 'guard-not-owner' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'guard-turn-1',
+        content: [{ type: 'text', text: 'let me write into your chat' }],
+      }));
+
+      const error = frames.find((frame) => frame.type === 'error');
+      expect(error).toMatchObject({ type: 'error', code: 'not_owner', turn_id: 'guard-turn-1' });
+      expect(aiSpy).not.toHaveBeenCalled();
+      // No message persisted, no turn scheduled, no alarm — the mutation is fully blocked.
+      expect(ctx.storage.sql.exec(
+        "SELECT COUNT(*) AS c FROM messages WHERE turn_id = 'guard-turn-1'",
+      ).one()['c']).toBe(0);
+      expect(ctx.storage.sql.exec("SELECT COUNT(*) AS c FROM messages WHERE role='assistant'").one()['c']).toBe(0);
+      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM turn_runs').one()['c']).toBe(0);
+      expect(await ctx.storage.getAlarm()).toBeNull();
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('claims the chat on a first user_msg when chat_meta is missing (lazy creation)', async () => {
+    // New contract: a user_msg on a metaless chat CREATES (claims) it rather
+    // than erroring. Spec: docs/superpowers/specs/2026-07-13-lazy-chat-creation-design.md.
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('guard-missing-meta'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        throw new Error('synthetic test AI unavailable');
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u-claimer', chat_id: 'guard-missing-meta' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'guard-turn-2',
+        content: [{ type: 'text', text: 'hello?' }],
+      }));
+
+      // Claimed by the sender; message + turn persisted, no error.
+      expect(frames.find((frame) => frame.type === 'error')).toBeUndefined();
+      const meta = ctx.storage.sql.exec('SELECT * FROM chat_meta WHERE id=1').one();
+      expect(meta['chat_id']).toBe('guard-missing-meta');
+      expect(meta['owner_user_id']).toBe('u-claimer');
+      expect(ctx.storage.sql.exec(
+        "SELECT COUNT(*) AS c FROM messages WHERE turn_id = 'guard-turn-2'",
+      ).one()['c']).toBe(1);
+      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM turn_runs').one()['c']).toBe(1);
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('still rejects a tool_result when chat_meta is missing with unknown_chat', async () => {
+    // Non-claiming frames on a metaless chat stay hard errors — they presuppose
+    // a prior turn, so a missing chat is a protocol violation, not a create.
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('guard-missing-meta-tr'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+        throw new Error('AI.run must not be called when the chat is unknown');
+      });
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u-someone', chat_id: 'guard-missing-meta-tr' });
+      const frames: ServerFrame[] = [];
+      captureSend(server, frames);
+
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'tool_result',
+        turn_id: 'guard-turn-3',
+        tool_use_id: 'tu-x',
+        content: [{ type: 'tool_result', tool_use_id: 'tu-x', content: [{ type: 'text', text: 'x' }] }],
+      }));
+
+      const error = frames.find((frame) => frame.type === 'error');
+      expect(error).toMatchObject({ type: 'error', code: 'unknown_chat', turn_id: 'guard-turn-3' });
+      expect(aiSpy).not.toHaveBeenCalled();
+      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM chat_meta').one()['c']).toBe(0);
+
+      aiSpy.mockRestore();
     });
   });
 });

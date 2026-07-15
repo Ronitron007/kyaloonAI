@@ -1,8 +1,14 @@
 import { Hono, type Context } from 'hono';
 import { AuthError, requireChatId, requireUserId } from './auth';
 import type { UserChat } from './database/schemas/user';
-import type { GetHistoryResult, GetTitleResult } from './durable-objects/chat';
+import type {
+  ChatAccessResult,
+  CloneIntoResult,
+  GetHistoryResult,
+  GetTitleResult,
+} from './durable-objects/chat';
 import { handleRagQuery, handleRagUpload } from './rag/http';
+import { isTempUser } from './sharing';
 
 export { ChatDO } from './durable-objects/chat';
 export { UserDO } from './durable-objects/user';
@@ -22,6 +28,16 @@ interface ChatHistoryReader {
 
 interface ChatTitleReader {
   getTitle(viewer_user_id: string): Promise<GetTitleResult>;
+}
+
+interface ChatAccessReader extends ChatHistoryReader, ChatTitleReader {
+  getAccess(viewer_user_id: string): Promise<ChatAccessResult>;
+  cloneInto(viewer_user_id: string): Promise<CloneIntoResult>;
+}
+
+interface ChatAssociation {
+  old_chat_id: string;
+  new_chat_id: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -49,6 +65,8 @@ async function requireUserIdFromRequest(c: AppContext): Promise<string> {
   const body = await readJsonRecord(c);
   const fromBody = nonEmptyString(body?.['user_id']);
   if (fromBody !== undefined) return fromBody;
+  const fromAssociateBody = nonEmptyString(body?.['new_user_id']);
+  if (fromAssociateBody !== undefined) return fromAssociateBody;
 
   throw new AuthError('missing user_id');
 }
@@ -99,15 +117,102 @@ async function listChatsWithBackfilledTitles(
 
 async function handleChatGet(c: AppContext): Promise<Response> {
   const { chatId, userId } = await requireChatGetParams(c);
-  const stub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(chatId)) as unknown as ChatHistoryReader;
+  const stub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(chatId)) as unknown as ChatAccessReader;
   const result = await stub.getHistory(userId);
   if (result.ok && result.version !== undefined && result.messages !== undefined) {
     return c.json({ version: result.version, messages: result.messages });
   }
+
+  if (result.reason === 'not_owner') {
+    const access = await stub.getAccess(userId);
+    if (access.kind === 'shared_temp') {
+      const shared = await stub.getHistory(access.owner_user_id);
+      if (shared.ok && shared.version !== undefined && shared.messages !== undefined) {
+        return c.json({ version: shared.version, messages: shared.messages });
+      }
+      if (shared.reason === 'not_found' || shared.reason === undefined) {
+        return c.json({ error: 'unknown_chat' }, 404);
+      }
+    }
+  }
+
   if (result.reason === 'not_found' || result.reason === undefined) {
     return c.json({ error: 'unknown_chat' }, 404);
   }
   return c.json({ error: 'not_owner' }, 403);
+}
+
+async function cloneTempChat(
+  c: AppContext,
+  sourceChatId: string,
+  oldUserId: string,
+  newUserId: string,
+): Promise<ChatAssociation | null> {
+  const sourceStub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(sourceChatId)) as unknown as ChatAccessReader;
+  const access = await sourceStub.getAccess(newUserId);
+  if (access.kind !== 'shared_temp' || access.owner_user_id !== oldUserId) return null;
+
+  const cloned = await sourceStub.cloneInto(newUserId);
+  if (!cloned.ok) return null;
+  return { old_chat_id: sourceChatId, new_chat_id: cloned.chat_id };
+}
+
+async function handleChatAssociate(c: AppContext): Promise<Response> {
+  const body = await readJsonRecord(c);
+  const oldUserId = nonEmptyString(body?.['old_user_id']);
+  const newUserId = nonEmptyString(body?.['new_user_id']);
+
+  if (oldUserId === undefined || newUserId === undefined) {
+    return c.json({ error: 'old_user_id and new_user_id required' }, 400);
+  }
+  if (!isTempUser(oldUserId)) {
+    return c.json({ error: 'old_user_id must be a temp user' }, 400);
+  }
+  if (isTempUser(newUserId)) {
+    return c.json({ error: 'new_user_id must be a signed-in user' }, 400);
+  }
+
+  const sourceUserStub = c.env.USER_DO.get(c.env.USER_DO.idFromName(oldUserId));
+  const sourceChats = await sourceUserStub.listChats();
+  const chats: ChatAssociation[] = [];
+
+  for (const sourceChat of sourceChats) {
+    const cloned = await cloneTempChat(c, sourceChat.chat_id, oldUserId, newUserId);
+    if (cloned !== null) chats.push(cloned);
+  }
+
+  return c.json({ migrated: chats.length, chats });
+}
+
+async function routeChatWebSocket(c: AppContext, userId: string, chatId: string): Promise<Response> {
+  const sourceStub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(chatId)) as unknown as ChatAccessReader;
+  const access = await sourceStub.getAccess(userId);
+
+  if (access.kind === 'private') {
+    return c.json({ error: 'not_owner' }, 403);
+  }
+
+  if (access.kind !== 'shared_temp') {
+    const stub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(chatId));
+    return stub.fetch(c.req.raw);
+  }
+
+  // No KV_SHARES write here: the source temp chat's owner mapping was already
+  // written at creation (ChatDO.fetch), and cloneInto writes the fork's mapping.
+  const cloned = await sourceStub.cloneInto(userId);
+
+  if (!cloned.ok) {
+    if (cloned.reason === 'not_found') return c.json({ error: 'unknown_chat' }, 404);
+    return c.json({ error: 'not_owner' }, 403);
+  }
+
+  const url = new URL(c.req.url);
+  url.searchParams.set('chat_id', cloned.chat_id);
+  url.searchParams.set('announce_chat_meta', '1');
+  if (cloned.title !== null) url.searchParams.set('announce_title', cloned.title);
+  const forkedRequest = new Request(url.toString(), c.req.raw);
+  const forkedStub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(cloned.chat_id));
+  return forkedStub.fetch(forkedRequest);
 }
 
 // Translate AuthError to 400 globally.
@@ -157,6 +262,7 @@ app.get('/chat/history', async (c) => {
 
 app.get('/chat/get', handleChatGet);
 app.post('/chat/get', handleChatGet);
+app.post('/chat/associate', handleChatAssociate);
 
 app.post('/chat/delete', async (c) => {
   const url = new URL(c.req.url);
@@ -172,13 +278,12 @@ app.post('/rag/upload', (c) => handleRagUpload(c.req.raw, c.env));
 // WebSocket upgrade — forwards to the ChatDO. ChatDO reads user_id from the URL.
 app.get('/chat', async (c) => {
   const url = new URL(c.req.url);
-  void requireUserId(url);
+  const userId = requireUserId(url);
   const chatId = requireChatId(url);
   if (c.req.header('Upgrade') !== 'websocket') {
     return c.text('expected websocket upgrade', 426);
   }
-  const stub = c.env.CHAT_DO.get(c.env.CHAT_DO.idFromName(chatId));
-  return stub.fetch(c.req.raw);
+  return routeChatWebSocket(c, userId, chatId);
 });
 
 export default app satisfies ExportedHandler<Env>;

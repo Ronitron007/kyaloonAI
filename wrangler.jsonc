@@ -74,7 +74,7 @@
     "vars": {
         "AI_GATEWAY_ID": "PLACEHOLDER_DEFAULT_AI_GATEWAY_ID",
         "AI_SEARCH_INDEX": "supplement-rag",
-        "THINKING_PRESERVATION_STRATEGY": "turn",
+        "THINKING_ENABLED": "false",
     },
 
     "env": {
@@ -143,7 +143,7 @@
             "vars": {
                 "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_INDEX": "supplement-rag",
-                "THINKING_PRESERVATION_STRATEGY": "turn",
+                "THINKING_ENABLED": "false",
             },
         },
         "production": {
@@ -211,7 +211,7 @@
             "vars": {
                 "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_INDEX": "supplement-rag",
-                "THINKING_PRESERVATION_STRATEGY": "turn",
+                "THINKING_ENABLED": "false",
             },
         },
     },

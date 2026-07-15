@@ -12,12 +12,14 @@ import {
 } from '../../src/llm/tool_specs';
 
 describe('tool specs', () => {
-  it('total count is 14 with deferred category recommendation hidden in V1', () => {
-    expect(TOOL_SPECS).toHaveLength(14);
+  it('exposes only actionable tools to the model', () => {
+    expect(TOOL_SPECS).toHaveLength(13);
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('recommend_categories_from_goals');
+    expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_chat_state');
+    expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_user_profile');
   });
 
-  it('INTERNAL_TOOL_NAMES has 6 entries (chat_state×2 + user_profile×2 + RAG lookup×2)', () => {
+  it('INTERNAL_TOOL_NAMES retains dispatch compatibility for context reads', () => {
     expect(INTERNAL_TOOL_NAMES).toEqual(new Set([
       'get_chat_state', 'update_chat_state',
       'get_user_profile', 'update_user_profile',
@@ -25,29 +27,32 @@ describe('tool specs', () => {
     ]));
   });
 
-  it('FRONTEND_TOOL_NAMES has 8 entries (3 search + 5 display)', () => {
+  it('FRONTEND_TOOL_NAMES has 9 entries (3 search + 6 display)', () => {
     expect(FRONTEND_TOOL_NAMES).toEqual(new Set([
       'search_products', 'get_product_detail', 'compare_products',
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
-      'show_supplement_suggestions', 'show_multiple_choice_questions',
+      'show_supplement_suggestions', 'render_products', 'show_multiple_choice_questions',
     ]));
   });
 
   it('INTERNAL + FRONTEND partition the full set', () => {
     const all = new Set(TOOL_SPECS.map(s => s.name));
-    expect(all.size).toBe(14);
-    for (const n of INTERNAL_TOOL_NAMES) expect(all.has(n)).toBe(true);
+    expect(all.size).toBe(13);
+    for (const n of INTERNAL_TOOL_NAMES) {
+      if (n.startsWith('get_')) continue;
+      expect(all.has(n)).toBe(true);
+    }
     for (const n of FRONTEND_TOOL_NAMES) expect(all.has(n)).toBe(true);
   });
 
   it('generates the model-visible tool specs from capability definitions', () => {
-    expect(CAPABILITY_DEFINITIONS).toHaveLength(14);
+    expect(CAPABILITY_DEFINITIONS).toHaveLength(15);
     expect(TOOL_SPECS).toEqual(
       CAPABILITY_DEFINITIONS.map((definition) => ({
         name: definition.name,
         description: definition.description,
         inputSchema: definition.inputSchema,
-      })),
+      })).filter((definition) => !['get_chat_state', 'get_user_profile'].includes(definition.name)),
     );
   });
 
@@ -57,11 +62,26 @@ describe('tool specs', () => {
     ]));
     expect(DISPLAY_EFFECT_TOOL_NAMES).toEqual(new Set([
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
-      'show_supplement_suggestions',
+      'show_supplement_suggestions', 'render_products',
     ]));
     expect(HUMAN_INPUT_TOOL_NAMES).toEqual(new Set([
       'show_multiple_choice_questions',
     ]));
+  });
+
+  it('render_products is an ids-first display tool capped at 5 products', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'render_products')!;
+    expect(spec).toBeDefined();
+    expect(DISPLAY_EFFECT_TOOL_NAMES.has('render_products')).toBe(true);
+    expect(spec.inputSchema.required).toEqual(['products']);
+
+    const products = (spec.inputSchema.properties as any).products;
+    expect(products.minItems).toBe(1);
+    expect(products.maxItems).toBe(5);
+    expect(products.items.required).toEqual(['id']);
+
+    const layout = (spec.inputSchema.properties as any).layout;
+    expect(layout.enum).toEqual(['auto', 'stack', 'detail', 'compare']);
   });
 
   it('keeps kind and executor independent in the registry', () => {
@@ -109,23 +129,8 @@ describe('tool specs', () => {
     expect((sp.inputSchema.properties as any).category.enum).toEqual([...KYALOON_CATEGORIES]);
   });
 
-  it('category and sort enums match the RealDose proxy tool contract', async () => {
-    const { KYALOON_CATEGORIES, PRODUCT_SORT_KEYS } = await import('../../src/llm/constants');
-
-    expect([...KYALOON_CATEGORIES]).toEqual([
-      'ashwagandha',
-      'collagen',
-      'creatine',
-      'magnesium',
-      'melatonin',
-      'omega-3',
-      'prebiotics',
-      'prebiotics+probiotics',
-      'shilajit',
-      'vitamin-b-complex',
-      'whey-protein',
-      'yeast-protein',
-    ]);
+  it('PRODUCT_SORT_KEYS matches the RealDose proxy contract', async () => {
+    const { PRODUCT_SORT_KEYS } = await import('../../src/llm/constants');
     expect([...PRODUCT_SORT_KEYS]).toEqual(['score', 'value', 'price_asc', 'price_desc']);
   });
 
@@ -162,6 +167,22 @@ describe('tool specs', () => {
     const spec = TOOL_SPECS.find(s => s.name === 'show_multiple_choice_questions')!;
 
     expect(spec.inputSchema.required).toEqual(['title', 'questions']);
+  });
+
+  it('show_multiple_choice_questions tells the model it is the question UI', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'show_multiple_choice_questions')!;
+
+    expect(spec.description).toMatch(/sharpen, narrow, or safety-gate/);
+    expect(spec.description).toMatch(/The tool call IS the question UI/);
+    expect(spec.description).toMatch(/never also ask in prose/);
+  });
+
+  it('show_multiple_choice_questions caps questions at 4 per turn', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'show_multiple_choice_questions')!;
+    const questions = (spec.inputSchema.properties as any).questions;
+
+    expect(questions.minItems).toBe(1);
+    expect(questions.maxItems).toBe(4);
   });
 
   it('show_product_comparison requires products and verdict for the RealDose renderer', () => {

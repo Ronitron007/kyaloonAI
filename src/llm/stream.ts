@@ -1,6 +1,7 @@
 // KYA-77 streaming reducer + sink. consumeStream lands in the next task.
 
 import { buildServerFrame, type ServerFrame } from '../wire/frames';
+import { isDisplayEffectTool } from './tool_specs';
 import type { ContentBlock, ToolUseBlock } from './translator';
 
 export interface StreamSink {
@@ -66,6 +67,7 @@ export async function consumeStream(
   let sawText = false;
   let sawReasoning = false;
   const toolBuf = new Map<number, { id: string; name: string; arguments: string }>();
+  const startedDisplayToolIds = new Set<string>();
 
   while (!streamComplete) {
     const read = await reader.read();
@@ -126,6 +128,14 @@ export async function consumeStream(
           if (toolCall.id) entry.id = toolCall.id;
           if (toolCall.function?.name) entry.name = toolCall.function.name;
           if (toolCall.function?.arguments) entry.arguments += toolCall.function.arguments;
+
+          // Skeleton signal: the instant a DISPLAY tool is identifiable, tell the client a
+          // card is coming so it can render a skeleton during the (otherwise silent) args
+          // generation. Gated to display tools — internal tool args must never leak.
+          if (entry.id !== '' && isDisplayEffectTool(entry.name) && !startedDisplayToolIds.has(entry.id)) {
+            startedDisplayToolIds.add(entry.id);
+            sink.emit({ type: 'tool_use_start', seq: sink.iterSeq, tool_use_id: entry.id, name: entry.name });
+          }
         }
       }
 

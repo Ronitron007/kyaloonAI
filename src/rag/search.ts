@@ -2,6 +2,20 @@ export interface RagSearchInstance {
   search(params: AiSearchSearchRequest): Promise<AiSearchSearchResponse>;
 }
 
+export type RagRetrievalType = 'vector' | 'keyword' | 'hybrid';
+export type RagCacheThreshold =
+  | 'super_strict_match'
+  | 'close_enough'
+  | 'flexible_friend'
+  | 'anything_goes';
+
+export type RagMetadataFilters = NonNullable<NonNullable<AiSearchOptions['retrieval']>['filters']>;
+
+export interface RagCacheOptions {
+  enabled: boolean;
+  threshold?: RagCacheThreshold;
+}
+
 export interface RagSource {
   key: string;
   metadata?: Record<string, unknown>;
@@ -25,6 +39,9 @@ export interface SearchKBOptions {
   matchThreshold: number;
   maxNumResults: number;
   contextExpansion: 0 | 1 | 2 | 3;
+  retrievalType?: RagRetrievalType;
+  cache?: RagCacheOptions;
+  filters?: RagMetadataFilters;
 }
 
 export interface FactSearchInput {
@@ -57,6 +74,12 @@ const SAFETY_HINT_PATTERNS: Array<{ id: string; regex: RegExp }> = [
   { id: 'gi_sensitivity', regex: /\b(gastric|stomach|nausea|diarrhea|constipation|ibs|reflux)\b/i },
 ];
 
+const FACT_SOURCE_KINDS = [
+  'ailment_brief',
+  'category_research',
+  'v2_rubric_evidence_brief',
+] as const;
+
 function sourceFromChunk(chunk: AiSearchSearchResponse['chunks'][number]): RagSource {
   if (chunk.item.metadata === undefined) {
     return { key: chunk.item.key };
@@ -78,25 +101,91 @@ function normalizeChunk(chunk: AiSearchSearchResponse['chunks'][number]): RagChu
   return out;
 }
 
+function slugForMetadata(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const slug = value
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug.length > 0 ? slug : undefined;
+}
+
+function unique(values: string[]): string[] {
+  return [...new Set(values)];
+}
+
+export function buildFactMetadataFilters(input: FactSearchInput): RagMetadataFilters {
+  const sourceFileNames: string[] = [];
+  const supplementSlug = slugForMetadata(input.supplement);
+  if (supplementSlug !== undefined) {
+    sourceFileNames.push(
+      `${supplementSlug}-research.md`,
+      `${supplementSlug}-evaluation-rubric-v2.md`,
+    );
+  }
+  const ailmentSlug = slugForMetadata(input.ailment);
+  if (ailmentSlug !== undefined) sourceFileNames.push(`${ailmentSlug}.md`);
+
+  const filters: RagMetadataFilters = {
+    folder: { $gte: 'facts/', $lt: 'facts0' },
+    source_kind: { $in: [...FACT_SOURCE_KINDS] },
+  };
+  const names = unique(sourceFileNames);
+  if (names.length > 0) filters.source_file_name = { $in: names };
+  return filters;
+}
+
+export function buildSafetyMetadataFilters(input: { supplement?: string }): RagMetadataFilters {
+  const filters: RagMetadataFilters = {
+    folder: 'safety/',
+    source_kind: 'safety_doc',
+  };
+  const supplementSlug = slugForMetadata(input.supplement);
+  if (supplementSlug !== undefined) filters.source_file_name = `${supplementSlug}.md`;
+  return filters;
+}
+
+function buildRetrievalOptions(options: SearchKBOptions): NonNullable<AiSearchOptions['retrieval']> {
+  const retrievalType = options.retrievalType ?? 'hybrid';
+  const retrieval: NonNullable<AiSearchOptions['retrieval']> = {
+    retrieval_type: retrievalType,
+    match_threshold: options.matchThreshold,
+    max_num_results: options.maxNumResults,
+    context_expansion: options.contextExpansion,
+    return_on_failure: true,
+  };
+  if (retrievalType === 'hybrid') {
+    retrieval.fusion_method = 'rrf';
+    retrieval.keyword_match_mode = 'or';
+  } else if (retrievalType === 'keyword') {
+    retrieval.keyword_match_mode = 'or';
+  }
+  if (options.filters !== undefined) retrieval.filters = options.filters;
+  return retrieval;
+}
+
+function buildCacheOptions(cache: RagCacheOptions): NonNullable<AiSearchOptions['cache']> {
+  const out: NonNullable<AiSearchOptions['cache']> = { enabled: cache.enabled };
+  if (cache.threshold !== undefined) out.cache_threshold = cache.threshold;
+  return out;
+}
+
 export async function searchKB(
   instance: RagSearchInstance,
   options: SearchKBOptions,
 ): Promise<RagSearchResult> {
+  const aiSearchOptions: AiSearchOptions = {
+    retrieval: buildRetrievalOptions(options),
+    query_rewrite: { enabled: false },
+    reranking: { enabled: false, match_threshold: options.matchThreshold },
+  };
+  if (options.cache !== undefined) aiSearchOptions.cache = buildCacheOptions(options.cache);
+
   const response = await instance.search({
     query: options.query,
-    ai_search_options: {
-      retrieval: {
-        retrieval_type: 'hybrid',
-        fusion_method: 'rrf',
-        keyword_match_mode: 'or',
-        match_threshold: options.matchThreshold,
-        max_num_results: options.maxNumResults,
-        context_expansion: options.contextExpansion,
-        return_on_failure: true,
-      },
-      query_rewrite: { enabled: true },
-      reranking: { enabled: true, match_threshold: options.matchThreshold },
-    },
+    ai_search_options: aiSearchOptions,
   });
 
   return {
@@ -143,8 +232,9 @@ export function searchFacts(
   return searchKB(instance, {
     query: buildFactSearchQuery(input),
     matchThreshold: 0.35,
-    maxNumResults: 6,
+    maxNumResults: 3,
     contextExpansion: 1,
+    filters: buildFactMetadataFilters(input),
   });
 }
 
@@ -155,7 +245,8 @@ export function searchSafety(
   return searchKB(instance, {
     query: buildSafetySearchQuery(input),
     matchThreshold: 0.20,
-    maxNumResults: 8,
+    maxNumResults: 5,
     contextExpansion: 1,
+    filters: buildSafetyMetadataFilters({ supplement: input.supplement }),
   });
 }

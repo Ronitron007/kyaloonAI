@@ -1,10 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
-import { ChatStore } from '../database/chat-store';
+import {
+  ChatStore,
+  type CloneMessage,
+  type LoadCloneInput,
+} from '../database/chat-store';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool, isProxyDataTool } from '../llm/tool_specs';
-import type { ThinkingStrategy } from '../llm/translator';
+import { forkChatId, isTempUser } from '../sharing';
 import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages } from '../wire/public-content';
@@ -12,7 +16,6 @@ import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages 
 interface WsAttachment {
   user_id: string;
   chat_id: string;
-  thinking_strategy?: ThinkingStrategy;
 }
 
 export interface ChatHistoryMessage {
@@ -34,10 +37,37 @@ export interface GetTitleResult {
   reason?: 'not_found' | 'not_owner';
 }
 
-function parseThinkingStrategy(value: string | null): ThinkingStrategy | undefined {
-  return value === 'none' || value === 'last' || value === 'turn' || value === 'all'
-    ? value
-    : undefined;
+export type ChatAccessResult =
+  | { kind: 'missing' }
+  | { kind: 'owned'; owner_user_id: string }
+  | { kind: 'shared_temp'; owner_user_id: string }
+  | { kind: 'private'; owner_user_id: string };
+
+export type LoadCloneResult =
+  | { ok: true }
+  | { ok: false; reason: 'target_exists' };
+
+export type CloneIntoResult =
+  | { ok: true; chat_id: string; version: number; title: string | null }
+  | { ok: false; reason: 'not_found' | 'not_shareable' };
+
+interface ChatCloneLoader {
+  loadFromClone(input: LoadCloneInput): Promise<LoadCloneResult>;
+}
+
+function titleFromCloneMessages(messages: CloneMessage[]): string | null {
+  for (const message of messages) {
+    if (message.role !== 'user') continue;
+    const parsed: unknown = JSON.parse(message.content_json);
+    if (!Array.isArray(parsed)) continue;
+    const title = titleFromContentBlocks(parsed);
+    if (title !== undefined) return title;
+  }
+  return null;
+}
+
+function maxCloneSeq(messages: CloneMessage[]): number {
+  return messages.reduce((max, message) => Math.max(max, message.seq), 0);
 }
 
 export class ChatDO extends DurableObject<Env> {
@@ -63,28 +93,49 @@ export class ChatDO extends DurableObject<Env> {
     if (!userId || !chatId) {
       return new Response('missing user_id or chat_id', { status: 400 });
     }
-    const thinkingStrategy = parseThinkingStrategy(url.searchParams.get('thinking_strategy'));
+    const announceChatMeta = url.searchParams.get('announce_chat_meta') === '1';
+    const announceTitle = url.searchParams.get('announce_title');
+
+    const store = new ChatStore(this.ctx.storage);
+    const meta = store.getMeta();
+
+    // Connect is side-effect-free. A metaless chat is NOT created here — the
+    // chat_meta row, KV_SHARES mapping, and UserDO chat-index entry are all
+    // written on the first user_msg (claim-on-first-write, see handleUserMsg).
+    // Spec: docs/superpowers/specs/2026-07-13-lazy-chat-creation-design.md.
+    // This lets the frontend pre-connect the socket while the user is still
+    // typing, without littering empty chats when the drawer is opened but
+    // never used. The connect-time recency bump (addChat) is likewise dropped:
+    // reopening a chat to read it no longer reorders it in history — only
+    // sending a message does (handleUserMsg).
+    if (
+      meta !== undefined
+      && meta.owner_user_id !== userId
+      && !isTempUser(meta.owner_user_id)
+    ) {
+      return new Response('not_owner', { status: 403 });
+    }
 
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({
       user_id: userId,
       chat_id: chatId,
-      ...(thinkingStrategy !== undefined ? { thinking_strategy: thinkingStrategy } : {}),
     } satisfies WsAttachment);
 
-    const store = new ChatStore(this.ctx.storage);
-
-    // Lazy chat_meta init — single atomic insert-if-absent.
-    const now = Date.now();
-    store.initChatMeta(chatId, userId, now);
-
-    // Mirror in user's chat index ONLY for the actual owner. In Plan 2 every
-    // connect IS the owner; the guard is forward-compat for Plan 4 sharing.
-    const meta = store.getMeta();
-    if (meta?.owner_user_id === userId) {
-      await this.env.USER_DO.get(this.env.USER_DO.idFromName(userId))
-        .addChat(chatId, { last_msg_at: now });
+    if (announceChatMeta) {
+      // Fork flow only: cloneInto already created the fork's meta + index, so
+      // meta exists here.
+      // title is threaded from cloneInto (CloneIntoResult.title) so this hot
+      // connection-setup path doesn't re-scan the whole message table to
+      // re-derive it. version stays an authoritative read — a reused fork may
+      // hold more messages than the source snapshot's count.
+      server.send(buildServerFrame({
+        type: 'chat_meta',
+        chat_id: chatId,
+        version: store.maxReplayableSeq(),
+        title: announceTitle,
+      }));
     }
 
     return new Response(null, { status: 101, webSocket: client });
@@ -128,10 +179,75 @@ export class ChatDO extends DurableObject<Env> {
     return { ok: true, title: null };
   }
 
-  private resolveThinkingStrategy(att: WsAttachment): ThinkingStrategy {
-    return att.thinking_strategy
-      ?? parseThinkingStrategy(this.env.THINKING_PRESERVATION_STRATEGY)
-      ?? 'turn';
+  async getAccess(viewer_user_id: string): Promise<ChatAccessResult> {
+    const meta = new ChatStore(this.ctx.storage).getMeta();
+    if (meta === undefined) return { kind: 'missing' };
+    if (meta.owner_user_id === viewer_user_id) {
+      return { kind: 'owned', owner_user_id: meta.owner_user_id };
+    }
+    if (isTempUser(meta.owner_user_id)) {
+      return { kind: 'shared_temp', owner_user_id: meta.owner_user_id };
+    }
+    return { kind: 'private', owner_user_id: meta.owner_user_id };
+  }
+
+  async loadFromClone(input: LoadCloneInput): Promise<LoadCloneResult> {
+    const loaded = this.ctx.storage.transactionSync(() => (
+      new ChatStore(this.ctx.storage).loadFromClone(input)
+    ));
+    return loaded ? { ok: true } : { ok: false, reason: 'target_exists' };
+  }
+
+  async cloneInto(viewer_user_id: string): Promise<CloneIntoResult> {
+    const source = new ChatStore(this.ctx.storage).getCloneSnapshot();
+    if (source === undefined) return { ok: false, reason: 'not_found' };
+    if (!isTempUser(source.owner_user_id) || source.owner_user_id === viewer_user_id) {
+      return { ok: false, reason: 'not_shareable' };
+    }
+
+    // Derive a deterministic destination id from (viewer, source) so repeated
+    // forks converge on one DO. target_exists then means "fork already minted"
+    // and we reuse it idempotently rather than minting a duplicate.
+    const destId = await forkChatId(viewer_user_id, source.chat_id);
+    const now = Date.now();
+    const title = titleFromCloneMessages(source.messages);
+    const dest = this.env.CHAT_DO.get(
+      this.env.CHAT_DO.idFromName(destId),
+    ) as unknown as ChatCloneLoader;
+
+    const loaded = await dest.loadFromClone({
+      chat_id: destId,
+      owner_user_id: viewer_user_id,
+      state_json: source.state_json,
+      created_at: now,
+      last_msg_at: source.last_msg_at,
+      messages: source.messages,
+    });
+    // Whether this was a fresh load (ok) or a reuse (target_exists), the fork
+    // contents are identical, so we always (re)assert the UserDO chat index and
+    // KV_SHARES entry idempotently. addChat upserts on chat_id (PK), so re-adding
+    // never duplicates the index row.
+    if (!loaded.ok && loaded.reason !== 'target_exists') {
+      return { ok: false, reason: loaded.reason };
+    }
+
+    await this.env.USER_DO.get(this.env.USER_DO.idFromName(viewer_user_id))
+      .addChat(destId, {
+        last_msg_at: source.last_msg_at,
+        ...(title !== null ? { title } : {}),
+      });
+
+    if (isTempUser(viewer_user_id)) {
+      // Forward-compat chat_id→owner index (spec §9); see fetch(). Not read yet.
+      await this.env.KV_SHARES.put(destId, viewer_user_id);
+    }
+
+    return {
+      ok: true,
+      chat_id: destId,
+      version: maxCloneSeq(source.messages),
+      title,
+    };
   }
 
   async alarm(): Promise<void> {
@@ -149,7 +265,6 @@ export class ChatDO extends DurableObject<Env> {
         run.turn_id,
         run.user_id,
         run.chat_id,
-        run.thinking_strategy,
       );
 
       const finishedAt = Date.now();
@@ -179,12 +294,56 @@ export class ChatDO extends DurableObject<Env> {
     }
     const { user_id, chat_id } = ws.deserializeAttachment() as WsAttachment;
     const frame = result.frame;
+    const turnId = frame.type === 'user_msg' || frame.type === 'tool_result'
+      ? frame.turn_id
+      : undefined;
+    // user_msg may claim a metaless chat (creates it on first write); every
+    // other mutation frame on a metaless chat stays a hard unknown_chat error.
+    const allowMetaless = frame.type === 'user_msg';
+    if (
+      frame.type !== 'resume'
+      && !this.ensureOwnerForMutation(ws, user_id, turnId, allowMetaless)
+    ) {
+      return;
+    }
     switch (frame.type) {
       case 'user_msg':    return this.handleUserMsg(ws, frame, user_id, chat_id);
       case 'tool_result': return this.handleToolResult(ws, frame);
       case 'render_ack':  return this.handleRenderAck(ws, frame);
       case 'resume':      return this.handleResume(ws, frame);
     }
+  }
+
+  private ensureOwnerForMutation(
+    ws: WebSocket,
+    user_id: string,
+    turn_id?: string,
+    allowMetaless = false,
+  ): boolean {
+    const meta = new ChatStore(this.ctx.storage).getMeta();
+    if (meta === undefined) {
+      // Metaless + user_msg (allowMetaless): let it through; handleUserMsg
+      // claims the chat. Metaless + tool_result/render_ack: protocol violation
+      // — both presuppose a prior turn, so a missing chat is a hard error, not
+      // a silent create owned by whoever sent a stray frame.
+      if (allowMetaless) return true;
+      ws.send(buildServerFrame({
+        type: 'error',
+        code: 'unknown_chat',
+        message: 'chat not found',
+        ...(turn_id !== undefined ? { turn_id } : {}),
+      }));
+      return false;
+    }
+    if (meta.owner_user_id === user_id) return true;
+
+    ws.send(buildServerFrame({
+      type: 'error',
+      code: 'not_owner',
+      message: 'connect to the forked chat before mutating this shared chat',
+      ...(turn_id !== undefined ? { turn_id } : {}),
+    }));
+    return false;
   }
 
   private async handleResume(
@@ -230,6 +389,19 @@ export class ChatDO extends DurableObject<Env> {
     const contentJson = JSON.stringify(frame.content);
     const store = new ChatStore(this.ctx.storage);
 
+    // Claim-on-first-write: a metaless chat is created here, on the first
+    // user_msg, not on WS connect (see fetch). initChatMeta is idempotent
+    // (INSERT OR IGNORE on the singleton row), so a concurrent second claim is
+    // a no-op and the first sender wins ownership; a later user_msg from a
+    // different user then fails ensureOwnerForMutation with not_owner.
+    if (store.getMeta() === undefined) {
+      store.initChatMeta(chat_id, user_id, now);
+      if (isTempUser(user_id)) {
+        // chat_id→owner index (spec §9), mirrored at claim time.
+        await this.env.KV_SHARES.put(chat_id, user_id);
+      }
+    }
+
     const waitingRun = store.getWaitingFrontendToolRun();
     const waitingToolName = waitingRun?.pending_tool_use_id == null
       ? undefined
@@ -253,9 +425,6 @@ export class ChatDO extends DurableObject<Env> {
       }));
       return;
     }
-
-    const att = ws.deserializeAttachment() as WsAttachment;
-    const thinkingStrategy = this.resolveThinkingStrategy(att);
 
     const inserted = store.insertUserMessage({
       turn_id: frame.turn_id,
@@ -281,7 +450,6 @@ export class ChatDO extends DurableObject<Env> {
       turn_id: frame.turn_id,
       user_id,
       chat_id,
-      thinking_strategy: thinkingStrategy,
       now,
     });
 
@@ -356,13 +524,11 @@ export class ChatDO extends DurableObject<Env> {
     if (inserted.length === 0) return;
 
     const att = ws.deserializeAttachment() as WsAttachment;
-    const thinkingStrategy = this.resolveThinkingStrategy(att);
     store.completeWaitingFrontendToolRun(frame.tool_use_id, now);
     store.createPendingTurnRun({
       turn_id: frame.turn_id,
       user_id: att.user_id,
       chat_id: att.chat_id,
-      thinking_strategy: thinkingStrategy,
       now,
     });
     await this.ctx.storage.setAlarm(Date.now());

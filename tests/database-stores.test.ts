@@ -58,6 +58,42 @@ describe('ChatStore', () => {
     });
   });
 
+  it('refuses to load a clone into an already-initialized target (target_exists guard)', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('store-chat-clone-guard'));
+
+    await runInDurableObject(stub, async (_, ctx) => {
+      const store = new ChatStore(ctx.storage);
+
+      // First load into a fresh target succeeds and seeds one message.
+      const first = store.loadFromClone({
+        chat_id: 'store-chat-clone-guard',
+        owner_user_id: 'u-clone-owner',
+        state_json: '{}',
+        created_at: 100,
+        last_msg_at: 200,
+        messages: [
+          { seq: 1, role: 'user', content_json: JSON.stringify([{ type: 'text', text: 'cloned' }]), created_at: 150, turn_id: 'turn-clone' },
+        ],
+      });
+      expect(first).toBe(true);
+
+      // Second load into the same (now-initialized) target is rejected — the
+      // getMeta() guard fires — and does NOT append duplicate messages.
+      const second = store.loadFromClone({
+        chat_id: 'store-chat-clone-guard',
+        owner_user_id: 'u-clone-owner',
+        state_json: '{}',
+        created_at: 300,
+        last_msg_at: 400,
+        messages: [
+          { seq: 1, role: 'user', content_json: JSON.stringify([{ type: 'text', text: 'cloned again' }]), created_at: 350, turn_id: 'turn-clone-2' },
+        ],
+      });
+      expect(second).toBe(false);
+      expect(store.listMessages().map((row) => row.seq)).toEqual([1]);
+    });
+  });
+
   it('claims pending turn runs in created order and completes them', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('store-chat-runs-claim'));
 
@@ -68,21 +104,18 @@ describe('ChatStore', () => {
         turn_id: 'run-a',
         user_id: 'u',
         chat_id: 'c',
-        thinking_strategy: 'turn',
         now: 100,
       })).toBe(true);
       expect(store.createPendingTurnRun({
         turn_id: 'run-b',
         user_id: 'u',
         chat_id: 'c',
-        thinking_strategy: 'last',
         now: 200,
       })).toBe(true);
       expect(store.createPendingTurnRun({
         turn_id: 'run-a',
         user_id: 'u',
         chat_id: 'c',
-        thinking_strategy: 'turn',
         now: 300,
       })).toBe(false);
 
@@ -111,7 +144,6 @@ describe('ChatStore', () => {
         turn_id: 'run-wait',
         user_id: 'u',
         chat_id: 'c',
-        thinking_strategy: 'turn',
         now: 100,
       });
       store.claimNextPendingTurnRun(150);
@@ -141,7 +173,6 @@ describe('ChatStore', () => {
         turn_id: 'retry-me',
         user_id: 'u',
         chat_id: 'c',
-        thinking_strategy: 'turn',
         now: 100,
       });
       store.claimNextPendingTurnRun(200);

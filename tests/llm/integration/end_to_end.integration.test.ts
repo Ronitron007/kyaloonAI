@@ -49,7 +49,7 @@ describe('Kimi K2.6 end-to-end (real binding)', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 'int-t1', userId, chatId, 'turn');
+      await runTurn(ctx, env, 'int-t1', userId, chatId);
 
       const types = frames.map((frame) => frame.type);
       expect(types).toContain('turn_begin');
@@ -98,7 +98,7 @@ describe('Kimi K2.6 end-to-end (real binding)', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 'int-search-t1', userId, chatId, 'turn');
+      await runTurn(ctx, env, 'int-search-t1', userId, chatId);
 
       expect(frames.filter((frame) => frame.type === 'tool_use').length).toBeGreaterThan(0);
     });
@@ -133,7 +133,7 @@ describe('Kimi K2.6 end-to-end (real binding)', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 'int-order-t', userId, chatId, 'turn');
+      await runTurn(ctx, env, 'int-order-t', userId, chatId);
 
       const firstDelta = frames.find((frame) => frame.type === 'delta');
       if (firstDelta?.type === 'delta') {
