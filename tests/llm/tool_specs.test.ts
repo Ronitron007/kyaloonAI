@@ -13,7 +13,7 @@ import {
 
 describe('tool specs', () => {
   it('exposes only actionable tools to the model', () => {
-    expect(TOOL_SPECS).toHaveLength(13);
+    expect(TOOL_SPECS).toHaveLength(14);
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('recommend_categories_from_goals');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_chat_state');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_user_profile');
@@ -27,9 +27,9 @@ describe('tool specs', () => {
     ]));
   });
 
-  it('FRONTEND_TOOL_NAMES has 9 entries (3 search + 6 display)', () => {
+  it('FRONTEND_TOOL_NAMES has 10 entries (4 search + 6 display)', () => {
     expect(FRONTEND_TOOL_NAMES).toEqual(new Set([
-      'search_products', 'get_product_detail', 'compare_products',
+      'search_products', 'get_product_detail', 'compare_products', 'qc_deliverable_products',
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
       'show_supplement_suggestions', 'render_products', 'show_multiple_choice_questions',
     ]));
@@ -37,7 +37,7 @@ describe('tool specs', () => {
 
   it('INTERNAL + FRONTEND partition the full set', () => {
     const all = new Set(TOOL_SPECS.map(s => s.name));
-    expect(all.size).toBe(13);
+    expect(all.size).toBe(14);
     for (const n of INTERNAL_TOOL_NAMES) {
       if (n.startsWith('get_')) continue;
       expect(all.has(n)).toBe(true);
@@ -46,7 +46,7 @@ describe('tool specs', () => {
   });
 
   it('generates the model-visible tool specs from capability definitions', () => {
-    expect(CAPABILITY_DEFINITIONS).toHaveLength(15);
+    expect(CAPABILITY_DEFINITIONS).toHaveLength(16);
     expect(TOOL_SPECS).toEqual(
       CAPABILITY_DEFINITIONS.map((definition) => ({
         name: definition.name,
@@ -58,7 +58,7 @@ describe('tool specs', () => {
 
   it('classifies proxy data, display, and human-input tools separately', () => {
     expect(PROXY_DATA_TOOL_NAMES).toEqual(new Set([
-      'search_products', 'get_product_detail', 'compare_products',
+      'search_products', 'get_product_detail', 'compare_products', 'qc_deliverable_products',
     ]));
     expect(DISPLAY_EFFECT_TOOL_NAMES).toEqual(new Set([
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',

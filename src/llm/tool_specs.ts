@@ -191,6 +191,33 @@ const KNOWLEDGE_SPECS: CapabilityDefinition[] = [
 
 const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
   {
+    name: 'qc_deliverable_products',
+    kind: 'data_query',
+    executor: 'proxy',
+    progressVisible: true,
+    idempotency: 'read_only',
+    parallelism: 'serialize_by_run',
+    description:
+      'Find top-rated products available for quick-commerce delivery (Blinkit). ' +
+      'Use when the user asks for products they can get delivered fast / via quick-commerce / Blinkit. ' +
+      'Executed by the RealDose proxy: rated catalog joined with the QC listing map; rows carry qc.buyUrl. ' +
+      'When lat/lon are provided, top results include live price/stock at that location. ' +
+      'Rows are search_products-shaped — use show/render product tools after this, never list in prose.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        category: {
+          type: 'string',
+          description: 'Kyaloon category slug, e.g. whey-protein, creatine, omega-3. Omit for top deliverables across all categories.',
+        },
+        limit: { type: 'number', minimum: 1, maximum: 10 },
+        lat: { type: 'number', description: 'User latitude — only when their location is known this turn.' },
+        lon: { type: 'number', description: 'User longitude.' },
+      },
+      required: [],
+    },
+  },
+  {
     name: 'search_products',
     kind: 'data_query',
     executor: 'proxy',
