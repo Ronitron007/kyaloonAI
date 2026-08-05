@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "wrangler dev --local",
     "deploy": "wrangler deploy",
+    "deploy:alerts": "wrangler deploy -c wrangler.alerts.jsonc",
     "predeploy": "pnpm gen:categories",
     "gen:categories": "tsx scripts/gen-categories.ts",
     "gen:categories:check": "tsx scripts/gen-categories.ts --check",

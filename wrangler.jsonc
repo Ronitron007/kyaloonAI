@@ -80,6 +80,11 @@
     "env": {
         "staging": {
             "name": "kyaloon-ai-staging",
+            "tail_consumers": [
+                {
+                    "service": "kyaloon-ai-alerts",
+                },
+            ],
             "observability": {
                 "enabled": false,
                 "head_sampling_rate": 1,
@@ -148,6 +153,11 @@
         },
         "production": {
             "name": "kyaloon-ai",
+            "tail_consumers": [
+                {
+                    "service": "kyaloon-ai-alerts",
+                },
+            ],
             "observability": {
                 "enabled": false,
                 "head_sampling_rate": 1,
