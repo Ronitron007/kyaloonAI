@@ -13,7 +13,7 @@ import {
 
 describe('tool specs', () => {
   it('exposes only actionable tools to the model', () => {
-    expect(TOOL_SPECS).toHaveLength(14);
+    expect(TOOL_SPECS).toHaveLength(15);
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('recommend_categories_from_goals');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_chat_state');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_user_profile');
@@ -27,9 +27,9 @@ describe('tool specs', () => {
     ]));
   });
 
-  it('FRONTEND_TOOL_NAMES has 10 entries (4 search + 6 display)', () => {
+  it('FRONTEND_TOOL_NAMES has 11 entries (5 search + 6 display)', () => {
     expect(FRONTEND_TOOL_NAMES).toEqual(new Set([
-      'search_products', 'get_product_detail', 'compare_products', 'qc_deliverable_products',
+      'search_products', 'recommend_stack', 'get_product_detail', 'compare_products', 'qc_deliverable_products',
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
       'show_supplement_suggestions', 'render_products', 'show_multiple_choice_questions',
     ]));
@@ -37,7 +37,7 @@ describe('tool specs', () => {
 
   it('INTERNAL + FRONTEND partition the full set', () => {
     const all = new Set(TOOL_SPECS.map(s => s.name));
-    expect(all.size).toBe(14);
+    expect(all.size).toBe(15);
     for (const n of INTERNAL_TOOL_NAMES) {
       if (n.startsWith('get_')) continue;
       expect(all.has(n)).toBe(true);
@@ -46,7 +46,7 @@ describe('tool specs', () => {
   });
 
   it('generates the model-visible tool specs from capability definitions', () => {
-    expect(CAPABILITY_DEFINITIONS).toHaveLength(16);
+    expect(CAPABILITY_DEFINITIONS).toHaveLength(17);
     expect(TOOL_SPECS).toEqual(
       CAPABILITY_DEFINITIONS.map((definition) => ({
         name: definition.name,
@@ -58,7 +58,7 @@ describe('tool specs', () => {
 
   it('classifies proxy data, display, and human-input tools separately', () => {
     expect(PROXY_DATA_TOOL_NAMES).toEqual(new Set([
-      'search_products', 'get_product_detail', 'compare_products', 'qc_deliverable_products',
+      'search_products', 'recommend_stack', 'get_product_detail', 'compare_products', 'qc_deliverable_products',
     ]));
     expect(DISPLAY_EFFECT_TOOL_NAMES).toEqual(new Set([
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
@@ -189,5 +189,49 @@ describe('tool specs', () => {
     const spec = TOOL_SPECS.find(s => s.name === 'show_product_comparison')!;
 
     expect(spec.inputSchema.required).toEqual(['products', 'verdict']);
+  });
+});
+
+describe('recommend_stack — the goal-stack engine', () => {
+  it('is proxy-executed, like the other RealDose data tools', () => {
+    const def = getCapabilityDefinition('recommend_stack')!;
+    expect(def).toBeDefined();
+    expect(def.executor).toBe('proxy');
+    expect(def.kind).toBe('data_query');
+    expect(PROXY_DATA_TOOL_NAMES.has('recommend_stack')).toBe(true);
+  });
+
+  it('is visible to the model', () => {
+    expect(TOOL_SPECS.map(s => s.name)).toContain('recommend_stack');
+  });
+
+  it('steers goal questions away from search_products', () => {
+    // search_products has no evidence ranking and no interaction check; answering a
+    // goal question with it is how an unsafe pick reaches the user.
+    const spec = TOOL_SPECS.find(s => s.name === 'recommend_stack')!;
+    expect(spec.description).toMatch(/not search_products|NOT use search_products/i);
+    expect(spec.description).toMatch(/health_flags/);
+  });
+
+  it('requires the model to report blocked categories', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'recommend_stack')!;
+    expect(spec.description).toMatch(/blocked/);
+    expect(spec.description).toMatch(/never present a stack as complete/i);
+  });
+
+  it('only accepts goals that have an efficacy matrix', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'recommend_stack')!;
+    const props = (spec.inputSchema as any).properties;
+    expect(props.goal_id.enum).toEqual(
+      ['sleep', 'stress_anxiety', 'energy', 'focus_cognition', 'recovery_muscle', 'gut_digestion']);
+    expect((spec.inputSchema as any).required).toEqual(['goal_id']);
+  });
+
+  it('accepts only health flags the interaction rules actually encode', () => {
+    const spec = TOOL_SPECS.find(s => s.name === 'recommend_stack')!;
+    const flags = (spec.inputSchema as any).properties.health_flags.items.enum;
+    expect(flags).toContain('thyroid_med');
+    expect(flags).toContain('pregnant');
+    expect(flags).toHaveLength(10);
   });
 });
