@@ -1,0 +1,9 @@
+# Copy to .dev.vars for `pnpm dev`. .dev.vars is gitignored.
+# These are local-only placeholders. Real values are Worker secrets:
+#   pnpm wrangler secret put PROXY_SHARED_SECRET --env <staging|production>
+#   pnpm wrangler secret put RAG_ADMIN_TOKEN --env <staging|production>
+
+# Sent by the RealDose proxy in the x-kyaloon-proxy-secret header on /chat*.
+PROXY_SHARED_SECRET=local-dev-proxy-secret
+# Bearer token for the /rag/* admin routes.
+RAG_ADMIN_TOKEN=local-dev-rag-admin-token

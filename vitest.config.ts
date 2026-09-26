@@ -8,6 +8,14 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
       remoteBindings,
+      // Test-only values for the Worker secrets. Real values are set with
+      // `wrangler secret put` per environment; see .dev.vars.example.
+      miniflare: {
+        bindings: {
+          PROXY_SHARED_SECRET: 'test-proxy-shared-secret',
+          RAG_ADMIN_TOKEN: 'test-rag-admin-token',
+        },
+      },
     }),
   ],
   test: {

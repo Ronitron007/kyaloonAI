@@ -1,7 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
+import { PROXY_SECRET_HEADER } from '../src/auth';
 
 type JsonRecord = Record<string, unknown>;
+
+// Every /chat* route requires the RealDose proxy shared secret, and every
+// /rag/* route requires the RAG admin token. The test values come from the
+// miniflare bindings in vitest.config.ts.
+function proxyFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set(PROXY_SECRET_HEADER, env.PROXY_SHARED_SECRET);
+  return SELF.fetch(input, { ...init, headers });
+}
+
+function ragAdminFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set('authorization', `Bearer ${env.RAG_ADMIN_TOKEN}`);
+  return SELF.fetch(input, { ...init, headers });
+}
 
 async function seedChatHistory(
   chatId: string,
@@ -57,19 +73,19 @@ describe('HTTP routing', () => {
   });
 
   it('GET /chat/list rejects missing user_id with 400', async () => {
-    const res = await SELF.fetch('http://x/chat/list');
+    const res = await proxyFetch('http://x/chat/list');
     expect(res.status).toBe(400);
   });
 
   it('GET /chat/list with user_id returns 200 and an array', async () => {
-    const res = await SELF.fetch('http://x/chat/list?user_id=u-1');
+    const res = await proxyFetch('http://x/chat/list?user_id=u-1');
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Array.isArray(body)).toBe(true);
   });
 
   it('GET /chat/get rejects missing chat_id with 400', async () => {
-    const res = await SELF.fetch('http://x/chat/get?user_id=u-1');
+    const res = await proxyFetch('http://x/chat/get?user_id=u-1');
     expect(res.status).toBe(400);
   });
 
@@ -79,7 +95,7 @@ describe('HTTP routing', () => {
       { seq: 2, role: 'assistant', content: [{ type: 'text', text: 'hi back' }] },
     ]);
 
-    const res = await SELF.fetch('http://x/chat/get?chat_id=route-history-1&user_id=u-history-1');
+    const res = await proxyFetch('http://x/chat/get?chat_id=route-history-1&user_id=u-history-1');
 
     expect(res.status).toBe(200);
     const body = await res.json() as {
@@ -117,7 +133,7 @@ describe('HTTP routing', () => {
       },
     ]);
 
-    const res = await SELF.fetch('http://x/chat/get?chat_id=route-history-activity&user_id=u-history-activity');
+    const res = await proxyFetch('http://x/chat/get?chat_id=route-history-activity&user_id=u-history-activity');
 
     expect(res.status).toBe(200);
     const body = await res.json() as {
@@ -147,7 +163,7 @@ describe('HTTP routing', () => {
       { seq: 1, role: 'user', turn_id: 'turn-post', content: [{ type: 'text', text: 'from post' }] },
     ]);
 
-    const res = await SELF.fetch('http://x/chat/get', {
+    const res = await proxyFetch('http://x/chat/get', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ chat_id: 'route-history-post', user_id: 'u-history-post' }),
@@ -165,7 +181,7 @@ describe('HTTP routing', () => {
   });
 
   it('GET /chat/get returns 404 for an unknown chat', async () => {
-    const res = await SELF.fetch('http://x/chat/get?chat_id=route-missing&user_id=u-missing');
+    const res = await proxyFetch('http://x/chat/get?chat_id=route-missing&user_id=u-missing');
     expect(res.status).toBe(404);
   });
 
@@ -174,7 +190,7 @@ describe('HTTP routing', () => {
       { seq: 1, role: 'user', turn_id: 'turn-owned', content: [{ type: 'text', text: 'private' }] },
     ]);
 
-    const res = await SELF.fetch('http://x/chat/get?chat_id=route-owned&user_id=u-not-owner');
+    const res = await proxyFetch('http://x/chat/get?chat_id=route-owned&user_id=u-not-owner');
 
     expect(res.status).toBe(403);
   });
@@ -186,7 +202,7 @@ describe('HTTP routing', () => {
     ]);
     await env.KV_SHARES.put('route-temp-read', 'temp-route-owner');
 
-    const res = await SELF.fetch('http://x/chat/get?chat_id=route-temp-read&user_id=u-route-viewer');
+    const res = await proxyFetch('http://x/chat/get?chat_id=route-temp-read&user_id=u-route-viewer');
 
     expect(res.status).toBe(200);
     const body = await res.json() as {
@@ -208,7 +224,7 @@ describe('HTTP routing', () => {
     ]);
     await env.KV_SHARES.put('route-temp-ws', 'temp-route-ws-owner');
 
-    const res = await SELF.fetch('http://x/chat?chat_id=route-temp-ws&user_id=u-route-adopter', {
+    const res = await proxyFetch('http://x/chat?chat_id=route-temp-ws&user_id=u-route-adopter', {
       headers: { Upgrade: 'websocket' },
     });
 
@@ -228,7 +244,7 @@ describe('HTTP routing', () => {
         }),
       ]);
 
-    const forkedHistory = await SELF.fetch(`http://x/chat/get?chat_id=${newChatId}&user_id=u-route-adopter`);
+    const forkedHistory = await proxyFetch(`http://x/chat/get?chat_id=${newChatId}&user_id=u-route-adopter`);
     expect(forkedHistory.status).toBe(200);
     await expect(forkedHistory.json()).resolves.toMatchObject({
       version: 1,
@@ -247,7 +263,7 @@ describe('HTTP routing', () => {
     await env.USER_DO.get(env.USER_DO.idFromName('temp-route-associate-owner'))
       .addChat('route-temp-associate', { title: 'move me', last_msg_at: 2_000 });
 
-    const res = await SELF.fetch('http://x/chat/associate', {
+    const res = await proxyFetch('http://x/chat/associate', {
       method: 'POST',
       body: JSON.stringify({
         old_user_id: 'temp-route-associate-owner',
@@ -273,7 +289,7 @@ describe('HTTP routing', () => {
         }),
       ]);
 
-    const forkedHistory = await SELF.fetch(
+    const forkedHistory = await proxyFetch(
       `http://x/chat/get?chat_id=${body.chats[0]!.new_chat_id}&user_id=u-route-associate-viewer`,
     );
     expect(forkedHistory.status).toBe(200);
@@ -296,7 +312,7 @@ describe('HTTP routing', () => {
       .addChat('route-assoc-idem', { title: 'dedupe me', last_msg_at: 2_000 });
 
     const associate = async () => {
-      const res = await SELF.fetch('http://x/chat/associate', {
+      const res = await proxyFetch('http://x/chat/associate', {
         method: 'POST',
         body: JSON.stringify({
           old_user_id: 'temp-assoc-idem-owner',
@@ -333,7 +349,7 @@ describe('HTTP routing', () => {
     await env.KV_SHARES.put('route-ws-idem', 'temp-ws-idem-owner');
 
     const connectFork = async () => {
-      const res = await SELF.fetch('http://x/chat?chat_id=route-ws-idem&user_id=u-ws-idem-viewer', {
+      const res = await proxyFetch('http://x/chat?chat_id=route-ws-idem&user_id=u-ws-idem-viewer', {
         headers: { Upgrade: 'websocket' },
       });
       expect(res.status).toBe(101);
@@ -360,7 +376,7 @@ describe('HTTP routing', () => {
     await stub.addChat('route-list-a', { title: 'Older', last_msg_at: 1_000 });
     await stub.addChat('route-list-b', { title: 'Newer', last_msg_at: 2_000 });
 
-    const res = await SELF.fetch('http://x/chat/history?user_id=u-history-list');
+    const res = await proxyFetch('http://x/chat/history?user_id=u-history-list');
 
     expect(res.status).toBe(200);
     const body = await res.json() as {
@@ -391,7 +407,7 @@ describe('HTTP routing', () => {
     const stub = env.USER_DO.get(env.USER_DO.idFromName('u-title-backfill'));
     await stub.addChat('route-title-backfill', { last_msg_at: 2_000 });
 
-    const res = await SELF.fetch('http://x/chat/history?user_id=u-title-backfill');
+    const res = await proxyFetch('http://x/chat/history?user_id=u-title-backfill');
 
     expect(res.status).toBe(200);
     const body = await res.json() as {
@@ -413,14 +429,14 @@ describe('HTTP routing', () => {
   });
 
   it('GET /chat without user_id returns 400', async () => {
-    const res = await SELF.fetch('http://x/chat?chat_id=c-1', {
+    const res = await proxyFetch('http://x/chat?chat_id=c-1', {
       headers: { Upgrade: 'websocket' },
     });
     expect(res.status).toBe(400);
   });
 
   it('GET /chat without Upgrade header returns 426', async () => {
-    const res = await SELF.fetch('http://x/chat?user_id=u-1&chat_id=c-1');
+    const res = await proxyFetch('http://x/chat?user_id=u-1&chat_id=c-1');
     expect(res.status).toBe(426);
   });
 
@@ -430,7 +446,7 @@ describe('HTTP routing', () => {
   });
 
   it('GET /rag/query rejects missing q with 400', async () => {
-    const res = await SELF.fetch('http://x/rag/query?index=facts');
+    const res = await ragAdminFetch('http://x/rag/query?index=facts');
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toEqual({ error: 'missing_q' });
   });
@@ -450,7 +466,7 @@ describe('WS upgrade forwarding (regression)', () => {
 
 describe('WS upgrade handshake survival', () => {
   it('GET /chat with Upgrade returns 101 and a webSocket', async () => {
-    const res = await SELF.fetch('http://x/chat?user_id=u-h&chat_id=c-h', {
+    const res = await proxyFetch('http://x/chat?user_id=u-h&chat_id=c-h', {
       headers: { Upgrade: 'websocket', 'Sec-WebSocket-Key': 'test' },
     });
     expect(res.status).toBe(101);
@@ -462,16 +478,118 @@ describe('Worker throttle middleware', () => {
   it('returns 429 on /chat/list when throttle is hit', async () => {
     const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-rt-throttle'));
     for (let i = 0; i < 100; i++) await userStub.checkThrottle();
-    const res = await SELF.fetch('http://x/chat/list?user_id=u-rt-throttle');
+    const res = await proxyFetch('http://x/chat/list?user_id=u-rt-throttle');
     expect(res.status).toBe(429);
   });
 
   it('throttles the WS upgrade too (per master spec §10)', async () => {
     const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-rt-ws'));
     for (let i = 0; i < 100; i++) await userStub.checkThrottle();
-    const res = await SELF.fetch('http://x/chat?user_id=u-rt-ws&chat_id=c', {
+    const res = await proxyFetch('http://x/chat?user_id=u-rt-ws&chat_id=c', {
       headers: { Upgrade: 'websocket', 'Sec-WebSocket-Key': 'test' },
     });
     expect(res.status).toBe(429);
+  });
+});
+
+describe('Worker shared-secret auth', () => {
+  it('rejects /chat/list without the proxy secret with 401', async () => {
+    const res = await SELF.fetch('http://x/chat/list?user_id=u-1');
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects /chat/list with a wrong proxy secret with 401', async () => {
+    const res = await SELF.fetch('http://x/chat/list?user_id=u-1', {
+      headers: { [PROXY_SECRET_HEADER]: 'not-the-secret' },
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects POST /chat/associate without the proxy secret with 401', async () => {
+    const res = await SELF.fetch('http://x/chat/associate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ old_user_id: 'temp-a', new_user_id: 'u-b' }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects the /chat WS upgrade without the proxy secret with 401', async () => {
+    const res = await SELF.fetch('http://x/chat?user_id=u-auth-ws&chat_id=c-auth-ws', {
+      headers: { Upgrade: 'websocket', 'Sec-WebSocket-Key': 'test' },
+    });
+    expect(res.status).toBe(401);
+    expect(res.webSocket).toBeNull();
+  });
+
+  it('checks the secret before the throttle, so a caller without it cannot spend a user quota', async () => {
+    const res = await SELF.fetch('http://x/chat/list?user_id=u-auth-no-quota');
+    expect(res.status).toBe(401);
+
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('u-auth-no-quota'));
+    const rows = await runInDurableObject(stub, async (_instance, ctx) =>
+      ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM throttle_events').one());
+    expect(rows['n']).toBe(0);
+  });
+
+  it('does not accept the RAG admin token on /chat routes', async () => {
+    const res = await SELF.fetch('http://x/chat/list?user_id=u-1', {
+      headers: {
+        [PROXY_SECRET_HEADER]: env.RAG_ADMIN_TOKEN,
+        authorization: `Bearer ${env.RAG_ADMIN_TOKEN}`,
+      },
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects GET /rag/query without the admin token with 401', async () => {
+    const res = await SELF.fetch('http://x/rag/query?index=facts&q=melatonin');
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects POST /rag/upload without the admin token with 401', async () => {
+    const res = await SELF.fetch('http://x/rag/upload', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ index: 'facts', key: 'facts/poison.md', content: 'poison' }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects POST /rag/upload with a wrong admin token with 401', async () => {
+    const res = await SELF.fetch('http://x/rag/upload', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer wrong' },
+      body: JSON.stringify({ index: 'facts', key: 'facts/poison.md', content: 'poison' }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('does not accept the proxy secret on /rag routes', async () => {
+    const res = await SELF.fetch('http://x/rag/upload', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        [PROXY_SECRET_HEADER]: env.PROXY_SHARED_SECRET,
+        authorization: `Bearer ${env.PROXY_SHARED_SECRET}`,
+      },
+      body: JSON.stringify({ index: 'facts', key: 'facts/poison.md', content: 'poison' }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('passes /rag/upload with the admin token through to body validation', async () => {
+    const res = await ragAdminFetch('http://x/rag/upload', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ index: 'facts' }),
+    });
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: 'missing_key' });
+  });
+
+  it('keeps GET / public for health checks', async () => {
+    const res = await SELF.fetch('http://x/');
+    expect(res.status).toBe(200);
   });
 });

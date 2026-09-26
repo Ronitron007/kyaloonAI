@@ -2,10 +2,11 @@
  * Build and optionally upload the V1 RAG corpus artifacts.
  *
  * Defaults to dry-run mode. To upload, set RAG_UPLOAD_URL to the Worker
- * /rag/upload endpoint and pass --upload.
+ * /rag/upload endpoint, set RAG_ADMIN_TOKEN to the Worker's RAG_ADMIN_TOKEN
+ * secret, and pass --upload.
  *
  *   pnpm tsx scripts/rag-ingest.ts --dry-run
- *   RAG_UPLOAD_URL=https://.../rag/upload pnpm tsx scripts/rag-ingest.ts --upload
+ *   RAG_UPLOAD_URL=https://.../rag/upload RAG_ADMIN_TOKEN=... pnpm tsx scripts/rag-ingest.ts --upload
  */
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -40,10 +41,14 @@ function readMarkdownDir(dir: string): RagSourceFile[] {
     }));
 }
 
-async function uploadArtifact(url: string, artifact: ReturnType<typeof buildRagUploadArtifacts>[number]): Promise<void> {
+async function uploadArtifact(
+  url: string,
+  adminToken: string,
+  artifact: ReturnType<typeof buildRagUploadArtifacts>[number],
+): Promise<void> {
   const res = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", authorization: `Bearer ${adminToken}` },
     body: JSON.stringify({
       index: artifact.index,
       key: artifact.key,
@@ -68,6 +73,7 @@ async function main(): Promise<void> {
 
   const upload = hasFlag("--upload");
   const uploadUrl = process.env.RAG_UPLOAD_URL;
+  const adminToken = process.env.RAG_ADMIN_TOKEN;
   const onlyCsv = getFlagValue("--only");
   const onlyTokens = onlyCsv ? onlyCsv.split(",").map((s) => s.trim()).filter((s) => s.length > 0) : null;
 
@@ -84,9 +90,12 @@ async function main(): Promise<void> {
   if (uploadUrl === undefined || uploadUrl.length === 0) {
     throw new Error("RAG_UPLOAD_URL is required with --upload");
   }
+  if (adminToken === undefined || adminToken.length === 0) {
+    throw new Error("RAG_ADMIN_TOKEN is required with --upload");
+  }
 
   for (const artifact of filtered) {
-    await uploadArtifact(uploadUrl, artifact);
+    await uploadArtifact(uploadUrl, adminToken, artifact);
   }
 }
 

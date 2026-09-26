@@ -30,7 +30,7 @@ TypeScript Cloudflare Workers backend. Migration target of `supplement-chat-lamb
 4. **Drizzle: `db.select()` builder ONLY.** Never `db.query.*` relational API (skill rule). One-to-many = two queries, not `with:`.
 5. **Strict TS, no escapes.** `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, no `any`. `pnpm typecheck` must pass before any commit.
 6. **DO discipline:** constructor runs every wake from hibernation — keep it cheap and idempotent (use `blockConcurrencyWhile` for migration setup only). Never wrap LLM streaming or external fetch in `blockConcurrencyWhile`. ChatDO turn execution is scheduled through persisted SQLite `turn_runs` rows plus DO alarms, not instance-var queues or `ctx.waitUntil`. WS upgrade uses `ctx.acceptWebSocket(server)` (NOT `server.accept`) for hibernation. Per-WS context via `ws.serializeAttachment({user_id, chat_id})`. No instance-var caches; reload from SQLite each handler.
-7. **Auth is trust-proxy** — Worker reads `user_id` from query param, no JWT validation. The proxy upstream signs/validates. If the proxy is bypassed, callers can spoof — that's an upstream concern by design.
+7. **Auth is trust-proxy + shared secret** — Worker reads `user_id` from query param, no JWT validation. The proxy validates the user. `/chat*` needs `x-kyaloon-proxy-secret` = `PROXY_SHARED_SECRET`; `/rag/*` needs `Bearer RAG_ADMIN_TOKEN`. Never add a non-public route outside these gates (spec §6.1).
 8. **Never `--legacy-peer-deps`.** Resolve conflicts directly.
 9. **When delegating to subagents, include ALL relevant instructions.** Subagents don't inherit conversation context. Spawn prompts in the conversation log are designed to be self-contained for this reason.
 
