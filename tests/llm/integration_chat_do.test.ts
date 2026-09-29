@@ -744,6 +744,10 @@ describe('ChatDO mutation owner-guard (ensureOwnerForMutation)', () => {
       ).one()['c']).toBe(1);
       expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM turn_runs').one()['c']).toBe(1);
 
+      // Drain the scheduled turn-run alarm while the AI spy is still installed.
+      // Without this the turn runs after mockRestore() and calls the real,
+      // remote-only AI binding (uncaught "Binding AI needs to be run remotely").
+      await instance.alarm();
       aiSpy.mockRestore();
     });
   });
