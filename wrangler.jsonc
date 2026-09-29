@@ -96,9 +96,6 @@
     "env": {
         "staging": {
             "name": "kyaloon-ai-staging",
-            "secrets": {
-                "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
-            },
             "observability": {
                 "enabled": false,
                 "head_sampling_rate": 1,
@@ -164,12 +161,12 @@
                 "AI_SEARCH_INDEX": "supplement-rag",
                 "THINKING_ENABLED": "false",
             },
-        },
-        "production": {
-            "name": "kyaloon-ai",
             "secrets": {
                 "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
             },
+        },
+        "production": {
+            "name": "kyaloon-ai",
             "observability": {
                 "enabled": false,
                 "head_sampling_rate": 1,
@@ -234,6 +231,9 @@
                 "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_INDEX": "supplement-rag",
                 "THINKING_ENABLED": "false",
+            },
+            "secrets": {
+                "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
             },
         },
     },
