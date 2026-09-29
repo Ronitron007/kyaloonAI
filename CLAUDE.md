@@ -25,7 +25,7 @@ TypeScript Cloudflare Workers backend. Migration target of `supplement-chat-lamb
 ## Project-wide invariants (NEVER violate)
 
 1. **Spec is authoritative.** If a plan or brief contradicts the spec, the spec wins. Plan-vs-spec drift has already cost us once (see the `seq` column saga). When in doubt, re-read the spec.
-2. **Never commit to `main`.** Branch as `rohan/<descriptor>` per global CLAUDE.md. Every feature / fix / chore gets a new branch.
+2. **Never commit or PR to `main`.** Branch as `rohan/<descriptor>` from `origin/staging` and open PRs with `--base staging`. `main` takes only `staging` → `main` PRs, because a merge to `main` deploys production (Workers Builds, spec §13.2). Every feature / fix / chore gets a new branch.
 3. **Never overwrite expensive outputs** (per global CLAUDE.md). LLM eval files, AI-generated assets, fixture captures — always timestamp / version, never silently replace.
 4. **Drizzle: `db.select()` builder ONLY.** Never `db.query.*` relational API (skill rule). One-to-many = two queries, not `with:`.
 5. **Strict TS, no escapes.** `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, no `any`. `pnpm typecheck` must pass before any commit.
@@ -101,13 +101,11 @@ client ──wss──► Worker (src/index.ts, hono router)
 
 UserDO (per-user, idFromName(user_id)) holds profile, chat index, throttle. Called by ChatDO via RPC for cross-chat data.
 
-## Branch state (live)
+## Branch flow
 
-Active branches:
-- `main` — empty, untouched
-- `rohan/cf-foundation` — Plan 1 in flight (KYA-72 + KYA-73 + KYA-69 done; finalization pending)
-
-When Plan 1 PR merges, branch off main as `rohan/cf-data-layer` for Plan 2.
+- `staging` — integration branch. Every PR targets it. Workers Builds deploys it to `kyaloon-ai-staging`.
+- `main` — production. Takes only `staging` → `main` PRs. Workers Builds deploys it to `kyaloon-ai`.
+- `rohan/<descriptor>` — cut from `origin/staging`. Workers Builds uploads a preview version only (not live).
 
 ## Linear
 
