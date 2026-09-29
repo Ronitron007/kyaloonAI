@@ -191,6 +191,64 @@ const KNOWLEDGE_SPECS: CapabilityDefinition[] = [
 
 const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
   {
+    name: 'recommend_stack',
+    kind: 'data_query',
+    executor: 'proxy',
+    progressVisible: true,
+    idempotency: 'read_only',
+    parallelism: 'serialize_by_run',
+    description:
+      'Build a personalized, evidence-ranked supplement stack for ONE health goal, ' +
+      'returning the specific products to buy. Executed by the RealDose proxy — it is ' +
+      'the SAME engine behind the /goal/[id] page, so your stack matches the site exactly. ' +
+      'REQUIRED whenever the user asks what to take for a goal ("what should I take for ' +
+      'sleep?", "build me a stack for stress", "supplements for gut health"). ' +
+      'Do NOT use search_products for those: it has no evidence ranking and NO interaction ' +
+      'check against the user\'s medications. ' +
+      'Pass health_flags whenever a medication or condition is known from <context> or the ' +
+      'conversation — they demote or remove categories (ashwagandha is removed outright for ' +
+      'anyone on thyroid medication). ' +
+      'You MUST report every entry of the returned `blocked` array with its reason: a strong ' +
+      'pick removed for safety is the most important thing in the answer. Never present a ' +
+      'stack as complete while silently omitting a blocked category. ' +
+      'Rows carry a product each — use render_products to display them, never list in prose.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        goal_id: {
+          type: 'string',
+          enum: ['sleep', 'stress_anxiety', 'energy', 'focus_cognition', 'recovery_muscle', 'gut_digestion'],
+          description: 'The goal to build a stack for. Only these six have an efficacy matrix.',
+        },
+        diet: {
+          type: 'string',
+          enum: ['vegetarian', 'vegan', 'non-veg'],
+          description: 'Dietary restriction. Filters products to those that assert it.',
+        },
+        health_flags: {
+          type: 'array',
+          items: {
+            type: 'string',
+            enum: ['pregnant', 'thyroid_med', 'blood_thinners', 'sedatives', 'bp_med',
+              'diabetes_med', 'autoimmune', 'liver_disease', 'kidney_disease', 'antibiotics'],
+          },
+          description: 'Medications/conditions the user has disclosed. Drives the interaction check.',
+        },
+        avoid: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Ingredients to avoid, e.g. ["sugar","soy","gluten"]. Soft preference, never a hard filter.',
+        },
+        budget_inr: {
+          type: 'number',
+          minimum: 1,
+          description: 'Total rupees for the whole stack (a one-time buy cost, NOT per month). Omit for no limit.',
+        },
+      },
+      required: ['goal_id'],
+    },
+  },
+  {
     name: 'qc_deliverable_products',
     kind: 'data_query',
     executor: 'proxy',
@@ -249,7 +307,10 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
         sort: {
           type: 'string',
           enum: [...PRODUCT_SORT_KEYS],
-          description: 'Sort order for results.',
+          description:
+            'Sort order for results. price_asc and value apply a default quality floor ' +
+            '(final_score >= 3, reported back as score_floor) so cheap-but-bad products ' +
+            'never lead a price answer; pass min_score explicitly to override it.',
         },
         limit: { type: 'integer', minimum: 1, maximum: 20 },
       },
@@ -426,7 +487,19 @@ const FRONTEND_DISPLAY_SPECS: CapabilityDefinition[] = [
       properties: {
         products: {
           type: 'array',
-          items: { type: 'object' },
+          items: {
+            type: 'object',
+            properties: {
+              rubric_version: {
+                type: 'string',
+                description: "Scale of final_score: 'v3' is out of 10, anything else is out of 5. Copy it from the compare_products row; never convert the number.",
+              },
+            },
+            // Required, not merely declared: the model drops optional fields it judges
+            // uninteresting, and a dropped rubric_version draws a v3 8.6 as 8.6 out of 5
+            // in ChatProductComparison.tsx. Mirrors RealDose api PR #349.
+            required: ['rubric_version'],
+          },
           description: 'Array of product data objects to compare',
         },
         verdict: { type: 'string' },
