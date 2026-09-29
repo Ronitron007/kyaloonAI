@@ -190,6 +190,20 @@ describe('tool specs', () => {
 
     expect(spec.inputSchema.required).toEqual(['products', 'verdict']);
   });
+
+  it('show_product_comparison requires rubric_version on every product (mirrors RealDose api PR #349)', () => {
+    // ChatProductComparison.tsx reads rubric_version to pick the /10 vs /5 scale. When the
+    // model omits it, a v3 score of 8.6 renders as "8.6 /5". The model that emits this tool
+    // sees only this spec, so the field must be required here, not just in RealDose.
+    const spec = TOOL_SPECS.find(s => s.name === 'show_product_comparison')!;
+    const items = (spec.inputSchema.properties as any).products.items;
+
+    expect(items.properties.rubric_version).toEqual({
+      type: 'string',
+      description: "Scale of final_score: 'v3' is out of 10, anything else is out of 5. Copy it from the compare_products row; never convert the number.",
+    });
+    expect(items.required).toEqual(['rubric_version']);
+  });
 });
 
 describe('recommend_stack — the goal-stack engine', () => {

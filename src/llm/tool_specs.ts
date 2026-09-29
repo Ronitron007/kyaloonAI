@@ -487,7 +487,19 @@ const FRONTEND_DISPLAY_SPECS: CapabilityDefinition[] = [
       properties: {
         products: {
           type: 'array',
-          items: { type: 'object' },
+          items: {
+            type: 'object',
+            properties: {
+              rubric_version: {
+                type: 'string',
+                description: "Scale of final_score: 'v3' is out of 10, anything else is out of 5. Copy it from the compare_products row; never convert the number.",
+              },
+            },
+            // Required, not merely declared: the model drops optional fields it judges
+            // uninteresting, and a dropped rubric_version draws a v3 8.6 as 8.6 out of 5
+            // in ChatProductComparison.tsx. Mirrors RealDose api PR #349.
+            required: ['rubric_version'],
+          },
           description: 'Array of product data objects to compare',
         },
         verdict: { type: 'string' },
