@@ -2,7 +2,8 @@ name: categories-sync
 
 on:
     pull_request:
-        branches: [main]
+        # staging = integration branch (all feature PRs); main = staging -> main promotions.
+        branches: [staging, main]
 
 jobs:
     check:
