@@ -52,8 +52,24 @@ function mockAIText(text: string) {
   }) as unknown as Awaited<ReturnType<typeof env.AI.run>>);
 }
 
-async function settleScheduledTurn(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 50));
+// A user_msg schedules its turn on the DO alarm, which runs outside the test.
+// Wait until no turn run is pending or running: a fixed sleep raced it under
+// full-suite load, so the turn's broadcast frames (error, turn_end) landed in
+// a later assertion and its env.AI.run call landed after aiSpy.mockRestore().
+async function settleScheduledTurn(stub: DurableObjectStub<ChatDO>, timeoutMs = 4000): Promise<void> {
+  const start = Date.now();
+  for (;;) {
+    const active = await runInDurableObject(stub, (_, ctx) => Number(
+      ctx.storage.sql.exec(
+        "SELECT COUNT(*) AS c FROM turn_runs WHERE status IN ('pending', 'running')",
+      ).one()['c'],
+    ));
+    if (active === 0) return;
+    if (Date.now() - start > timeoutMs) {
+      throw new Error(`${active} scheduled turn run(s) still pending/running after ${timeoutMs}ms`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 describe('ChatDO WS lifecycle handlers (hibernation contract)', () => {
@@ -164,7 +180,7 @@ describe('ChatDO lazy chat creation — claim on first user_msg', () => {
         type: 'user_msg', turn_id: 't-claim', content: [{ type: 'text', text: 'hi' }],
       }));
     });
-    await settleScheduledTurn();
+    await settleScheduledTurn(stub);
     await runInDurableObject(stub, async (_, ctx) => {
       const row = ctx.storage.sql.exec('SELECT * FROM chat_meta WHERE id=1').one();
       expect(row['chat_id']).toBe('claim-1');
@@ -191,7 +207,8 @@ describe('ChatDO lazy chat creation — claim on first user_msg', () => {
         type: 'user_msg', turn_id: 't-b', content: [{ type: 'text', text: 'b' }],
       }));
     });
-    await settleScheduledTurn();
+    await settleScheduledTurn(tempStub);
+    await settleScheduledTurn(nonStub);
     expect(await env.KV_SHARES.get('claim-temp')).toBe('temp-guest-9');
     expect(await env.KV_SHARES.get('claim-nontemp')).toBeNull();
     aiSpy.mockRestore();
@@ -207,7 +224,7 @@ describe('ChatDO lazy chat creation — claim on first user_msg', () => {
         type: 'user_msg', turn_id: 't-A', content: [{ type: 'text', text: 'mine' }],
       }));
     });
-    await settleScheduledTurn();
+    await settleScheduledTurn(stub);
     const sentB: string[] = [];
     const origB = wB.send.bind(wB); wB.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sentB.push(String(d)); return origB(d); }) as typeof wB.send;
     await runInDurableObject(stub, async (instance, _) => {
@@ -294,7 +311,7 @@ describe('ChatDO.handleUserMsg', () => {
         content: [{ type: 'text', text: 'hello' }],
       }));
     });
-    await settleScheduledTurn();
+    await settleScheduledTurn(stub);
 
     await runInDurableObject(stub, async (_, ctx) => {
       const rows = ctx.storage.sql.exec("SELECT * FROM messages WHERE role='user'").toArray();
@@ -322,7 +339,7 @@ describe('ChatDO.handleUserMsg', () => {
       await instance.webSocketMessage(w, JSON.stringify({ type: 'user_msg', turn_id: 't-a', content: [{type:'text', text:'a'}] }));
       await instance.webSocketMessage(w, JSON.stringify({ type: 'user_msg', turn_id: 't-b', content: [{type:'text', text:'b'}] }));
     });
-    await settleScheduledTurn();
+    await settleScheduledTurn(stub);
     await runInDurableObject(stub, async (_, ctx) => {
       const seqs = ctx.storage.sql.exec("SELECT seq FROM messages WHERE role='user' ORDER BY seq").toArray()
         .map((r) => Number(r['seq']));
@@ -342,7 +359,7 @@ describe('ChatDO.handleUserMsg', () => {
       await instance.webSocketMessage(w, same);
       await instance.webSocketMessage(w, same);
     });
-    await settleScheduledTurn();
+    await settleScheduledTurn(stub);
     await runInDurableObject(stub, async (_, ctx) => {
       const count = Number(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM messages WHERE turn_id=?', 'dup').one()['c']);
       expect(count).toBe(1);
@@ -363,7 +380,7 @@ describe('ChatDO.handleUserMsg', () => {
         content: [{ type: 'text', text: '  What magnesium should I take before bed?  ' }],
       }));
     });
-    await settleScheduledTurn();
+    await settleScheduledTurn(stub);
 
     const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-title-1'));
     const list = await userStub.listChats();
@@ -388,7 +405,7 @@ describe('ChatDO.handleUserMsg', () => {
         content: [{ text: 'Legacy text block still names the chat' }],
       }));
     });
-    await settleScheduledTurn();
+    await settleScheduledTurn(stub);
 
     const userStub = env.USER_DO.get(env.USER_DO.idFromName('u-title-legacy'));
     const list = await userStub.listChats();
@@ -457,7 +474,7 @@ describe('ChatDO.handleResume', () => {
         type: 'user_msg', turn_id: 'only', content: [{type:'text', text:'x'}],
       }));
     });
-    await settleScheduledTurn();
+    await settleScheduledTurn(stub);
     aiSpy.mockRestore();
     const sent: string[] = [];
     const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
@@ -599,6 +616,7 @@ describe('ChatDO.handleToolResult', () => {
       });
     });
 
+    await settleScheduledTurn(stub);
     aiSpy.mockRestore();
   });
 
@@ -651,7 +669,7 @@ describe('ChatDO.handleToolResult', () => {
     const frames = sent.map((s) => JSON.parse(s));
     expect(frames.map((frame) => frame.type)).toEqual(['turn_begin', 'error', 'turn_end']);
     expect(frames[1]!.code).toBe('internal_error');
-    await settleScheduledTurn();
+    await settleScheduledTurn(stub);
     aiSpy.mockRestore();
   });
 });
