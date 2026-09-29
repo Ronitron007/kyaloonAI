@@ -413,11 +413,20 @@ pnpm wrangler deploy --env staging
 pnpm wrangler deploy --env production
 ```
 
-Secrets: `wrangler.jsonc` lists `PROXY_SHARED_SECRET` and `RAG_ADMIN_TOKEN` in `secrets.required`. `wrangler deploy` fails if a required secret is not set on the Worker. Set each secret once per env with `pnpm wrangler secret put <NAME> --env <staging|production>`. For `pnpm dev`, copy `.dev.vars.example` to `.dev.vars`. The RealDose proxy must send the same `PROXY_SHARED_SECRET` value. Set the proxy value and deploy the proxy before you deploy a Worker version that checks it.
+Secrets: `wrangler.jsonc` lists `PROXY_SHARED_SECRET` and `RAG_ADMIN_TOKEN` in `secrets.required`. `wrangler deploy` fails if a required secret is not set on the Worker. Set each secret once per env with `pnpm wrangler secret put <NAME> --env <staging|production>`. For `pnpm dev`, copy `.dev.vars.example` to `.dev.vars`. The RealDose proxy must send the same `PROXY_SHARED_SECRET` value. Set the proxy value and deploy the proxy before you set the Worker secrets. After the secrets are set, the next push to `main` (or `staging`) deploys a Worker that checks them. Until the secrets are set, Workers Builds fails every upload for that Worker, preview uploads included.
 
 Wrangler envs (staging, production) = isolated Workers + isolated DO namespaces. Versions+Gradual Deployments deferred; use plain deploy day 1. DO migrations are atomic — no gradual rollouts on schema changes.
 
-GitHub Actions CI: typecheck → lint → unit tests → `wrangler deploy --dry-run` per PR. Merge to main triggers staging deploy. Manual gate to production.
+> **Updated (2026-09-29): Workers Builds.** Cloudflare Workers Builds (Git integration) runs the deploys, not GitHub Actions. Each trigger first runs `pnpm install --frozen-lockfile && pnpm typecheck && pnpm test`.
+>
+> | Worker | Branch | Command |
+> |---|---|---|
+> | `kyaloon-ai` | `main` | `wrangler deploy --env production` (live) |
+> | `kyaloon-ai` | any other branch | `wrangler versions upload --env production` (preview only) |
+> | `kyaloon-ai-staging` | `staging` | `wrangler deploy --env staging` (live) |
+> | `kyaloon-ai-staging` | any other branch | `wrangler versions upload --env staging` (preview only) |
+>
+> Thus a merge to `main` deploys production. GitHub Actions runs only the `categories-sync` check on PRs.
 
 ## 14. Migration plan
 
