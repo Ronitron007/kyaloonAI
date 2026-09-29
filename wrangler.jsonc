@@ -12,7 +12,7 @@
     "workers_dev": true,
 
     // Worker secrets. `wrangler deploy` fails if one is not set on the Worker.
-    // Set with `wrangler secret put <NAME> --env <staging|production>`.
+    // Set with `wrangler versions secret put <NAME> --env <staging|production>`.
     // Not inherited: each named env repeats this block.
     //   PROXY_SHARED_SECRET — sent by the RealDose proxy in x-kyaloon-proxy-secret
     //   RAG_ADMIN_TOKEN     — Bearer token for the /rag/* admin routes

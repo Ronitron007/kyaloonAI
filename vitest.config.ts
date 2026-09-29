@@ -9,7 +9,7 @@ export default defineConfig({
       wrangler: { configPath: './wrangler.jsonc' },
       remoteBindings,
       // Test-only values for the Worker secrets. Real values are set with
-      // `wrangler secret put` per environment; see .dev.vars.example.
+      // `wrangler versions secret put` per environment; see .dev.vars.example.
       miniflare: {
         bindings: {
           PROXY_SHARED_SECRET: 'test-proxy-shared-secret',

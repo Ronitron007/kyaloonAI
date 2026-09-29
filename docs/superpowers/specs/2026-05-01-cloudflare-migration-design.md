@@ -413,7 +413,15 @@ pnpm wrangler deploy --env staging
 pnpm wrangler deploy --env production
 ```
 
-Secrets: `wrangler.jsonc` lists `PROXY_SHARED_SECRET` and `RAG_ADMIN_TOKEN` in `secrets.required`. `wrangler deploy` fails if a required secret is not set on the Worker. Set each secret once per env with `pnpm wrangler secret put <NAME> --env <staging|production>`. For `pnpm dev`, copy `.dev.vars.example` to `.dev.vars`. The RealDose proxy must send the same `PROXY_SHARED_SECRET` value. Set the proxy value and deploy the proxy before you set the Worker secrets. After the secrets are set, the next push to `main` (or `staging`) deploys a Worker that checks them. Until the secrets are set, Workers Builds fails every upload for that Worker, preview uploads included.
+Secrets: `wrangler.jsonc` lists `PROXY_SHARED_SECRET` and `RAG_ADMIN_TOKEN` in `secrets.required`. `wrangler deploy` and `wrangler versions upload` fail if a required secret is not set on the Worker. For `pnpm dev`, copy `.dev.vars.example` to `.dev.vars`.
+
+- Set each secret with `pnpm wrangler versions secret put <NAME> --env <staging|production>`. This adds the secret to a new version and does not deploy it. Later uploads and deploys keep the secret.
+
+- Do not use `wrangler secret put`. Workers Builds uploads a preview version for every branch, so the latest version is often not the deployed one. In that state, Cloudflare rejects `wrangler secret put`.
+
+- Set both secrets on both Workers before `secrets.required` reaches `staging`. If you do not, every branch build cut from `staging` fails.
+
+- The RealDose proxy must send the same `PROXY_SHARED_SECRET` value. After the Worker secrets are set, `secrets.required` no longer stops a production deploy. So merge `staging` into `main` only after the RealDose production proxy sends the header.
 
 Wrangler envs (staging, production) = isolated Workers + isolated DO namespaces. Versions+Gradual Deployments deferred; use plain deploy day 1. DO migrations are atomic — no gradual rollouts on schema changes.
 
