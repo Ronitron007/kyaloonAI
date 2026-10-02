@@ -1,5 +1,12 @@
-import { Hono, type Context } from 'hono';
-import { AuthError, requireChatId, requireUserId } from './auth';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import {
+  AuthError,
+  bearerToken,
+  checkSharedSecret,
+  PROXY_SECRET_HEADER,
+  requireChatId,
+  requireUserId,
+} from './auth';
 import type { UserChat } from './database/schemas/user';
 import type {
   ChatAccessResult,
@@ -223,6 +230,35 @@ app.onError((err, c) => {
 });
 
 app.get('/', (c) => c.text('kyaloon-ai foundation up'));
+
+type WorkerSecretName = 'PROXY_SHARED_SECRET' | 'RAG_ADMIN_TOKEN';
+
+function requireSharedSecret(
+  secretName: WorkerSecretName,
+  readProvided: (c: AppContext) => string | null,
+): MiddlewareHandler<{ Bindings: Env }> {
+  return async (c, next) => {
+    const check = await checkSharedSecret(readProvided(c), c.env[secretName]);
+    if (check === 'ok') return next();
+    if (check === 'missing_config') {
+      console.error(JSON.stringify({ event: 'auth_misconfigured', secret: secretName }));
+      return c.text('internal error', 500);
+    }
+    return c.text('unauthorized', 401);
+  };
+}
+
+// Shared-secret gates. They run before the throttle middleware, so a caller
+// without the secret cannot spend another user's throttle quota. `/chat/*`
+// also matches the bare `/chat` WS upgrade. `GET /` stays public.
+app.use('/chat/*', requireSharedSecret(
+  'PROXY_SHARED_SECRET',
+  (c) => c.req.header(PROXY_SECRET_HEADER) ?? null,
+));
+app.use('/rag/*', requireSharedSecret(
+  'RAG_ADMIN_TOKEN',
+  (c) => bearerToken(c.req.header('authorization')),
+));
 
 // Throttle middleware for everything under /chat/* INCLUDING the WS upgrade.
 // Per master spec §10: Worker checks throttle before forwarding any HTTP

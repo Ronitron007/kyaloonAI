@@ -179,6 +179,16 @@ export const throttleEvents = sqliteTable('throttle_events', {
 
 Auth: trusted-proxy model. Worker reads `user_id` from query param (signed by upstream proxy). No JWT validation in this Worker. Identical to current Lambda contract.
 
+> **Updated (2026-09-27): shared-secret gates.** The Worker is reachable directly on its `workers.dev` URL. A direct caller can skip the proxy and send any `user_id`. The Worker now checks two secrets before any route handler runs:
+>
+> - `/chat` and `/chat/*` need the header `x-kyaloon-proxy-secret: <PROXY_SHARED_SECRET>`. Only the RealDose proxy knows this value. It sends the header on the WS upgrade and on each HTTP call.
+>
+> - `/rag/*` needs the header `Authorization: Bearer <RAG_ADMIN_TOKEN>`. Only operators and `scripts/rag-ingest.ts` use this token.
+>
+> - `GET /` stays public as a health check.
+>
+> A missing or wrong value gets `401`. If the Worker secret is not set, the Worker fails closed with `500` and logs `auth_misconfigured`. The secret check runs before the throttle. Thus a caller without the secret cannot use another user's throttle quota. The two secrets are separate, so a leak of one secret does not give the access of the other. The Worker still does not validate JWTs. Temp users (`temp-*`) have no JWT, so a JWT check cannot cover them. Code: `src/auth.ts` (`checkSharedSecret`), `src/index.ts`.
+
 ### 6.2 Chat creation — lazy on first `user_msg`
 
 > **Superseded (2026-07-13) by `docs/superpowers/specs/2026-07-13-lazy-chat-creation-design.md`.** Chat creation moved from *first WS connect* to *first `user_msg`* (claim-on-first-write). WS connect is now side-effect-free: it writes no `chat_meta`, no `user_chats` index row, and no `KV_SHARES` entry, so the frontend can pre-connect the socket without littering empty chats. The pseudocode below documents the original connect-time flow and is kept for history — the `INSERT chat_meta` + `addChat` steps now run in the `user_msg` handler, not in `fetch`.
@@ -311,6 +321,8 @@ GET /rag/query?index=facts|safety&q=<query>&topK=5&rerank=true
   Calls env.AI_SEARCH_BINDING.search(...). The index parameter selects retrieval tuning.
 ```
 
+Both routes need `Authorization: Bearer <RAG_ADMIN_TOKEN>` (see §6.1). Without it, the Worker returns `401`. An open `/rag/upload` lets any caller write items into the index that `lookup_supplement_facts` and `lookup_safety` read.
+
 `/rag/query` is the test-the-reranker surface. Power-user query string supports `force_sync=1` to trigger re-index before query.
 
 ## 9. Chat sharing (`temp-` flow)
@@ -401,9 +413,28 @@ pnpm wrangler deploy --env staging
 pnpm wrangler deploy --env production
 ```
 
+Secrets: `wrangler.jsonc` lists `PROXY_SHARED_SECRET` and `RAG_ADMIN_TOKEN` in `secrets.required`. `wrangler deploy` and `wrangler versions upload` fail if a required secret is not set on the Worker. For `pnpm dev`, copy `.dev.vars.example` to `.dev.vars`.
+
+- Set each secret with `pnpm wrangler versions secret put <NAME> --env <staging|production>`. This adds the secret to a new version and does not deploy it. Later uploads and deploys keep the secret.
+
+- Do not use `wrangler secret put`. Workers Builds uploads a preview version for every branch, so the latest version is often not the deployed one. In that state, Cloudflare rejects `wrangler secret put`.
+
+- Set both secrets on both Workers before `secrets.required` reaches `staging`. If you do not, every branch build cut from `staging` fails.
+
+- The RealDose proxy must send the same `PROXY_SHARED_SECRET` value. After the Worker secrets are set, `secrets.required` no longer stops a production deploy. So merge `staging` into `main` only after the RealDose production proxy sends the header.
+
 Wrangler envs (staging, production) = isolated Workers + isolated DO namespaces. Versions+Gradual Deployments deferred; use plain deploy day 1. DO migrations are atomic — no gradual rollouts on schema changes.
 
-GitHub Actions CI: typecheck → lint → unit tests → `wrangler deploy --dry-run` per PR. Merge to main triggers staging deploy. Manual gate to production.
+> **Updated (2026-09-29): Workers Builds.** Cloudflare Workers Builds (Git integration) runs the deploys, not GitHub Actions. Each trigger first runs `pnpm install --frozen-lockfile && pnpm typecheck && pnpm test`.
+>
+> | Worker | Branch | Command |
+> |---|---|---|
+> | `kyaloon-ai` | `main` | `wrangler deploy --env production` (live) |
+> | `kyaloon-ai` | any other branch | `wrangler versions upload --env production` (preview only) |
+> | `kyaloon-ai-staging` | `staging` | `wrangler deploy --env staging` (live) |
+> | `kyaloon-ai-staging` | any other branch | `wrangler versions upload --env staging` (preview only) |
+>
+> Thus a merge to `main` deploys production. GitHub Actions runs only the `categories-sync` check on PRs.
 
 ## 14. Migration plan
 

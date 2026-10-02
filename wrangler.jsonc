@@ -4,6 +4,22 @@
     "main": "src/index.ts",
     "compatibility_date": "2026-04-23",
     "compatibility_flags": ["nodejs_compat"],
+
+    // Kept on on purpose. The RealDose proxy connects through the workers.dev
+    // URL (CLOUDFLARE_CHAT_WORKER_URL). Every route except GET / needs a shared
+    // secret (see `secrets` below and src/auth.ts), so this URL gives no access
+    // without it. Set false only after the proxy moves to a custom domain.
+    "workers_dev": true,
+
+    // Worker secrets. `wrangler deploy` fails if one is not set on the Worker.
+    // Set with `wrangler versions secret put <NAME> --env <staging|production>`.
+    // Not inherited: each named env repeats this block.
+    //   PROXY_SHARED_SECRET — sent by the RealDose proxy in x-kyaloon-proxy-secret
+    //   RAG_ADMIN_TOKEN     — Bearer token for the /rag/* admin routes
+    "secrets": {
+        "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
+    },
+
     "observability": {
         "enabled": false,
         "head_sampling_rate": 1,
@@ -145,6 +161,9 @@
                 "AI_SEARCH_INDEX": "supplement-rag",
                 "THINKING_ENABLED": "false",
             },
+            "secrets": {
+                "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
+            },
         },
         "production": {
             "name": "kyaloon-ai",
@@ -212,6 +231,9 @@
                 "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_INDEX": "supplement-rag",
                 "THINKING_ENABLED": "false",
+            },
+            "secrets": {
+                "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
             },
         },
     },
