@@ -211,8 +211,7 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
       'You MUST report every entry of the returned `blocked` array with its reason: a strong ' +
       'pick removed for safety is the most important thing in the answer. Never present a ' +
       'stack as complete while silently omitting a blocked category. ' +
-      'Rows carry a product each — use render_products to display them, never list in prose. ' +
-      'The picks carry no prices. Call get_prices with the pick IDs for prices.',
+      'Rows carry a product each — use render_products to display them, never list in prose.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -286,8 +285,7 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
     description:
       'Search for products by category, price range, score, and other filters. ' +
       'Results are executed by the RealDose proxy against the llm_products view. ' +
-      'Use show_product_recommendations after this. ' +
-      'Results carry no prices. Call get_prices with the product IDs for prices.',
+      'Use show_product_recommendations after this.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -297,8 +295,8 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
           description: 'Category slug. Must be one of the supported Kyaloon categories.',
         },
         stated_use: { type: 'string' },
-        max_price: { type: 'number', minimum: 0, description: 'Filter on the last known price in INR. Results carry no prices.' },
-        min_price: { type: 'number', minimum: 0, description: 'Filter on the last known price in INR. Results carry no prices.' },
+        max_price: { type: 'number', minimum: 0 },
+        min_price: { type: 'number', minimum: 0 },
         min_score: { type: 'number', minimum: 1, maximum: 5 },
         third_party_tested: { type: 'boolean' },
         origin_country: { type: 'string' },
@@ -325,9 +323,7 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
     progressVisible: true,
     idempotency: 'read_only',
     parallelism: 'serialize_by_run',
-    description:
-      'Get full details and evaluation data for a specific product ID. ' +
-      'It carries no prices. Call get_prices for prices.',
+    description: 'Get full details and evaluation data for a specific product ID.',
     inputSchema: {
       type: 'object',
       properties: { product_id: { type: 'string', minLength: 1 } },
@@ -343,8 +339,7 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
     parallelism: 'serialize_by_run',
     description:
       'Retrieve data to compare multiple products by their IDs. Multi product comparison should ' +
-      'use the comparison tool instead of get_product_detail. Use show_product_comparison to display the results. ' +
-      'It carries no prices. Call get_prices for prices.',
+      'use the comparison tool instead of get_product_detail. Use show_product_comparison to display the results.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -354,55 +349,6 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
           minItems: 2,
           maxItems: 5,
           description: 'Array of 2-5 product IDs to compare.',
-        },
-      },
-      required: ['product_ids'],
-    },
-  },
-  {
-    name: 'get_prices',
-    kind: 'data_query',
-    executor: 'proxy',
-    progressVisible: true,
-    idempotency: 'read_only',
-    parallelism: 'serialize_by_run',
-    description:
-      'Get the current store prices of 1 to 20 products, per pack and per store listing. ' +
-      'The RealDose proxy executes this tool. ' +
-      'A price stays fresh for 12 hours. The proxy fetches an older price again during the call. ' +
-      'The tools search_products, get_product_detail, compare_products, and recommend_stack return no prices. ' +
-      'Call get_prices before you state a price, a cheapest store, or a pack to buy. ' +
-      'Each offer has a `status` and a `freshness`. ' +
-      'A `status` of `ok` means that the store has a price now. ' +
-      'A `status` of `no_data` means that the store has no price now, and `priceInr` is the last known price or null. ' +
-      'A `status` of `not_tracked` means that we have no price source for that store. ' +
-      'A `status` of `no_identity` means that we cannot identify that listing. ' +
-      'A `freshness` of `fresh` means that the price comes from the cache and is less than 12 hours old. ' +
-      'A `freshness` of `refreshed` means that the proxy fetched the price in this call. ' +
-      'A `freshness` of `stale` means that the fetch failed, so the price is older than 12 hours. ' +
-      'A `freshness` of `none` means that we never had a price for that listing. ' +
-      'State a price as current only when `status` is `ok` and `freshness` is `fresh` or `refreshed`. ' +
-      'For an `ok` offer with `freshness` `stale`, give the price with its age. ' +
-      'The `pricedAt` of an offer is the time of its price. ' +
-      'For an `ok` offer with `inStock` null, say that the store does not report stock. ' +
-      'The `lowestPriceInr` of a pack is its lowest current price, among the offers that the stores ' +
-      'do not report as out of stock.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        product_ids: {
-          type: 'array',
-          items: { type: 'string', minLength: 1 },
-          minItems: 1,
-          maxItems: 20,
-          description:
-            'Product IDs from a prior search_products, get_product_detail, compare_products, ' +
-            'recommend_stack, or qc_deliverable_products result.',
-        },
-        pack_id: {
-          type: 'string',
-          minLength: 1,
-          description: 'Optional pack ID from a prior get_prices result. When set, only the offers of that pack return.',
         },
       },
       required: ['product_ids'],

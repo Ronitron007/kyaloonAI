@@ -70,12 +70,6 @@ describe('system prompt port', () => {
     expect(advertisedToolNames.filter((name) => !visibleToolNames.has(name))).toEqual([]);
   });
 
-  it('sends the model to get_prices before it states a price', () => {
-    // The product data tools and recommend_stack return no prices (RealDose PR #393).
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/^- get_prices: current store prices/m);
-    expect(COMPLETE_SYSTEM_PROMPT).toMatch(/call get_prices before you state any price/);
-  });
-
   it('frames MCQ as a cross-cutting ask-to-sharpen tool, not clarification-only', () => {
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/# Asking the user/);
     expect(COMPLETE_SYSTEM_PROMPT).toMatch(/NOT just for clarification/);

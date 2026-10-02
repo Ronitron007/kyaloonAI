@@ -13,7 +13,7 @@ import {
 
 describe('tool specs', () => {
   it('exposes only actionable tools to the model', () => {
-    expect(TOOL_SPECS).toHaveLength(16);
+    expect(TOOL_SPECS).toHaveLength(15);
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('recommend_categories_from_goals');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_chat_state');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_user_profile');
@@ -27,10 +27,9 @@ describe('tool specs', () => {
     ]));
   });
 
-  it('FRONTEND_TOOL_NAMES has 12 entries (6 search + 6 display)', () => {
+  it('FRONTEND_TOOL_NAMES has 11 entries (5 search + 6 display)', () => {
     expect(FRONTEND_TOOL_NAMES).toEqual(new Set([
       'search_products', 'recommend_stack', 'get_product_detail', 'compare_products', 'qc_deliverable_products',
-      'get_prices',
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
       'show_supplement_suggestions', 'render_products', 'show_multiple_choice_questions',
     ]));
@@ -38,7 +37,7 @@ describe('tool specs', () => {
 
   it('INTERNAL + FRONTEND partition the full set', () => {
     const all = new Set(TOOL_SPECS.map(s => s.name));
-    expect(all.size).toBe(16);
+    expect(all.size).toBe(15);
     for (const n of INTERNAL_TOOL_NAMES) {
       if (n.startsWith('get_')) continue;
       expect(all.has(n)).toBe(true);
@@ -47,7 +46,7 @@ describe('tool specs', () => {
   });
 
   it('generates the model-visible tool specs from capability definitions', () => {
-    expect(CAPABILITY_DEFINITIONS).toHaveLength(18);
+    expect(CAPABILITY_DEFINITIONS).toHaveLength(17);
     expect(TOOL_SPECS).toEqual(
       CAPABILITY_DEFINITIONS.map((definition) => ({
         name: definition.name,
@@ -60,7 +59,6 @@ describe('tool specs', () => {
   it('classifies proxy data, display, and human-input tools separately', () => {
     expect(PROXY_DATA_TOOL_NAMES).toEqual(new Set([
       'search_products', 'recommend_stack', 'get_product_detail', 'compare_products', 'qc_deliverable_products',
-      'get_prices',
     ]));
     expect(DISPLAY_EFFECT_TOOL_NAMES).toEqual(new Set([
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
@@ -249,33 +247,5 @@ describe('recommend_stack — the goal-stack engine', () => {
     expect(flags).toContain('thyroid_med');
     expect(flags).toContain('pregnant');
     expect(flags).toHaveLength(10);
-  });
-});
-
-describe('get_prices — current store prices per pack and listing', () => {
-  it('is a read-only proxy data tool that takes 1 to 20 product IDs', () => {
-    // RealDose parseGetPricesInput returns an error for an empty list or more than 20 IDs.
-    const def = getCapabilityDefinition('get_prices');
-    expect(def).toMatchObject({
-      kind: 'data_query',
-      executor: 'proxy',
-      progressVisible: true,
-      idempotency: 'read_only',
-      parallelism: 'serialize_by_run',
-    });
-    expect(def?.inputSchema.properties).toMatchObject({
-      product_ids: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, maxItems: 20 },
-      pack_id: { type: 'string', minLength: 1 },
-    });
-    expect(def?.inputSchema.required).toEqual(['product_ids']);
-  });
-
-  it('each product tool without prices points the model to get_prices', () => {
-    // RealDose PR #393 removes the price fields from these results. The model reads only
-    // these specs, so each one must send the model to get_prices.
-    for (const name of ['search_products', 'recommend_stack', 'get_product_detail', 'compare_products']) {
-      const spec = TOOL_SPECS.find(s => s.name === name);
-      expect(spec?.description, name).toMatch(/get_prices/);
-    }
   });
 });
