@@ -1,14 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   ChatStore,
-  type CloneMessage,
   type LoadCloneInput,
 } from '../database/chat-store';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool, isProxyDataTool } from '../llm/tool_specs';
-import { forkChatId, isTempUser } from '../sharing';
+import { isTempUser } from '../sharing';
 import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages } from '../wire/public-content';
@@ -40,35 +39,11 @@ export interface GetTitleResult {
 export type ChatAccessResult =
   | { kind: 'missing' }
   | { kind: 'owned'; owner_user_id: string }
-  | { kind: 'shared_temp'; owner_user_id: string }
   | { kind: 'private'; owner_user_id: string };
 
 export type LoadCloneResult =
   | { ok: true }
   | { ok: false; reason: 'target_exists' };
-
-export type CloneIntoResult =
-  | { ok: true; chat_id: string; version: number; title: string | null }
-  | { ok: false; reason: 'not_found' | 'not_shareable' };
-
-interface ChatCloneLoader {
-  loadFromClone(input: LoadCloneInput): Promise<LoadCloneResult>;
-}
-
-function titleFromCloneMessages(messages: CloneMessage[]): string | null {
-  for (const message of messages) {
-    if (message.role !== 'user') continue;
-    const parsed: unknown = JSON.parse(message.content_json);
-    if (!Array.isArray(parsed)) continue;
-    const title = titleFromContentBlocks(parsed);
-    if (title !== undefined) return title;
-  }
-  return null;
-}
-
-function maxCloneSeq(messages: CloneMessage[]): number {
-  return messages.reduce((max, message) => Math.max(max, message.seq), 0);
-}
 
 export class ChatDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -108,11 +83,7 @@ export class ChatDO extends DurableObject<Env> {
     // never used. The connect-time recency bump (addChat) is likewise dropped:
     // reopening a chat to read it no longer reorders it in history — only
     // sending a message does (handleUserMsg).
-    if (
-      meta !== undefined
-      && meta.owner_user_id !== userId
-      && !isTempUser(meta.owner_user_id)
-    ) {
+    if (meta !== undefined && meta.owner_user_id !== userId) {
       return new Response('not_owner', { status: 403 });
     }
 
@@ -124,12 +95,6 @@ export class ChatDO extends DurableObject<Env> {
     } satisfies WsAttachment);
 
     if (announceChatMeta) {
-      // Fork flow only: cloneInto already created the fork's meta + index, so
-      // meta exists here.
-      // title is threaded from cloneInto (CloneIntoResult.title) so this hot
-      // connection-setup path doesn't re-scan the whole message table to
-      // re-derive it. version stays an authoritative read — a reused fork may
-      // hold more messages than the source snapshot's count.
       server.send(buildServerFrame({
         type: 'chat_meta',
         chat_id: chatId,
@@ -185,9 +150,6 @@ export class ChatDO extends DurableObject<Env> {
     if (meta.owner_user_id === viewer_user_id) {
       return { kind: 'owned', owner_user_id: meta.owner_user_id };
     }
-    if (isTempUser(meta.owner_user_id)) {
-      return { kind: 'shared_temp', owner_user_id: meta.owner_user_id };
-    }
     return { kind: 'private', owner_user_id: meta.owner_user_id };
   }
 
@@ -196,58 +158,6 @@ export class ChatDO extends DurableObject<Env> {
       new ChatStore(this.ctx.storage).loadFromClone(input)
     ));
     return loaded ? { ok: true } : { ok: false, reason: 'target_exists' };
-  }
-
-  async cloneInto(viewer_user_id: string): Promise<CloneIntoResult> {
-    const source = new ChatStore(this.ctx.storage).getCloneSnapshot();
-    if (source === undefined) return { ok: false, reason: 'not_found' };
-    if (!isTempUser(source.owner_user_id) || source.owner_user_id === viewer_user_id) {
-      return { ok: false, reason: 'not_shareable' };
-    }
-
-    // Derive a deterministic destination id from (viewer, source) so repeated
-    // forks converge on one DO. target_exists then means "fork already minted"
-    // and we reuse it idempotently rather than minting a duplicate.
-    const destId = await forkChatId(viewer_user_id, source.chat_id);
-    const now = Date.now();
-    const title = titleFromCloneMessages(source.messages);
-    const dest = this.env.CHAT_DO.get(
-      this.env.CHAT_DO.idFromName(destId),
-    ) as unknown as ChatCloneLoader;
-
-    const loaded = await dest.loadFromClone({
-      chat_id: destId,
-      owner_user_id: viewer_user_id,
-      state_json: source.state_json,
-      created_at: now,
-      last_msg_at: source.last_msg_at,
-      messages: source.messages,
-    });
-    // Whether this was a fresh load (ok) or a reuse (target_exists), the fork
-    // contents are identical, so we always (re)assert the UserDO chat index and
-    // KV_SHARES entry idempotently. addChat upserts on chat_id (PK), so re-adding
-    // never duplicates the index row.
-    if (!loaded.ok && loaded.reason !== 'target_exists') {
-      return { ok: false, reason: loaded.reason };
-    }
-
-    await this.env.USER_DO.get(this.env.USER_DO.idFromName(viewer_user_id))
-      .addChat(destId, {
-        last_msg_at: source.last_msg_at,
-        ...(title !== null ? { title } : {}),
-      });
-
-    if (isTempUser(viewer_user_id)) {
-      // Forward-compat chat_id→owner index (spec §9); see fetch(). Not read yet.
-      await this.env.KV_SHARES.put(destId, viewer_user_id);
-    }
-
-    return {
-      ok: true,
-      chat_id: destId,
-      version: maxCloneSeq(source.messages),
-      title,
-    };
   }
 
   async alarm(): Promise<void> {
@@ -340,7 +250,7 @@ export class ChatDO extends DurableObject<Env> {
     ws.send(buildServerFrame({
       type: 'error',
       code: 'not_owner',
-      message: 'connect to the forked chat before mutating this shared chat',
+      message: 'not the owner of this chat',
       ...(turn_id !== undefined ? { turn_id } : {}),
     }));
     return false;
