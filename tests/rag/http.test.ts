@@ -47,7 +47,7 @@ describe('handleRagQuery', () => {
     expect(searchRequest.ai_search_options?.retrieval?.max_num_results).toBe(3);
     expect(searchRequest.ai_search_options?.retrieval?.filters).toMatchObject({
       folder: { $gte: 'facts/', $lt: 'facts0' },
-      source_file_name: {
+      filename: {
         $in: ['melatonin-research.md', 'melatonin-evaluation-rubric-v2.md'],
       },
     });
@@ -85,8 +85,7 @@ describe('handleRagQuery', () => {
     expect(searchRequest.ai_search_options?.retrieval?.max_num_results).toBe(5);
     expect(searchRequest.ai_search_options?.retrieval?.filters).toMatchObject({
       folder: 'safety/',
-      source_kind: 'safety_doc',
-      source_file_name: 'melatonin.md',
+      filename: 'melatonin.md',
     });
   });
 

@@ -74,12 +74,6 @@ const SAFETY_HINT_PATTERNS: Array<{ id: string; regex: RegExp }> = [
   { id: 'gi_sensitivity', regex: /\b(gastric|stomach|nausea|diarrhea|constipation|ibs|reflux)\b/i },
 ];
 
-const FACT_SOURCE_KINDS = [
-  'ailment_brief',
-  'category_research',
-  'v2_rubric_evidence_brief',
-] as const;
-
 function sourceFromChunk(chunk: AiSearchSearchResponse['chunks'][number]): RagSource {
   if (chunk.item.metadata === undefined) {
     return { key: chunk.item.key };
@@ -130,20 +124,18 @@ export function buildFactMetadataFilters(input: FactSearchInput): RagMetadataFil
 
   const filters: RagMetadataFilters = {
     folder: { $gte: 'facts/', $lt: 'facts0' },
-    source_kind: { $in: [...FACT_SOURCE_KINDS] },
   };
   const names = unique(sourceFileNames);
-  if (names.length > 0) filters.source_file_name = { $in: names };
+  if (names.length > 0) filters.filename = { $in: names };
   return filters;
 }
 
 export function buildSafetyMetadataFilters(input: { supplement?: string }): RagMetadataFilters {
   const filters: RagMetadataFilters = {
     folder: 'safety/',
-    source_kind: 'safety_doc',
   };
   const supplementSlug = slugForMetadata(input.supplement);
-  if (supplementSlug !== undefined) filters.source_file_name = `${supplementSlug}.md`;
+  if (supplementSlug !== undefined) filters.filename = `${supplementSlug}.md`;
   return filters;
 }
 
