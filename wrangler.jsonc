@@ -82,7 +82,7 @@
     "hyperdrive": [
         {
             "binding": "CATALOG_DB",
-            "id": "PLACEHOLDER_DEFAULT_CATALOG_HYPERDRIVE_ID",
+            "id": "5f5c9eb1ad954a349a810b3f1013f126",
             "localConnectionString": "postgres://chat_catalog_local:local@127.0.0.1:5432/postgres",
         },
     ],
@@ -177,7 +177,7 @@
             "hyperdrive": [
                 {
                     "binding": "CATALOG_DB",
-                    "id": "PLACEHOLDER_STAGING_CATALOG_HYPERDRIVE_ID",
+                    "id": "5f5c9eb1ad954a349a810b3f1013f126",
                 },
             ],
             "vars": {
@@ -257,7 +257,7 @@
             "hyperdrive": [
                 {
                     "binding": "CATALOG_DB",
-                    "id": "PLACEHOLDER_PRODUCTION_CATALOG_HYPERDRIVE_ID",
+                    "id": "11b74213cf024f409acdca3aa3c108de",
                 },
             ],
             "vars": {
