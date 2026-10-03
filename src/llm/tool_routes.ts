@@ -1,0 +1,78 @@
+// Per-tool routing switch (spec 2026-10-03 §14.2). KV_CONFIG key
+// `tool_routes` holds JSON, read once per runTurn:
+//   worker   — a catalog tool runs in the Worker (catalog tools only)
+//   http     — the tool runs on RealDose /internal/chat-tools/<tool>
+//   disabled — the tool leaves the model's tool list for the turn
+// A missing key, or a bad entry, falls back to the defaults below.
+
+export type ToolRoute = 'worker' | 'http' | 'disabled';
+export type ToolRoutes = Readonly<Record<string, ToolRoute>>;
+
+export const TOOL_ROUTES_KEY = 'tool_routes';
+
+const CATALOG_ROUTABLE = ['search_products', 'get_product_detail', 'compare_products'] as const;
+// get_prices is listed before release D. An entry for a tool that is not in
+// the tool list yet changes nothing.
+const EXTERNAL_ROUTABLE = ['recommend_stack', 'qc_deliverable_products', 'get_prices'] as const;
+
+const ALLOWED: Readonly<Record<string, readonly ToolRoute[]>> = {
+  ...Object.fromEntries(CATALOG_ROUTABLE.map((tool) => [tool, ['worker', 'http', 'disabled'] as const])),
+  ...Object.fromEntries(EXTERNAL_ROUTABLE.map((tool) => [tool, ['http', 'disabled'] as const])),
+};
+
+export const DEFAULT_TOOL_ROUTES: ToolRoutes = {
+  ...Object.fromEntries(CATALOG_ROUTABLE.map((tool) => [tool, 'worker' as const])),
+  ...Object.fromEntries(EXTERNAL_ROUTABLE.map((tool) => [tool, 'http' as const])),
+};
+
+export function parseToolRoutes(raw: string | null): { routes: ToolRoutes; problems: string[] } {
+  if (raw === null) return { routes: DEFAULT_TOOL_ROUTES, problems: [] };
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { routes: DEFAULT_TOOL_ROUTES, problems: ['tool_routes is not valid JSON'] };
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { routes: DEFAULT_TOOL_ROUTES, problems: ['tool_routes is not a JSON object'] };
+  }
+
+  const routes: Record<string, ToolRoute> = { ...DEFAULT_TOOL_ROUTES };
+  const problems: string[] = [];
+  for (const [tool, value] of Object.entries(parsed)) {
+    const allowed = ALLOWED[tool];
+    if (allowed === undefined) continue;
+    if (typeof value === 'string' && (allowed as readonly string[]).includes(value)) {
+      routes[tool] = value as ToolRoute;
+    } else {
+      problems.push(`${tool}: ${JSON.stringify(value)} is not one of ${allowed.join(', ')}`);
+    }
+  }
+  return { routes, problems };
+}
+
+export async function loadToolRoutes(kv: KVNamespace): Promise<ToolRoutes> {
+  let raw: string | null;
+  try {
+    raw = await kv.get(TOOL_ROUTES_KEY);
+  } catch (err) {
+    console.log(JSON.stringify({
+      event: 'tool_routes_read_failed',
+      error: err instanceof Error ? err.message : String(err),
+    }));
+    return DEFAULT_TOOL_ROUTES;
+  }
+
+  const { routes, problems } = parseToolRoutes(raw);
+  if (problems.length > 0) {
+    console.log(JSON.stringify({ event: 'tool_routes_invalid', problems }));
+  }
+  return routes;
+}
+
+export function disabledTools(routes: ToolRoutes): string[] {
+  return Object.entries(routes)
+    .filter(([, route]) => route === 'disabled')
+    .map(([tool]) => tool);
+}
