@@ -1,7 +1,7 @@
 # Chat Tools Without tool_rpc — Catalog Reads in the Worker, External Tools over HTTP
 
 **Date:** 2026-10-03
-**Status:** Proposal for owner review. Ready for implementation planning after review.
+**Status:** Owner decisions recorded 2026-10-03 (§19). Ready for implementation planning.
 **Repos:** `kyaloonAI` (this spec), `RealDose` (`api/`), `kyaloon-app`
 **Phase:** 1 of 2. Phase 2 (a separate spec) moves the app to a direct Worker connection. See §16.
 **Scope:** Remove the WebSocket tool relay ("tool_rpc") between the Worker and the RealDose proxy. Three catalog read tools run inside the Worker and read Supabase directly. Three external tools stay in the RealDose API, and the Worker calls them over HTTPS. All server-side tool work reaches the app as one frame type, `agent_activity`.
@@ -162,7 +162,7 @@ The Worker needs `SELECT` on `llm_products` and `llm_evaluations` only. It write
 
 ### 5.2 Connection
 
-- Endpoint: the Supabase **direct connection** `db.jcwjehiiilfougysswis.supabase.co:5432`, as Cloudflare's Supabase guide says ("use the Direct connection connection string rather than the pooled connection strings", https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-database-providers/supabase/). The direct connection is IPv6 unless the project buys the IPv4 add-on (https://supabase.com/docs/guides/database/connecting-to-postgres, table "Endpoints and IP versions"). Hyperdrive reaches IPv6 origins *(inferred: Cloudflare's own Fly.io Hyperdrive guide recommends IPv6, https://developers.cloudflare.com/hyperdrive/llms-full.txt)*. Staging validation step V1 (§14.3) proves it. Fallback if it fails: the shared pooler in session mode, `aws-1-ap-southeast-1.pooler.supabase.com:5432`, user `chat_catalog_<env>.jcwjehiiilfougysswis` (IPv4, custom roles allowed, same Supabase page).
+- Endpoint: the Supabase **direct connection** `db.jcwjehiiilfougysswis.supabase.co:5432`, as Cloudflare's Supabase guide says ("use the Direct connection connection string rather than the pooled connection strings", https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-database-providers/supabase/). The direct connection is IPv6 unless the project buys the IPv4 add-on (https://supabase.com/docs/guides/database/connecting-to-postgres, table "Endpoints and IP versions"). Hyperdrive reaches IPv6 origins *(inferred: Cloudflare's own Fly.io Hyperdrive guide recommends IPv6, https://developers.cloudflare.com/hyperdrive/llms-full.txt)*. Staging validation step V1 (§14.3) proves it. Fallback if it fails: the shared pooler in session mode, `aws-1-ap-southeast-1.pooler.supabase.com:5432`, user `chat_catalog_staging.jcwjehiiilfougysswis` or `chat_catalog_production.jcwjehiiilfougysswis` (IPv4, custom roles allowed, same Supabase page).
 - Driver: `pg`, Cloudflare's recommended driver (local skill `cloudflare/references/hyperdrive/README.md:58-63`). `nodejs_compat` is already on (`kyaloonAI/wrangler.jsonc:6`). Open one `Client` per tool call and close it in `finally`. Hyperdrive makes the connect cheap.
 - Type parsing must match PostgREST: `pg` returns `numeric` as a string and `timestamptz` as a `Date`, while PostgREST returns a JSON number and an ISO string *(inferred from driver defaults; parity test T-K3 in §15 proves it)*. Set parsers for OID 1700 (numeric → number), and for 1184/1114/1082 (timestamps/date → raw string). `final_score` is `numeric(4,2)` (`RealDose/docs/practices/architecture.md:47`). A string there would break every `score_scale` comparison.
 - Query time: role-level `statement_timeout = '5s'` (§5.4), plus a 6 s client abort. Hyperdrive's own query limit is 60 s (https://developers.cloudflare.com/hyperdrive/platform/limits/).
@@ -178,8 +178,8 @@ A Durable Object is placed near its first request, unless it gets a location hin
 There is **one** Supabase project for staging and production (the key plan puts both Railway environments on `jcwjehiiilfougysswis`, `:70-86`). Hence:
 
 - **Migration (in git, RealDose):** `CREATE ROLE chat_catalog_read NOLOGIN; GRANT USAGE ON SCHEMA public TO chat_catalog_read; GRANT SELECT ON public.llm_products, public.llm_evaluations TO chat_catalog_read;`. Add a guard that raises if `chat_catalog_read` holds any other privilege in `public`, or holds any `INSERT`, `UPDATE`, or `DELETE` anywhere. The group role inherits nothing from `anon` or `authenticated`. The lockdown's default-privilege revokes (`supabase/migrations/20260928120000_public_schema_rls_lockdown.sql:105-106`) give it nothing. Grants are explicit only.
-- **Owner step (never in git, never in chat):** create three login roles in `chat_catalog_read`: `chat_catalog_staging`, `chat_catalog_production`, `chat_catalog_ci`. Each gets a random password, `CONNECTION LIMIT 20`, and `statement_timeout = '5s'`. Apply with the repo's partial-release recipe (`psql -1` + `supabase migration repair`), because `db push` applies every pending file (`RealDose/docs/practices/db-migrations.md:73-81`).
-- **Hyperdrive:** one config per Worker environment (`catalog-staging`, `catalog-production`), each with its own login. The password lives only in the Hyperdrive config. Rotate one environment by changing its login's password and updating its config, without touching the other.
+- **Owner step (never in git, never in chat):** create two login roles in `chat_catalog_read`: `chat_catalog_staging` and `chat_catalog_production`. Each gets a random password, `CONNECTION LIMIT 20`, and `statement_timeout = '5s'`. There is no third login for CI (§19 R8). Apply with the repo's partial-release recipe (`psql -1` + `supabase migration repair`), because `db push` applies every pending file (`RealDose/docs/practices/db-migrations.md:73-81`).
+- **Hyperdrive:** one config per Worker environment (`catalog-staging`, `catalog-production`), each with its own login. The password lives only in the Hyperdrive config. Rotate production by changing `chat_catalog_production`'s password and updating `catalog-production` only. Rotating staging also updates the CI secret, because CI reuses that login (§7).
 - **No Supabase API key** goes into kyaloonAI. The RealDose API keeps its secret key for the external tools, unchanged.
 
 ---
@@ -216,7 +216,7 @@ Four checks, in order of when they catch a break:
 
 1. **RealDose migration checklist** (doc change, §17): a migration that drops, renames, or retypes a column of `llm_products` or `llm_evaluations`, or re-creates either view, must (a) read `kyaloonAI/src/catalog/contract.ts`, (b) `GRANT SELECT … TO chat_catalog_read` after the re-create, and (c) end with a guard that raises when a contract column is missing. The guard copies the pattern of `supabase/migrations/20261001120000_products_split_drops.sql:153-160`.
 2. **RealDose static test** (`api/tests/db/chat-catalog-grant.test.ts`): every migration newer than the role migration that contains `CREATE MATERIALIZED VIEW … llm_products` or `… llm_evaluations` also contains `GRANT SELECT ON … TO chat_catalog_read`. It is a text scan, like the existing migration tests in `api/tests/db/`.
-3. **kyaloonAI live contract job** (`.github/workflows/catalog-contract.yml`): on every PR to `staging` or `main`, and daily, it connects as `chat_catalog_ci` through the shared pooler (GitHub runners are IPv4) and runs `SELECT <contract columns> FROM public.<view> LIMIT 0` for each view. A missing column or a lost grant fails the job. This copies the existing `categories-sync.yml` model of a CI job reading the live project (key plan `:59`).
+3. **kyaloonAI live contract job** (`.github/workflows/catalog-contract.yml`): on every PR to `staging` or `main`, and daily, it connects as `chat_catalog_staging` through the shared pooler (GitHub runners are IPv4) and runs `SELECT <contract columns> FROM public.<view> LIMIT 0` for each view. A missing column or a lost grant fails the job. `information_schema.columns` never lists materialized views, so this `SELECT` is the check; the role's existing `SELECT` grant is enough, and no extra grant is added. The GitHub secret holds the staging login's pooler URL. This copies the existing `categories-sync.yml` model of a CI job reading the live project (key plan `:59`).
 4. **Runtime:** a query error becomes a tool error result with friendly text (§8.6), never a stuck run.
 
 ---
@@ -344,7 +344,7 @@ The call runs inside the alarm handler, which may run for 15 minutes (https://de
 
 | Holder | Name | Staging | Production |
 |---|---|---|---|
-| Worker var | `REALDOSE_API_URL` | `https://api-staging-a14b.up.railway.app` (key plan `:63`; see Decision R2) | `https://api.kyaloon.com` |
+| Worker var | `REALDOSE_API_URL` | `https://api.kyaloon.in` (§19 R2; DNS confirmed 2026-10-03, CNAME `jsfsyxop.up.railway.app`) | `https://api.kyaloon.com` |
 | Worker var | `AMAZON_ASSOCIATE_TAG` | same value as Railway `api` staging | same as Railway `api` production |
 | Worker secret (`secrets.required`, `wrangler.jsonc:19-21` and each env block) | `CHAT_TOOLS_HMAC_SECRET` | random, staging only | random, production only |
 | Worker binding | `CATALOG_DB` (Hyperdrive) | `catalog-staging` id | `catalog-production` id |
@@ -449,7 +449,7 @@ With L1, the app's history decoder renders old chats through its `agent_activity
 **Recommendation: no compat window, no dual emission, no version negotiation.**
 
 - Every app build parses the flat `agent_activity` shape that the proxy forwards (§4), so old builds render the new steps. Their `tool_progress` code just stops receiving frames.
-- The project has no external users (§4). If that is wrong (Decision R1), nothing changes in practice, for the same reason.
+- The project has no external users (§4, §19 R1).
 - The RealDose web client gets no change (owner: no website). Its data-tool step rows may disappear *(inferred)*.
 
 The real compatibility hazard is **deploy order**, not app versions:
@@ -680,24 +680,25 @@ The `/internal/chat-tools/*` contract does not change in Phase 2: the Worker kee
 - **Shared database:** the staging Worker reads the production catalog. The staging API already does the same.
 - **Prompt-visible result wrapper** change (§8.6). V3 watches it.
 - **Railway is still on the path** for three tools. Their failure is now bounded and visible (§8.7), not a stuck run.
-- **Production hostname behind Cloudflare** *(inferred)*: if `api.kyaloon.com` is proxied by Cloudflare, WAF or bot rules could challenge Worker requests. Check this at the production gate; the staging host is `*.up.railway.app` and does not exercise it.
+- **CI holds the staging database password.** The contract job reuses `chat_catalog_staging` (§19 R8). A leak of that GitHub secret is a leak of the staging Worker's catalog access. Rotating it updates the staging Hyperdrive config and the CI secret together. Production's login stays separate.
+- **API hosts are not behind Cloudflare.** Checked 2026-10-03: `api.kyaloon.com` CNAMEs to `p2w0rcza.up.railway.app` and `api.kyaloon.in` CNAMEs to `jsfsyxop.up.railway.app`. A request to `https://api.kyaloon.com/` returned `server: railway-hikari` and no `cf-ray`. Worker calls to either host are not challenged by Cloudflare.
 
 ---
 
-## 19. Decisions Needed from Rohan
+## 19. Decisions (resolved 2026-10-03)
 
-Each item has a default. The rest of the spec assumes the default.
+Rohan answered each item. The rest of the spec uses these answers. Background and the order of earlier scope decisions: [`2026-10-03-chat-proxy-removal-context.md`](./2026-10-03-chat-proxy-removal-context.md).
 
-| # | Question | Default | If the other answer |
-|---|---|---|---|
-| R1 | Do external users run any iOS build today? | No (pre-alpha, §4) | No change: every build parses `agent_activity` (§10) |
-| R2 | Staging API base URL for the Worker | `https://api-staging-a14b.up.railway.app` (`api.kyaloon.in` had no DNS record on 2026-10-01, key plan `:63`; the app README still points staging at it) | Use `https://api.kyaloon.in` once DNS exists; it only changes a var |
-| R3 | Keep the RealDose catalog executors for a 14-day soak as the rollback path? | Yes | No: delete them in release B; rollback is `wrangler rollback` before B or fix forward |
-| R4 | Keep the chat QC live check (lat/lon) at all? No client sends coordinates today (no lat/lon in the app or Worker source; `expo-location` is configured for a future delivery pin, `kyaloon-app/app.json:20-28`) | Keep, behind the 12 s budget and the redaction in §12 | Drop `lat`/`lon` from the tool spec: the QC route becomes read-only and the Worker never triggers QC writes |
-| R5 | Hyperdrive query cache (60 s) for the catalog tools | On | Off: every call hits Postgres; pooling stays |
-| R6 | Model tool-call arguments, including any coordinates, sit in AI Gateway logs | Accept for Phase 1, and track | Turn off AI Gateway request logging, or redact at the gateway (separate work) |
-| R7 | Ship Worker logs to Axiom (OTLP export) as well? | No: Workers Logs + `tool_use_id` join | Add an export config; no code change |
-| R8 | A third login role `chat_catalog_ci` for the contract CI job | Yes | No: drop check 3 in §7 and rely on checks 1, 2, and 4 |
+| # | Question | Answer |
+|---|---|---|
+| R1 | Do external users run any iOS build today? | No |
+| R2 | Staging API base URL for the Worker | `https://api.kyaloon.in`. DNS on 2026-10-03 CNAMEs it to `jsfsyxop.up.railway.app`. The key plan's "no DNS record" note (`:63`) is stale. |
+| R3 | Keep the RealDose catalog executors for a 14-day soak as the rollback path? | Yes |
+| R4 | Keep the chat QC live check (lat/lon)? | Keep, behind the 12 s budget and the redaction in §12 |
+| R5 | Hyperdrive query cache (60 s) for the catalog tools | On |
+| R6 | Model tool-call arguments, including any coordinates, sit in AI Gateway logs | Accept for this spec, and track a follow-up |
+| R7 | Ship Worker logs to Axiom as well? | No. Workers Logs and the API logs join on `tool_use_id` |
+| R8 | A separate login for the contract CI job? | No. CI reuses `chat_catalog_staging` (§5.4, §7). Check 3 stays. |
 
 ---
 
@@ -717,3 +718,4 @@ This fits one implementation plan with three tracks (RealDose A/B, kyaloonAI K, 
 - The app's step labels come from the app's own map, not from the proxy's `message`, and `result_summary` / `error_message` are never displayed (§2.3).
 - `2026-05-09-ws-lifecycle-design.md` is in RealDose `docs/superpowers/specs/`, not in kyaloonAI.
 - Today a `qc_deliverable_products` call with coordinates stores lat/lon in the DO transcript, against the QC privacy rule (§12).
+- The key plan says `api.kyaloon.in` has no DNS record (`2026-10-01-supabase-key-replacement.md:63`). On 2026-10-03 it CNAMEs to `jsfsyxop.up.railway.app`, and `api.kyaloon.com` CNAMEs to `p2w0rcza.up.railway.app`. Neither host is proxied by Cloudflare (§18).
