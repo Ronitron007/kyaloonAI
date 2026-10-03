@@ -4,11 +4,22 @@ import { defineConfig } from 'vitest/config';
 
 const remoteBindings = process.env.VITEST_PROJECT === 'integration';
 
+// Test-only aliases for pg in the workers pool, which resolves require() with
+// Node conditions. pg-protocol ships an ESM build without "type": "module",
+// and pg-cloudflare's Node build is empty. wrangler's bundler picks the
+// workerd builds itself, so deploys need no alias.
 const require = createRequire(import.meta.url);
-const pgProtocolCjs = createRequire(require.resolve('pg')).resolve('pg-protocol');
+const requireFromPg = createRequire(require.resolve('pg'));
+const pgProtocolCjs = requireFromPg.resolve('pg-protocol');
+const pgCloudflareWorkerd = requireFromPg.resolve('pg-cloudflare').replace(/empty\.js$/, 'index.js');
 
 export default defineConfig({
-  resolve: { alias: [{ find: /^pg-protocol$/, replacement: pgProtocolCjs }] },
+  resolve: {
+    alias: [
+      { find: /^pg-protocol$/, replacement: pgProtocolCjs },
+      { find: /^pg-cloudflare$/, replacement: pgCloudflareWorkerd },
+    ],
+  },
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },

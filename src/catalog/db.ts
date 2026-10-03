@@ -47,17 +47,37 @@ export function catalogGetTypeParser(oid: number, format?: string): (text: strin
   return pg.types.getTypeParser(oid, format === 'binary' ? 'binary' : 'text') as (text: string) => unknown;
 }
 
-export function createCatalogDb(connectionString: string): CatalogDb {
-  let client: pg.Client | undefined;
-  let connecting: Promise<pg.Client> | undefined;
+// The part of pg.Client the catalog uses. Tests pass a fake.
+export interface PgClientLike {
+  connect(): Promise<unknown>;
+  query(config: { text: string; values: unknown[] }): Promise<{ rows: Record<string, unknown>[] }>;
+  end(): Promise<unknown>;
+  on(event: 'error', listener: (err: Error) => void): unknown;
+}
 
-  const connect = (): Promise<pg.Client> => {
+export type PgClientFactory = (config: pg.ClientConfig) => PgClientLike;
+
+const defaultClientFactory: PgClientFactory = (config) => new pg.Client(config);
+
+export function createCatalogDb(connectionString: string, makeClient: PgClientFactory = defaultClientFactory): CatalogDb {
+  let client: PgClientLike | undefined;
+  let connecting: Promise<PgClientLike> | undefined;
+  let closing = false;
+
+  const connect = (): Promise<PgClientLike> => {
     connecting ??= (async () => {
-      const next = new pg.Client({
+      const next = makeClient({
         connectionString,
         connectionTimeoutMillis: CLIENT_TIMEOUT_MS,
         query_timeout: CLIENT_TIMEOUT_MS,
         types: { getTypeParser: catalogGetTypeParser } as unknown as pg.CustomTypesConfig,
+      });
+      // pg.Client re-emits socket errors as 'error' events. Without a listener,
+      // the one that pg-cloudflare raises after end() ("Stream was cancelled")
+      // becomes an unhandled rejection. A failed query still rejects its promise.
+      next.on('error', (err) => {
+        if (closing) return;
+        console.log(JSON.stringify({ event: 'catalog_db_client_error', error: err.message }));
       });
       client = next;
       await next.connect();
@@ -70,14 +90,15 @@ export function createCatalogDb(connectionString: string): CatalogDb {
     async query<Row extends Record<string, unknown>>(q: SqlQuery): Promise<Row[]> {
       try {
         const connected = await connect();
-        const result = await connected.query<Row>({ text: q.text, values: q.values });
-        return result.rows;
+        const result = await connected.query({ text: q.text, values: q.values });
+        return result.rows as Row[];
       } catch (err) {
         throw toCatalogQueryError(err);
       }
     },
     async close(): Promise<void> {
       if (client === undefined) return;
+      closing = true;
       try {
         await client.end();
       } catch {
