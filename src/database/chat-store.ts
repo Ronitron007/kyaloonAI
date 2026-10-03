@@ -170,6 +170,20 @@ export class ChatStore {
       .all()[0];
   }
 
+  /**
+   * Spec 1 section 8: the trigger row of the oldest unfinished turn. A turn that waits for a tool
+   * also counts, because its rows can still change. The stable resume_seq is this seq minus one.
+   */
+  firstUnfinishedTriggerSeq(): number | undefined {
+    const row = this.storage.sql.exec<{ seq: number | null }>(
+      `SELECT MIN(m.seq) AS seq
+       FROM turn_runs r
+       JOIN messages m ON m.turn_id = r.turn_id
+       WHERE r.status IN ('pending', 'running', 'waiting_frontend_tool')`,
+    ).toArray()[0];
+    return row === undefined || row.seq === null ? undefined : Number(row.seq);
+  }
+
   replayAfter(last_seq: number): Array<Pick<Message, 'seq' | 'role' | 'content_json'>> {
     return this.db
       .select({

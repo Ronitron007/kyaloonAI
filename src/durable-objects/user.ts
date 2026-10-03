@@ -9,6 +9,8 @@ export type GetProfileResult =
   | { ok: true; profile: Profile }
   | { ok: false; reason: 'mismatched_user' | 'user_id_required' };
 
+export type TurnCharge = { ok: true; charged: boolean } | { ok: false; reason: 'rate_limited' };
+
 export class UserDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -23,6 +25,7 @@ export class UserDO extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     new UserStore(this.ctx.storage).pruneThrottleEventsBefore(Date.now() - 86_400_000);
+    new UserStore(this.ctx.storage).pruneTurnChargesBefore(Date.now() - 86_400_000);
     await this.ctx.storage.setAlarm(Date.now() + 86_400_000);
   }
 
@@ -81,5 +84,22 @@ export class UserDO extends DurableObject<Env> {
 
     store.insertThrottleEvent(now);
     return { ok: true };
+  }
+
+  /**
+   * Spec 1 section 10: the direct route charges each (chat_id, turn_id) once, in the same
+   * 100 in 10 minutes and 1,000 in a day budget as checkThrottle. A retry of the same turn is free.
+   */
+  async chargeTurnOnce(key: string): Promise<TurnCharge> {
+    const store = new UserStore(this.ctx.storage);
+    return this.ctx.storage.transactionSync((): TurnCharge => {
+      if (store.hasTurnCharge(key)) return { ok: true, charged: false };
+      const now = Date.now();
+      if (store.countThrottleEventsSince(now - 600_000) >= 100) return { ok: false, reason: 'rate_limited' };
+      if (store.countThrottleEventsSince(now - 86_400_000) >= 1000) return { ok: false, reason: 'rate_limited' };
+      store.insertThrottleEvent(now);
+      store.insertTurnCharge(key, now);
+      return { ok: true, charged: true };
+    });
   }
 }
