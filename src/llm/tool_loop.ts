@@ -36,6 +36,7 @@ const EMPTY_PROFILE: Record<string, unknown> = {};
 
 export type RunTurnOutcome =
     | { status: 'completed' }
+    | { status: 'failed'; error_code: string }
     | { status: 'waiting_tool_result'; tool_use_id: string };
 
 export interface DispatchCtx {
@@ -101,7 +102,7 @@ export async function runTurn(
                 stack: err instanceof Error ? err.stack : undefined,
             }),
         );
-        return { status: 'completed' };
+        return { status: 'failed', error_code: code };
     }
 }
 
@@ -317,7 +318,7 @@ async function runIterationLoop(
                     last_iter_internal_tools: internalUses.map((block) => block.name),
                 }),
             );
-            return { status: 'completed' };
+            return { status: 'failed', error_code: 'iteration_cap_reached' };
         }
     }
     return { status: 'completed' };

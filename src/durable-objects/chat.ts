@@ -14,6 +14,8 @@ import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock
 import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages } from '../wire/public-content';
 import { legacyAttachmentRecord, readAttachment } from '../direct/attachment';
 import { broadcastFrame, safeClose } from '../direct/broadcast';
+import { stableResumeSeq } from '../direct/resume';
+import { closeLapsedDirectSockets, scheduleNextAlarm } from '../direct/scheduler';
 import { CLOSE_INVALID_FRAME } from '../direct/frames';
 
 export interface ChatHistoryMessage {
@@ -246,6 +248,16 @@ export class ChatDO extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    try {
+      closeLapsedDirectSockets(this.ctx, Date.now());
+      await this.runNextTurn();
+    } finally {
+      // Spec 1 section 7: every exit path sets the next alarm, also the path with no runnable turn.
+      await scheduleNextAlarm(this.ctx);
+    }
+  }
+
+  private async runNextTurn(): Promise<void> {
     const store = new ChatStore(this.ctx.storage);
     const now = Date.now();
     store.recoverStaleRunningTurnRuns(now);
@@ -254,31 +266,25 @@ export class ChatDO extends DurableObject<Env> {
     if (run === undefined) return;
 
     try {
-      const outcome = await runTurn(
-        this.ctx,
-        this.env,
-        run.turn_id,
-        run.user_id,
-        run.chat_id,
-      );
-
+      const outcome = await runTurn(this.ctx, this.env, run.turn_id, run.user_id, run.chat_id);
       const finishedAt = Date.now();
       if (outcome.status === 'waiting_tool_result') {
-        store.markTurnRunWaitingForFrontendTool(
-          run.turn_id,
-          outcome.tool_use_id,
-          finishedAt,
-        );
+        store.markTurnRunWaitingForFrontendTool(run.turn_id, outcome.tool_use_id, finishedAt);
+      } else if (outcome.status === 'failed') {
+        store.failTurnRun(run.turn_id, outcome.error_code, finishedAt);
       } else {
         store.completeTurnRun(run.turn_id, finishedAt);
       }
     } catch (err) {
       store.failTurnRun(run.turn_id, err, Date.now());
-    } finally {
-      if (store.hasPendingTurnRuns() && !store.hasWaitingFrontendToolRun()) {
-        await this.ctx.storage.setAlarm(Date.now());
-      }
     }
+    // Spec 1 section 8: the direct terminal turn_end goes out after the outcome is stored.
+    broadcastFrame(this.ctx, {
+      type: 'turn_end',
+      turn_id: run.turn_id,
+      seq: store.maxReplayableSeq(),
+      resume_seq: stableResumeSeq(store),
+    }, 'live', 'direct');
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
