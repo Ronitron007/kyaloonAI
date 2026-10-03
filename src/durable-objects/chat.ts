@@ -16,6 +16,7 @@ import { legacyAttachmentRecord, readAttachment } from '../direct/attachment';
 import { broadcastFrame, safeClose } from '../direct/broadcast';
 import { stableResumeSeq } from '../direct/resume';
 import { closeLapsedDirectSockets, scheduleNextAlarm } from '../direct/scheduler';
+import { acceptDirectSocket, DIRECT_INTERNAL_PATH, onDirectMessage } from './chat-direct';
 import { CLOSE_INVALID_FRAME } from '../direct/frames';
 
 export interface ChatHistoryMessage {
@@ -84,6 +85,12 @@ export class ChatDO extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    // Spec 1 section 5: the Worker sends verified direct upgrades to this internal path.
+    if (new URL(request.url).pathname === DIRECT_INTERNAL_PATH) {
+      const response = acceptDirectSocket(this.ctx, request);
+      if (response.status === 101) await scheduleNextAlarm(this.ctx);
+      return response;
+    }
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('expected websocket', { status: 426 });
     }
@@ -294,8 +301,8 @@ export class ChatDO extends DurableObject<Env> {
       safeClose(ws, CLOSE_INVALID_FRAME, 'invalid_attachment');
       return;
     }
-    if (att.mode !== 'legacy') {
-      safeClose(ws, CLOSE_INVALID_FRAME, 'unsupported_mode');
+    if (att.mode === 'direct') {
+      await onDirectMessage(this.ctx, this.env, ws, att, raw);
       return;
     }
     const result = parseClientFrame(raw);
