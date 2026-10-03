@@ -74,6 +74,14 @@
         },
     ],
 
+    "hyperdrive": [
+        {
+            "binding": "CATALOG_DB",
+            "id": "PLACEHOLDER_DEFAULT_CATALOG_HYPERDRIVE_ID",
+            "localConnectionString": "postgres://chat_catalog_local:local@127.0.0.1:5432/postgres",
+        },
+    ],
+
     "ai": {
         "binding": "AI",
         "remote": true,
