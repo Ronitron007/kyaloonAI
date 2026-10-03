@@ -1,6 +1,7 @@
 // KYA-77 streaming reducer + sink. consumeStream lands in the next task.
 
 import { buildServerFrame, type ServerFrame } from '../wire/frames';
+import { parseToolArguments } from './tool_args';
 import { isDisplayEffectTool } from './tool_specs';
 import type { ContentBlock, ToolUseBlock } from './translator';
 
@@ -160,17 +161,7 @@ export async function consumeStream(
   }
 
   for (const entry of toolBuf.values()) {
-    let input: object = {};
-    try {
-      input = JSON.parse(entry.arguments) as object;
-    } catch (err) {
-      console.log(JSON.stringify({
-        event: 'tool_args_parse_error',
-        tool: entry.name,
-        args_raw: entry.arguments,
-        error: err instanceof Error ? err.message : String(err),
-      }));
-    }
+    const input = parseToolArguments(entry.name, entry.arguments);
 
     const block: ToolUseBlock = {
       type: 'tool_use',

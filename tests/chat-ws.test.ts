@@ -72,6 +72,75 @@ async function settleScheduledTurn(stub: DurableObjectStub<ChatDO>, timeoutMs = 
   }
 }
 
+// A run that the relay left waiting before Phase 1: the assistant row holds a
+// data-tool tool_use, and the run waits for a tool_result that never comes.
+async function seedLegacyWait(stub: DurableObjectStub<ChatDO>, user_id: string, chat_id: string, toolName: string): Promise<void> {
+  await runInDurableObject(stub, async (_, ctx) => {
+    const now = Date.now();
+    const toolUseId = `functions.${toolName}:0`;
+    ctx.storage.sql.exec(
+      `INSERT INTO messages (seq, role, content_json, created_at, turn_id) VALUES (1, 'user', ?, ?, 'original-turn')`,
+      JSON.stringify([{ type: 'text', text: 'find creatine' }]), now,
+    );
+    ctx.storage.sql.exec(
+      `INSERT INTO messages (seq, role, content_json, created_at) VALUES (2, 'assistant', ?, ?)`,
+      JSON.stringify([{ type: 'tool_use', id: toolUseId, name: toolName, input: {} }]), now,
+    );
+    ctx.storage.sql.exec(
+      `INSERT INTO turn_runs (
+        turn_id, user_id, chat_id, status, thinking_strategy,
+        pending_tool_use_id, attempt_count, created_at, started_at, updated_at
+      ) VALUES ('original-turn', ?, ?, 'waiting_frontend_tool', 'turn', ?, 1, ?, ?, ?)`,
+      user_id, chat_id, toolUseId, now, now, now,
+    );
+  });
+}
+
+describe('ChatDO.alarm — legacy relay waits (T-K10)', () => {
+  it('fails a run left waiting on a data tool, then runs the pending turn behind it', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('heal-legacy-wait'));
+    await setupChat(stub, 'heal-legacy-wait', 'u-heal');
+    await seedLegacyWait(stub, 'u-heal', 'heal-legacy-wait', 'search_products');
+    const aiSpy = mockAIText('back again');
+
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id) VALUES (3, 'user', ?, ?, 'next-turn')`,
+        JSON.stringify([{ type: 'text', text: 'hello?' }]), now,
+      );
+      ctx.storage.sql.exec(
+        `INSERT INTO turn_runs (
+          turn_id, user_id, chat_id, status, thinking_strategy,
+          pending_tool_use_id, attempt_count, created_at, started_at, updated_at
+        ) VALUES ('next-turn', 'u-heal', 'heal-legacy-wait', 'pending', 'none', NULL, 0, ?, NULL, ?)`,
+        now + 1, now + 1,
+      );
+
+      await instance.alarm();
+
+      expect(ctx.storage.sql.exec(
+        "SELECT status, last_error, pending_tool_use_id FROM turn_runs WHERE turn_id = 'original-turn'",
+      ).one()).toEqual({ status: 'failed', last_error: 'legacy proxy tool wait', pending_tool_use_id: null });
+      expect(ctx.storage.sql.exec("SELECT status FROM turn_runs WHERE turn_id = 'next-turn'").one()['status'])
+        .toBe('completed');
+    });
+    aiSpy.mockRestore();
+  });
+
+  it('leaves a run that waits for an MCQ answer alone', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('heal-mcq-wait'));
+    await setupChat(stub, 'heal-mcq-wait', 'u-heal-mcq');
+    await seedLegacyWait(stub, 'u-heal-mcq', 'heal-mcq-wait', 'show_multiple_choice_questions');
+
+    await runInDurableObject(stub, async (instance, ctx) => {
+      await instance.alarm();
+      expect(ctx.storage.sql.exec("SELECT status FROM turn_runs WHERE turn_id = 'original-turn'").one()['status'])
+        .toBe('waiting_frontend_tool');
+    });
+  });
+});
+
 describe('ChatDO WS lifecycle handlers (hibernation contract)', () => {
   it('webSocketClose runs cleanly (no throw) — required by spec §5.4', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('lifecycle-1'));
@@ -433,6 +502,32 @@ describe('ChatDO.handleUserMsg', () => {
   });
 });
 
+describe('ChatDO.handleResume — legacy data-tool steps (T-K7)', () => {
+  it('replays a legacy data tool_use as agent_activity with the row seq', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('resume-legacy-step'));
+    await setupChat(stub, 'resume-legacy-step', 'u-resume-legacy');
+    await seedLegacyWait(stub, 'u-resume-legacy', 'resume-legacy-step', 'search_products');
+    const w = await attach(stub, { user_id: 'u-resume-legacy', chat_id: 'resume-legacy-step' });
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+
+    await runInDurableObject(stub, async (instance) => {
+      await instance.webSocketMessage(w, JSON.stringify({ type: 'resume', last_seq: 0 }));
+    });
+
+    const frames = sent.map((s) => JSON.parse(s));
+    expect(frames.filter((f) => f.type === 'tool_use')).toEqual([]);
+    expect(frames).toContainEqual({
+      type: 'agent_activity',
+      seq: 2,
+      block: {
+        type: 'agent_activity', tool_use_id: 'functions.search_products:0', name: 'search_products',
+        label: 'Searching products', status: 'error',
+      },
+    });
+  });
+});
+
 describe('ChatDO.handleResume', () => {
   it('replays messages with seq > last_seq in order then emits turn_end', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('rs-1'));
@@ -540,84 +635,25 @@ describe('ChatDO throttle integration', () => {
 });
 
 describe('ChatDO.handleToolResult', () => {
-  it('treats proxy data tool_result as same-run data and requeues the original turn', async () => {
-    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tr-proxy-data'));
-    await setupChat(stub, 'tr-proxy-data', 'u-tr-proxy');
-    const w = await attach(stub, { user_id: 'u-tr-proxy', chat_id: 'tr-proxy-data' });
-    const aiSpy = mockAIText('done');
+  it('ignores a tool_result for a legacy data-tool wait: no row, no new run', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tr-legacy-data'));
+    await setupChat(stub, 'tr-legacy-data', 'u-tr-legacy');
+    const w = await attach(stub, { user_id: 'u-tr-legacy', chat_id: 'tr-legacy-data' });
+    await seedLegacyWait(stub, 'u-tr-legacy', 'tr-legacy-data', 'search_products');
 
-    await runInDurableObject(stub, async (_, ctx) => {
-      const now = Date.now();
-      ctx.storage.sql.exec(
-        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
-         VALUES (1, 'user', ?, ?, ?)`,
-        JSON.stringify([{ type: 'text', text: 'find creatine' }]),
-        now,
-        'original-turn',
-      );
-      ctx.storage.sql.exec(
-        `INSERT INTO messages (seq, role, content_json, created_at)
-         VALUES (2, 'assistant', ?, ?)`,
-        JSON.stringify([{
-          type: 'tool_use',
-          id: 'functions.search_products:0',
-          name: 'search_products',
-          input: { category: 'creatine' },
-        }]),
-        now,
-      );
-      ctx.storage.sql.exec(
-        `INSERT INTO turn_runs (
-          turn_id, user_id, chat_id, status, thinking_strategy,
-          pending_tool_use_id, attempt_count, created_at, started_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        'original-turn',
-        'u-tr-proxy',
-        'tr-proxy-data',
-        'waiting_frontend_tool',
-        'turn',
-        'functions.search_products:0',
-        1,
-        now,
-        now,
-        now,
-      );
-    });
-
-    const content = [{
-      type: 'tool_result', tool_use_id: 'functions.search_products:0',
-      content: [{ type: 'text', text: '{"products":[],"total":0}' }],
-    }];
     await runInDurableObject(stub, async (instance, ctx) => {
       await instance.webSocketMessage(w, JSON.stringify({
         type: 'tool_result',
         turn_id: 'original-turn',
         tool_use_id: 'functions.search_products:0',
-        content,
+        content: [{ type: 'tool_result', tool_use_id: 'functions.search_products:0', content: [{ type: 'text', text: '{}' }] }],
       }));
 
-      // Assert the requeue synchronously, within this callback: the input gate
-      // holds here, so the alarm scheduled by handleToolResult cannot run (and
-      // complete) the requeued turn before we read it. Splitting this into a
-      // second runInDurableObject block races the alarm and flakes.
-      const rows = ctx.storage.sql.exec(
-        "SELECT role, turn_id, content_json FROM messages WHERE seq = 3",
-      ).toArray();
-      expect(rows).toHaveLength(1);
-      expect(rows[0]!['role']).toBe('user');
-      expect(rows[0]!['turn_id']).toBeNull();
-      expect(JSON.parse(String(rows[0]!['content_json']))).toEqual(content);
-
-      expect(ctx.storage.sql.exec(
-        "SELECT status, pending_tool_use_id FROM turn_runs WHERE turn_id = 'original-turn'",
-      ).one()).toMatchObject({
-        status: 'pending',
-        pending_tool_use_id: null,
-      });
+      expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM messages').one()['c']).toBe(2);
+      expect(ctx.storage.sql.exec('SELECT turn_id, status FROM turn_runs').toArray()).toEqual([
+        { turn_id: 'original-turn', status: 'waiting_frontend_tool' },
+      ]);
     });
-
-    await settleScheduledTurn(stub);
-    aiSpy.mockRestore();
   });
 
   it('persists a user-role row with the frame turn_id, content verbatim, then starts a turn', async () => {

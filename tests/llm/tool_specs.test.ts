@@ -4,8 +4,9 @@ import {
   DISPLAY_EFFECT_TOOL_NAMES,
   FRONTEND_TOOL_NAMES,
   HUMAN_INPUT_TOOL_NAMES,
+  CATALOG_TOOL_NAMES,
+  EXTERNAL_TOOL_NAMES,
   INTERNAL_TOOL_NAMES,
-  PROXY_DATA_TOOL_NAMES,
   TOOL_SPECS,
   getCapabilityDefinition,
   snapshotCapabilities,
@@ -19,17 +20,18 @@ describe('tool specs', () => {
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_user_profile');
   });
 
-  it('INTERNAL_TOOL_NAMES retains dispatch compatibility for context reads', () => {
+  it('INTERNAL_TOOL_NAMES holds every server-side tool, data tools included', () => {
     expect(INTERNAL_TOOL_NAMES).toEqual(new Set([
       'get_chat_state', 'update_chat_state',
       'get_user_profile', 'update_user_profile',
       'lookup_supplement_facts', 'lookup_safety',
+      'search_products', 'get_product_detail', 'compare_products',
+      'recommend_stack', 'qc_deliverable_products',
     ]));
   });
 
-  it('FRONTEND_TOOL_NAMES has 11 entries (5 search + 6 display)', () => {
+  it('FRONTEND_TOOL_NAMES holds only the tools the app draws or answers', () => {
     expect(FRONTEND_TOOL_NAMES).toEqual(new Set([
-      'search_products', 'recommend_stack', 'get_product_detail', 'compare_products', 'qc_deliverable_products',
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
       'show_supplement_suggestions', 'render_products', 'show_multiple_choice_questions',
     ]));
@@ -56,10 +58,9 @@ describe('tool specs', () => {
     );
   });
 
-  it('classifies proxy data, display, and human-input tools separately', () => {
-    expect(PROXY_DATA_TOOL_NAMES).toEqual(new Set([
-      'search_products', 'recommend_stack', 'get_product_detail', 'compare_products', 'qc_deliverable_products',
-    ]));
+  it('classifies catalog, external, display, and human-input tools separately', () => {
+    expect(CATALOG_TOOL_NAMES).toEqual(new Set(['search_products', 'get_product_detail', 'compare_products']));
+    expect(EXTERNAL_TOOL_NAMES).toEqual(new Set(['recommend_stack', 'qc_deliverable_products']));
     expect(DISPLAY_EFFECT_TOOL_NAMES).toEqual(new Set([
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
       'show_supplement_suggestions', 'render_products',
@@ -91,7 +92,7 @@ describe('tool specs', () => {
     });
     expect(getCapabilityDefinition('search_products')).toMatchObject({
       kind: 'data_query',
-      executor: 'proxy',
+      executor: 'catalog_db',
       progressVisible: true,
     });
     expect(getCapabilityDefinition('show_product_recommendations')).toMatchObject({
@@ -207,12 +208,16 @@ describe('tool specs', () => {
 });
 
 describe('recommend_stack — the goal-stack engine', () => {
-  it('is proxy-executed, like the other RealDose data tools', () => {
+  it('runs on the RealDose API as an external tool', () => {
     const def = getCapabilityDefinition('recommend_stack')!;
     expect(def).toBeDefined();
-    expect(def.executor).toBe('proxy');
+    expect(def.executor).toBe('realdose_api');
     expect(def.kind).toBe('data_query');
-    expect(PROXY_DATA_TOOL_NAMES.has('recommend_stack')).toBe(true);
+    expect(EXTERNAL_TOOL_NAMES.has('recommend_stack')).toBe(true);
+  });
+
+  it('no description names the RealDose proxy', () => {
+    for (const spec of TOOL_SPECS) expect(spec.description).not.toMatch(/RealDose proxy/i);
   });
 
   it('is visible to the model', () => {

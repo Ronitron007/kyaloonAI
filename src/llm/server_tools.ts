@@ -1,0 +1,111 @@
+// Dispatch for the data tools (spec 2026-10-03 §3.2). Catalog tools read
+// Supabase through Hyperdrive in the Worker. External tools, and catalog tools
+// that tool_routes sends to `http`, call the RealDose API. Every failure
+// becomes one ToolCallError with friendly text for the model.
+
+import { CatalogQueryError, type CatalogDb } from '../catalog/db';
+import { compareProducts } from '../catalog/compare_products';
+import { getProductDetail } from '../catalog/get_product_detail';
+import { searchProducts } from '../catalog/search_products';
+import type { ShapeOptions } from '../catalog/shaping';
+import type { CatalogToolDeps } from '../catalog/tool_deps';
+import {
+  ToolCallError,
+  callRealDoseTool,
+  friendlyToolError,
+  type RealDoseClientConfig,
+} from '../realdose_api/client';
+import { isLocationTool } from './location';
+import type { ToolRoutes } from './tool_routes';
+import type { ContentBlock, ToolUseBlock } from './translator';
+
+export interface ServerToolDeps {
+  routes: ToolRoutes;
+  openCatalogDb: () => CatalogDb;
+  realdose: RealDoseClientConfig;
+  shape: ShapeOptions;
+}
+
+export interface ServerToolCallCtx {
+  user_id: string;
+  chat_id: string;
+  turn_id: string;
+}
+
+export type ServerToolExecutor = 'catalog_db' | 'realdose_api';
+
+export interface ServerToolResult {
+  result: object | string;
+  executor: ServerToolExecutor;
+  httpStatus?: number;
+}
+
+type CatalogTool = (input: Record<string, unknown>, deps: CatalogToolDeps) => Promise<object>;
+
+const CATALOG_TOOLS: Readonly<Record<string, CatalogTool>> = {
+  search_products: searchProducts,
+  get_product_detail: getProductDetail,
+  compare_products: compareProducts,
+};
+
+export function serverToolExecutor(name: string, routes: ToolRoutes): ServerToolExecutor {
+  return CATALOG_TOOLS[name] !== undefined && routes[name] !== 'http' ? 'catalog_db' : 'realdose_api';
+}
+
+async function runCatalogTool(tool: CatalogTool, block: ToolUseBlock, deps: ServerToolDeps): Promise<object> {
+  const friendly = friendlyToolError(block.name);
+  const db = deps.openCatalogDb();
+  try {
+    return await tool(block.input as Record<string, unknown>, { db, shape: deps.shape });
+  } catch (err) {
+    if (err instanceof CatalogQueryError) throw new ToolCallError(err.kind, friendly, err.message);
+    throw new ToolCallError('internal_error', friendly, err instanceof Error ? err.message : String(err));
+  } finally {
+    await db.close();
+  }
+}
+
+export async function dispatchServerTool(
+  block: ToolUseBlock,
+  ctx: ServerToolCallCtx,
+  deps: ServerToolDeps,
+): Promise<ServerToolResult> {
+  if (deps.routes[block.name] === 'disabled') {
+    throw new ToolCallError('disabled', friendlyToolError(block.name), `${block.name} is disabled by tool_routes`);
+  }
+
+  const catalogTool = CATALOG_TOOLS[block.name];
+  if (catalogTool !== undefined && serverToolExecutor(block.name, deps.routes) === 'catalog_db') {
+    return { result: await runCatalogTool(catalogTool, block, deps), executor: 'catalog_db' };
+  }
+
+  const { result, httpStatus } = await callRealDoseTool(
+    block.name,
+    block.input,
+    { ...ctx, tool_use_id: block.id },
+    deps.realdose,
+  );
+  return {
+    result: typeof result === 'string' ? result : (result as object),
+    executor: 'realdose_api',
+    httpStatus,
+  };
+}
+
+// The stored transcript gets lat/lon = null. Dispatch keeps the in-memory original.
+export function redactPersistedToolInputs(blocks: ContentBlock[]): ContentBlock[] {
+  return blocks.map((block) => {
+    if (block.type !== 'tool_use' || !isLocationTool(block.name)) return block;
+    if (block.input === null || typeof block.input !== 'object') return block;
+    const input = block.input as Record<string, unknown>;
+    if (!('lat' in input) && !('lon' in input)) return block;
+    return {
+      ...block,
+      input: {
+        ...input,
+        ...('lat' in input ? { lat: null } : {}),
+        ...('lon' in input ? { lon: null } : {}),
+      },
+    };
+  });
+}

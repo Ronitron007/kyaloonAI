@@ -9,6 +9,7 @@
     "predeploy": "pnpm gen:categories",
     "gen:categories": "tsx scripts/gen-categories.ts",
     "gen:categories:check": "tsx scripts/gen-categories.ts --check",
+    "check:catalog-contract": "tsx scripts/check-catalog-contract.ts",
     "types": "wrangler types",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -21,6 +22,7 @@
     "@cloudflare/vitest-pool-workers": "^0.15.2",
     "@supabase/supabase-js": "^2.106.0",
     "@types/node": "^25.9.1",
+    "@types/pg": "^8.23.1",
     "dotenv": "^17.4.2",
     "drizzle-kit": "^0.31.10",
     "tsx": "^4.22.3",
@@ -30,7 +32,8 @@
   },
   "dependencies": {
     "drizzle-orm": "^0.45.2",
-    "hono": "^4.12.16"
+    "hono": "^4.12.16",
+    "pg": "^8.23.1"
   },
   "packageManager": "pnpm@10.28.1+sha1.20817ab95fb7f61154ba5ff3bcb61f27defb6142"
 }
