@@ -14,6 +14,10 @@ export default defineConfig({
         bindings: {
           PROXY_SHARED_SECRET: 'test-proxy-shared-secret',
           RAG_ADMIN_TOKEN: 'test-rag-admin-token',
+          // Direct route test values. The gate stays off here. Route tests pass their own env.
+          DIRECT_CHAT_HOSTS: 'chat.test',
+          DIRECT_CHAT_ORIGINS: 'https://chat.test',
+          SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
         },
       },
     }),

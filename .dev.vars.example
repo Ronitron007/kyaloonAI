@@ -8,3 +8,9 @@
 PROXY_SHARED_SECRET=local-dev-proxy-secret
 # Bearer token for the /rag/* admin routes.
 RAG_ADMIN_TOKEN=local-dev-rag-admin-token
+
+# Spec 1 direct chat route, local only. Set the publishable key of the project to test with the app.
+# DIRECT_CHAT_ENABLED=true
+# DIRECT_CHAT_HOSTS=localhost,127.0.0.1
+# DIRECT_CHAT_ORIGINS=http://localhost:8787,http://127.0.0.1:8787
+# SUPABASE_PUBLISHABLE_KEY=sb_publishable_...

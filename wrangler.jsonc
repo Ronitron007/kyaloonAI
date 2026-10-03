@@ -87,10 +87,26 @@
         },
     ],
 
+    // Spec 1 section 10: abuse limits for the direct route. They are not exact quotas.
+    // The owner checks that these namespace ids are free in the account before the first deploy.
+    "ratelimits": [
+        { "name": "DIRECT_IP_LIMITER", "namespace_id": "1001", "simple": { "limit": 300, "period": 60 } },
+        { "name": "DIRECT_USER_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } },
+    ],
+
     "vars": {
         "AI_GATEWAY_ID": "PLACEHOLDER_DEFAULT_AI_GATEWAY_ID",
         "AI_SEARCH_INDEX": "supplement-rag",
         "THINKING_ENABLED": "false",
+        // Spec 1: the direct native chat route. It stays off until the owner sets the host,
+        // the Origin list and the publishable key, and then sets DIRECT_CHAT_ENABLED to "true".
+        "DIRECT_CHAT_ENABLED": "false",
+        "DIRECT_CHAT_HOSTS": "",
+        "DIRECT_CHAT_ORIGINS": "",
+        "SUPABASE_URL": "https://jcwjehiiilfougysswis.supabase.co",
+        "SUPABASE_PUBLISHABLE_KEY": "",
+        "SUPABASE_JWT_AUDIENCE": "authenticated",
+        "SUPABASE_JWT_ALGORITHMS": "ES256",
     },
 
     "env": {
@@ -156,10 +172,26 @@
                     "remote": true,
                 },
             ],
+
+            // Spec 1 section 10: abuse limits for the direct route. They are not exact quotas.
+            // The owner checks that these namespace ids are free in the account before the first deploy.
+            "ratelimits": [
+                { "name": "DIRECT_IP_LIMITER", "namespace_id": "2001", "simple": { "limit": 300, "period": 60 } },
+                { "name": "DIRECT_USER_LIMITER", "namespace_id": "2002", "simple": { "limit": 60, "period": 60 } },
+            ],
             "vars": {
                 "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_INDEX": "supplement-rag",
                 "THINKING_ENABLED": "false",
+                // Spec 1: the direct native chat route. It stays off until the owner sets the host,
+                // the Origin list and the publishable key, and then sets DIRECT_CHAT_ENABLED to "true".
+                "DIRECT_CHAT_ENABLED": "false",
+                "DIRECT_CHAT_HOSTS": "",
+                "DIRECT_CHAT_ORIGINS": "",
+                "SUPABASE_URL": "https://jcwjehiiilfougysswis.supabase.co",
+                "SUPABASE_PUBLISHABLE_KEY": "",
+                "SUPABASE_JWT_AUDIENCE": "authenticated",
+                "SUPABASE_JWT_ALGORITHMS": "ES256",
             },
             "secrets": {
                 "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
@@ -227,10 +259,26 @@
                     "remote": true,
                 },
             ],
+
+            // Spec 1 section 10: abuse limits for the direct route. They are not exact quotas.
+            // The owner checks that these namespace ids are free in the account before the first deploy.
+            "ratelimits": [
+                { "name": "DIRECT_IP_LIMITER", "namespace_id": "3001", "simple": { "limit": 300, "period": 60 } },
+                { "name": "DIRECT_USER_LIMITER", "namespace_id": "3002", "simple": { "limit": 60, "period": 60 } },
+            ],
             "vars": {
                 "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_INDEX": "supplement-rag",
                 "THINKING_ENABLED": "false",
+                // Spec 1: the direct native chat route. It stays off until the owner sets the host,
+                // the Origin list and the publishable key, and then sets DIRECT_CHAT_ENABLED to "true".
+                "DIRECT_CHAT_ENABLED": "false",
+                "DIRECT_CHAT_HOSTS": "",
+                "DIRECT_CHAT_ORIGINS": "",
+                "SUPABASE_URL": "https://jcwjehiiilfougysswis.supabase.co",
+                "SUPABASE_PUBLISHABLE_KEY": "",
+                "SUPABASE_JWT_AUDIENCE": "authenticated",
+                "SUPABASE_JWT_ALGORITHMS": "ES256",
             },
             "secrets": {
                 "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
