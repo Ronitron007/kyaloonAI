@@ -11,7 +11,7 @@ import { INTERNAL_TOOL_NAMES, isHumanInputTool } from '../llm/tool_specs';
 import { forkChatId, isTempUser } from '../sharing';
 import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
-import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages } from '../wire/public-content';
+import { collectProjectionIndex, projectPublicContent, projectPublicMessages } from '../wire/public-content';
 
 interface WsAttachment {
   user_id: string;
@@ -353,18 +353,19 @@ export class ChatDO extends DurableObject<Env> {
   ): Promise<void> {
     const store = new ChatStore(this.ctx.storage);
     const rows = store.replayAfter(frame.last_seq);
-    const internalToolUseIds = collectInternalToolUseIds(store.listMessages());
+    const index = collectProjectionIndex(store.listMessages());
 
     let highest = frame.last_seq;
     for (const row of rows) {
       const seq = Number(row['seq']);
       const rawContent = JSON.parse(String(row['content_json'])) as ContentBlock[];
-      const content = projectPublicContent(rawContent, internalToolUseIds);
+      const content = projectPublicContent(rawContent, index);
       for (const block of content) {
         // Mirror live emission semantics (tool_loop.ts):
         // - frontend tool_use blocks were emitted live as { type: 'tool_use' }; replay the same shape
         // - internal tool_use blocks are server-side only — live flow never emits them; skip on replay too
-        // - agent_activity blocks were emitted live as { type: 'agent_activity' }; replay the same shape
+        // - agent_activity blocks were emitted live as { type: 'agent_activity' }; replay the same shape.
+        //   A legacy data-tool tool_use arrives here already projected to agent_activity (rule L1).
         // - text/thinking/tool_result blocks were emitted (or not emitted) as block_end; keep that
         if (block.type === 'tool_use') {
           if (INTERNAL_TOOL_NAMES.has(block.name)) continue;

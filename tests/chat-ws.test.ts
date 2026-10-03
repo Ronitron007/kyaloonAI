@@ -502,6 +502,32 @@ describe('ChatDO.handleUserMsg', () => {
   });
 });
 
+describe('ChatDO.handleResume — legacy data-tool steps (T-K7)', () => {
+  it('replays a legacy data tool_use as agent_activity with the row seq', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('resume-legacy-step'));
+    await setupChat(stub, 'resume-legacy-step', 'u-resume-legacy');
+    await seedLegacyWait(stub, 'u-resume-legacy', 'resume-legacy-step', 'search_products');
+    const w = await attach(stub, { user_id: 'u-resume-legacy', chat_id: 'resume-legacy-step' });
+    const sent: string[] = [];
+    const orig = w.send.bind(w); w.send = ((d: string | ArrayBufferView | ArrayBuffer) => { sent.push(String(d)); return orig(d); }) as typeof w.send;
+
+    await runInDurableObject(stub, async (instance) => {
+      await instance.webSocketMessage(w, JSON.stringify({ type: 'resume', last_seq: 0 }));
+    });
+
+    const frames = sent.map((s) => JSON.parse(s));
+    expect(frames.filter((f) => f.type === 'tool_use')).toEqual([]);
+    expect(frames).toContainEqual({
+      type: 'agent_activity',
+      seq: 2,
+      block: {
+        type: 'agent_activity', tool_use_id: 'functions.search_products:0', name: 'search_products',
+        label: 'Searching products', status: 'error',
+      },
+    });
+  });
+});
+
 describe('ChatDO.handleResume', () => {
   it('replays messages with seq > last_seq in order then emits turn_end', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('rs-1'));
