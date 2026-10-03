@@ -7,7 +7,7 @@ import {
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
-import { INTERNAL_TOOL_NAMES, isHumanInputTool, isProxyDataTool } from '../llm/tool_specs';
+import { INTERNAL_TOOL_NAMES, isHumanInputTool } from '../llm/tool_specs';
 import { forkChatId, isTempUser } from '../sharing';
 import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
@@ -254,6 +254,7 @@ export class ChatDO extends DurableObject<Env> {
     const store = new ChatStore(this.ctx.storage);
     const now = Date.now();
     store.recoverStaleRunningTurnRuns(now);
+    store.failLegacyToolWaits(now, isHumanInputTool);
 
     const run = store.claimNextPendingTurnRun(now);
     if (run === undefined) return;
@@ -268,7 +269,7 @@ export class ChatDO extends DurableObject<Env> {
       );
 
       const finishedAt = Date.now();
-      if (outcome.status === 'waiting_tool_result') {
+      if (outcome.status === 'waiting_human_input') {
         store.markTurnRunWaitingForFrontendTool(
           run.turn_id,
           outcome.tool_use_id,
@@ -502,18 +503,10 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
 
-    const toolName = store.findToolUseName(frame.tool_use_id);
     const now = Date.now();
 
-    if (toolName !== undefined && isProxyDataTool(toolName)) {
-      store.insertSyntheticUserMessage(JSON.stringify(frame.content), now);
-      const requeued = store.requeueWaitingFrontendToolRun(frame.tool_use_id, now);
-      if (requeued !== undefined) {
-        await this.ctx.storage.setAlarm(Date.now());
-      }
-      return;
-    }
-
+    // The answer to a human-input tool (MCQ) is a new client turn. No data
+    // tool waits for a client tool_result any more (spec 2026-10-03 §11).
     if (store.getMessageByTurnId(frame.turn_id).length > 0) return;
 
     const inserted = store.insertToolResultMessage({

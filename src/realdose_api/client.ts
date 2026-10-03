@@ -17,6 +17,7 @@ export type ToolOutcome =
   | 'network'
   | 'timeout'
   | 'db_error'
+  | 'internal_error'
   | 'disabled';
 
 // One failed server-side tool call. `modelText` is what the model reads in its

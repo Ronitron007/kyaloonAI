@@ -3,6 +3,7 @@
 
 import type { Message } from '../database/schemas/chat';
 import type { ContentBlock, ToolUseBlock } from '../wire/frames';
+import { loggableToolArgs } from './location';
 import { buildStateBlock } from './state_block';
 import type { ToolSpec } from './tool_specs';
 
@@ -114,7 +115,7 @@ export function fromOpenAI(response: OpenAIResponse): ContentBlock[] {
         console.log(JSON.stringify({
           event: 'tool_args_parse_error',
           tool: toolCall.function.name,
-          args_raw: toolCall.function.arguments,
+          args_raw: loggableToolArgs(toolCall.function.name, toolCall.function.arguments),
           error: err instanceof Error ? err.message : String(err),
         }));
       }

@@ -1,5 +1,6 @@
 // KYA-76 — runTurn orchestrator + dispatchInternalTool.
 
+import { createCatalogDb, type CatalogDb } from '../catalog/db';
 import { ChatStore } from '../database/chat-store';
 import {
     EMPTY_CHAT_STATE,
@@ -10,19 +11,28 @@ import {
 import { lookupSafety, lookupSupplementFacts } from '../internal_tools/rag';
 import { recommendCategoriesFromGoals } from '../internal_tools/recommend';
 import { getUserProfile, updateUserProfile } from '../internal_tools/user_profile';
+import { ToolCallError } from '../realdose_api/client';
 import type { AgentActivityBlock } from '../wire/frames';
 import { buildAgentActivityBlock } from './agent_activity';
 import { maybePromotePending, type TriggerRow } from './confirmation';
 import { classifyLLMError } from './errors';
+import {
+    dispatchServerTool,
+    redactPersistedToolInputs,
+    serverToolExecutor,
+    type ServerToolDeps,
+} from './server_tools';
 import { consumeStream, createSink, type StreamSink } from './stream';
 import { COMPLETE_SYSTEM_PROMPT } from './system_prompt';
 import {
     TOOL_SPECS,
+    getCapabilityDefinition,
     isDisplayEffectTool,
     isHumanInputTool,
     isInternalTool,
-    isProxyDataTool,
+    isServerDataTool,
 } from './tool_specs';
+import { disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
 import {
     toOpenAI,
     toOpenAITools,
@@ -34,9 +44,19 @@ export const ITERATION_CAP = 5;
 const KIMI_MODEL = '@cf/moonshotai/kimi-k2.6';
 const EMPTY_PROFILE: Record<string, unknown> = {};
 
+// Only a human-input tool (MCQ) pauses a run. Server-side tools run inside the
+// loop and never end it, so turn_end fires once per run (spec 2026-10-03 §11.1).
 export type RunTurnOutcome =
     | { status: 'completed' }
-    | { status: 'waiting_tool_result'; tool_use_id: string };
+    | { status: 'waiting_human_input'; tool_use_id: string };
+
+// Test seams. ChatDO.alarm passes none, and production uses the defaults.
+export interface TurnDeps {
+    openCatalogDb?: () => CatalogDb;
+    fetch?: typeof fetch;
+    now?: () => number;
+    toolRoutes?: ToolRoutes;
+}
 
 export interface DispatchCtx {
     env: Env;
@@ -46,6 +66,7 @@ export interface DispatchCtx {
     turn_id: string;
     iteration: number;
     recordActivity?: (block: AgentActivityBlock) => void;
+    serverTools?: ServerToolDeps;
 }
 
 export type ToolDispatchResult =
@@ -58,6 +79,7 @@ export async function runTurn(
     triggerTurnId: string,
     user_id: string,
     chat_id: string,
+    deps: TurnDeps = {},
 ): Promise<RunTurnOutcome> {
     const store = new ChatStore(ctx.storage);
     const sink = createSink(ctx);
@@ -80,6 +102,7 @@ export async function runTurn(
             triggerTurnId,
             user_id,
             chat_id,
+            deps,
         );
 
         sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: store.maxReplayableSeq() });
@@ -121,10 +144,6 @@ function isInternalToolUse(block: ContentBlock): block is ToolUseBlock {
     return block.type === 'tool_use' && isInternalTool(block.name);
 }
 
-function isProxyDataToolUse(block: ContentBlock): block is ToolUseBlock {
-    return block.type === 'tool_use' && isProxyDataTool(block.name);
-}
-
 function isDisplayEffectToolUse(block: ContentBlock): block is ToolUseBlock {
     return block.type === 'tool_use' && isDisplayEffectTool(block.name);
 }
@@ -133,8 +152,28 @@ function isHumanInputToolUse(block: ContentBlock): block is ToolUseBlock {
     return block.type === 'tool_use' && isHumanInputTool(block.name);
 }
 
+// Tools the app must draw or answer. Every other tool runs server-side.
 function isExternalToolUse(block: ContentBlock): block is ToolUseBlock {
-    return isProxyDataToolUse(block) || isDisplayEffectToolUse(block) || isHumanInputToolUse(block);
+    return isDisplayEffectToolUse(block) || isHumanInputToolUse(block);
+}
+
+function buildServerToolDeps(env: Env, routes: ToolRoutes, deps: TurnDeps, offered: ReadonlySet<string>): ServerToolDeps {
+    return {
+        routes,
+        openCatalogDb: deps.openCatalogDb ?? (() => createCatalogDb(env.CATALOG_DB.connectionString)),
+        realdose: {
+            baseUrl: env.REALDOSE_API_URL,
+            secret: env.CHAT_TOOLS_HMAC_SECRET ?? '',
+            // Wrapped: workerd rejects a bare `fetch` called as a method of another object.
+            fetch: deps.fetch ?? ((input, init) => fetch(input, init)),
+            now: deps.now ?? Date.now,
+        },
+        shape: {
+            affiliateTag: env.AMAZON_ASSOCIATE_TAG ?? '',
+            // Release D: once get_prices is offered, product rows carry no price.
+            stripPrices: offered.has('get_prices'),
+        },
+    };
 }
 
 async function runIterationLoop(
@@ -144,8 +183,14 @@ async function runIterationLoop(
     triggerTurnId: string,
     user_id: string,
     chat_id: string,
+    deps: TurnDeps,
 ): Promise<RunTurnOutcome> {
     const store = new ChatStore(ctx.storage);
+    // Read once per run (spec §14.2). `disabled` removes a tool from the list.
+    const routes = deps.toolRoutes ?? await loadToolRoutes(env.KV_CONFIG);
+    const disabled = new Set(disabledTools(routes));
+    const offeredTools = TOOL_SPECS.filter((spec) => !disabled.has(spec.name));
+    const serverTools = buildServerToolDeps(env, routes, deps, new Set(offeredTools.map((spec) => spec.name)));
     const userStub = env.USER_DO.get(env.USER_DO.idFromName(user_id));
     let profile = EMPTY_PROFILE;
     try {
@@ -181,7 +226,7 @@ async function runIterationLoop(
                 messages: openaiMessages,
                 reasoning_effort: 'low',
                 chat_template_kwargs: { thinking: thinkingEnabled },
-                tools: toOpenAITools(TOOL_SPECS),
+                tools: toOpenAITools(offeredTools),
                 stream: true,
             },
             {
@@ -212,30 +257,26 @@ async function runIterationLoop(
         const blocks = await consumeStream(stream, sink, { iterSeq });
 
         const internalUses = blocks.filter(isInternalToolUse);
-        const proxyDataUses = blocks.filter(isProxyDataToolUse);
         const displayUses = blocks.filter(isDisplayEffectToolUse);
         const humanInputUses = blocks.filter(isHumanInputToolUse);
         const externalUses = blocks.filter(isExternalToolUse);
 
+        // When server tools and client tools share one iteration, the client
+        // tools are dropped and the model re-emits them after the results.
+        const storedBlocks = redactPersistedToolInputs(blocks);
         const persistedBlocks = externalUses.length > 0 && internalUses.length > 0
-            ? blocks.filter((block) => !isExternalToolUse(block))
-            : [...blocks];
+            ? storedBlocks.filter((block) => !isExternalToolUse(block))
+            : [...storedBlocks];
         store.fillAssistantContent(iterSeq, JSON.stringify(persistedBlocks));
 
         if (internalUses.length === 0 && externalUses.length === 0) {
             return { status: 'completed' };
         }
 
-        if (internalUses.length === 0 && proxyDataUses.length > 0) {
-            const block = proxyDataUses[0]!;
-            sink.emit({ type: 'tool_use', seq: iterSeq, block });
-            return { status: 'waiting_tool_result', tool_use_id: block.id };
-        }
-
         if (internalUses.length === 0 && humanInputUses.length > 0) {
             const block = humanInputUses[0]!;
             sink.emit({ type: 'tool_use', seq: iterSeq, block });
-            return { status: 'waiting_tool_result', tool_use_id: block.id };
+            return { status: 'waiting_human_input', tool_use_id: block.id };
         }
 
         if (internalUses.length === 0 && displayUses.length > 0) {
@@ -261,6 +302,7 @@ async function runIterationLoop(
                     turn_id: triggerTurnId,
                     iteration,
                     recordActivity,
+                    serverTools,
                 }),
             ),
         );
@@ -336,12 +378,31 @@ function sourceInput(input: Record<string, unknown>): 'user' | 'agent_inferred' 
     return input.source === 'agent_inferred' ? 'agent_inferred' : 'user';
 }
 
+function executorName(name: string, ctx: DispatchCtx): string {
+    if (isServerDataTool(name) && ctx.serverTools !== undefined) {
+        return serverToolExecutor(name, ctx.serverTools.routes);
+    }
+    return getCapabilityDefinition(name)?.executor ?? 'unknown';
+}
+
 export async function dispatchInternalTool(
     block: ToolUseBlock,
     ctx: DispatchCtx,
 ): Promise<ToolDispatchResult> {
     const start = Date.now();
     let emittedRunningActivity = false;
+    const logBase = {
+        event: 'tool_dispatch',
+        chat_id: ctx.chat_id,
+        user_id: ctx.user_id,
+        turn_id: ctx.turn_id,
+        iteration: ctx.iteration,
+        tool: block.name,
+        tool_use_id: block.id,
+        executor: executorName(block.name, ctx),
+        // Keys only. Values can hold a location or health details (spec §12).
+        input_keys: Object.keys(block.input),
+    };
 
     try {
         if (!isInternalTool(block.name)) {
@@ -351,16 +412,27 @@ export async function dispatchInternalTool(
         ctx.recordActivity?.(buildAgentActivityBlock(block, 'running'));
         emittedRunningActivity = true;
 
-        const result = await dispatchCore(block, ctx);
+        let result: object | string;
+        let httpStatus: number | undefined;
+        if (isServerDataTool(block.name)) {
+            if (ctx.serverTools === undefined) throw new Error(`no server tool dependencies for ${block.name}`);
+            const out = await dispatchServerTool(
+                block,
+                { user_id: ctx.user_id, chat_id: ctx.chat_id, turn_id: ctx.turn_id },
+                ctx.serverTools,
+            );
+            result = out.result;
+            httpStatus = out.httpStatus;
+        } else {
+            result = await dispatchCore(block, ctx);
+        }
+
         ctx.recordActivity?.(buildAgentActivityBlock(block, 'complete'));
         console.log(
             JSON.stringify({
-                event: 'tool_dispatch',
-                chat_id: ctx.chat_id,
-                turn_id: ctx.turn_id,
-                iteration: ctx.iteration,
-                tool: block.name,
-                input_keys: Object.keys(block.input),
+                ...logBase,
+                outcome: 'ok',
+                ...(httpStatus !== undefined ? { http_status: httpStatus } : {}),
                 latency_ms: Date.now() - start,
             }),
         );
@@ -371,20 +443,19 @@ export async function dispatchInternalTool(
         if (emittedRunningActivity) {
             ctx.recordActivity?.(buildAgentActivityBlock(block, 'error'));
         }
+        const toolError = err instanceof ToolCallError ? err : undefined;
         console.log(
             JSON.stringify({
-                event: 'tool_dispatch',
-                chat_id: ctx.chat_id,
-                turn_id: ctx.turn_id,
-                iteration: ctx.iteration,
-                tool: block.name,
-                input_keys: Object.keys(block.input),
+                ...logBase,
+                outcome: toolError?.outcome ?? 'internal_error',
+                ...(toolError?.httpStatus !== undefined ? { http_status: toolError.httpStatus } : {}),
                 latency_ms: Date.now() - start,
                 error: message,
             }),
         );
 
-        return { ok: false, tool_use_id: block.id, error: message };
+        // A data tool shows the model friendly text, never a driver or HTTP detail.
+        return { ok: false, tool_use_id: block.id, error: toolError?.modelText ?? message };
     }
 }
 

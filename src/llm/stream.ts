@@ -1,6 +1,7 @@
 // KYA-77 streaming reducer + sink. consumeStream lands in the next task.
 
 import { buildServerFrame, type ServerFrame } from '../wire/frames';
+import { loggableToolArgs } from './location';
 import { isDisplayEffectTool } from './tool_specs';
 import type { ContentBlock, ToolUseBlock } from './translator';
 
@@ -167,7 +168,7 @@ export async function consumeStream(
       console.log(JSON.stringify({
         event: 'tool_args_parse_error',
         tool: entry.name,
-        args_raw: entry.arguments,
+        args_raw: loggableToolArgs(entry.name, entry.arguments),
         error: err instanceof Error ? err.message : String(err),
       }));
     }

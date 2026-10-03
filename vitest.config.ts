@@ -19,6 +19,7 @@ export default defineConfig({
         bindings: {
           PROXY_SHARED_SECRET: 'test-proxy-shared-secret',
           RAG_ADMIN_TOKEN: 'test-rag-admin-token',
+          CHAT_TOOLS_HMAC_SECRET: 'test-chat-tools-hmac-secret',
         },
       },
     }),

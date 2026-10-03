@@ -2,9 +2,13 @@
 # These are local-only placeholders. Real values are Worker secrets:
 #   pnpm wrangler versions secret put PROXY_SHARED_SECRET --env <staging|production>
 #   pnpm wrangler versions secret put RAG_ADMIN_TOKEN --env <staging|production>
+#   pnpm wrangler versions secret put CHAT_TOOLS_HMAC_SECRET --env <staging|production>
 # (Not `wrangler secret put`: it fails while a preview upload is the latest version.)
 
 # Sent by the RealDose proxy in the x-kyaloon-proxy-secret header on /chat*.
 PROXY_SHARED_SECRET=local-dev-proxy-secret
 # Bearer token for the /rag/* admin routes.
 RAG_ADMIN_TOKEN=local-dev-rag-admin-token
+# Signs Worker calls to the RealDose API /internal/chat-tools/*. Must equal the
+# local api's CHAT_TOOLS_HMAC_SECRET.
+CHAT_TOOLS_HMAC_SECRET=local-dev-chat-tools-hmac-secret
