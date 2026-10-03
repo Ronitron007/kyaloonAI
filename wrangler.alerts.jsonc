@@ -1,0 +1,29 @@
+// kyaloon-ai-alerts — Tail Worker that emails prod/staging error alerts.
+// Deploy: pnpm deploy:alerts   (single instance; consumes tails from both envs)
+// Secret: npx wrangler secret put RESEND_API_KEY -c wrangler.alerts.jsonc
+{
+    "$schema": "./node_modules/wrangler/config-schema.json",
+    "name": "kyaloon-ai-alerts",
+    "main": "src/alerts/index.ts",
+    "compatibility_date": "2026-04-23",
+    "observability": {
+        "enabled": false,
+        "logs": {
+            "enabled": true,
+            "head_sampling_rate": 1,
+            "persist": true,
+            "invocation_logs": true,
+        },
+    },
+    "kv_namespaces": [
+        {
+            "binding": "KV_ALERT_STATE",
+            "id": "42976f340c314686985cbb61e6d95495",
+        },
+    ],
+    "vars": {
+        "ALERT_TO": "support@kyaloon.com",
+        "ALERT_FROM": "kyaloon-ai alerts <onboarding@resend.dev>",
+        "COOLDOWN_SECONDS": "900",
+    },
+}

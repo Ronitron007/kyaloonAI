@@ -90,7 +90,7 @@ export async function runTurn(
         sink.emit({ type: 'error', code, message, turn_id: triggerTurnId });
         sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: store.maxReplayableSeq() });
 
-        console.log(
+        console.error(
             JSON.stringify({
                 event: 'turn_failed',
                 chat_id,
