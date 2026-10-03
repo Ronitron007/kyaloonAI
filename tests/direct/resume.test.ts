@@ -6,8 +6,8 @@ import {
   DISPLAY_EFFECT_TOOL_NAMES,
   HUMAN_INPUT_TOOL_NAMES,
   INTERNAL_TOOL_NAMES,
-  PROXY_DATA_TOOL_NAMES,
 } from '../../src/llm/tool_specs';
+import { LEGACY_DATA_TOOL_NAMES } from '../../src/wire/public-content';
 
 function first(names: ReadonlySet<string>): string {
   const name = [...names][0];
@@ -16,7 +16,7 @@ function first(names: ReadonlySet<string>): string {
 }
 
 const HUMAN = first(HUMAN_INPUT_TOOL_NAMES);
-const DATA = first(PROXY_DATA_TOOL_NAMES);
+const DATA = first(LEGACY_DATA_TOOL_NAMES);
 const INTERNAL = first(INTERNAL_TOOL_NAMES);
 const DISPLAY = first(DISPLAY_EFFECT_TOOL_NAMES);
 

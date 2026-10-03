@@ -14,10 +14,12 @@
     // Worker secrets. `wrangler deploy` fails if one is not set on the Worker.
     // Set with `wrangler versions secret put <NAME> --env <staging|production>`.
     // Not inherited: each named env repeats this block.
-    //   PROXY_SHARED_SECRET — sent by the RealDose proxy in x-kyaloon-proxy-secret
-    //   RAG_ADMIN_TOKEN     — Bearer token for the /rag/* admin routes
+    //   PROXY_SHARED_SECRET    — sent by the RealDose proxy in x-kyaloon-proxy-secret
+    //   RAG_ADMIN_TOKEN        — Bearer token for the /rag/* admin routes
+    //   CHAT_TOOLS_HMAC_SECRET — signs Worker calls to RealDose /internal/chat-tools/*;
+    //                            equals the Railway api CHAT_TOOLS_HMAC_SECRET per environment
     "secrets": {
-        "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
+        "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN", "CHAT_TOOLS_HMAC_SECRET"],
     },
 
     "observability": {
@@ -74,6 +76,17 @@
         },
     ],
 
+    // Catalog tools read llm_products and llm_evaluations as a login in the
+    // read-only role chat_catalog_read. The password lives only in the
+    // Hyperdrive config. Spec 2026-10-03-chat-tools-remove-tool-rpc-design.md §5.
+    "hyperdrive": [
+        {
+            "binding": "CATALOG_DB",
+            "id": "5f5c9eb1ad954a349a810b3f1013f126",
+            "localConnectionString": "postgres://chat_catalog_local:local@127.0.0.1:5432/postgres",
+        },
+    ],
+
     "ai": {
         "binding": "AI",
         "remote": true,
@@ -94,10 +107,14 @@
         { "name": "DIRECT_USER_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } },
     ],
 
+    // REALDOSE_API_URL: base of the RealDose API for the external chat tools.
+    // AMAZON_ASSOCIATE_TAG: same value as the Railway api of the environment.
     "vars": {
         "AI_GATEWAY_ID": "PLACEHOLDER_DEFAULT_AI_GATEWAY_ID",
         "AI_SEARCH_INDEX": "supplement-rag",
         "THINKING_ENABLED": "false",
+        "REALDOSE_API_URL": "http://127.0.0.1:3001",
+        "AMAZON_ASSOCIATE_TAG": "",
         // Spec 1: the direct native chat route. It stays off until the owner sets the host,
         // the Origin list and the publishable key, and then sets DIRECT_CHAT_ENABLED to "true".
         "DIRECT_CHAT_ENABLED": "false",
@@ -172,6 +189,13 @@
                     "remote": true,
                 },
             ],
+            // Owner step 0: replace with the id of `wrangler hyperdrive create catalog-staging`.
+            "hyperdrive": [
+                {
+                    "binding": "CATALOG_DB",
+                    "id": "5f5c9eb1ad954a349a810b3f1013f126",
+                },
+            ],
 
             // Spec 1 section 10: abuse limits for the direct route. They are not exact quotas.
             // The owner checks that these namespace ids are free in the account before the first deploy.
@@ -183,6 +207,8 @@
                 "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_INDEX": "supplement-rag",
                 "THINKING_ENABLED": "false",
+                "REALDOSE_API_URL": "https://api.kyaloon.in",
+                "AMAZON_ASSOCIATE_TAG": "supplemen0934-21",
                 // Spec 1: the direct native chat route. It stays off until the owner sets the host,
                 // the Origin list and the publishable key, and then sets DIRECT_CHAT_ENABLED to "true".
                 "DIRECT_CHAT_ENABLED": "false",
@@ -194,7 +220,7 @@
                 "SUPABASE_JWT_ALGORITHMS": "ES256",
             },
             "secrets": {
-                "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
+                "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN", "CHAT_TOOLS_HMAC_SECRET"],
             },
         },
         "production": {
@@ -259,6 +285,13 @@
                     "remote": true,
                 },
             ],
+            // Owner step 0: replace with the id of `wrangler hyperdrive create catalog-production`.
+            "hyperdrive": [
+                {
+                    "binding": "CATALOG_DB",
+                    "id": "11b74213cf024f409acdca3aa3c108de",
+                },
+            ],
 
             // Spec 1 section 10: abuse limits for the direct route. They are not exact quotas.
             // The owner checks that these namespace ids are free in the account before the first deploy.
@@ -270,6 +303,8 @@
                 "AI_GATEWAY_ID": "gateway-1",
                 "AI_SEARCH_INDEX": "supplement-rag",
                 "THINKING_ENABLED": "false",
+                "REALDOSE_API_URL": "https://api.kyaloon.com",
+                "AMAZON_ASSOCIATE_TAG": "supplemen0934-21",
                 // Spec 1: the direct native chat route. It stays off until the owner sets the host,
                 // the Origin list and the publishable key, and then sets DIRECT_CHAT_ENABLED to "true".
                 "DIRECT_CHAT_ENABLED": "false",
@@ -281,7 +316,7 @@
                 "SUPABASE_JWT_ALGORITHMS": "ES256",
             },
             "secrets": {
-                "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN"],
+                "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN", "CHAT_TOOLS_HMAC_SECRET"],
             },
         },
     },

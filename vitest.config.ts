@@ -1,9 +1,25 @@
+import { createRequire } from 'node:module';
 import { cloudflareTest } from '@cloudflare/vitest-pool-workers';
 import { defineConfig } from 'vitest/config';
 
 const remoteBindings = process.env.VITEST_PROJECT === 'integration';
 
+// Test-only aliases for pg in the workers pool, which resolves require() with
+// Node conditions. pg-protocol ships an ESM build without "type": "module",
+// and pg-cloudflare's Node build is empty. wrangler's bundler picks the
+// workerd builds itself, so deploys need no alias.
+const require = createRequire(import.meta.url);
+const requireFromPg = createRequire(require.resolve('pg'));
+const pgProtocolCjs = requireFromPg.resolve('pg-protocol');
+const pgCloudflareWorkerd = requireFromPg.resolve('pg-cloudflare').replace(/empty\.js$/, 'index.js');
+
 export default defineConfig({
+  resolve: {
+    alias: [
+      { find: /^pg-protocol$/, replacement: pgProtocolCjs },
+      { find: /^pg-cloudflare$/, replacement: pgCloudflareWorkerd },
+    ],
+  },
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
@@ -14,6 +30,7 @@ export default defineConfig({
         bindings: {
           PROXY_SHARED_SECRET: 'test-proxy-shared-secret',
           RAG_ADMIN_TOKEN: 'test-rag-admin-token',
+          CHAT_TOOLS_HMAC_SECRET: 'test-chat-tools-hmac-secret',
           // Direct route test values. The gate stays off here. Route tests pass their own env.
           DIRECT_CHAT_HOSTS: 'chat.test',
           DIRECT_CHAT_ORIGINS: 'https://chat.test',
@@ -23,6 +40,8 @@ export default defineConfig({
     }),
   ],
   test: {
+    // pg-protocol ships an ESM build at esm/index.js without "type": "module".
+    // The workers pool loads it as CommonJS and fails, so Vite inlines it.
     include:
       process.env.VITEST_PROJECT === 'integration'
         ? ['tests/**/integration/**/*.integration.test.ts']

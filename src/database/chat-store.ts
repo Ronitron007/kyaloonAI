@@ -453,21 +453,30 @@ export class ChatStore {
     ).toArray()[0];
   }
 
-  requeueWaitingFrontendToolRun(tool_use_id: string, now: number): TurnRun | undefined {
-    return this.storage.sql.exec<TurnRun>(
-      `UPDATE turn_runs
-       SET status = 'pending',
-           started_at = NULL,
-           pending_tool_use_id = NULL,
-           updated_at = ?
-       WHERE status = 'waiting_frontend_tool'
-         AND pending_tool_use_id = ?
-       RETURNING turn_id, user_id, chat_id, status, thinking_strategy,
-         pending_tool_use_id, attempt_count, last_error, created_at,
-         started_at, updated_at`,
-      now,
-      tool_use_id,
-    ).toArray()[0];
+  // Self-heal for runs the WebSocket relay left waiting before Phase 1 (spec
+  // 2026-10-03 §11.3): the pending tool is a data tool, and its tool_result
+  // never arrives. A wait on a human-input tool, or on a tool_use this chat
+  // cannot find, is left alone, as handleUserMsg treats it.
+  failLegacyToolWaits(now: number, isHumanInput: (name: string) => boolean): number {
+    const waiting = this.db
+      .select({ turn_id: turnRuns.turn_id, pending_tool_use_id: turnRuns.pending_tool_use_id })
+      .from(turnRuns)
+      .where(eq(turnRuns.status, 'waiting_frontend_tool'))
+      .all();
+
+    let failed = 0;
+    for (const run of waiting) {
+      if (run.pending_tool_use_id === null) continue;
+      const name = this.findToolUseName(run.pending_tool_use_id);
+      if (name === undefined || isHumanInput(name)) continue;
+      this.db
+        .update(turnRuns)
+        .set({ status: 'failed', last_error: 'legacy proxy tool wait', pending_tool_use_id: null, updated_at: now })
+        .where(eq(turnRuns.turn_id, run.turn_id))
+        .run();
+      failed += 1;
+    }
+    return failed;
   }
 
   findToolUseName(tool_use_id: string): string | undefined {

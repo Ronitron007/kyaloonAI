@@ -1,0 +1,37 @@
+name: catalog-contract
+
+# Spec 2026-10-03-chat-tools-remove-tool-rpc-design.md §7, check 3. The Worker
+# reads llm_products and llm_evaluations as a login in role chat_catalog_read.
+# This job runs SELECT <contract columns> ... LIMIT 0 as that login, so a
+# dropped column or a lost grant fails here before it fails a chat.
+
+on:
+    pull_request:
+        # staging = integration branch (all feature PRs); main = staging -> main promotions.
+        branches: [staging, main]
+    schedule:
+        - cron: '17 3 * * *'
+    workflow_dispatch:
+
+jobs:
+    check:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: pnpm/action-setup@v3
+              with:
+                  version: 10
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: pnpm
+
+            - run: pnpm install --frozen-lockfile
+
+            - name: Catalog contract check
+              env:
+                  # chat_catalog_staging on the Supabase session pooler (owner step 0, item 5).
+                  CATALOG_CONTRACT_DATABASE_URL: ${{ secrets.CATALOG_CONTRACT_DATABASE_URL }}
+              run: pnpm check:catalog-contract

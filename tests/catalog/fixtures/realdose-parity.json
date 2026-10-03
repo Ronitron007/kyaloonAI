@@ -1,0 +1,1174 @@
+{
+  "_source": "Generated from RealDose api/src/tools/executors.ts at origin/staging 89e2ad46 with a stubbed supabaseAdmin (AMAZON_ASSOCIATE_TAG=supplemen0934-21). products/evaluations are the PostgREST rows; output is the executor result.",
+  "affiliate_tag": "supplemen0934-21",
+  "cases": [
+    {
+      "name": "search price_asc: v3, v2 with string buy_links, quick tier, full tier with no score",
+      "tool": "search_products",
+      "input": {
+        "category": "creatine",
+        "sort": "price_asc",
+        "limit": 4
+      },
+      "products": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 899,
+          "final_score": 8.6,
+          "rubric_version": "v3",
+          "tier": "full",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 8.99,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": [
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0AAA",
+              "price_inr": 899,
+              "asin": "B0AAA",
+              "is_primary": true
+            },
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0BBB?th=1",
+              "price_inr": 950,
+              "asin": "B0BBB",
+              "is_primary": false
+            },
+            {
+              "store_name": "Brand",
+              "url": "https://brand-a.example/creatine",
+              "price_inr": 999,
+              "asin": null,
+              "is_primary": false
+            },
+            {
+              "store_name": "Unknown",
+              "url": null,
+              "price_inr": null,
+              "asin": null,
+              "is_primary": false
+            }
+          ]
+        },
+        {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "product_name": "Creatine HCl",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 1250,
+          "final_score": 4.1,
+          "rubric_version": "v2",
+          "tier": "full",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 12.5,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": "[{\"store_name\":\"Amazon\",\"url\":\"https://amazon.com/dp/B0CCC\",\"price_inr\":1250,\"asin\":\"B0CCC\",\"is_primary\":true}]"
+        },
+        {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "product_name": "Creatine Gummies",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 899,
+          "final_score": null,
+          "rubric_version": "quick-v1",
+          "tier": "quick",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 8.99,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": null
+        },
+        {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 899,
+          "final_score": null,
+          "rubric_version": "v2",
+          "tier": "full",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 8.99,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": []
+        }
+      ],
+      "evaluations": [],
+      "output": {
+        "products": [
+          {
+            "id": "11111111-1111-4111-8111-111111111111",
+            "product_name": "Creatine Mono",
+            "brand_name": "Brand A",
+            "brand_slug": "brand-a",
+            "category_slug": "creatine",
+            "price_inr": 899,
+            "final_score": 8.6,
+            "rubric_version": "v3",
+            "tier": "full",
+            "safety_status": "pass",
+            "stated_use": "strength",
+            "form": "powder",
+            "normalized_unit_price": 8.99,
+            "image_url": "https://img/a.jpg",
+            "line_id": null,
+            "line_name": null,
+            "strength_per_serving": 3,
+            "strength_unit": "g",
+            "score_provenance": "llm",
+            "buy_links": [
+              {
+                "store_name": "Amazon",
+                "url": "https://www.amazon.in/dp/B0AAA?tag=supplemen0934-21",
+                "price_inr": 899,
+                "asin": "B0AAA",
+                "is_primary": true
+              },
+              {
+                "store_name": "Amazon",
+                "url": "https://www.amazon.in/dp/B0BBB?th=1&tag=supplemen0934-21",
+                "price_inr": 950,
+                "asin": "B0BBB",
+                "is_primary": false
+              },
+              {
+                "store_name": "Brand",
+                "url": "https://brand-a.example/creatine",
+                "price_inr": 999,
+                "asin": null,
+                "is_primary": false
+              },
+              {
+                "store_name": "Unknown",
+                "url": null,
+                "price_inr": null,
+                "asin": null,
+                "is_primary": false
+              }
+            ],
+            "score": 8.6,
+            "score_scale": 10
+          },
+          {
+            "id": "22222222-2222-4222-8222-222222222222",
+            "product_name": "Creatine HCl",
+            "brand_name": "Brand A",
+            "brand_slug": "brand-a",
+            "category_slug": "creatine",
+            "price_inr": 1250,
+            "final_score": 4.1,
+            "rubric_version": "v2",
+            "tier": "full",
+            "safety_status": "pass",
+            "stated_use": "strength",
+            "form": "powder",
+            "normalized_unit_price": 12.5,
+            "image_url": "https://img/a.jpg",
+            "line_id": null,
+            "line_name": null,
+            "strength_per_serving": 3,
+            "strength_unit": "g",
+            "score_provenance": "llm",
+            "buy_links": [
+              {
+                "store_name": "Amazon",
+                "url": "https://amazon.com/dp/B0CCC?tag=supplemen0934-21",
+                "price_inr": 1250,
+                "asin": "B0CCC",
+                "is_primary": true
+              }
+            ],
+            "score": 4.1,
+            "score_scale": 5
+          },
+          {
+            "id": "33333333-3333-4333-8333-333333333333",
+            "product_name": "Creatine Gummies",
+            "brand_name": "Brand A",
+            "brand_slug": "brand-a",
+            "category_slug": "creatine",
+            "price_inr": 899,
+            "final_score": null,
+            "rubric_version": "quick-v1",
+            "tier": "quick",
+            "safety_status": "pass",
+            "stated_use": "strength",
+            "form": "powder",
+            "normalized_unit_price": 8.99,
+            "image_url": "https://img/a.jpg",
+            "line_id": null,
+            "line_name": null,
+            "strength_per_serving": 3,
+            "strength_unit": "g",
+            "score_provenance": "llm",
+            "buy_links": [],
+            "score": "null (Initial verdict — quick screen, full evaluation pending)"
+          },
+          {
+            "id": "44444444-4444-4444-8444-444444444444",
+            "product_name": "Creatine Mono",
+            "brand_name": "Brand A",
+            "brand_slug": "brand-a",
+            "category_slug": "creatine",
+            "price_inr": 899,
+            "final_score": null,
+            "rubric_version": "v2",
+            "tier": "full",
+            "safety_status": "pass",
+            "stated_use": "strength",
+            "form": "powder",
+            "normalized_unit_price": 8.99,
+            "image_url": "https://img/a.jpg",
+            "line_id": null,
+            "line_name": null,
+            "strength_per_serving": 3,
+            "strength_unit": "g",
+            "score_provenance": "llm",
+            "buy_links": [],
+            "score": null
+          }
+        ],
+        "total": 4,
+        "score_floor": 0.6
+      }
+    },
+    {
+      "name": "search default sort, no floor",
+      "tool": "search_products",
+      "input": {
+        "category": "creatine"
+      },
+      "products": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 899,
+          "final_score": 8.6,
+          "rubric_version": "v3",
+          "tier": "full",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 8.99,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": [
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0AAA",
+              "price_inr": 899,
+              "asin": "B0AAA",
+              "is_primary": true
+            },
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0BBB?th=1",
+              "price_inr": 950,
+              "asin": "B0BBB",
+              "is_primary": false
+            },
+            {
+              "store_name": "Brand",
+              "url": "https://brand-a.example/creatine",
+              "price_inr": 999,
+              "asin": null,
+              "is_primary": false
+            },
+            {
+              "store_name": "Unknown",
+              "url": null,
+              "price_inr": null,
+              "asin": null,
+              "is_primary": false
+            }
+          ]
+        }
+      ],
+      "evaluations": [],
+      "output": {
+        "products": [
+          {
+            "id": "11111111-1111-4111-8111-111111111111",
+            "product_name": "Creatine Mono",
+            "brand_name": "Brand A",
+            "brand_slug": "brand-a",
+            "category_slug": "creatine",
+            "price_inr": 899,
+            "final_score": 8.6,
+            "rubric_version": "v3",
+            "tier": "full",
+            "safety_status": "pass",
+            "stated_use": "strength",
+            "form": "powder",
+            "normalized_unit_price": 8.99,
+            "image_url": "https://img/a.jpg",
+            "line_id": null,
+            "line_name": null,
+            "strength_per_serving": 3,
+            "strength_unit": "g",
+            "score_provenance": "llm",
+            "buy_links": [
+              {
+                "store_name": "Amazon",
+                "url": "https://www.amazon.in/dp/B0AAA?tag=supplemen0934-21",
+                "price_inr": 899,
+                "asin": "B0AAA",
+                "is_primary": true
+              },
+              {
+                "store_name": "Amazon",
+                "url": "https://www.amazon.in/dp/B0BBB?th=1&tag=supplemen0934-21",
+                "price_inr": 950,
+                "asin": "B0BBB",
+                "is_primary": false
+              },
+              {
+                "store_name": "Brand",
+                "url": "https://brand-a.example/creatine",
+                "price_inr": 999,
+                "asin": null,
+                "is_primary": false
+              },
+              {
+                "store_name": "Unknown",
+                "url": null,
+                "price_inr": null,
+                "asin": null,
+                "is_primary": false
+              }
+            ],
+            "score": 8.6,
+            "score_scale": 10
+          }
+        ],
+        "total": 1
+      }
+    },
+    {
+      "name": "search empty result",
+      "tool": "search_products",
+      "input": {
+        "category": "creatine",
+        "min_score": 4
+      },
+      "products": [],
+      "evaluations": [],
+      "output": {
+        "products": [],
+        "total": 0
+      }
+    },
+    {
+      "name": "detail v3 with evaluation",
+      "tool": "get_product_detail",
+      "input": {
+        "product_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "products": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 899,
+          "final_score": 8.6,
+          "rubric_version": "v3",
+          "tier": "full",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 8.99,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": [
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0AAA",
+              "price_inr": 899,
+              "asin": "B0AAA",
+              "is_primary": true
+            },
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0BBB?th=1",
+              "price_inr": 950,
+              "asin": "B0BBB",
+              "is_primary": false
+            },
+            {
+              "store_name": "Brand",
+              "url": "https://brand-a.example/creatine",
+              "price_inr": 999,
+              "asin": null,
+              "is_primary": false
+            },
+            {
+              "store_name": "Unknown",
+              "url": null,
+              "price_inr": null,
+              "asin": null,
+              "is_primary": false
+            }
+          ],
+          "category_name": "Creatine",
+          "is_combo": false,
+          "combo_display_name": null,
+          "quality_verification_status": "verified",
+          "origin_country": "IN",
+          "has_safety_flags": false,
+          "price_unit": "per serving",
+          "servings_per_pack": 100,
+          "active_ingredients": {
+            "creatine_monohydrate": {
+              "amount": 3,
+              "unit": "g"
+            }
+          },
+          "badges": {
+            "third_party_tested": true,
+            "lab_tested": null,
+            "branded_ingredient": false
+          },
+          "certifications": [
+            "FSSAI"
+          ],
+          "pack_size": "300 g",
+          "category_specs": {
+            "mesh": 200
+          },
+          "tags": [
+            "vegan"
+          ],
+          "variant_axes": null,
+          "median_unit_price": 10.25,
+          "p25_unit_price": 7.5,
+          "p75_unit_price": 14
+        }
+      ],
+      "evaluations": [
+        {
+          "product_id": "11111111-1111-4111-8111-111111111111",
+          "evaluated_at": "2026-09-01",
+          "rubric_version": "v2",
+          "tier": "full",
+          "overall_confidence": "high",
+          "safety_status": "pass",
+          "quality_verification_status": "verified",
+          "what_we_like": [
+            "clean label"
+          ],
+          "concerns": [],
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "category_slug": "creatine",
+          "is_combo_eval": false,
+          "parent_categories_at_eval": null,
+          "combo_context": null
+        }
+      ],
+      "output": {
+        "product": {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 899,
+          "final_score": 8.6,
+          "rubric_version": "v3",
+          "tier": "full",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 8.99,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": [
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0AAA?tag=supplemen0934-21",
+              "price_inr": 899,
+              "asin": "B0AAA",
+              "is_primary": true
+            },
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0BBB?th=1&tag=supplemen0934-21",
+              "price_inr": 950,
+              "asin": "B0BBB",
+              "is_primary": false
+            },
+            {
+              "store_name": "Brand",
+              "url": "https://brand-a.example/creatine",
+              "price_inr": 999,
+              "asin": null,
+              "is_primary": false
+            },
+            {
+              "store_name": "Unknown",
+              "url": null,
+              "price_inr": null,
+              "asin": null,
+              "is_primary": false
+            }
+          ],
+          "category_name": "Creatine",
+          "is_combo": false,
+          "combo_display_name": null,
+          "quality_verification_status": "verified",
+          "origin_country": "IN",
+          "has_safety_flags": false,
+          "price_unit": "per serving",
+          "servings_per_pack": 100,
+          "active_ingredients": {
+            "creatine_monohydrate": {
+              "amount": 3,
+              "unit": "g"
+            }
+          },
+          "badges": {
+            "third_party_tested": true,
+            "lab_tested": null,
+            "branded_ingredient": false
+          },
+          "certifications": [
+            "FSSAI"
+          ],
+          "pack_size": "300 g",
+          "category_specs": {
+            "mesh": 200
+          },
+          "tags": [
+            "vegan"
+          ],
+          "variant_axes": null,
+          "median_unit_price": 10.25,
+          "p25_unit_price": 7.5,
+          "p75_unit_price": 14,
+          "score": 8.6,
+          "score_scale": 10
+        },
+        "evaluation": {
+          "product_id": "11111111-1111-4111-8111-111111111111",
+          "evaluated_at": "2026-09-01",
+          "rubric_version": "v2",
+          "tier": "full",
+          "overall_confidence": "high",
+          "safety_status": "pass",
+          "quality_verification_status": "verified",
+          "what_we_like": [
+            "clean label"
+          ],
+          "concerns": [],
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "category_slug": "creatine",
+          "is_combo_eval": false,
+          "parent_categories_at_eval": null,
+          "combo_context": null,
+          "legacy": true
+        }
+      }
+    },
+    {
+      "name": "detail without evaluation",
+      "tool": "get_product_detail",
+      "input": {
+        "product_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "products": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 899,
+          "final_score": 8.6,
+          "rubric_version": "v3",
+          "tier": "full",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 8.99,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": [
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0AAA",
+              "price_inr": 899,
+              "asin": "B0AAA",
+              "is_primary": true
+            },
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0BBB?th=1",
+              "price_inr": 950,
+              "asin": "B0BBB",
+              "is_primary": false
+            },
+            {
+              "store_name": "Brand",
+              "url": "https://brand-a.example/creatine",
+              "price_inr": 999,
+              "asin": null,
+              "is_primary": false
+            },
+            {
+              "store_name": "Unknown",
+              "url": null,
+              "price_inr": null,
+              "asin": null,
+              "is_primary": false
+            }
+          ],
+          "category_name": "Creatine",
+          "is_combo": false,
+          "combo_display_name": null,
+          "quality_verification_status": "verified",
+          "origin_country": "IN",
+          "has_safety_flags": false,
+          "price_unit": "per serving",
+          "servings_per_pack": 100,
+          "active_ingredients": {
+            "creatine_monohydrate": {
+              "amount": 3,
+              "unit": "g"
+            }
+          },
+          "badges": {
+            "third_party_tested": true,
+            "lab_tested": null,
+            "branded_ingredient": false
+          },
+          "certifications": [
+            "FSSAI"
+          ],
+          "pack_size": "300 g",
+          "category_specs": {
+            "mesh": 200
+          },
+          "tags": [
+            "vegan"
+          ],
+          "variant_axes": null,
+          "median_unit_price": 10.25,
+          "p25_unit_price": 7.5,
+          "p75_unit_price": 14
+        }
+      ],
+      "evaluations": [],
+      "output": {
+        "product": {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 899,
+          "final_score": 8.6,
+          "rubric_version": "v3",
+          "tier": "full",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 8.99,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": [
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0AAA?tag=supplemen0934-21",
+              "price_inr": 899,
+              "asin": "B0AAA",
+              "is_primary": true
+            },
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0BBB?th=1&tag=supplemen0934-21",
+              "price_inr": 950,
+              "asin": "B0BBB",
+              "is_primary": false
+            },
+            {
+              "store_name": "Brand",
+              "url": "https://brand-a.example/creatine",
+              "price_inr": 999,
+              "asin": null,
+              "is_primary": false
+            },
+            {
+              "store_name": "Unknown",
+              "url": null,
+              "price_inr": null,
+              "asin": null,
+              "is_primary": false
+            }
+          ],
+          "category_name": "Creatine",
+          "is_combo": false,
+          "combo_display_name": null,
+          "quality_verification_status": "verified",
+          "origin_country": "IN",
+          "has_safety_flags": false,
+          "price_unit": "per serving",
+          "servings_per_pack": 100,
+          "active_ingredients": {
+            "creatine_monohydrate": {
+              "amount": 3,
+              "unit": "g"
+            }
+          },
+          "badges": {
+            "third_party_tested": true,
+            "lab_tested": null,
+            "branded_ingredient": false
+          },
+          "certifications": [
+            "FSSAI"
+          ],
+          "pack_size": "300 g",
+          "category_specs": {
+            "mesh": 200
+          },
+          "tags": [
+            "vegan"
+          ],
+          "variant_axes": null,
+          "median_unit_price": 10.25,
+          "p25_unit_price": 7.5,
+          "p75_unit_price": 14,
+          "score": 8.6,
+          "score_scale": 10
+        },
+        "evaluation": null
+      }
+    },
+    {
+      "name": "detail not found",
+      "tool": "get_product_detail",
+      "input": {
+        "product_id": "99999999-9999-4999-8999-999999999999"
+      },
+      "products": [],
+      "evaluations": [],
+      "output": {
+        "error": "Product not found"
+      }
+    },
+    {
+      "name": "compare two products, one evaluation",
+      "tool": "compare_products",
+      "input": {
+        "product_ids": [
+          "11111111-1111-4111-8111-111111111111",
+          "22222222-2222-4222-8222-222222222222"
+        ]
+      },
+      "products": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 899,
+          "final_score": 8.6,
+          "rubric_version": "v3",
+          "tier": "full",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 8.99,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": [
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0AAA",
+              "price_inr": 899,
+              "asin": "B0AAA",
+              "is_primary": true
+            },
+            {
+              "store_name": "Amazon",
+              "url": "https://www.amazon.in/dp/B0BBB?th=1",
+              "price_inr": 950,
+              "asin": "B0BBB",
+              "is_primary": false
+            },
+            {
+              "store_name": "Brand",
+              "url": "https://brand-a.example/creatine",
+              "price_inr": 999,
+              "asin": null,
+              "is_primary": false
+            },
+            {
+              "store_name": "Unknown",
+              "url": null,
+              "price_inr": null,
+              "asin": null,
+              "is_primary": false
+            }
+          ],
+          "category_name": "Creatine",
+          "is_combo": false,
+          "combo_display_name": null,
+          "quality_verification_status": "verified",
+          "origin_country": "IN",
+          "has_safety_flags": false,
+          "price_unit": "per serving",
+          "servings_per_pack": 100,
+          "active_ingredients": {
+            "creatine_monohydrate": {
+              "amount": 3,
+              "unit": "g"
+            }
+          },
+          "badges": {
+            "third_party_tested": true,
+            "lab_tested": null,
+            "branded_ingredient": false
+          },
+          "certifications": [
+            "FSSAI"
+          ],
+          "pack_size": "300 g",
+          "category_specs": {
+            "mesh": 200
+          },
+          "tags": [
+            "vegan"
+          ],
+          "variant_axes": null,
+          "median_unit_price": 10.25,
+          "p25_unit_price": 7.5,
+          "p75_unit_price": 14
+        },
+        {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "product_name": "Creatine HCl",
+          "brand_name": "Brand A",
+          "brand_slug": "brand-a",
+          "category_slug": "creatine",
+          "price_inr": 1250,
+          "final_score": 4.1,
+          "rubric_version": "v2",
+          "tier": "full",
+          "safety_status": "pass",
+          "stated_use": "strength",
+          "form": "powder",
+          "normalized_unit_price": 12.5,
+          "image_url": "https://img/a.jpg",
+          "line_id": null,
+          "line_name": null,
+          "strength_per_serving": 3,
+          "strength_unit": "g",
+          "score_provenance": "llm",
+          "buy_links": "[{\"store_name\":\"Amazon\",\"url\":\"https://amazon.com/dp/B0CCC\",\"price_inr\":1250,\"asin\":\"B0CCC\",\"is_primary\":true}]",
+          "category_name": "Creatine",
+          "is_combo": false,
+          "combo_display_name": null,
+          "quality_verification_status": "verified",
+          "origin_country": "IN",
+          "has_safety_flags": false,
+          "price_unit": "per serving",
+          "servings_per_pack": 100,
+          "active_ingredients": {
+            "creatine_monohydrate": {
+              "amount": 3,
+              "unit": "g"
+            }
+          },
+          "badges": {
+            "third_party_tested": true,
+            "lab_tested": null,
+            "branded_ingredient": false
+          },
+          "certifications": [
+            "FSSAI"
+          ],
+          "pack_size": "300 g",
+          "category_specs": {
+            "mesh": 200
+          },
+          "tags": [
+            "vegan"
+          ],
+          "variant_axes": null,
+          "median_unit_price": 10.25,
+          "p25_unit_price": 7.5,
+          "p75_unit_price": 14
+        }
+      ],
+      "evaluations": [
+        {
+          "product_id": "11111111-1111-4111-8111-111111111111",
+          "evaluated_at": "2026-09-01",
+          "rubric_version": "v2",
+          "tier": "full",
+          "overall_confidence": "high",
+          "safety_status": "pass",
+          "quality_verification_status": "verified",
+          "what_we_like": [
+            "clean label"
+          ],
+          "concerns": [],
+          "product_name": "Creatine Mono",
+          "brand_name": "Brand A",
+          "category_slug": "creatine",
+          "is_combo_eval": false,
+          "parent_categories_at_eval": null,
+          "combo_context": null
+        }
+      ],
+      "output": {
+        "products": [
+          {
+            "product": {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "product_name": "Creatine Mono",
+              "brand_name": "Brand A",
+              "brand_slug": "brand-a",
+              "category_slug": "creatine",
+              "price_inr": 899,
+              "final_score": 8.6,
+              "rubric_version": "v3",
+              "tier": "full",
+              "safety_status": "pass",
+              "stated_use": "strength",
+              "form": "powder",
+              "normalized_unit_price": 8.99,
+              "image_url": "https://img/a.jpg",
+              "line_id": null,
+              "line_name": null,
+              "strength_per_serving": 3,
+              "strength_unit": "g",
+              "score_provenance": "llm",
+              "buy_links": [
+                {
+                  "store_name": "Amazon",
+                  "url": "https://www.amazon.in/dp/B0AAA?tag=supplemen0934-21",
+                  "price_inr": 899,
+                  "asin": "B0AAA",
+                  "is_primary": true
+                },
+                {
+                  "store_name": "Amazon",
+                  "url": "https://www.amazon.in/dp/B0BBB?th=1&tag=supplemen0934-21",
+                  "price_inr": 950,
+                  "asin": "B0BBB",
+                  "is_primary": false
+                },
+                {
+                  "store_name": "Brand",
+                  "url": "https://brand-a.example/creatine",
+                  "price_inr": 999,
+                  "asin": null,
+                  "is_primary": false
+                },
+                {
+                  "store_name": "Unknown",
+                  "url": null,
+                  "price_inr": null,
+                  "asin": null,
+                  "is_primary": false
+                }
+              ],
+              "category_name": "Creatine",
+              "is_combo": false,
+              "combo_display_name": null,
+              "quality_verification_status": "verified",
+              "origin_country": "IN",
+              "has_safety_flags": false,
+              "price_unit": "per serving",
+              "servings_per_pack": 100,
+              "active_ingredients": {
+                "creatine_monohydrate": {
+                  "amount": 3,
+                  "unit": "g"
+                }
+              },
+              "badges": {
+                "third_party_tested": true,
+                "lab_tested": null,
+                "branded_ingredient": false
+              },
+              "certifications": [
+                "FSSAI"
+              ],
+              "pack_size": "300 g",
+              "category_specs": {
+                "mesh": 200
+              },
+              "tags": [
+                "vegan"
+              ],
+              "variant_axes": null,
+              "median_unit_price": 10.25,
+              "p25_unit_price": 7.5,
+              "p75_unit_price": 14,
+              "score": 8.6,
+              "score_scale": 10
+            },
+            "evaluation": {
+              "product_id": "11111111-1111-4111-8111-111111111111",
+              "evaluated_at": "2026-09-01",
+              "rubric_version": "v2",
+              "tier": "full",
+              "overall_confidence": "high",
+              "safety_status": "pass",
+              "quality_verification_status": "verified",
+              "what_we_like": [
+                "clean label"
+              ],
+              "concerns": [],
+              "product_name": "Creatine Mono",
+              "brand_name": "Brand A",
+              "category_slug": "creatine",
+              "is_combo_eval": false,
+              "parent_categories_at_eval": null,
+              "combo_context": null,
+              "legacy": true
+            }
+          },
+          {
+            "product": {
+              "id": "22222222-2222-4222-8222-222222222222",
+              "product_name": "Creatine HCl",
+              "brand_name": "Brand A",
+              "brand_slug": "brand-a",
+              "category_slug": "creatine",
+              "price_inr": 1250,
+              "final_score": 4.1,
+              "rubric_version": "v2",
+              "tier": "full",
+              "safety_status": "pass",
+              "stated_use": "strength",
+              "form": "powder",
+              "normalized_unit_price": 12.5,
+              "image_url": "https://img/a.jpg",
+              "line_id": null,
+              "line_name": null,
+              "strength_per_serving": 3,
+              "strength_unit": "g",
+              "score_provenance": "llm",
+              "buy_links": [
+                {
+                  "store_name": "Amazon",
+                  "url": "https://amazon.com/dp/B0CCC?tag=supplemen0934-21",
+                  "price_inr": 1250,
+                  "asin": "B0CCC",
+                  "is_primary": true
+                }
+              ],
+              "category_name": "Creatine",
+              "is_combo": false,
+              "combo_display_name": null,
+              "quality_verification_status": "verified",
+              "origin_country": "IN",
+              "has_safety_flags": false,
+              "price_unit": "per serving",
+              "servings_per_pack": 100,
+              "active_ingredients": {
+                "creatine_monohydrate": {
+                  "amount": 3,
+                  "unit": "g"
+                }
+              },
+              "badges": {
+                "third_party_tested": true,
+                "lab_tested": null,
+                "branded_ingredient": false
+              },
+              "certifications": [
+                "FSSAI"
+              ],
+              "pack_size": "300 g",
+              "category_specs": {
+                "mesh": 200
+              },
+              "tags": [
+                "vegan"
+              ],
+              "variant_axes": null,
+              "median_unit_price": 10.25,
+              "p25_unit_price": 7.5,
+              "p75_unit_price": 14,
+              "score": 4.1,
+              "score_scale": 5
+            },
+            "evaluation": null
+          }
+        ]
+      }
+    }
+  ]
+}

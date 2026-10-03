@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { DirectPrincipal } from '../../src/direct/auth';
 import { buildDirectInternalRequest, type DirectAnnounce } from '../../src/durable-objects/chat-direct';
-import { HUMAN_INPUT_TOOL_NAMES, PROXY_DATA_TOOL_NAMES } from '../../src/llm/tool_specs';
+import { HUMAN_INPUT_TOOL_NAMES } from '../../src/llm/tool_specs';
+import { LEGACY_DATA_TOOL_NAMES } from '../../src/wire/public-content';
 
 const T1 = '66666666-6666-4666-8666-666666666661';
 const T2 = '66666666-6666-4666-8666-666666666662';
@@ -294,7 +295,7 @@ describe('direct frame limits', () => {
 describe('direct tool_result', () => {
   it('closes with 1008 when a native client sends the result of a data tool', async () => {
     const id = chatId(40);
-    const data = first(PROXY_DATA_TOOL_NAMES);
+    const data = first(LEGACY_DATA_TOOL_NAMES);
     await seedOwned(id, A, [
       { seq: 1, role: 'user', content: [text('find whey')], turn_id: T1 },
       { seq: 2, role: 'assistant', content: [{ type: 'tool_use', id: 'data-1', name: data, input: {} }] },

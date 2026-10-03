@@ -24,11 +24,15 @@ export type CapabilityKind =
   | 'display_effect'
   | 'human_input';
 
+// catalog_db: the Worker reads llm_products / llm_evaluations through
+// Hyperdrive. realdose_api: the Worker calls a signed RealDose route.
+// Spec 2026-10-03-chat-tools-remove-tool-rpc-design.md §3.2.
 export type CapabilityExecutor =
   | 'worker'
   | 'user_do'
   | 'ai_search'
-  | 'proxy'
+  | 'catalog_db'
+  | 'realdose_api'
   | 'frontend';
 
 export type CapabilityIdempotency =
@@ -187,19 +191,19 @@ const KNOWLEDGE_SPECS: CapabilityDefinition[] = [
   },
 ];
 
-// --- frontend search tools ---
+// --- data tools (catalog and external) ---
 
-const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
+const DATA_TOOL_SPECS: CapabilityDefinition[] = [
   {
     name: 'recommend_stack',
     kind: 'data_query',
-    executor: 'proxy',
+    executor: 'realdose_api',
     progressVisible: true,
     idempotency: 'read_only',
     parallelism: 'serialize_by_run',
     description:
       'Build a personalized, evidence-ranked supplement stack for ONE health goal, ' +
-      'returning the specific products to buy. Executed by the RealDose proxy — it is ' +
+      'returning the specific products to buy. Runs on the RealDose API — it is ' +
       'the SAME engine behind the /goal/[id] page, so your stack matches the site exactly. ' +
       'REQUIRED whenever the user asks what to take for a goal ("what should I take for ' +
       'sleep?", "build me a stack for stress", "supplements for gut health"). ' +
@@ -251,14 +255,14 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
   {
     name: 'qc_deliverable_products',
     kind: 'data_query',
-    executor: 'proxy',
+    executor: 'realdose_api',
     progressVisible: true,
     idempotency: 'read_only',
     parallelism: 'serialize_by_run',
     description:
       'Find top-rated products available for quick-commerce delivery (Blinkit). ' +
       'Use when the user asks for products they can get delivered fast / via quick-commerce / Blinkit. ' +
-      'Executed by the RealDose proxy: rated catalog joined with the QC listing map; rows carry qc.buyUrl. ' +
+      'Rated catalog joined with the QC listing map; rows carry qc.buyUrl. ' +
       'When lat/lon are provided, top results include live price/stock at that location. ' +
       'Rows are search_products-shaped — use show/render product tools after this, never list in prose.',
     inputSchema: {
@@ -278,13 +282,13 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
   {
     name: 'search_products',
     kind: 'data_query',
-    executor: 'proxy',
+    executor: 'catalog_db',
     progressVisible: true,
     idempotency: 'read_only',
     parallelism: 'serialize_by_run',
     description:
       'Search for products by category, price range, score, and other filters. ' +
-      'Results are executed by the RealDose proxy against the llm_products view. ' +
+      'Results come from the llm_products view. ' +
       'Use show_product_recommendations after this.',
     inputSchema: {
       type: 'object',
@@ -319,7 +323,7 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
   {
     name: 'get_product_detail',
     kind: 'data_query',
-    executor: 'proxy',
+    executor: 'catalog_db',
     progressVisible: true,
     idempotency: 'read_only',
     parallelism: 'serialize_by_run',
@@ -333,7 +337,7 @@ const FRONTEND_SEARCH_SPECS: CapabilityDefinition[] = [
   {
     name: 'compare_products',
     kind: 'data_query',
-    executor: 'proxy',
+    executor: 'catalog_db',
     progressVisible: true,
     idempotency: 'read_only',
     parallelism: 'serialize_by_run',
@@ -576,7 +580,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   ...CHAT_STATE_SPECS,
   ...USER_PROFILE_SPECS,
   ...KNOWLEDGE_SPECS,
-  ...FRONTEND_SEARCH_SPECS,
+  ...DATA_TOOL_SPECS,
   ...FRONTEND_DISPLAY_SPECS,
 ];
 
@@ -596,15 +600,23 @@ export const TOOL_SPECS: ToolSpec[] = CAPABILITY_DEFINITIONS
   .filter(isModelVisibleTool)
   .map(stripCapabilityMetadata);
 
+// Every server-side tool: one dispatch path, one activity trace, one privacy
+// projection (public-content.ts).
 export const INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set(
   CAPABILITY_DEFINITIONS
-    .filter((definition) => definition.executor !== 'proxy' && definition.executor !== 'frontend')
+    .filter((definition) => definition.executor !== 'frontend')
     .map((definition) => definition.name),
 );
 
-export const PROXY_DATA_TOOL_NAMES: ReadonlySet<string> = new Set(
+export const CATALOG_TOOL_NAMES: ReadonlySet<string> = new Set(
   CAPABILITY_DEFINITIONS
-    .filter((definition) => definition.kind === 'data_query' && definition.executor === 'proxy')
+    .filter((definition) => definition.executor === 'catalog_db')
+    .map((definition) => definition.name),
+);
+
+export const EXTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set(
+  CAPABILITY_DEFINITIONS
+    .filter((definition) => definition.executor === 'realdose_api')
     .map((definition) => definition.name),
 );
 
@@ -622,7 +634,7 @@ export const HUMAN_INPUT_TOOL_NAMES: ReadonlySet<string> = new Set(
 
 export const FRONTEND_TOOL_NAMES: ReadonlySet<string> = new Set(
   CAPABILITY_DEFINITIONS
-    .filter((definition) => definition.executor === 'proxy' || definition.executor === 'frontend')
+    .filter((definition) => definition.executor === 'frontend')
     .map((definition) => definition.name),
 );
 
@@ -638,8 +650,8 @@ export function getCapabilityDefinition(name: string): CapabilityDefinition | un
   return CAPABILITY_BY_NAME.get(name);
 }
 
-export function isProxyDataTool(name: string): boolean {
-  return PROXY_DATA_TOOL_NAMES.has(name);
+export function isServerDataTool(name: string): boolean {
+  return CATALOG_TOOL_NAMES.has(name) || EXTERNAL_TOOL_NAMES.has(name);
 }
 
 export function isDisplayEffectTool(name: string): boolean {

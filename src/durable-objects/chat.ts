@@ -7,11 +7,11 @@ import {
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
-import { INTERNAL_TOOL_NAMES, isHumanInputTool, isProxyDataTool } from '../llm/tool_specs';
+import { INTERNAL_TOOL_NAMES, isHumanInputTool } from '../llm/tool_specs';
 import { forkChatId, isTempUser } from '../sharing';
 import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
-import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages } from '../wire/public-content';
+import { collectProjectionIndex, projectPublicContent, projectPublicMessages } from '../wire/public-content';
 import { legacyAttachmentRecord, readAttachment } from '../direct/attachment';
 import { broadcastFrame, safeClose } from '../direct/broadcast';
 import { stableResumeSeq } from '../direct/resume';
@@ -268,6 +268,7 @@ export class ChatDO extends DurableObject<Env> {
     const store = new ChatStore(this.ctx.storage);
     const now = Date.now();
     store.recoverStaleRunningTurnRuns(now);
+    store.failLegacyToolWaits(now, isHumanInputTool);
 
     const run = store.claimNextPendingTurnRun(now);
     if (run === undefined) return;
@@ -275,7 +276,7 @@ export class ChatDO extends DurableObject<Env> {
     try {
       const outcome = await runTurn(this.ctx, this.env, run.turn_id, run.user_id, run.chat_id);
       const finishedAt = Date.now();
-      if (outcome.status === 'waiting_tool_result') {
+      if (outcome.status === 'waiting_human_input') {
         store.markTurnRunWaitingForFrontendTool(run.turn_id, outcome.tool_use_id, finishedAt);
       } else if (outcome.status === 'failed') {
         store.failTurnRun(run.turn_id, outcome.error_code, finishedAt);
@@ -370,18 +371,19 @@ export class ChatDO extends DurableObject<Env> {
   ): Promise<void> {
     const store = new ChatStore(this.ctx.storage);
     const rows = store.replayAfter(frame.last_seq);
-    const internalToolUseIds = collectInternalToolUseIds(store.listMessages());
+    const index = collectProjectionIndex(store.listMessages());
 
     let highest = frame.last_seq;
     for (const row of rows) {
       const seq = Number(row['seq']);
       const rawContent = JSON.parse(String(row['content_json'])) as ContentBlock[];
-      const content = projectPublicContent(rawContent, internalToolUseIds);
+      const content = projectPublicContent(rawContent, index);
       for (const block of content) {
         // Mirror live emission semantics (tool_loop.ts):
         // - frontend tool_use blocks were emitted live as { type: 'tool_use' }; replay the same shape
         // - internal tool_use blocks are server-side only — live flow never emits them; skip on replay too
-        // - agent_activity blocks were emitted live as { type: 'agent_activity' }; replay the same shape
+        // - agent_activity blocks were emitted live as { type: 'agent_activity' }; replay the same shape.
+        //   A legacy data-tool tool_use arrives here already projected to agent_activity (rule L1).
         // - text/thinking/tool_result blocks were emitted (or not emitted) as block_end; keep that
         if (block.type === 'tool_use') {
           if (INTERNAL_TOOL_NAMES.has(block.name)) continue;
@@ -517,18 +519,10 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
 
-    const toolName = store.findToolUseName(frame.tool_use_id);
     const now = Date.now();
 
-    if (toolName !== undefined && isProxyDataTool(toolName)) {
-      store.insertSyntheticUserMessage(JSON.stringify(frame.content), now);
-      const requeued = store.requeueWaitingFrontendToolRun(frame.tool_use_id, now);
-      if (requeued !== undefined) {
-        await this.ctx.storage.setAlarm(Date.now());
-      }
-      return;
-    }
-
+    // The answer to a human-input tool (MCQ) is a new client turn. No data
+    // tool waits for a client tool_result any more (spec 2026-10-03 §11).
     if (store.getMessageByTurnId(frame.turn_id).length > 0) return;
 
     const inserted = store.insertToolResultMessage({
