@@ -117,7 +117,7 @@
         "AMAZON_ASSOCIATE_TAG": "",
         // Spec 1: the direct native chat route. It stays off until the owner sets the host,
         // the Origin list and the publishable key, and then sets DIRECT_CHAT_ENABLED to "true".
-        "DIRECT_CHAT_ENABLED": "false",
+        "DIRECT_CHAT_ENABLED": "true",
         "DIRECT_CHAT_HOSTS": "chat-staging.kyaloon.in",
         "DIRECT_CHAT_ORIGINS": "https://chat-staging.kyaloon.in",
         "SUPABASE_URL": "https://jcwjehiiilfougysswis.supabase.co",
@@ -211,7 +211,7 @@
                 "AMAZON_ASSOCIATE_TAG": "supplemen0934-21",
                 // Spec 1: the direct native chat route. It stays off until the owner sets the host,
                 // the Origin list and the publishable key, and then sets DIRECT_CHAT_ENABLED to "true".
-                "DIRECT_CHAT_ENABLED": "false",
+                "DIRECT_CHAT_ENABLED": "true",
                 "DIRECT_CHAT_HOSTS": "chat-staging.kyaloon.in",
                 "DIRECT_CHAT_ORIGINS": "https://chat-staging.kyaloon.in",
                 "SUPABASE_URL": "https://jcwjehiiilfougysswis.supabase.co",
@@ -307,7 +307,7 @@
                 "AMAZON_ASSOCIATE_TAG": "supplemen0934-21",
                 // Spec 1: the direct native chat route. It stays off until the owner sets the host,
                 // the Origin list and the publishable key, and then sets DIRECT_CHAT_ENABLED to "true".
-                "DIRECT_CHAT_ENABLED": "false",
+                "DIRECT_CHAT_ENABLED": "true",
                 "DIRECT_CHAT_HOSTS": "chat-prod.kyaloon.com",
                 "DIRECT_CHAT_ORIGINS": "https://chat-prod.kyaloon.com",
                 "SUPABASE_URL": "https://jcwjehiiilfougysswis.supabase.co",
