@@ -308,8 +308,8 @@
                 // Spec 1: the direct native chat route. It stays off until the owner sets the host,
                 // the Origin list and the publishable key, and then sets DIRECT_CHAT_ENABLED to "true".
                 "DIRECT_CHAT_ENABLED": "false",
-                "DIRECT_CHAT_HOSTS": "",
-                "DIRECT_CHAT_ORIGINS": "",
+                "DIRECT_CHAT_HOSTS": "chat-prod.kyaloon.com",
+                "DIRECT_CHAT_ORIGINS": "https://chat-prod.kyaloon.com",
                 "SUPABASE_URL": "https://jcwjehiiilfougysswis.supabase.co",
                 "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_mxYoOiOeQIuEjELBwyzb2A_TPqSHwdr",
                 "SUPABASE_JWT_AUDIENCE": "authenticated",
