@@ -12,11 +12,9 @@ import { forkChatId, isTempUser } from '../sharing';
 import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 import { collectInternalToolUseIds, projectPublicContent, projectPublicMessages } from '../wire/public-content';
-
-interface WsAttachment {
-  user_id: string;
-  chat_id: string;
-}
+import { legacyAttachmentRecord, readAttachment } from '../direct/attachment';
+import { broadcastFrame, safeClose } from '../direct/broadcast';
+import { CLOSE_INVALID_FRAME } from '../direct/frames';
 
 export interface ChatHistoryMessage {
   role: 'user' | 'assistant';
@@ -118,10 +116,7 @@ export class ChatDO extends DurableObject<Env> {
 
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({
-      user_id: userId,
-      chat_id: chatId,
-    } satisfies WsAttachment);
+    server.serializeAttachment(legacyAttachmentRecord(userId, chatId));
 
     if (announceChatMeta) {
       // Fork flow only: cloneInto already created the fork's meta + index, so
@@ -287,12 +282,22 @@ export class ChatDO extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const att = readAttachment(ws.deserializeAttachment());
+    if (att === null) {
+      // Spec 1 section 7: an unknown attachment fails closed.
+      safeClose(ws, CLOSE_INVALID_FRAME, 'invalid_attachment');
+      return;
+    }
+    if (att.mode !== 'legacy') {
+      safeClose(ws, CLOSE_INVALID_FRAME, 'unsupported_mode');
+      return;
+    }
     const result = parseClientFrame(raw);
     if (!result.ok) {
       ws.send(buildServerFrame({ type: 'error', code: 'invalid_frame', message: result.message }));
       return;
     }
-    const { user_id, chat_id } = ws.deserializeAttachment() as WsAttachment;
+    const { user_id, chat_id } = att;
     const frame = result.frame;
     const turnId = frame.type === 'user_msg' || frame.type === 'tool_result'
       ? frame.turn_id
@@ -462,12 +467,9 @@ export class ChatDO extends DurableObject<Env> {
         ...(title !== undefined ? { title } : {}),
       });
 
-    // Broadcast block_end to ALL attached WSes including sender. One per content block.
+    // Echo the user row to every socket, checked for each recipient (spec 1 section 7).
     for (const block of frame.content) {
-      const out = buildServerFrame({ type: 'block_end', seq, block });
-      for (const peer of this.ctx.getWebSockets()) {
-        peer.send(out);
-      }
+      broadcastFrame(this.ctx, { type: 'block_end', seq, block });
     }
 
     await this.ctx.storage.setAlarm(Date.now());
@@ -523,7 +525,8 @@ export class ChatDO extends DurableObject<Env> {
     });
     if (inserted.length === 0) return;
 
-    const att = ws.deserializeAttachment() as WsAttachment;
+    const att = readAttachment(ws.deserializeAttachment());
+    if (att === null) return;
     store.completeWaitingFrontendToolRun(frame.tool_use_id, now);
     store.createPendingTurnRun({
       turn_id: frame.turn_id,
