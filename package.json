@@ -9,6 +9,7 @@
     "predeploy": "pnpm gen:categories",
     "gen:categories": "tsx scripts/gen-categories.ts",
     "gen:categories:check": "tsx scripts/gen-categories.ts --check",
+    "check:catalog-contract": "tsx scripts/check-catalog-contract.ts",
     "types": "wrangler types",
     "test": "vitest run",
     "test:watch": "vitest",
