@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
   profile,
   throttleEvents,
+  turnCharges,
   userChats,
   type Profile,
   type UserChat,
@@ -92,5 +93,22 @@ export class UserStore {
 
   pruneThrottleEventsBefore(cutoff: number): void {
     this.db.delete(throttleEvents).where(lt(throttleEvents.ts, cutoff)).run();
+  }
+
+  hasTurnCharge(key: string): boolean {
+    return this.db
+      .select({ key: turnCharges.key })
+      .from(turnCharges)
+      .where(eq(turnCharges.key, key))
+      .limit(1)
+      .all().length > 0;
+  }
+
+  insertTurnCharge(key: string, charged_at: number): void {
+    this.db.insert(turnCharges).values({ key, charged_at }).run();
+  }
+
+  pruneTurnChargesBefore(cutoff: number): void {
+    this.db.delete(turnCharges).where(lt(turnCharges.charged_at, cutoff)).run();
   }
 }

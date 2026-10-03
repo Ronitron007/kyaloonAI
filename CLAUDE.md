@@ -12,6 +12,7 @@ TypeScript Cloudflare Workers backend. Migration target of `supplement-chat-lamb
 | Drizzle schemas / migrations / DB code | `.agents/skills/drizzle/SKILL.md` (skill) + spec §5 |
 | Durable Objects (constructor, hibernation, locking, WS) | spec §3, §6.2–6.4, plus DO discipline rules below |
 | Wire protocol (WS frames, content blocks) | spec §6.3, §6.4, §6.5 |
+| Direct native chat socket (`/v1/chat/ws`, Supabase token, resume controls, alarm scheduler) | `docs/superpowers/specs/2026-10-03-direct-mobile-chat-connection-design.md` + `docs/superpowers/plans/2026-10-04-direct-chat-ws-phase-1.md` |
 | Tool loop, dispatch, ack-only fast path | spec §7 |
 | LLM call shape, prompt caching, AI Gateway | spec §11 (observability) + §6.5 (translator) |
 | RAG (AI Search × 2, ingest/query) | spec §8 |
@@ -30,7 +31,7 @@ TypeScript Cloudflare Workers backend. Migration target of `supplement-chat-lamb
 4. **Drizzle: `db.select()` builder ONLY.** Never `db.query.*` relational API (skill rule). One-to-many = two queries, not `with:`.
 5. **Strict TS, no escapes.** `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, no `any`. `pnpm typecheck` must pass before any commit.
 6. **DO discipline:** constructor runs every wake from hibernation — keep it cheap and idempotent (use `blockConcurrencyWhile` for migration setup only). Never wrap LLM streaming or external fetch in `blockConcurrencyWhile`. ChatDO turn execution is scheduled through persisted SQLite `turn_runs` rows plus DO alarms, not instance-var queues or `ctx.waitUntil`. WS upgrade uses `ctx.acceptWebSocket(server)` (NOT `server.accept`) for hibernation. Per-WS context via `ws.serializeAttachment({user_id, chat_id})`. No instance-var caches; reload from SQLite each handler.
-7. **Auth is trust-proxy + shared secret** — Worker reads `user_id` from query param, no JWT validation. The proxy validates the user. `/chat*` needs `x-kyaloon-proxy-secret` = `PROXY_SHARED_SECRET`; `/rag/*` needs `Bearer RAG_ADMIN_TOKEN`. Never add a non-public route outside these gates (spec §6.1).
+7. **Two auth models, never mixed.** The legacy `/chat*` routes are trust-proxy: the Worker reads `user_id` from the query and checks `x-kyaloon-proxy-secret` = `PROXY_SHARED_SECRET`. `/rag/*` needs `Bearer RAG_ADMIN_TOKEN`. The direct native route `GET /v1/chat/ws` (spec 1) verifies the Supabase access token itself, takes identity only from it, and refuses `user_id` and the proxy secret. Never let one credential stand in for the other. Never add a non-public route outside these gates (spec §6.1).
 8. **Never `--legacy-peer-deps`.** Resolve conflicts directly.
 9. **When delegating to subagents, include ALL relevant instructions.** Subagents don't inherit conversation context. Spawn prompts in the conversation log are designed to be self-contained for this reason.
 

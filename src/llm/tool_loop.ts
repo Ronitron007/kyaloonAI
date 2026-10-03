@@ -48,6 +48,7 @@ const EMPTY_PROFILE: Record<string, unknown> = {};
 // loop and never end it, so turn_end fires once per run (spec 2026-10-03 §11.1).
 export type RunTurnOutcome =
     | { status: 'completed' }
+    | { status: 'failed'; error_code: string }
     | { status: 'waiting_human_input'; tool_use_id: string };
 
 // Test seams. ChatDO.alarm passes none, and production uses the defaults.
@@ -124,7 +125,7 @@ export async function runTurn(
                 stack: err instanceof Error ? err.stack : undefined,
             }),
         );
-        return { status: 'completed' };
+        return { status: 'failed', error_code: code };
     }
 }
 
@@ -359,7 +360,7 @@ async function runIterationLoop(
                     last_iter_internal_tools: internalUses.map((block) => block.name),
                 }),
             );
-            return { status: 'completed' };
+            return { status: 'failed', error_code: 'iteration_cap_reached' };
         }
     }
     return { status: 'completed' };

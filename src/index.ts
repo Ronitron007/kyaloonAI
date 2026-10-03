@@ -15,6 +15,8 @@ import type {
   GetTitleResult,
 } from './durable-objects/chat';
 import { handleRagQuery, handleRagUpload } from './rag/http';
+import { DIRECT_WS_PATH } from './direct/request';
+import { handleDirectChatWs } from './direct/route';
 import { isTempUser } from './sharing';
 
 export { ChatDO } from './durable-objects/chat';
@@ -230,6 +232,10 @@ app.onError((err, c) => {
 });
 
 app.get('/', (c) => c.text('kyaloon-ai foundation up'));
+
+// Spec 1: the native direct chat socket. It checks the Supabase token itself and never takes the proxy secret.
+// Its path is outside /chat/*, so the shared-secret gate below does not apply to it.
+app.get(DIRECT_WS_PATH, (c) => handleDirectChatWs(c.req.raw, c.env));
 
 type WorkerSecretName = 'PROXY_SHARED_SECRET' | 'RAG_ADMIN_TOKEN';
 

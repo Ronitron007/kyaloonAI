@@ -37,6 +37,9 @@ describe('createSink', () => {
       const { 1: server2 } = new WebSocketPair();
       ctx.acceptWebSocket(server1);
       ctx.acceptWebSocket(server2);
+      // Spec 1 section 7: a socket with no attachment fails closed, so give each one a legacy attachment.
+      server1.serializeAttachment({ user_id: 'u-sink', chat_id: 'sink-1' });
+      server2.serializeAttachment({ user_id: 'u-sink', chat_id: 'sink-1' });
 
       const out1: string[] = [];
       const out2: string[] = [];

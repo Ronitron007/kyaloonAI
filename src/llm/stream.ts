@@ -1,6 +1,7 @@
 // KYA-77 streaming reducer + sink. consumeStream lands in the next task.
 
-import { buildServerFrame, type ServerFrame } from '../wire/frames';
+import { broadcastFrame } from '../direct/broadcast';
+import type { ServerFrame } from '../wire/frames';
 import { parseToolArguments } from './tool_args';
 import { isDisplayEffectTool } from './tool_specs';
 import type { ContentBlock, ToolUseBlock } from './translator';
@@ -16,15 +17,8 @@ export function createSink(ctx: DurableObjectState): StreamSink {
 
   return {
     emit(frame: ServerFrame): void {
-      const payload = buildServerFrame(frame);
-      for (const ws of ctx.getWebSockets()) {
-        try {
-          if (ws.readyState !== 1) continue;
-          ws.send(payload);
-        } catch {
-          // Dead socket; persistence/replay covers reconnects.
-        }
-      }
+      // Spec 1 section 7: the checked broadcast decides for each recipient.
+      broadcastFrame(ctx, frame, 'live');
     },
     get iterSeq(): number {
       return iterSeq;

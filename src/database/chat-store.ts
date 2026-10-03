@@ -170,6 +170,20 @@ export class ChatStore {
       .all()[0];
   }
 
+  /**
+   * Spec 1 section 8: the trigger row of the oldest unfinished turn. A turn that waits for a tool
+   * also counts, because its rows can still change. The stable resume_seq is this seq minus one.
+   */
+  firstUnfinishedTriggerSeq(): number | undefined {
+    const row = this.storage.sql.exec<{ seq: number | null }>(
+      `SELECT MIN(m.seq) AS seq
+       FROM turn_runs r
+       JOIN messages m ON m.turn_id = r.turn_id
+       WHERE r.status IN ('pending', 'running', 'waiting_frontend_tool')`,
+    ).toArray()[0];
+    return row === undefined || row.seq === null ? undefined : Number(row.seq);
+  }
+
   replayAfter(last_seq: number): Array<Pick<Message, 'seq' | 'role' | 'content_json'>> {
     return this.db
       .select({
@@ -465,6 +479,23 @@ export class ChatStore {
     return failed;
   }
 
+  /**
+   * Spec 1 section 7: a wait that blocks new turns. It is a human-input question, or a wait
+   * that failLegacyToolWaits leaves alone. Every other wait fails on the next alarm.
+   */
+  hasBlockingToolWait(isHumanInput: (name: string) => boolean): boolean {
+    const waiting = this.db
+      .select({ pending_tool_use_id: turnRuns.pending_tool_use_id })
+      .from(turnRuns)
+      .where(eq(turnRuns.status, 'waiting_frontend_tool'))
+      .all();
+    return waiting.some((run) => {
+      if (run.pending_tool_use_id === null) return true;
+      const name = this.findToolUseName(run.pending_tool_use_id);
+      return name === undefined || isHumanInput(name);
+    });
+  }
+
   findToolUseName(tool_use_id: string): string | undefined {
     const rows = this.db
       .select({ content_json: messages.content_json })
@@ -508,6 +539,14 @@ export class ChatStore {
       })
       .where(eq(turnRuns.turn_id, turn_id))
       .run();
+  }
+
+  /** The first time that recoverStaleRunningTurnRuns can take back a running run. */
+  nextStaleRecoveryAt(): number | undefined {
+    const row = this.storage.sql.exec<{ updated_at: number | null }>(
+      `SELECT MIN(updated_at) AS updated_at FROM turn_runs WHERE status = 'running'`,
+    ).toArray()[0];
+    return row === undefined || row.updated_at === null ? undefined : Number(row.updated_at) + STALE_RUNNING_MS + 1;
   }
 
   recoverStaleRunningTurnRuns(now: number): void {

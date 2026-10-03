@@ -219,3 +219,29 @@ describe('UserDO SQLite preconditions', () => {
     });
   });
 });
+
+describe('UserDO.chargeTurnOnce (spec 1 section 10)', () => {
+  async function throttleCount(stub: DurableObjectStub<import('../src/durable-objects/user').UserDO>): Promise<number> {
+    return runInDurableObject(stub, async (_, ctx) =>
+      Number(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM throttle_events').one()['c']),
+    );
+  }
+
+  it('charges a new turn once, and a retry of the same turn is free', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('charge-1'));
+    expect(await stub.chargeTurnOnce('chat-1:turn-1')).toEqual({ ok: true, charged: true });
+    expect(await stub.chargeTurnOnce('chat-1:turn-1')).toEqual({ ok: true, charged: false });
+    expect(await stub.chargeTurnOnce('chat-1:turn-2')).toEqual({ ok: true, charged: true });
+    expect(await throttleCount(stub)).toBe(2);
+  });
+
+  it('shares the 100 in 10 minutes budget with the legacy throttle and stores no charge when blocked', async () => {
+    const stub = env.USER_DO.get(env.USER_DO.idFromName('charge-2'));
+    for (let i = 0; i < 100; i++) await stub.checkThrottle();
+    expect(await stub.chargeTurnOnce('chat-1:turn-1')).toEqual({ ok: false, reason: 'rate_limited' });
+    const stored = await runInDurableObject(stub, async (_, ctx) =>
+      Number(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM turn_charges').one()['c']),
+    );
+    expect(stored).toBe(0);
+  });
+});

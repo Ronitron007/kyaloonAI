@@ -12,11 +12,12 @@ import { forkChatId, isTempUser } from '../sharing';
 import { titleFromContentBlocks } from '../wire/chat-title';
 import { parseClientFrame, buildServerFrame, type ClientFrame, type ContentBlock } from '../wire/frames';
 import { collectProjectionIndex, projectPublicContent, projectPublicMessages } from '../wire/public-content';
-
-interface WsAttachment {
-  user_id: string;
-  chat_id: string;
-}
+import { legacyAttachmentRecord, readAttachment } from '../direct/attachment';
+import { broadcastFrame, safeClose } from '../direct/broadcast';
+import { stableResumeSeq } from '../direct/resume';
+import { closeLapsedDirectSockets, scheduleNextAlarm } from '../direct/scheduler';
+import { acceptDirectSocket, DIRECT_INTERNAL_PATH, onDirectMessage } from './chat-direct';
+import { CLOSE_INVALID_FRAME } from '../direct/frames';
 
 export interface ChatHistoryMessage {
   role: 'user' | 'assistant';
@@ -84,6 +85,12 @@ export class ChatDO extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    // Spec 1 section 5: the Worker sends verified direct upgrades to this internal path.
+    if (new URL(request.url).pathname === DIRECT_INTERNAL_PATH) {
+      const response = acceptDirectSocket(this.ctx, request);
+      if (response.status === 101) await scheduleNextAlarm(this.ctx);
+      return response;
+    }
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('expected websocket', { status: 426 });
     }
@@ -118,10 +125,7 @@ export class ChatDO extends DurableObject<Env> {
 
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({
-      user_id: userId,
-      chat_id: chatId,
-    } satisfies WsAttachment);
+    server.serializeAttachment(legacyAttachmentRecord(userId, chatId));
 
     if (announceChatMeta) {
       // Fork flow only: cloneInto already created the fork's meta + index, so
@@ -251,49 +255,65 @@ export class ChatDO extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    try {
+      closeLapsedDirectSockets(this.ctx, Date.now());
+      await this.runNextTurn();
+    } finally {
+      // Spec 1 section 7: every exit path sets the next alarm, also the path with no runnable turn.
+      await scheduleNextAlarm(this.ctx);
+    }
+  }
+
+  private async runNextTurn(): Promise<void> {
     const store = new ChatStore(this.ctx.storage);
     const now = Date.now();
     store.recoverStaleRunningTurnRuns(now);
     store.failLegacyToolWaits(now, isHumanInputTool);
+    // Spec 1 section 7: no wake starts a model run while the chat waits for required human input.
+    if (store.hasBlockingToolWait(isHumanInputTool)) return;
 
     const run = store.claimNextPendingTurnRun(now);
     if (run === undefined) return;
 
     try {
-      const outcome = await runTurn(
-        this.ctx,
-        this.env,
-        run.turn_id,
-        run.user_id,
-        run.chat_id,
-      );
-
+      const outcome = await runTurn(this.ctx, this.env, run.turn_id, run.user_id, run.chat_id);
       const finishedAt = Date.now();
       if (outcome.status === 'waiting_human_input') {
-        store.markTurnRunWaitingForFrontendTool(
-          run.turn_id,
-          outcome.tool_use_id,
-          finishedAt,
-        );
+        store.markTurnRunWaitingForFrontendTool(run.turn_id, outcome.tool_use_id, finishedAt);
+      } else if (outcome.status === 'failed') {
+        store.failTurnRun(run.turn_id, outcome.error_code, finishedAt);
       } else {
         store.completeTurnRun(run.turn_id, finishedAt);
       }
     } catch (err) {
       store.failTurnRun(run.turn_id, err, Date.now());
-    } finally {
-      if (store.hasPendingTurnRuns() && !store.hasWaitingFrontendToolRun()) {
-        await this.ctx.storage.setAlarm(Date.now());
-      }
     }
+    // Spec 1 section 8: the direct terminal turn_end goes out after the outcome is stored.
+    broadcastFrame(this.ctx, {
+      type: 'turn_end',
+      turn_id: run.turn_id,
+      seq: store.maxReplayableSeq(),
+      resume_seq: stableResumeSeq(store),
+    }, 'live', 'direct');
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const att = readAttachment(ws.deserializeAttachment());
+    if (att === null) {
+      // Spec 1 section 7: an unknown attachment fails closed.
+      safeClose(ws, CLOSE_INVALID_FRAME, 'invalid_attachment');
+      return;
+    }
+    if (att.mode === 'direct') {
+      await onDirectMessage(this.ctx, this.env, ws, att, raw);
+      return;
+    }
     const result = parseClientFrame(raw);
     if (!result.ok) {
       ws.send(buildServerFrame({ type: 'error', code: 'invalid_frame', message: result.message }));
       return;
     }
-    const { user_id, chat_id } = ws.deserializeAttachment() as WsAttachment;
+    const { user_id, chat_id } = att;
     const frame = result.frame;
     const turnId = frame.type === 'user_msg' || frame.type === 'tool_result'
       ? frame.turn_id
@@ -464,12 +484,9 @@ export class ChatDO extends DurableObject<Env> {
         ...(title !== undefined ? { title } : {}),
       });
 
-    // Broadcast block_end to ALL attached WSes including sender. One per content block.
+    // Echo the user row to every socket, checked for each recipient (spec 1 section 7).
     for (const block of frame.content) {
-      const out = buildServerFrame({ type: 'block_end', seq, block });
-      for (const peer of this.ctx.getWebSockets()) {
-        peer.send(out);
-      }
+      broadcastFrame(this.ctx, { type: 'block_end', seq, block });
     }
 
     await this.ctx.storage.setAlarm(Date.now());
@@ -517,7 +534,8 @@ export class ChatDO extends DurableObject<Env> {
     });
     if (inserted.length === 0) return;
 
-    const att = ws.deserializeAttachment() as WsAttachment;
+    const att = readAttachment(ws.deserializeAttachment());
+    if (att === null) return;
     store.completeWaitingFrontendToolRun(frame.tool_use_id, now);
     store.createPendingTurnRun({
       turn_id: frame.turn_id,
