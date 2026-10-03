@@ -70,7 +70,7 @@ describe('searchKB', () => {
 });
 
 describe('searchFacts', () => {
-  it('limits hot-path chunks to the snippets used by the LLM and filters facts metadata', async () => {
+  it('filters facts using indexed folder and filename fields', async () => {
     const search = vi.fn(async (_request: AiSearchSearchRequest) => ({ search_query: 'x', chunks: [] }));
 
     await searchFacts(
@@ -88,10 +88,7 @@ describe('searchFacts', () => {
       max_num_results: 3,
       filters: {
         folder: { $gte: 'facts/', $lt: 'facts0' },
-        source_kind: {
-          $in: ['ailment_brief', 'category_research', 'v2_rubric_evidence_brief'],
-        },
-        source_file_name: {
+        filename: {
           $in: ['melatonin-research.md', 'melatonin-evaluation-rubric-v2.md', 'sleep.md'],
         },
       },
@@ -100,7 +97,7 @@ describe('searchFacts', () => {
 });
 
 describe('searchSafety', () => {
-  it('limits hot-path chunks to the safety snippets used by the LLM and filters to the supplement safety doc', async () => {
+  it('filters safety using indexed folder and filename fields', async () => {
     const search = vi.fn(async (_request: AiSearchSearchRequest) => ({ search_query: 'x', chunks: [] }));
 
     await searchSafety(
@@ -116,8 +113,7 @@ describe('searchSafety', () => {
       max_num_results: 5,
       filters: {
         folder: 'safety/',
-        source_kind: 'safety_doc',
-        source_file_name: 'magnesium-glycinate.md',
+        filename: 'magnesium-glycinate.md',
       },
     });
   });
