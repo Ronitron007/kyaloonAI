@@ -278,9 +278,7 @@ async function handleDirectUserMsg(
     answerRepeatedTurn(ws, att, store, frame.turn_id, prior, contentJson);
     return;
   }
-  const waitingRun = store.getWaitingFrontendToolRun();
-  const waitingTool = waitingRun?.pending_tool_use_id == null ? undefined : store.findToolUseName(waitingRun.pending_tool_use_id);
-  if (waitingRun !== undefined && (waitingTool === undefined || isHumanInputTool(waitingTool))) {
+  if (store.hasBlockingToolWait(isHumanInputTool)) {
     sendTo(ws, att, directError('tool_pending', 'answer the open question first', frame.turn_id), 'control', owner, Date.now());
     return;
   }

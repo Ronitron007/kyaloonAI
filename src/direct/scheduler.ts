@@ -1,5 +1,6 @@
 // Spec 1 section 7: ChatDO has one alarm. Turn work and direct socket deadlines share it.
 import { ChatStore } from '../database/chat-store';
+import { isHumanInputTool } from '../llm/tool_specs';
 import { readAttachment } from './attachment';
 import { safeClose } from './broadcast';
 import { CLOSE_AUTH_EXPIRED, CLOSE_RESUME_TIMEOUT } from './frames';
@@ -33,10 +34,14 @@ export function directDeadlines(ctx: DurableObjectState): number[] {
 export async function scheduleNextAlarm(ctx: DurableObjectState): Promise<void> {
   const store = new ChatStore(ctx.storage);
   const now = Date.now();
+  const deadlines = directDeadlines(ctx);
+  // A turn that a reset left running needs a wake at its recovery time (spec 1 section 7).
+  const recoveryAt = store.nextStaleRecoveryAt();
+  if (recoveryAt !== undefined) deadlines.push(recoveryAt);
   const next = nextAlarmAt({
     now,
-    runnable: store.hasPendingTurnRuns() && !store.hasWaitingFrontendToolRun(),
-    deadlines: directDeadlines(ctx),
+    runnable: store.hasPendingTurnRuns() && !store.hasBlockingToolWait(isHumanInputTool),
+    deadlines,
   });
   if (next === null) return;
   const current = await ctx.storage.getAlarm();

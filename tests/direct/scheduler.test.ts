@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { ChatStore } from '../../src/database/chat-store';
+import { ChatStore, STALE_RUNNING_MS } from '../../src/database/chat-store';
 import { newDirectAttachment, type DirectAttachment } from '../../src/direct/attachment';
 import { directTurnStatus } from '../../src/direct/resume';
 import { closeLapsedDirectSockets, nextAlarmAt, scheduleNextAlarm } from '../../src/direct/scheduler';
 import { runTurn } from '../../src/llm/tool_loop';
+import { HUMAN_INPUT_TOOL_NAMES } from '../../src/llm/tool_specs';
+import { LEGACY_DATA_TOOL_NAMES } from '../../src/wire/public-content';
 
 const OWNER = 'u-sched';
 
@@ -45,6 +47,38 @@ function seedTurn(ctx: DurableObjectState, chatId: string): void {
     JSON.stringify([{ type: 'text', text: 'best omega-3?' }]), now,
   );
   new ChatStore(ctx.storage).createPendingTurnRun({ turn_id: 't1', user_id: OWNER, chat_id: chatId, now });
+}
+
+function first(names: ReadonlySet<string>): string {
+  const name = [...names][0];
+  if (name === undefined) throw new Error('empty tool set');
+  return name;
+}
+
+/** t1 waits on a call of toolName. t2 is queued behind it. */
+function seedWaitingTurn(ctx: DurableObjectState, chatId: string, toolName: string): void {
+  seedTurn(ctx, chatId);
+  const store = new ChatStore(ctx.storage);
+  const now = Date.now();
+  ctx.storage.sql.exec(
+    `INSERT INTO messages (seq, role, content_json, created_at, turn_id) VALUES (2, 'assistant', ?, ?, NULL)`,
+    JSON.stringify([{ type: 'tool_use', id: 'tool-1', name: toolName, input: {} }]), now,
+  );
+  ctx.storage.sql.exec(
+    `INSERT INTO messages (seq, role, content_json, created_at, turn_id) VALUES (3, 'user', ?, ?, 't2')`,
+    JSON.stringify([{ type: 'text', text: 'and vitamin D?' }]), now,
+  );
+  store.claimNextPendingTurnRun(now);
+  store.markTurnRunWaitingForFrontendTool('t1', 'tool-1', now);
+  store.createPendingTurnRun({ turn_id: 't2', user_id: OWNER, chat_id: chatId, now: now + 1 });
+}
+
+function runStatuses(ctx: DurableObjectState): Record<string, string> {
+  const statuses: Record<string, string> = {};
+  for (const row of ctx.storage.sql.exec('SELECT turn_id, status FROM turn_runs').toArray()) {
+    statuses[String(row['turn_id'])] = String(row['status']);
+  }
+  return statuses;
 }
 
 function mockAIText(text: string) {
@@ -167,5 +201,53 @@ describe('turns and direct sockets', () => {
     });
     ai.mockRestore();
     expect(status).toBe('failed');
+  });
+});
+
+describe('one wait rule for the alarm and the turn claim', () => {
+  it('no alarm wake starts a queued turn while a human-input question waits', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('wait-human'));
+    const ai = mockAIText('This answer must wait.');
+    const result = await runInDurableObject(stub, async (instance, ctx) => {
+      seedWaitingTurn(ctx, 'wait-human', first(HUMAN_INPUT_TOOL_NAMES));
+      watch(ctx, direct(Date.now()));
+      await instance.alarm();
+      return runStatuses(ctx);
+    });
+    const calls = ai.mock.calls.length;
+    ai.mockRestore();
+    expect(result).toEqual({ t1: 'waiting_frontend_tool', t2: 'pending' });
+    expect(calls).toBe(0);
+  });
+
+  it('a leftover data-tool wait does not hold back the alarm for a queued turn', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('wait-data'));
+    const result = await runInDurableObject(stub, async (_, ctx) => {
+      seedWaitingTurn(ctx, 'wait-data', first(LEGACY_DATA_TOOL_NAMES));
+      const now = Date.now();
+      await scheduleNextAlarm(ctx);
+      return { now, alarm: await ctx.storage.getAlarm() };
+    });
+    expect(result.alarm).not.toBeNull();
+    expect(result.alarm ?? Infinity).toBeLessThanOrEqual(result.now + 1_000);
+  });
+
+  it('sets the alarm for the recovery time of a turn that a reset left running', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('sched-stale'));
+    const result = await runInDurableObject(stub, async (_, ctx) => {
+      seedTurn(ctx, 'sched-stale');
+      const store = new ChatStore(ctx.storage);
+      const claimedAt = Date.now();
+      store.claimNextPendingTurnRun(claimedAt);
+      watch(ctx, direct(claimedAt));
+      await scheduleNextAlarm(ctx);
+      const alarm = await ctx.storage.getAlarm();
+      // At the alarm time, the recovery rule must take the run back.
+      if (alarm !== null) store.recoverStaleRunningTurnRuns(alarm);
+      return { claimedAt, alarm, status: directTurnStatus(store, 't1') };
+    });
+    expect(result.alarm).not.toBeNull();
+    expect(result.alarm ?? Infinity).toBeLessThanOrEqual(result.claimedAt + STALE_RUNNING_MS + 1);
+    expect(result.status).toBe('pending');
   });
 });

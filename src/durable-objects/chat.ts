@@ -269,6 +269,8 @@ export class ChatDO extends DurableObject<Env> {
     const now = Date.now();
     store.recoverStaleRunningTurnRuns(now);
     store.failLegacyToolWaits(now, isHumanInputTool);
+    // Spec 1 section 7: no wake starts a model run while the chat waits for required human input.
+    if (store.hasBlockingToolWait(isHumanInputTool)) return;
 
     const run = store.claimNextPendingTurnRun(now);
     if (run === undefined) return;
