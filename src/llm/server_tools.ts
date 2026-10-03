@@ -96,6 +96,7 @@ export async function dispatchServerTool(
 export function redactPersistedToolInputs(blocks: ContentBlock[]): ContentBlock[] {
   return blocks.map((block) => {
     if (block.type !== 'tool_use' || !isLocationTool(block.name)) return block;
+    if (block.input === null || typeof block.input !== 'object') return block;
     const input = block.input as Record<string, unknown>;
     if (!('lat' in input) && !('lon' in input)) return block;
     return {

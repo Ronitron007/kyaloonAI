@@ -401,7 +401,7 @@ export async function dispatchInternalTool(
         tool_use_id: block.id,
         executor: executorName(block.name, ctx),
         // Keys only. Values can hold a location or health details (spec §12).
-        input_keys: Object.keys(block.input),
+        input_keys: isRecord(block.input) ? Object.keys(block.input) : [],
     };
 
     try {

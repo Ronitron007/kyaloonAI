@@ -3,7 +3,7 @@
 
 import type { Message } from '../database/schemas/chat';
 import type { ContentBlock, ToolUseBlock } from '../wire/frames';
-import { loggableToolArgs } from './location';
+import { parseToolArguments } from './tool_args';
 import { buildStateBlock } from './state_block';
 import type { ToolSpec } from './tool_specs';
 
@@ -108,17 +108,7 @@ export function fromOpenAI(response: OpenAIResponse): ContentBlock[] {
 
   if (message.tool_calls != null) {
     for (const toolCall of message.tool_calls) {
-      let input: object = {};
-      try {
-        input = JSON.parse(toolCall.function.arguments) as object;
-      } catch (err) {
-        console.log(JSON.stringify({
-          event: 'tool_args_parse_error',
-          tool: toolCall.function.name,
-          args_raw: loggableToolArgs(toolCall.function.name, toolCall.function.arguments),
-          error: err instanceof Error ? err.message : String(err),
-        }));
-      }
+      const input = parseToolArguments(toolCall.function.name, toolCall.function.arguments);
       out.push({
         type: 'tool_use',
         id: toolCall.id,

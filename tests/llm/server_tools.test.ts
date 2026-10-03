@@ -10,6 +10,7 @@ import {
   type ServerToolDeps,
 } from '../../src/llm/server_tools';
 import type { ContentBlock, ToolUseBlock } from '../../src/llm/translator';
+import { dispatchInternalTool } from '../../src/llm/tool_loop';
 
 const CTX = { user_id: 'u-1', chat_id: 'c-1', turn_id: 't-1' };
 
@@ -144,9 +145,29 @@ describe('redactPersistedToolInputs (T-K12)', () => {
     expect(stored[0]).toBe(blocks[0]);
   });
 
+  it('leaves an input that is not an object as is, without throwing', () => {
+    const odd = { type: 'tool_use', id: 'q', name: 'qc_deliverable_products', input: '28.41,77.07' } as unknown as ContentBlock;
+    expect(redactPersistedToolInputs([odd])).toEqual([odd]);
+  });
+
   it('leaves a qc call without coordinates, and every other tool, as is', () => {
     const noLocation = use('qc_deliverable_products', { category: 'creatine' });
     const other = use('search_products', { lat: 1 });
     expect(redactPersistedToolInputs([noLocation, other])).toEqual([noLocation, other]);
   });
 });
+
+describe('dispatchInternalTool with an input that is not an object', () => {
+  it('resolves to one tool error and never rejects', async () => {
+    const { d } = deps();
+    const block = { type: 'tool_use', id: 'functions.qc_deliverable_products:0', name: 'qc_deliverable_products', input: null } as unknown as ToolUseBlock;
+    const result = await dispatchInternalTool(block, {
+      env: {} as Env,
+      storage: undefined as unknown as DurableObjectStorage,
+      user_id: 'u', chat_id: 'c', turn_id: 't', iteration: 1,
+      serverTools: { ...d, routes: { ...d.routes, qc_deliverable_products: 'disabled' } },
+    });
+    expect(result).toEqual({ ok: false, tool_use_id: block.id, error: 'Quick-delivery check temporarily unavailable' });
+  });
+});
+

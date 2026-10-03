@@ -60,4 +60,35 @@ describe('tool_args_parse_error redaction', () => {
     expect(logged(log)).not.toContain('12.9716');
     log.mockRestore();
   });
+
+  // V8 quotes the input around the bad token, and the whole input when it is short.
+  it('hides coordinates that the JSON error message quotes', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    await consumeStream(stream('qc_deliverable_products', '{"lat": .4131564}'), sink(), { iterSeq: 1 });
+    fromOpenAI({
+      message: {
+        role: 'assistant',
+        content: null,
+        tool_calls: [{ id: 'functions.x:1', type: 'function', function: { name: 'qc_deliverable_products', arguments: '{"lat": 28.4131564, "lon": NaN}' } }],
+      },
+    } as Parameters<typeof fromOpenAI>[0]);
+    expect(logged(log)).toContain('tool_args_parse_error');
+    expect(logged(log)).not.toContain('4131564');
+    log.mockRestore();
+  });
+
+  it('turns arguments that are valid JSON but not an object into {}', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    for (const args of ['"28.41,77.07"', 'null', '[28.41, 77.07]', '28.41']) {
+      const blocks = await consumeStream(stream('qc_deliverable_products', args), sink(), { iterSeq: 1 });
+      expect(blocks).toEqual([{ type: 'tool_use', id: 'functions.x:0', name: 'qc_deliverable_products', input: {} }]);
+      const parsed = fromOpenAI({
+        message: { role: 'assistant', content: null, tool_calls: [{ id: 'functions.x:0', type: 'function', function: { name: 'qc_deliverable_products', arguments: args } }] },
+      } as Parameters<typeof fromOpenAI>[0]);
+      expect(parsed).toEqual([{ type: 'tool_use', id: 'functions.x:0', name: 'qc_deliverable_products', input: {} }]);
+    }
+    expect(logged(log)).not.toContain('28.41');
+    log.mockRestore();
+  });
 });
+
