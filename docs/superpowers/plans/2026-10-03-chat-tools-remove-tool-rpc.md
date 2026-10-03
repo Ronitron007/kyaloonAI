@@ -368,7 +368,12 @@ All paths are relative to the RealDose repo root. Run tests from `api/`.
 
 ## Track B — RealDose release B (`abhay/chat-proxy-drop-tool-rpc`)
 
-Merge only after release K is live on staging and V1–V8 pass (spec §14.1).
+Merge into RealDose `staging` only when both of these are true (spec §10, §14.1):
+
+1. RealDose `main` contains release A.
+2. kyaloonAI production runs release K, and V1–V8 pass on staging.
+
+RealDose promotes the whole `staging` branch to `main`. If B sits on `staging` before production runs K, any unrelated promotion ships B first. Then an old Worker sends a data `tool_use` that nobody runs, and the run waits forever (§10, row 2). Keep the B PR a draft until both gates hold.
 
 ### Task B1: Proxy is a thin relay
 
