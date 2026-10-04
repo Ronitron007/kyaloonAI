@@ -10,6 +10,7 @@ import { migrations } from '../database/migrations-list';
 import { runTurn, type ClaimedRun, type RunTurnOutcome } from '../llm/tool_loop';
 import { announceRunEnd, applyRunOutcome } from '../llm/run-outcome';
 import { adoptLegacyWaitFor, runRecovery } from '../llm/recovery';
+import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { closeCall } from '../llm/closure';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { logEvent } from '../llm/log';
@@ -268,6 +269,8 @@ export class ChatDO extends DurableObject<Env> {
       const ends = await runRecovery(this.ctx, now, this.hooks);
       for (const { run_id, end } of ends) announceRunEnd(this.ctx, run_id, end);
       await this.runNextTurn();
+      // Spec 12: the index repair runs after the turn, so a slow addChat never delays a claimed run.
+      await syncChatIndex(this.ctx, this.env, Date.now());
     } finally {
       // Spec 9.1: every exit path sets the next alarm.
       await scheduleNextAlarm(this.ctx, this.hooks);
@@ -440,10 +443,15 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
 
-    const inserted = store.insertUserMessage({
-      turn_id: frame.turn_id,
-      content_json: contentJson,
-      created_at: now,
+    // Node 07 spec 12: the row, the run and the index intent commit together.
+    const title = titleFromContentBlocks(frame.content);
+    const inserted = this.ctx.storage.transactionSync(() => {
+      const rows = store.insertUserMessage({ turn_id: frame.turn_id, content_json: contentJson, created_at: now });
+      if (rows.length === 0) return rows;
+      store.createPendingTurnRun({ turn_id: frame.turn_id, user_id, chat_id, now });
+      store.updateLastMessageAt(now);
+      recordIndexIntent(store, { last_msg_at: now, title }, now);
+      return rows;
     });
 
     if (inserted.length === 0) {
@@ -460,28 +468,14 @@ export class ChatDO extends DurableObject<Env> {
     }
 
     const seq = Number(inserted[0]!['seq']);
-    store.createPendingTurnRun({
-      turn_id: frame.turn_id,
-      user_id,
-      chat_id,
-      now,
-    });
-
-    // Sync recency on chat_meta + user's chat index.
-    store.updateLastMessageAt(now);
-    const title = titleFromContentBlocks(frame.content);
-    await this.env.USER_DO.get(this.env.USER_DO.idFromName(user_id))
-      .addChat(chat_id, {
-        last_msg_at: now,
-        ...(title !== undefined ? { title } : {}),
-      });
-
     // Echo the user row to every socket, checked for each recipient (spec 1 section 7).
     for (const block of frame.content) {
       broadcastFrame(this.ctx, { type: 'block_end', seq, block });
     }
 
-    await this.ctx.storage.setAlarm(Date.now());
+    // Spec 12: arm the committed run before the index call.
+    await scheduleNextAlarm(this.ctx, this.hooks);
+    await syncChatIndex(this.ctx, this.env, Date.now());
   }
 
   private async handleRenderAck(

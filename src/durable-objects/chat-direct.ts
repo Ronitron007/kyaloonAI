@@ -26,6 +26,7 @@ import { directErrorResponse } from '../direct/http';
 import { isDirectChatId } from '../direct/request';
 import { directTurnStatus, replayFrames, stableResumeSeq } from '../direct/resume';
 import { admitToolResult } from '../direct/results';
+import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { scheduleNextAlarm } from '../direct/scheduler';
 import { isHumanInputTool } from '../llm/tool_specs';
@@ -186,7 +187,7 @@ export async function onDirectMessage(
     return;
   }
   if (frame.type === 'user_msg') {
-    await handleDirectUserMsg(ctx, env, ws, att, frame);
+    await handleDirectUserMsg(ctx, env, ws, att, frame, hooks);
     return;
   }
   await handleDirectToolResult(ctx, ws, att, frame, hooks);
@@ -271,6 +272,7 @@ async function handleDirectUserMsg(
   ws: WebSocket,
   att: DirectAttachment,
   frame: UserMsgFrame,
+  hooks: BuyingHooks,
 ): Promise<void> {
   const store = new ChatStore(ctx.storage);
   const contentJson = JSON.stringify(frame.content);
@@ -301,6 +303,7 @@ async function handleDirectUserMsg(
     safeClose(ws, CLOSE_AUTH_EXPIRED, 'auth_expired');
     return;
   }
+  const title = titleFromContentBlocks(frame.content);
   const write = ctx.storage.transactionSync((): UserMsgWrite => {
     const meta = store.getMeta();
     if (meta !== undefined && meta.owner_user_id !== att.user_id) return { kind: 'owner_lost' };
@@ -310,6 +313,8 @@ async function handleDirectUserMsg(
     if (seq === undefined) throw new Error('the user message insert returned no row');
     store.createPendingTurnRun({ turn_id: frame.turn_id, user_id: att.user_id, chat_id: att.chat_id, now });
     store.updateLastMessageAt(now);
+    // Node 07 spec 12: the index update is a durable intent in the same transaction.
+    recordIndexIntent(store, { last_msg_at: now, title }, now);
     return { kind: 'accepted', seq, claimed: meta === undefined };
   });
   if (write.kind === 'owner_lost') {
@@ -322,13 +327,10 @@ async function handleDirectUserMsg(
     return;
   }
   if (write.claimed) evictOtherUsers(ctx, att.user_id);
-  const title = titleFromContentBlocks(frame.content);
-  await env.USER_DO.get(env.USER_DO.idFromName(att.user_id)).addChat(att.chat_id, {
-    last_msg_at: now,
-    ...(title !== undefined ? { title } : {}),
-  });
   for (const block of frame.content) broadcastFrame(ctx, { type: 'block_end', seq: write.seq, block });
-  await scheduleNextAlarm(ctx);
+  // Spec 12: arm the committed run before the index call. A slow addChat never holds it back.
+  await scheduleNextAlarm(ctx, hooks);
+  await syncChatIndex(ctx, env, Date.now());
 }
 
 async function handleDirectToolResult(ctx: DurableObjectState, ws: WebSocket, att: DirectAttachment, frame: ToolResultFrame, hooks: BuyingHooks): Promise<void> {

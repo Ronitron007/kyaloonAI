@@ -1,9 +1,11 @@
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
+  chatIndexSync,
   chatMeta,
   messages,
   turnRuns,
+  type ChatIndexSyncRow,
   type ChatMeta,
   type Message,
   type TurnRun,
@@ -622,5 +624,43 @@ export class ChatStore {
        WHERE turn_id = ? AND status = 'waiting_frontend_tool' AND pending_tool_use_id = ? AND expires_at IS NULL RETURNING turn_id`,
       expires_at, turn_id, tool_use_id,
     ).toArray().length === 1;
+  }
+
+  getIndexIntent(): ChatIndexSyncRow | undefined {
+    return this.db.select().from(chatIndexSync).where(eq(chatIndexSync.id, 1)).limit(1).all()[0];
+  }
+
+  /** Keeps only the latest update. A title stays when the new message has none. */
+  upsertIndexIntent(input: { last_msg_at: number; title: string | null }, now: number): void {
+    const current = this.getIndexIntent();
+    const values = {
+      id: 1,
+      last_msg_at: input.last_msg_at,
+      title: input.title ?? current?.title ?? null,
+      version: (current?.version ?? 0) + 1,
+      attempts: 0,
+      next_attempt_at: now,
+    };
+    this.db.insert(chatIndexSync).values(values).onConflictDoUpdate({ target: chatIndexSync.id, set: values }).run();
+  }
+
+  clearIndexIntent(version: number): boolean {
+    return this.db.delete(chatIndexSync).where(and(eq(chatIndexSync.id, 1), eq(chatIndexSync.version, version)))
+      .returning({ id: chatIndexSync.id }).all().length === 1;
+  }
+
+  /** Moves the next attempt of this intent version. The attempt count does not change. */
+  scheduleIndexRetry(version: number, next_attempt_at: number): boolean {
+    return this.db.update(chatIndexSync)
+      .set({ next_attempt_at })
+      .where(and(eq(chatIndexSync.id, 1), eq(chatIndexSync.version, version)))
+      .returning({ id: chatIndexSync.id }).all().length === 1;
+  }
+
+  deferIndexIntent(version: number, next_attempt_at: number): boolean {
+    return this.db.update(chatIndexSync)
+      .set({ attempts: sql`${chatIndexSync.attempts} + 1`, next_attempt_at })
+      .where(and(eq(chatIndexSync.id, 1), eq(chatIndexSync.version, version)))
+      .returning({ id: chatIndexSync.id }).all().length === 1;
   }
 }
