@@ -1776,9 +1776,798 @@ export function validateServerToolResult(call: { name: string; input: unknown },
 // 8. Observation format v1 (spec 11)
 // ============================================================================
 
+export const OBSERVATION_OPEN = '<<PAGE>>';
+export const OBSERVATION_CLOSE = '<</PAGE>>';
+/** The only generated redaction marker. Trusted code inserts it after page-character substitution. */
+export const SECRET_MARKER = '{{secret}}';
+
+const PAGE_LESS_THAN = '\u2039';
+const PAGE_LEFT_BRACE = '\uff5b';
+
+/** Replaces page-originated `<` and `{`. This is not an injection-proofing guarantee. */
+export function sanitizePageText(raw: string): string {
+  return raw.replace(/</g, PAGE_LESS_THAN).replace(/\{/g, PAGE_LEFT_BRACE);
+}
+
+/** Reverses the two substitutions. Use it only to match a model-selected string against the DOM. */
+export function restorePageText(value: string): string {
+  return value.replace(/\u2039/g, '<').replace(/\uff5b/g, '{');
+}
+
+/** A page-derived string as one JSON string literal, after the substitutions. */
+export function renderPageString(raw: string): string {
+  return JSON.stringify(sanitizePageText(raw));
+}
+
+const DIALOG_KINDS = ['alert', 'confirm', 'prompt', 'beforeunload'] as const;
+const LAYER_KINDS = ['bottom_sheet', 'modal', 'banner', 'app_wall', 'overlay'] as const;
+const FRAME_CLASSES = ['payment', 'login', 'challenge', 'other'] as const;
+const UNAVAILABLE_REASONS = ['dialog_open', 'loading', 'process_terminated', 'budget'] as const;
+const POSITIONS = ['sticky_top', 'sticky_bottom', 'fixed'] as const;
+const FLAG_ATTRIBUTES = ['checked', 'selected', 'disabled', 'required', 'expanded', 'collapsed'] as const;
+const ATTRIBUTE_NAMES = [...FLAG_ATTRIBUTES, 'value', 'field', 'pos', 'options'] as const;
+const ELEMENT_ROLES = Role.options.filter((role): role is Exclude<Role, 'option'> => role !== 'option');
+
+export type DialogKind = (typeof DIALOG_KINDS)[number];
+export type LayerKind = (typeof LAYER_KINDS)[number];
+export type FrameClass = (typeof FRAME_CLASSES)[number];
+export type UnavailableReason = (typeof UNAVAILABLE_REASONS)[number];
+export type ElementPosition = (typeof POSITIONS)[number];
+
+export interface ObservationAttributes {
+  checked?: true;
+  selected?: true;
+  disabled?: true;
+  required?: true;
+  expanded?: true;
+  collapsed?: true;
+  value?: string;
+  field?: FieldClass;
+  pos?: ElementPosition;
+  options?: number;
+}
+
+export interface ObservationOption {
+  text: string;
+  selected: boolean;
+}
+
+export type ObservationItem =
+  | { kind: 'element'; fresh: boolean; ref: number; role: Exclude<Role, 'option'>; name: string; attrs: ObservationAttributes; options: ObservationOption[] }
+  | { kind: 'heading'; level: number; text: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'img'; text: string }
+  | { kind: 'list'; text: string; items: number; loaded: number };
+
+export interface ObservationResultLine {
+  index: number;
+  type: ActionType;
+  ref?: number;
+  target?: string;
+  status: ActionStatus;
+  reason?: ActionReason;
+  ref_hint?: number;
+}
+
+export type ObservationLast =
+  | { kind: 'actions'; actions: number; took_ms: number; takeover_ms?: number; results: ObservationResultLine[]; note?: string }
+  | { kind: 'rejected'; reason: StepRejectReason; results: ObservationResultLine[]; note?: string }
+  | { kind: 'server'; cause: ServerCause; actions: number; results: ObservationResultLine[]; note?: string };
+
+/** The parsed form of a v1 observation. Strings are decoded JSON string values. */
+export interface ObservationDoc {
+  page: { host: string; path: string; stage: Stage; tab: number; tabs: number; title: string };
+  view?: { screen: number; screens: number; width: number; height: number; scrolled: number };
+  dialog?: { kind: DialogKind; text: string; default?: string };
+  blocking: Array<{ kind: LayerKind; label: string; covers: number; items: ObservationItem[] }>;
+  content: { count: number; truncated?: number; items: ObservationItem[] } | { unavailable: UnavailableReason };
+  offscreen?: { above: number; below: number; landmarks_below?: string[] };
+  frames?: Array<{ origin: string; class: FrameClass; covers: number }>;
+  extract?: { index: number; chars: number; texts: string[] };
+  signals: Signals;
+  last?: ObservationLast;
+}
+
+class ObservationGrammarError extends Error {}
+
+function grammarFail(): never {
+  throw new ObservationGrammarError('observation grammar');
+}
+
+const INT_PREFIX = /^(?:0|[1-9][0-9]*)/;
+const NUM_PREFIX = /^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?/;
+const WORD_PREFIX = /^[a-z0-9_]+/;
+
+/** Reads one observation line from left to right. Any mismatch is a grammar failure. */
+class LineCursor {
+  private pos = 0;
+
+  constructor(private readonly line: string) {}
+
+  peek(literal: string): boolean {
+    return this.line.startsWith(literal, this.pos);
+  }
+
+  lit(literal: string): void {
+    if (!this.peek(literal)) grammarFail();
+    this.pos += literal.length;
+  }
+
+  atEnd(): boolean {
+    return this.pos === this.line.length;
+  }
+
+  end(): void {
+    if (!this.atEnd()) grammarFail();
+  }
+
+  private match(pattern: RegExp): string {
+    const found = pattern.exec(this.line.slice(this.pos));
+    if (found === null) grammarFail();
+    this.pos += found[0].length;
+    return found[0];
+  }
+
+  int(min = 0, max = Number.MAX_SAFE_INTEGER): number {
+    const value = Number(this.match(INT_PREFIX));
+    if (!Number.isSafeInteger(value) || value < min || value > max) grammarFail();
+    return value;
+  }
+
+  num(): number {
+    return Number(this.match(NUM_PREFIX));
+  }
+
+  pct(): number {
+    const value = this.int(0, 100);
+    this.lit('%');
+    return value;
+  }
+
+  word<T extends string>(allowed: readonly T[]): T {
+    const value = this.match(WORD_PREFIX);
+    if (!(allowed as readonly string[]).includes(value)) grammarFail();
+    return value as T;
+  }
+
+  str(): string {
+    if (this.line[this.pos] !== '"') grammarFail();
+    let i = this.pos + 1;
+    for (;;) {
+      const char = this.line[i];
+      if (char === undefined) grammarFail();
+      if (char === '\\') {
+        i += 2;
+        continue;
+      }
+      if (char === '"') break;
+      i += 1;
+    }
+    let value: unknown;
+    try {
+      value = JSON.parse(this.line.slice(this.pos, i + 1));
+    } catch {
+      grammarFail();
+    }
+    if (typeof value !== 'string') grammarFail();
+    this.pos = i + 1;
+    return value;
+  }
+
+  strArray(): string[] {
+    this.lit('[');
+    const values: string[] = [];
+    if (this.peek(']')) {
+      this.lit(']');
+      return values;
+    }
+    for (;;) {
+      values.push(this.str());
+      if (this.peek(',')) {
+        this.lit(',');
+        continue;
+      }
+      this.lit(']');
+      return values;
+    }
+  }
+}
+
+function readItem(line: string): ObservationItem {
+  const cursor = new LineCursor(line);
+  cursor.lit('  ');
+  if (cursor.peek('*') || /^ {2}[1-9]/.test(line)) {
+    const fresh = cursor.peek('*');
+    if (fresh) cursor.lit('*');
+    const ref = cursor.int(1, 2_147_483_647);
+    cursor.lit(' ');
+    const role = cursor.word(ELEMENT_ROLES);
+    cursor.lit(' ');
+    const name = cursor.str();
+    const attrs: ObservationAttributes = {};
+    const seen = new Set<string>();
+    while (!cursor.atEnd()) {
+      cursor.lit(' ');
+      const attribute = cursor.word(ATTRIBUTE_NAMES);
+      if (seen.has(attribute)) grammarFail();
+      seen.add(attribute);
+      if (attribute === 'value') {
+        cursor.lit('=');
+        attrs.value = cursor.str();
+      } else if (attribute === 'field') {
+        cursor.lit('=');
+        attrs.field = cursor.word(FieldClass.options);
+      } else if (attribute === 'pos') {
+        cursor.lit('=');
+        attrs.pos = cursor.word(POSITIONS);
+      } else if (attribute === 'options') {
+        cursor.lit('=');
+        attrs.options = cursor.int();
+      } else {
+        attrs[attribute] = true;
+      }
+    }
+    return { kind: 'element', fresh, ref, role, name, attrs, options: [] };
+  }
+  if (cursor.peek('heading ')) {
+    cursor.lit('heading ');
+    const level = cursor.int(1, 6);
+    cursor.lit(' ');
+    const value = cursor.str();
+    cursor.end();
+    return { kind: 'heading', level, text: value };
+  }
+  if (cursor.peek('list ')) {
+    cursor.lit('list ');
+    const value = cursor.str();
+    cursor.lit(' items=');
+    const items = cursor.int();
+    cursor.lit(' loaded=');
+    const loaded = cursor.int();
+    cursor.end();
+    return { kind: 'list', text: value, items, loaded };
+  }
+  const kind = cursor.peek('text ') ? 'text' : cursor.peek('img ') ? 'img' : grammarFail();
+  cursor.lit(`${kind} `);
+  const value = cursor.str();
+  cursor.end();
+  return { kind, text: value };
+}
+
+function readOption(line: string): ObservationOption {
+  const cursor = new LineCursor(line);
+  cursor.lit('    option ');
+  const value = cursor.str();
+  const selected = cursor.peek(' selected');
+  if (selected) cursor.lit(' selected');
+  cursor.end();
+  return { text: value, selected };
+}
+
+function readResultLine(line: string): ObservationResultLine {
+  const cursor = new LineCursor(line);
+  cursor.lit('  ');
+  const result: ObservationResultLine = { index: cursor.int(0, 3), type: 'click', status: 'ok' };
+  cursor.lit(' ');
+  result.type = cursor.word(ActionType.options);
+  if (cursor.peek(' ref=')) {
+    cursor.lit(' ref=');
+    result.ref = cursor.int(1, 2_147_483_647);
+  } else if (cursor.peek(' target=')) {
+    cursor.lit(' target=');
+    result.target = cursor.str();
+  }
+  cursor.lit(' ');
+  result.status = cursor.word(ActionStatus.options);
+  if (cursor.peek(' reason=')) {
+    cursor.lit(' reason=');
+    result.reason = cursor.word(ActionReason.options);
+  }
+  if (cursor.peek(' ref_hint=')) {
+    cursor.lit(' ref_hint=');
+    result.ref_hint = cursor.int(1, 2_147_483_647);
+  }
+  cursor.end();
+  return result;
+}
+
+function readSignals(line: string): Signals {
+  const cursor = new LineCursor(line);
+  cursor.lit('[signals]');
+  const signals: Record<string, unknown> = {};
+  let lastIndex = -1;
+  while (!cursor.atEnd()) {
+    cursor.lit(' ');
+    const key = cursor.word(SIGNAL_KEYS);
+    const index = SIGNAL_KEYS.indexOf(key);
+    if (index <= lastIndex) grammarFail();
+    lastIndex = index;
+    cursor.lit('=');
+    if (key === 'cart_count') signals[key] = cursor.int(0, 999);
+    else if (key === 'price_inr' || key === 'cart_total_inr') signals[key] = cursor.num();
+    else if (key === 'commit_method_selected') signals[key] = cursor.word(CommitMethod.options);
+    else signals[key] = cursor.word(['true', 'false'] as const) === 'true';
+  }
+  return signals as Signals;
+}
+
+function readObservation(text: string): ObservationDoc {
+  if (text.includes('\r') || text.endsWith('\n')) grammarFail();
+  const lines = text.split('\n');
+  let at = 0;
+  const peekLine = (): string | undefined => lines[at];
+  const nextLine = (): string => {
+    const line = lines[at];
+    if (line === undefined) grammarFail();
+    at += 1;
+    return line;
+  };
+  const readItems = (): ObservationItem[] => {
+    const items: ObservationItem[] = [];
+    for (let line = peekLine(); line !== undefined && line.startsWith('  '); line = peekLine()) {
+      if (line.startsWith('    ')) grammarFail();
+      const item = readItem(nextLine());
+      if (item.kind === 'element' && item.role === 'combobox') {
+        while (peekLine()?.startsWith('    option ') === true) item.options.push(readOption(nextLine()));
+      }
+      items.push(item);
+    }
+    return items;
+  };
+
+  if (nextLine() !== OBSERVATION_OPEN) grammarFail();
+
+  const pageCursor = new LineCursor(nextLine());
+  pageCursor.lit('[page] host=');
+  const host = pageCursor.str();
+  pageCursor.lit(' path=');
+  const path = pageCursor.str();
+  pageCursor.lit(' stage=');
+  const stage = pageCursor.word(Stage.options);
+  pageCursor.lit(' tab=');
+  const tab = pageCursor.int(0, 2);
+  pageCursor.lit(' tabs=');
+  const tabs = pageCursor.int(1, 3);
+  pageCursor.lit(' title=');
+  const title = pageCursor.str();
+  pageCursor.end();
+  const doc: ObservationDoc = { page: { host, path, stage, tab, tabs, title }, blocking: [], content: { unavailable: 'loading' }, signals: {} };
+
+  if (peekLine()?.startsWith('[view] ') === true) {
+    const cursor = new LineCursor(nextLine());
+    cursor.lit('[view] screen=');
+    const screen = cursor.int(1);
+    cursor.lit(' screens=');
+    const screens = cursor.int(1);
+    cursor.lit(' size=');
+    const width = cursor.int(1);
+    cursor.lit('x');
+    const height = cursor.int(1);
+    cursor.lit(' scrolled=');
+    const scrolled = cursor.pct();
+    cursor.end();
+    doc.view = { screen, screens, width, height, scrolled };
+  }
+
+  if (peekLine()?.startsWith('[dialog] ') === true) {
+    const cursor = new LineCursor(nextLine());
+    cursor.lit('[dialog] kind=');
+    const kind = cursor.word(DIALOG_KINDS);
+    cursor.lit(' text=');
+    const dialogText = cursor.str();
+    let defaultText: string | undefined;
+    if (cursor.peek(' default=')) {
+      cursor.lit(' default=');
+      defaultText = cursor.str();
+    }
+    cursor.end();
+    doc.dialog = defaultText === undefined ? { kind, text: dialogText } : { kind, text: dialogText, default: defaultText };
+  }
+
+  while (peekLine()?.startsWith('[blocking] ') === true) {
+    const cursor = new LineCursor(nextLine());
+    cursor.lit('[blocking] kind=');
+    const kind = cursor.word(LAYER_KINDS);
+    cursor.lit(' label=');
+    const label = cursor.str();
+    cursor.lit(' covers=');
+    const covers = cursor.pct();
+    cursor.end();
+    doc.blocking.push({ kind, label, covers, items: readItems() });
+  }
+
+  const contentCursor = new LineCursor(nextLine());
+  contentCursor.lit('[content] ');
+  if (contentCursor.peek('unavailable reason=')) {
+    contentCursor.lit('unavailable reason=');
+    doc.content = { unavailable: contentCursor.word(UNAVAILABLE_REASONS) };
+    contentCursor.end();
+  } else {
+    contentCursor.lit('items=');
+    const count = contentCursor.int();
+    let truncated: number | undefined;
+    if (contentCursor.peek(' truncated=')) {
+      contentCursor.lit(' truncated=');
+      truncated = contentCursor.int(1);
+    }
+    contentCursor.end();
+    const items = readItems();
+    doc.content = truncated === undefined ? { count, items } : { count, truncated, items };
+  }
+
+  if (peekLine()?.startsWith('[offscreen] ') === true) {
+    const cursor = new LineCursor(nextLine());
+    cursor.lit('[offscreen] above=');
+    const above = cursor.int();
+    cursor.lit(' below=');
+    const below = cursor.int();
+    if (cursor.peek(' landmarks_below=')) {
+      cursor.lit(' landmarks_below=');
+      doc.offscreen = { above, below, landmarks_below: cursor.strArray() };
+    } else {
+      doc.offscreen = { above, below };
+    }
+    cursor.end();
+  }
+
+  if (peekLine() === '[frames]') {
+    nextLine();
+    const frames: NonNullable<ObservationDoc['frames']> = [];
+    while (peekLine()?.startsWith('  ') === true) {
+      const cursor = new LineCursor(nextLine());
+      cursor.lit('  frame origin=');
+      const origin = cursor.str();
+      cursor.lit(' class=');
+      const frameClass = cursor.word(FRAME_CLASSES);
+      cursor.lit(' covers=');
+      const covers = cursor.pct();
+      cursor.end();
+      frames.push({ origin, class: frameClass, covers });
+    }
+    doc.frames = frames;
+  }
+
+  if (peekLine()?.startsWith('[extract] ') === true) {
+    const cursor = new LineCursor(nextLine());
+    cursor.lit('[extract] index=');
+    const index = cursor.int(0, 3);
+    cursor.lit(' chars=');
+    const chars = cursor.int();
+    cursor.end();
+    const texts: string[] = [];
+    while (peekLine()?.startsWith('  ') === true) {
+      const lineCursor = new LineCursor(nextLine());
+      lineCursor.lit('  text ');
+      texts.push(lineCursor.str());
+      lineCursor.end();
+    }
+    doc.extract = { index, chars, texts };
+  }
+
+  doc.signals = readSignals(nextLine());
+  if (nextLine() !== OBSERVATION_CLOSE) grammarFail();
+
+  if (at < lines.length) {
+    const cursor = new LineCursor(nextLine());
+    cursor.lit('[last] ');
+    let last: ObservationLast;
+    if (cursor.peek('actions=')) {
+      cursor.lit('actions=');
+      const actions = cursor.int(0, 4);
+      cursor.lit(' took_ms=');
+      const tookMs = cursor.int();
+      let takeoverMs: number | undefined;
+      if (cursor.peek(' takeover_ms=')) {
+        cursor.lit(' takeover_ms=');
+        takeoverMs = cursor.int();
+      }
+      last = takeoverMs === undefined
+        ? { kind: 'actions', actions, took_ms: tookMs, results: [] }
+        : { kind: 'actions', actions, took_ms: tookMs, takeover_ms: takeoverMs, results: [] };
+    } else if (cursor.peek('rejected=')) {
+      cursor.lit('rejected=');
+      last = { kind: 'rejected', reason: cursor.word(StepRejectReason.options), results: [] };
+    } else {
+      cursor.lit('server=');
+      const cause = cursor.word(ServerCause.options);
+      cursor.lit(' actions=');
+      last = { kind: 'server', cause, actions: cursor.int(0, 4), results: [] };
+    }
+    cursor.end();
+    while (peekLine()?.startsWith('  ') === true && peekLine()?.startsWith('  note ') !== true) last.results.push(readResultLine(nextLine()));
+    if (peekLine()?.startsWith('  note ') === true) {
+      const noteCursor = new LineCursor(nextLine());
+      noteCursor.lit('  note ');
+      last.note = noteCursor.str();
+      noteCursor.end();
+    }
+    doc.last = last;
+  }
+  if (at !== lines.length) grammarFail();
+  return doc;
+}
+
+const GRAMMAR_ERROR: ContractError = { code: 'invalid_format', path: '/observation', rule: 'I06' };
+
+/** Parses a v1 observation (spec 11.1). A grammar failure is `{invalid_format, /observation, I06}`. */
+export function parseObservation(text: string): ContractResult<ObservationDoc> {
+  try {
+    return { ok: true, value: readObservation(text) };
+  } catch (error) {
+    if (error instanceof ObservationGrammarError) return { ok: false, errors: [GRAMMAR_ERROR] };
+    throw error;
+  }
+}
+
+function quote(value: string): string {
+  return JSON.stringify(value);
+}
+
+function renderItems(lines: string[], items: readonly ObservationItem[]): void {
+  for (const item of items) {
+    if (item.kind === 'element') {
+      const parts = [`  ${item.fresh ? '*' : ''}${item.ref} ${item.role} ${quote(item.name)}`];
+      for (const flag of FLAG_ATTRIBUTES) if (item.attrs[flag] === true) parts.push(flag);
+      if (item.attrs.value !== undefined) parts.push(`value=${quote(item.attrs.value)}`);
+      if (item.attrs.field !== undefined) parts.push(`field=${item.attrs.field}`);
+      if (item.attrs.pos !== undefined) parts.push(`pos=${item.attrs.pos}`);
+      if (item.attrs.options !== undefined) parts.push(`options=${item.attrs.options}`);
+      lines.push(parts.join(' '));
+      for (const option of item.options) lines.push(`    option ${quote(option.text)}${option.selected ? ' selected' : ''}`);
+    } else if (item.kind === 'heading') {
+      lines.push(`  heading ${item.level} ${quote(item.text)}`);
+    } else if (item.kind === 'list') {
+      lines.push(`  list ${quote(item.text)} items=${item.items} loaded=${item.loaded}`);
+    } else {
+      lines.push(`  ${item.kind} ${quote(item.text)}`);
+    }
+  }
+}
+
+function renderResultLine(result: ObservationResultLine): string {
+  let line = `  ${result.index} ${result.type}`;
+  if (result.ref !== undefined) line += ` ref=${result.ref}`;
+  else if (result.target !== undefined) line += ` target=${quote(result.target)}`;
+  line += ` ${result.status}`;
+  if (result.reason !== undefined) line += ` reason=${result.reason}`;
+  if (result.ref_hint !== undefined) line += ` ref_hint=${result.ref_hint}`;
+  return line;
+}
+
+function renderLast(last: ObservationLast): string[] {
+  let header: string;
+  if (last.kind === 'actions') header = `[last] actions=${last.actions} took_ms=${last.took_ms}${last.takeover_ms === undefined ? '' : ` takeover_ms=${last.takeover_ms}`}`;
+  else if (last.kind === 'rejected') header = `[last] rejected=${last.reason}`;
+  else header = `[last] server=${last.cause} actions=${last.actions}`;
+  const lines = [header, ...last.results.map(renderResultLine)];
+  if (last.note !== undefined) lines.push(`  note ${quote(last.note)}`);
+  return lines;
+}
+
+/** Renders the canonical text of a parsed observation. Strings must already be sanitized. */
+export function renderObservation(doc: ObservationDoc): string {
+  const lines = [OBSERVATION_OPEN];
+  const page = doc.page;
+  lines.push(`[page] host=${quote(page.host)} path=${quote(page.path)} stage=${page.stage} tab=${page.tab} tabs=${page.tabs} title=${quote(page.title)}`);
+  if (doc.view !== undefined) {
+    const view = doc.view;
+    lines.push(`[view] screen=${view.screen} screens=${view.screens} size=${view.width}x${view.height} scrolled=${view.scrolled}%`);
+  }
+  if (doc.dialog !== undefined) {
+    const dialog = doc.dialog;
+    lines.push(`[dialog] kind=${dialog.kind} text=${quote(dialog.text)}${dialog.default === undefined ? '' : ` default=${quote(dialog.default)}`}`);
+  }
+  for (const layer of doc.blocking) {
+    lines.push(`[blocking] kind=${layer.kind} label=${quote(layer.label)} covers=${layer.covers}%`);
+    renderItems(lines, layer.items);
+  }
+  if ('unavailable' in doc.content) {
+    lines.push(`[content] unavailable reason=${doc.content.unavailable}`);
+  } else {
+    lines.push(`[content] items=${doc.content.count}${doc.content.truncated === undefined ? '' : ` truncated=${doc.content.truncated}`}`);
+    renderItems(lines, doc.content.items);
+  }
+  if (doc.offscreen !== undefined) {
+    const offscreen = doc.offscreen;
+    const landmarks = offscreen.landmarks_below === undefined ? '' : ` landmarks_below=[${offscreen.landmarks_below.map(quote).join(',')}]`;
+    lines.push(`[offscreen] above=${offscreen.above} below=${offscreen.below}${landmarks}`);
+  }
+  if (doc.frames !== undefined) {
+    lines.push('[frames]');
+    for (const frame of doc.frames) lines.push(`  frame origin=${quote(frame.origin)} class=${frame.class} covers=${frame.covers}%`);
+  }
+  if (doc.extract !== undefined) {
+    lines.push(`[extract] index=${doc.extract.index} chars=${doc.extract.chars}`);
+    for (const extracted of doc.extract.texts) lines.push(`  text ${quote(extracted)}`);
+  }
+  const signalParts = ['[signals]'];
+  for (const key of SIGNAL_KEYS) {
+    const value = doc.signals[key];
+    if (value !== undefined) signalParts.push(`${key}=${String(value)}`);
+  }
+  lines.push(signalParts.join(' '));
+  lines.push(OBSERVATION_CLOSE);
+  if (doc.last !== undefined) lines.push(...renderLast(doc.last));
+  return lines.join('\n');
+}
+
+function toResultLine(result: Pick<ActionResult, 'index' | 'type' | 'ref' | 'target_id' | 'status' | 'reason' | 'ref_hint'>): ObservationResultLine {
+  const line: ObservationResultLine = { index: result.index, type: result.type, status: result.status };
+  if (result.ref !== undefined) line.ref = result.ref;
+  else if (result.target_id !== undefined) line.target = result.target_id;
+  if (result.reason !== undefined) line.reason = result.reason;
+  if (result.ref_hint !== undefined) line.ref_hint = result.ref_hint;
+  return line;
+}
+
+/** The model text of a server-only outcome: a `[last]` section with no page. */
+export function renderServerLastSection(result: ServerToolResult): string {
+  const results = (result.results ?? []).map(toResultLine);
+  return renderLast({ kind: 'server', cause: result.cause, actions: results.length, results, note: result.note }).join('\n');
+}
+
+const NONCE = /^[0-9a-f]{16}$/;
+
+/** Replaces the two envelope lines once, for model context (spec 11.3). Keep the wire text for dedup. */
+export function wrapObservationForModel(observation: string, nonce: string): string {
+  if (!NONCE.test(nonce)) throw new Error('the nonce must be 16 lowercase hex characters');
+  if (observation === '') return observation;
+  const lines = observation.split('\n');
+  const close = lines.indexOf(OBSERVATION_CLOSE);
+  if (lines[0] !== OBSERVATION_OPEN || close < 0) throw new Error('the observation has no page envelope');
+  lines[0] = `<page-data nonce="${nonce}">`;
+  lines[close] = '</page-data>';
+  return lines.join('\n');
+}
+
+/** Golden comparison: only the scrolled and covers percentages become wildcards (spec 13.1). */
+export function normalizeObservationForCompare(observation: string): string {
+  return observation.replace(/( (?:scrolled|covers)=)[0-9]+%$/gm, '$1*%');
+}
+
+const LABEL_UNITS = 120;
+const STATIC_TEXT_UNITS = 300;
+const DIALOG_TEXT_UNITS = 500;
+const EXTRACT_TOTAL_UNITS = 4000;
+const LANDMARK_UNITS = 40;
+
+/** Every decoded page string with its cap. */
+function pageStrings(doc: ObservationDoc): Array<[string, number]> {
+  const strings: Array<[string, number]> = [[doc.page.title, LABEL_UNITS]];
+  if (doc.dialog !== undefined) {
+    strings.push([doc.dialog.text, DIALOG_TEXT_UNITS]);
+    if (doc.dialog.default !== undefined) strings.push([doc.dialog.default, DIALOG_TEXT_UNITS]);
+  }
+  const addItems = (items: readonly ObservationItem[]) => {
+    for (const item of items) {
+      if (item.kind === 'element') {
+        strings.push([item.name, LABEL_UNITS]);
+        if (item.attrs.value !== undefined) strings.push([item.attrs.value, STATIC_TEXT_UNITS]);
+        for (const option of item.options) strings.push([option.text, LABEL_UNITS]);
+      } else {
+        strings.push([item.text, STATIC_TEXT_UNITS]);
+      }
+    }
+  };
+  for (const layer of doc.blocking) {
+    strings.push([layer.label, LABEL_UNITS]);
+    addItems(layer.items);
+  }
+  if ('items' in doc.content) addItems(doc.content.items);
+  for (const landmark of doc.offscreen?.landmarks_below ?? []) strings.push([landmark, LANDMARK_UNITS]);
+  for (const frame of doc.frames ?? []) strings.push([frame.origin, LABEL_UNITS]);
+  for (const extracted of doc.extract?.texts ?? []) strings.push([extracted, EXTRACT_TOTAL_UNITS]);
+  if (doc.last?.note !== undefined) strings.push([doc.last.note, DIALOG_TEXT_UNITS]);
+  return strings;
+}
+
+function allItems(doc: ObservationDoc): ObservationItem[] {
+  return [...doc.blocking.flatMap((layer) => layer.items), ...('items' in doc.content ? doc.content.items : [])];
+}
+
+function sameResultLine(line: ObservationResultLine | undefined, result: ActionResult): boolean {
+  return line !== undefined && canonicalJson(line as unknown as JsonValue) === canonicalJson(toResultLine(result) as unknown as JsonValue);
+}
+
 /** I06 and I07 for one snapshot. `step` is the step result when the snapshot is one. */
-function checkObservation(_snapshot: PageSnapshotShape, _step: StepResultShape | null, _report: Report): void {
-  // The observation grammar arrives with spec 11 support.
+function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | null, report: Report): void {
+  const meta = snapshot.observation_meta;
+  if (step !== null && utf8ByteLength(JSON.stringify(step)) > MAX_DEVICE_RESULT_BYTES) report('out_of_bounds', [], 'I07');
+  if (snapshot.withheld === 'user_control' || snapshot.observation === '') {
+    if (snapshot.withheld !== 'user_control' || snapshot.observation !== '') report('invalid_format', ['observation'], 'I07');
+    if (Object.keys(snapshot.signals).length > 0) report('context_mismatch', ['signals'], 'I07');
+    if (meta.truncated || meta.omitted_items !== 0 || meta.fallback !== undefined) report('context_mismatch', ['observation_meta'], 'I07');
+    return;
+  }
+  const parsed = parseObservation(snapshot.observation);
+  if (!parsed.ok) {
+    report('invalid_format', ['observation'], 'I06');
+    return;
+  }
+  const doc = parsed.value;
+  const mismatch = (segments: PathSegment[]) => report('context_mismatch', segments, 'I06');
+
+  // I07: strings, secrets, counts and truncation.
+  for (const [value, cap] of pageStrings(doc)) {
+    if (!isWellFormedUnicode(value)) report('invalid_unicode', ['observation'], 'I07');
+    if (value.includes('<') || value.split(SECRET_MARKER).join('').includes('{')) report('invalid_format', ['observation'], 'I07');
+    if (value.length > cap) report('out_of_bounds', ['observation'], 'I07');
+  }
+  for (const item of allItems(doc)) {
+    if (item.kind !== 'element') continue;
+    const field = item.attrs.field;
+    const value = item.attrs.value;
+    if (field !== undefined && SECRET_FIELD_CLASSES.includes(field) && value !== undefined && value !== '' && value !== SECRET_MARKER) {
+      report('invalid_format', ['observation'], 'I07');
+    }
+    if (item.options.length > 20) report('out_of_bounds', ['observation'], 'I07');
+  }
+  if (doc.blocking.length > 8 || doc.blocking.some((layer) => layer.items.length > 30)) report('out_of_bounds', ['observation'], 'I07');
+  if ((doc.frames?.length ?? 0) > 10 || (doc.offscreen?.landmarks_below?.length ?? 0) > 5) report('out_of_bounds', ['observation'], 'I07');
+  if (doc.extract !== undefined) {
+    const total = doc.extract.texts.reduce((sum, value) => sum + value.length, 0);
+    if (total > EXTRACT_TOTAL_UNITS) report('out_of_bounds', ['observation'], 'I07');
+    if (total !== doc.extract.chars) mismatch(['observation']);
+  }
+  const truncated = 'items' in doc.content ? (doc.content.truncated ?? 0) : 0;
+  if (truncated > 0 && (!meta.truncated || meta.omitted_items < truncated)) report('context_mismatch', ['observation_meta'], 'I07');
+  if (!meta.truncated && meta.omitted_items !== 0) report('context_mismatch', ['observation_meta'], 'I07');
+  if (meta.fallback === 'budget' && !meta.truncated) report('context_mismatch', ['observation_meta'], 'I07');
+
+  // I06: the page line, the signals, the dialog and the fallback.
+  if (`https://${doc.page.host}${doc.page.path}` !== snapshot.url) mismatch(['url']);
+  if (doc.page.stage !== snapshot.stage) mismatch(['stage']);
+  if (doc.page.tab !== snapshot.tab.index || doc.page.tabs !== snapshot.tab.count) mismatch(['tab']);
+  if (snapshot.url === UNAVAILABLE_URL && snapshot.stage !== 'unknown') mismatch(['stage']);
+  if (doc.view !== undefined && doc.view.screen > doc.view.screens) mismatch(['observation']);
+  if (canonicalJson(doc.signals as JsonValue) !== canonicalJson(snapshot.signals as JsonValue)) mismatch(['signals']);
+  if ((doc.dialog !== undefined) !== (snapshot.signals.dialog_open === true)) mismatch(['signals']);
+  const unavailable = 'unavailable' in doc.content ? doc.content.unavailable : undefined;
+  if ((doc.dialog !== undefined) !== (unavailable === 'dialog_open')) mismatch(['observation']);
+  const fallback = unavailable === 'dialog_open' ? undefined : unavailable;
+  if (fallback !== meta.fallback) mismatch(['observation_meta']);
+  if ('items' in doc.content && doc.content.count !== doc.content.items.length) mismatch(['observation']);
+
+  // I06: the [last] section and the extract block against the step.
+  if (step === null) {
+    if (doc.last !== undefined || doc.extract !== undefined) mismatch(['observation']);
+    return;
+  }
+  const last = doc.last;
+  if (last === undefined || last.kind === 'server') {
+    mismatch(['observation']);
+    return;
+  }
+  if (last.kind === 'rejected') {
+    if (step.rejected?.reason !== last.reason || last.results.length > 0) mismatch(['rejected']);
+  } else {
+    if (step.rejected !== undefined || last.actions !== step.results.length || last.results.length !== step.results.length) mismatch(['results']);
+    step.results.forEach((result, i) => {
+      if (!sameResultLine(last.results[i], result)) mismatch(['results', i]);
+    });
+    if (last.takeover_ms !== step.takeover_ms) mismatch(['takeover_ms']);
+  }
+  const okExtract = step.results.find((result) => result.type === 'extract' && result.status === 'ok');
+  if ((okExtract === undefined) !== (doc.extract === undefined) || (okExtract !== undefined && doc.extract?.index !== okExtract.index)) {
+    mismatch(['observation']);
+  }
+}
+
+/** The fields of a step result that the observation check reads. */
+interface StepCheckFacts {
+  results: readonly ActionResult[];
+  rejected?: { reason: StepRejectReason } | undefined;
+  takeover_ms?: number | undefined;
+}
+
+/**
+ * I06 `snapshot_agrees` and I07 `snapshot_visibility_budget`. Pass the step result as `step`
+ * when the snapshot belongs to one: then its `[last]` section must match the results.
+ */
+export function validateObservationConsistency(snapshot: PageSnapshot, step?: StepCheckFacts): ContractError[] {
+  const errors: ContractError[] = [];
+  checkObservation(snapshot, step ?? null, (code, segments, rule) => errors.push({ code, path: jsonPointer(segments), rule: rule ?? 'I06' }));
+  return sortErrors(errors);
 }
 
 // ============================================================================
