@@ -7,6 +7,7 @@ import {
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
+import { logEvent } from '../llm/log';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool } from '../llm/tool_specs';
 import { forkChatId, isTempUser } from '../sharing';
 import { titleFromContentBlocks } from '../wire/chat-title';
@@ -145,12 +146,13 @@ export class ChatDO extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  async webSocketClose(_ws: WebSocket, code: number, reason: string, wasClean: boolean): Promise<void> {
-    console.log('ws_close', { code, reason, wasClean });
+  async webSocketClose(_ws: WebSocket, code: number, _reason: string, wasClean: boolean): Promise<void> {
+    // The close reason is client text. It never reaches a log (node 07 spec 13).
+    logEvent('ws_close', { code, outcome: wasClean ? 'clean' : 'unclean' });
   }
 
-  async webSocketError(_ws: WebSocket, err: unknown): Promise<void> {
-    console.error('ws_error', { err: err instanceof Error ? err.message : String(err) });
+  async webSocketError(_ws: WebSocket, _err: unknown): Promise<void> {
+    logEvent('ws_error', {});
   }
 
   async getHistory(viewer_user_id: string): Promise<GetHistoryResult> {

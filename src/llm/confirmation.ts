@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import { chatMeta } from '../database/schemas/chat';
 import type { ContentBlock } from './translator';
+import { logEvent } from './log';
 
 const AFFIRM_TOKENS = new Set([
   'yes',
@@ -111,11 +112,5 @@ export async function maybePromotePending(
     .where(eq(chatMeta.id, 1))
     .run();
 
-  console.log(JSON.stringify({
-    event: 'pending_promoted',
-    chat_id,
-    user_id,
-    intent,
-    keys: Object.keys(pending),
-  }));
+  logEvent('pending_promoted', { chat_id, user_id, outcome: intent, count: Object.keys(pending).length });
 }

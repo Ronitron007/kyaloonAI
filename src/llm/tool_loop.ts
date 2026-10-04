@@ -16,6 +16,7 @@ import type { AgentActivityBlock } from '../wire/frames';
 import { buildAgentActivityBlock } from './agent_activity';
 import { maybePromotePending, type TriggerRow } from './confirmation';
 import { classifyLLMError } from './errors';
+import { logEvent, registryToolName } from './log';
 import {
     dispatchServerTool,
     redactPersistedToolInputs,
@@ -114,17 +115,7 @@ export async function runTurn(
         sink.emit({ type: 'error', code, message, turn_id: triggerTurnId });
         sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: store.maxReplayableSeq() });
 
-        console.log(
-            JSON.stringify({
-                event: 'turn_failed',
-                chat_id,
-                user_id,
-                turn_id: triggerTurnId,
-                error_code: code,
-                error: message,
-                stack: err instanceof Error ? err.stack : undefined,
-            }),
-        );
+        logEvent('turn_failed', { chat_id, user_id, turn_id: triggerTurnId, code });
         return { status: 'failed', error_code: code };
     }
 }
@@ -243,17 +234,7 @@ async function runIterationLoop(
             },
         )) as unknown as ReadableStream<Uint8Array>;
 
-        console.log(
-            JSON.stringify({
-                event: 'llm_call',
-                chat_id,
-                user_id,
-                turn_id: triggerTurnId,
-                iteration,
-                model: KIMI_MODEL,
-                ai_gateway_log_id: env.AI.aiGatewayLogId,
-            }),
-        );
+        logEvent('llm_call', { chat_id, user_id, turn_id: triggerTurnId, iteration, model: KIMI_MODEL, ai_gateway_log_id: env.AI.aiGatewayLogId });
 
         const blocks = await consumeStream(stream, sink, { iterSeq });
 
@@ -350,16 +331,7 @@ async function runIterationLoop(
                 message: 'agent did not produce a user-visible response in 5 iterations',
                 turn_id: triggerTurnId,
             });
-            console.log(
-                JSON.stringify({
-                    event: 'tool_loop_exhausted',
-                    chat_id,
-                    user_id,
-                    turn_id: triggerTurnId,
-                    total_iterations: ITERATION_CAP,
-                    last_iter_internal_tools: internalUses.map((block) => block.name),
-                }),
-            );
+            logEvent('tool_loop_exhausted', { chat_id, user_id, turn_id: triggerTurnId, iteration: ITERATION_CAP, count: internalUses.length });
             return { status: 'failed', error_code: 'iteration_cap_reached' };
         }
     }
@@ -392,17 +364,15 @@ export async function dispatchInternalTool(
 ): Promise<ToolDispatchResult> {
     const start = Date.now();
     let emittedRunningActivity = false;
+    // Node 07 spec 13: ids, the registry name, the outcome and the time. Never an input key or value.
     const logBase = {
-        event: 'tool_dispatch',
         chat_id: ctx.chat_id,
         user_id: ctx.user_id,
         turn_id: ctx.turn_id,
         iteration: ctx.iteration,
-        tool: block.name,
+        tool: registryToolName(block.name),
         tool_use_id: block.id,
         executor: executorName(block.name, ctx),
-        // Keys only. Values can hold a location or health details (spec §12).
-        input_keys: isRecord(block.input) ? Object.keys(block.input) : [],
     };
 
     try {
@@ -429,14 +399,7 @@ export async function dispatchInternalTool(
         }
 
         ctx.recordActivity?.(buildAgentActivityBlock(block, 'complete'));
-        console.log(
-            JSON.stringify({
-                ...logBase,
-                outcome: 'ok',
-                ...(httpStatus !== undefined ? { http_status: httpStatus } : {}),
-                latency_ms: Date.now() - start,
-            }),
-        );
+        logEvent('tool_dispatch', { ...logBase, outcome: 'ok', http_status: httpStatus ?? null, latency_ms: Date.now() - start });
 
         return { ok: true, tool_use_id: block.id, result };
     } catch (err) {
@@ -445,15 +408,13 @@ export async function dispatchInternalTool(
             ctx.recordActivity?.(buildAgentActivityBlock(block, 'error'));
         }
         const toolError = err instanceof ToolCallError ? err : undefined;
-        console.log(
-            JSON.stringify({
-                ...logBase,
-                outcome: toolError?.outcome ?? 'internal_error',
-                ...(toolError?.httpStatus !== undefined ? { http_status: toolError.httpStatus } : {}),
-                latency_ms: Date.now() - start,
-                error: message,
-            }),
-        );
+        logEvent('tool_dispatch', {
+            ...logBase,
+            outcome: toolError?.outcome ?? 'internal_error',
+            code: toolError?.outcome ?? 'internal_error',
+            http_status: toolError?.httpStatus ?? null,
+            latency_ms: Date.now() - start,
+        });
 
         // A data tool shows the model friendly text, never a driver or HTTP detail.
         return { ok: false, tool_use_id: block.id, error: toolError?.modelText ?? message };

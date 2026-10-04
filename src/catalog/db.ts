@@ -6,6 +6,7 @@
 
 import pg from 'pg';
 import { CATALOG_TEXT_PARSERS } from './pg_types';
+import { logEvent } from '../llm/log';
 
 export interface SqlQuery {
   text: string;
@@ -77,7 +78,7 @@ export function createCatalogDb(connectionString: string, makeClient: PgClientFa
       // becomes an unhandled rejection. A failed query still rejects its promise.
       next.on('error', (err) => {
         if (closing) return;
-        console.log(JSON.stringify({ event: 'catalog_db_client_error', error: err.message }));
+        logEvent('catalog_db_client_error', { code: err.name });
       });
       client = next;
       await next.connect();
