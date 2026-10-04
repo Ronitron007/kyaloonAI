@@ -79,3 +79,22 @@ describe('parseDirectClientFrame', () => {
     expect(closeOf(raw)).toBe(1008);
   });
 });
+
+describe('negotiated frames (node 06 section 9.1)', () => {
+  const hello = { protocol: 1, contracts: { name: 'agent-contracts', major: 1, hash: 'sha256:' + 'a'.repeat(64) }, executor_id: '0f8fad5b-d9cb-469f-a165-70867728950e' };
+
+  it('refuses resume.agent while the gate is off', () => {
+    expect(parseDirectClientFrame(JSON.stringify({ type: 'resume', last_seq: 0, agent: hello }))).toMatchObject({ ok: false, close: 1008 });
+  });
+
+  it('reads resume.agent when the gate is on', () => {
+    expect(parseDirectClientFrame(JSON.stringify({ type: 'resume', last_seq: 0, agent: hello }), { gate: true, ready: false }))
+      .toEqual({ ok: true, frame: { type: 'resume', last_seq: 0, agent: hello } });
+  });
+
+  it('reads a heartbeat only on a ready socket', () => {
+    const frame = JSON.stringify({ type: 'heartbeat', task_id: 'task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F' });
+    expect(parseDirectClientFrame(frame, { gate: true, ready: false })).toMatchObject({ ok: false });
+    expect(parseDirectClientFrame(frame, { gate: true, ready: true })).toEqual({ ok: true, frame: { type: 'heartbeat', task_id: 'task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F' } });
+  });
+});

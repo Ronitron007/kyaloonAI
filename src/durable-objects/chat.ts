@@ -82,6 +82,11 @@ export class ChatDO extends DurableObject<Env> {
   /** Nodes 10 and 14 plug in here. Tests set a fake inside runInDurableObject. */
   protected hooks: BuyingHooks = NO_BUYING;
 
+  /** Node 06 section 9.1: the buying advertisement. Tests turn it on for one instance. */
+  protected agentGate(): boolean {
+    return String(this.env.BUYING_AGENT_ENABLED) === 'true';
+  }
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
@@ -94,7 +99,7 @@ export class ChatDO extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     // Spec 1 section 5: the Worker sends verified direct upgrades to this internal path.
     if (new URL(request.url).pathname === DIRECT_INTERNAL_PATH) {
-      const response = acceptDirectSocket(this.ctx, request);
+      const response = acceptDirectSocket(this.ctx, request, this.agentGate());
       if (response.status === 101) await scheduleNextAlarm(this.ctx, this.hooks);
       return response;
     }
@@ -303,7 +308,7 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
     if (att.mode === 'direct') {
-      await onDirectMessage(this.ctx, this.env, ws, att, raw, this.hooks);
+      await onDirectMessage(this.ctx, this.env, ws, att, raw, this.hooks, this.agentGate());
       return;
     }
     const result = parseClientFrame(raw);

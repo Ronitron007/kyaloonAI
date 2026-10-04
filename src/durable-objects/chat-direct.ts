@@ -26,6 +26,7 @@ import { directErrorResponse } from '../direct/http';
 import { isDirectChatId } from '../direct/request';
 import { directTurnStatus, replayFrames, stableResumeSeq } from '../direct/resume';
 import { admitToolResult } from '../direct/results';
+import { agentContract, bindingFor, heartbeat, redispatchPending } from '../direct/agent';
 import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { scheduleNextAlarm } from '../direct/scheduler';
@@ -113,7 +114,7 @@ function openDirectSockets(ctx: DurableObjectState, userId: string, now: number)
   return open;
 }
 
-export function acceptDirectSocket(ctx: DurableObjectState, request: Request): Response {
+export function acceptDirectSocket(ctx: DurableObjectState, request: Request, gate = false): Response {
   const chatId = new URL(request.url).searchParams.get('chat_id') ?? '';
   const principal = readPrincipal(request.headers.get(DIRECT_PRINCIPAL_HEADER));
   if (!isDirectChatId(chatId) || principal === null) {
@@ -137,7 +138,9 @@ export function acceptDirectSocket(ctx: DurableObjectState, request: Request): R
   ctx.acceptWebSocket(server);
   const att = newDirectAttachment(principal, chatId, crypto.randomUUID(), now);
   server.serializeAttachment(att);
-  sendTo(server, att, sessionReadyFrame(att), 'control', owner, now);
+  // Node 06 section 9.1: the advertisement goes out only behind the gate.
+  const ready = gate ? { ...sessionReadyFrame(att), agent: { protocol: 1, contracts: agentContract() } } : sessionReadyFrame(att);
+  sendTo(server, att, ready, 'control', owner, now);
   const announce = readAnnounce(request.headers.get(DIRECT_ANNOUNCE_HEADER));
   if (announce !== null) {
     sendTo(server, att, { type: 'chat_meta', chat_id: chatId, version: store.maxReplayableSeq(), title: announce.title }, 'control', owner, now);
@@ -153,6 +156,7 @@ export async function onDirectMessage(
   stored: DirectAttachment,
   raw: string | ArrayBuffer,
   hooks: BuyingHooks = NO_BUYING,
+  gate = false,
 ): Promise<void> {
   const now = Date.now();
   // Spec 1 section 7: check the token expiry before the frame is parsed.
@@ -170,7 +174,7 @@ export async function onDirectMessage(
     safeClose(ws, CLOSE_TOO_MUCH, 'too_many_frames');
     return;
   }
-  const parsed = parseDirectClientFrame(raw);
+  const parsed = parseDirectClientFrame(raw, { gate, ready: att.agent?.ready === true });
   if (!parsed.ok) {
     if (parsed.close === CLOSE_INVALID_FRAME) sendTo(ws, att, directError('invalid_frame', parsed.message), 'control', undefined, now);
     safeClose(ws, parsed.close, parsed.close === CLOSE_TOO_MUCH ? 'frame_too_large' : 'invalid_frame');
@@ -178,7 +182,14 @@ export async function onDirectMessage(
   }
   const frame = parsed.frame;
   if (frame.type === 'resume') {
-    handleDirectResume(ctx, ws, att, frame);
+    handleDirectResume(ctx, ws, att, frame, gate, hooks);
+    return;
+  }
+  if (frame.type === 'heartbeat') {
+    // The parser takes a heartbeat only on a ready socket, so the resume barrier is behind it.
+    const result = heartbeat(ctx, att, frame.task_id, hooks, Date.now());
+    if (result.error !== null) sendTo(ws, att, { type: 'error', code: result.error.code, message: result.error.message }, 'control', undefined, Date.now());
+    if (result.renewed) await scheduleNextAlarm(ctx, hooks);
     return;
   }
   if (att.resume_pending) {
@@ -197,7 +208,7 @@ export async function onDirectMessage(
  * Spec 1 section 8. One synchronous segment from the snapshot to the barrier, with no await,
  * so no live frame can pass the replay.
  */
-function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectAttachment, frame: ResumeFrame): void {
+function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectAttachment, frame: ResumeFrame, gate: boolean, hooks: BuyingHooks): void {
   const store = new ChatStore(ctx.storage);
   const now = Date.now();
   const owner = store.getMeta()?.owner_user_id;
@@ -220,8 +231,15 @@ function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectA
   sendTo(ws, att, { type: 'resume_begin', after_seq: afterSeq }, 'control', owner, now);
   for (const replayed of replay.frames) sendTo(ws, att, replayed, 'replay', owner, now);
   const turn = frame.turn_id === undefined ? null : { turn_id: frame.turn_id, status: directTurnStatus(store, new CallLedger(ctx.storage), frame.turn_id) };
-  sendTo(ws, att, { type: 'resume_complete', replayed_through: replay.replayedThrough, resume_seq: resumeSeq, turn }, 'control', owner, now);
-  ws.serializeAttachment({ ...att, resume_pending: false });
+  // Node 06 section 9.1: a hello gets the agreement. A resume with no hello keeps the v1 frame.
+  const negotiated = frame.agent === undefined ? null : bindingFor(gate, frame.agent);
+  const done = { type: 'resume_complete' as const, replayed_through: replay.replayedThrough, resume_seq: resumeSeq, turn };
+  if (negotiated?.agreement) sendTo(ws, att, { ...done, agent: negotiated.agreement, task: null }, 'control', owner, now);
+  else sendTo(ws, att, done, 'control', owner, now);
+  const saved: DirectAttachment = { ...att, resume_pending: false, ...(negotiated?.binding ? { agent: negotiated.binding } : {}) };
+  ws.serializeAttachment(saved);
+  // Spec 10: after the barrier, an open device call goes again to its own executor.
+  const redispatched = redispatchPending(ctx, saved, hooks, now);
   console.log(JSON.stringify({
     event: 'direct_ws_resume',
     chat_id: att.chat_id,
@@ -230,6 +248,8 @@ function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectA
     resume_seq: resumeSeq,
     frames: replay.frames.length,
     turn_status: turn?.status ?? null,
+    agent: negotiated?.agreement?.status ?? null,
+    redispatched,
   }));
 }
 

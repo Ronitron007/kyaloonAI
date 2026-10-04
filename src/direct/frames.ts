@@ -1,6 +1,16 @@
 // Spec 1 sections 6, 8 and 10: the direct socket protocol, version 1.
 import type { ServerFrame } from '../wire/frames';
-import type { AgentResumeComplete, AgentTurnEndFrame, BuyingErrorFrame, DeviceDelivery, ToolResultAck } from '../agent-contracts';
+import {
+  parseContract,
+  type AgentAdvertisement,
+  type AgentHello,
+  type AgentResumeComplete,
+  type AgentTurnEndFrame,
+  type BuyingErrorFrame,
+  type CancelStepFrame,
+  type DeviceDelivery,
+  type ToolResultAck,
+} from '../agent-contracts';
 import type { DirectAttachment } from './attachment';
 import { isUuid } from './request';
 
@@ -40,9 +50,19 @@ export interface DirectMentionsBlock {
 export type DirectUserBlock = DirectTextBlock | DirectMentionsBlock;
 
 export type DirectClientFrame =
-  | { type: 'resume'; last_seq: number; turn_id?: string }
+  | { type: 'resume'; last_seq: number; turn_id?: string; agent?: AgentHello }
   | { type: 'user_msg'; turn_id: string; content: DirectUserBlock[] }
-  | { type: 'tool_result'; turn_id: string; tool_use_id: string; content: unknown[] };
+  | { type: 'tool_result'; turn_id: string; tool_use_id: string; content: unknown[]; agent?: unknown }
+  | { type: 'heartbeat'; task_id: string };
+
+export interface ParseOptions {
+  /** BUYING_AGENT_ENABLED is on in this environment. */
+  gate: boolean;
+  /** This socket negotiated a matching contract. */
+  ready: boolean;
+}
+
+const V1_ONLY: ParseOptions = { gate: false, ready: false };
 
 export type DirectParseResult =
   | { ok: true; frame: DirectClientFrame }
@@ -61,7 +81,7 @@ export type DirectErrorCode =
   | 'internal_error';
 
 export type DirectServerFrame =
-  | { type: 'session_ready'; protocol: 1; connection_id: string; expires_at: number }
+  | { type: 'session_ready'; protocol: 1; connection_id: string; expires_at: number; agent?: AgentAdvertisement }
   | { type: 'resume_begin'; after_seq: number }
   | {
       type: 'resume_complete';
@@ -73,7 +93,7 @@ export type DirectServerFrame =
   | { type: 'block_end'; seq: number; block: DirectUserBlock }
   | { type: 'error'; code: DirectErrorCode; message: string; turn_id?: string };
 
-export type AgentWireFrame = DeviceDelivery | ToolResultAck | BuyingErrorFrame | AgentTurnEndFrame | AgentResumeComplete;
+export type AgentWireFrame = DeviceDelivery | ToolResultAck | BuyingErrorFrame | AgentTurnEndFrame | AgentResumeComplete | CancelStepFrame;
 export type OutboundFrame = ServerFrame | DirectServerFrame | AgentWireFrame;
 
 export function sessionReadyFrame(att: DirectAttachment): DirectServerFrame {
@@ -172,8 +192,10 @@ function parseUserMsg(frame: Record<string, unknown>): DirectParseResult {
   return { ok: true, frame: { type: 'user_msg', turn_id: turnId, content: blocks } };
 }
 
-function parseToolResult(frame: Record<string, unknown>): DirectParseResult {
-  if (!hasOnlyKeys(frame, ['type', 'turn_id', 'tool_use_id', 'content'])) return invalid('tool_result has unknown fields');
+function parseToolResult(frame: Record<string, unknown>, ready: boolean): DirectParseResult {
+  // Node 06 section 9.1: only a negotiated socket sends the agent identity. Admission checks its shape.
+  const allowed = ready ? ['type', 'turn_id', 'tool_use_id', 'content', 'agent'] : ['type', 'turn_id', 'tool_use_id', 'content'];
+  if (!hasOnlyKeys(frame, allowed, ['type', 'turn_id', 'tool_use_id', 'content'])) return invalid('tool_result has unknown fields');
   const turnId = frame['turn_id'];
   const toolUseId = frame['tool_use_id'];
   const content = frame['content'];
@@ -182,11 +204,15 @@ function parseToolResult(frame: Record<string, unknown>): DirectParseResult {
     return invalid('tool_result.tool_use_id is not valid');
   }
   if (!Array.isArray(content)) return invalid('tool_result.content must be an array');
-  return { ok: true, frame: { type: 'tool_result', turn_id: turnId, tool_use_id: toolUseId, content } };
+  const agent = frame['agent'];
+  return { ok: true, frame: { type: 'tool_result', turn_id: turnId, tool_use_id: toolUseId, content, ...(agent === undefined ? {} : { agent }) } };
 }
 
-/** Spec 1 section 10. The caller closes the socket with the close code of a failure. */
-export function parseDirectClientFrame(raw: string | ArrayBuffer): DirectParseResult {
+/**
+ * Spec 1 section 10. The caller closes the socket with the close code of a failure.
+ * Node 06 section 9.1: the negotiated fields parse only behind the gate, and only on a ready socket.
+ */
+export function parseDirectClientFrame(raw: string | ArrayBuffer, options: ParseOptions = V1_ONLY): DirectParseResult {
   if (typeof raw !== 'string') return invalid('the direct route accepts text frames only');
   // A UTF-16 unit takes at least one UTF-8 byte, so a long string fails before the encode.
   if (raw.length > MAX_DIRECT_FRAME_BYTES || byteLength(raw) > MAX_DIRECT_FRAME_BYTES) {
@@ -200,12 +226,25 @@ export function parseDirectClientFrame(raw: string | ArrayBuffer): DirectParseRe
   }
   if (!isRecord(parsed)) return invalid('the frame is not an object');
   switch (parsed['type']) {
-    case 'resume':
+    case 'resume': {
+      if ('agent' in parsed) {
+        if (!options.gate) return invalid('resume has unknown fields');
+        const checked = parseContract('AgentResume', parsed);
+        if (!checked.ok) return invalid('resume.agent is not valid');
+        const value = checked.value as { last_seq: number; turn_id?: string; agent: AgentHello };
+        return { ok: true, frame: { type: 'resume', last_seq: value.last_seq, ...(value.turn_id === undefined ? {} : { turn_id: value.turn_id }), agent: value.agent } };
+      }
       return parseResume(parsed);
+    }
     case 'user_msg':
       return parseUserMsg(parsed);
+    case 'heartbeat': {
+      if (!options.ready) return invalid('this frame type is not accepted on the direct route');
+      const checked = parseContract('HeartbeatFrame', parsed);
+      return checked.ok ? { ok: true, frame: { type: 'heartbeat', task_id: (checked.value as { task_id: string }).task_id } } : invalid('heartbeat is not valid');
+    }
     case 'tool_result':
-      return parseToolResult(parsed);
+      return parseToolResult(parsed, options.ready);
     default:
       return invalid('this frame type is not accepted on the direct route');
   }

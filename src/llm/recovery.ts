@@ -5,6 +5,7 @@ import type { BuyingHooks } from '../buying/hooks';
 import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import type { TurnRun } from '../database/schemas/chat';
+import { closeForCancelTimeout } from '../direct/agent';
 import { closeCall, repairOpenCalls, type ContinuationDecision } from './closure';
 import { sha256Tagged } from './hashing';
 import { logEvent } from './log';
@@ -134,8 +135,20 @@ export function recoverExpiredLeases(ctx: DurableObjectState, now: number): Reco
   return ends;
 }
 
+/** Spec 10: a Stop whose cancel deadline passed closes the open device call as cancel_timeout. */
+export function expireCancellations(ctx: DurableObjectState, now: number, hooks: BuyingHooks): void {
+  const store = new ChatStore(ctx.storage);
+  const ledger = new CallLedger(ctx.storage);
+  for (const run of store.listWaitingRuns()) {
+    const stop = hooks.cancellation(store, run.turn_id);
+    if (stop === null || stop.deadline_at > now) continue;
+    ctx.storage.transactionSync(() => closeForCancelTimeout(store, ledger, run.turn_id, now, hooks));
+  }
+}
+
 export async function runRecovery(ctx: DurableObjectState, now: number, hooks: BuyingHooks): Promise<RecoveryEnd[]> {
   await adoptLegacyWaits(ctx, now);
   expireWaits(ctx, now, hooks);
+  expireCancellations(ctx, now, hooks);
   return recoverExpiredLeases(ctx, now);
 }
