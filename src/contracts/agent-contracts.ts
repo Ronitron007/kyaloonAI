@@ -309,7 +309,7 @@ const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'prototype', '
  * A record that refuses prototype-related keys. Zod 3.25.76 drops a `__proto__` key from a
  * record without an issue, so this guard reads the raw input first.
  */
-function guardedRecord<V extends z.ZodType>(value: V, maxKeys: number) {
+function guardedRecord<V extends z.ZodType>(value: V, maxKeys: number, key: z.ZodType<string, string> = z.string()) {
   return z.preprocess(
     (input, ctx) => {
       if (input !== null && typeof input === 'object' && !Array.isArray(input)) {
@@ -323,7 +323,7 @@ function guardedRecord<V extends z.ZodType>(value: V, maxKeys: number) {
       }
       return input;
     },
-    z.record(z.string().superRefine(unicodeCheck), value).superRefine((record, ctx) => {
+    z.record(key.superRefine(unicodeCheck), value).superRefine((record, ctx) => {
       if (Object.keys(record).length > maxKeys) issue(ctx, 'out_of_bounds');
     }),
   );
@@ -518,6 +518,389 @@ export const ScreenshotId = z.string().regex(/^scr_[A-Za-z0-9_-]{8,64}$/);
 export type ScreenshotId = z.infer<typeof ScreenshotId>;
 
 // ============================================================================
+// 4. Chat v1 (spec 5)
+// ============================================================================
+
+const MAX_USER_TEXT_UNITS = 8000;
+const MAX_USER_TEXT_BLOCKS = 16;
+const MAX_DISPLAY_LABEL = 200;
+const MAX_DISPLAY_TEXT = 2000;
+
+/** Well-formed text with no length cap. The enclosing frame or input sets the byte cap. */
+function anyText() {
+  return z.string().superRefine(unicodeCheck);
+}
+
+export const TextBlock = obj({ type: z.literal('text'), text: anyText() });
+export type TextBlock = z.infer<typeof TextBlock>;
+
+export const ThinkingBlock = obj({ type: z.literal('thinking'), thinking: anyText() });
+export type ThinkingBlock = z.infer<typeof ThinkingBlock>;
+
+export const MentionItem = obj({ id: text(1, 256), type: z.enum(['product', 'category']), label: text(1, 300) });
+export type MentionItem = z.infer<typeof MentionItem>;
+
+export const MentionsBlock = obj({ type: z.literal('mentions'), v: z.literal(1), items: z.array(MentionItem).max(10) });
+export type MentionsBlock = z.infer<typeof MentionsBlock>;
+
+export const UserBlock = z.discriminatedUnion('type', [TextBlock, MentionsBlock]);
+export type UserBlock = z.infer<typeof UserBlock>;
+
+/** The MCQ result. I02 checks it against the pending question card. */
+export const HumanAnswer = obj({
+  answers: z.array(obj({ question_text: text(1, 500), selected: z.array(text(1, 300)).max(10) })).min(1).max(4),
+});
+export type HumanAnswer = z.infer<typeof HumanAnswer>;
+
+export const DirectUserMsg = obj({
+  type: z.literal('user_msg'),
+  turn_id: Uuid,
+  content: z.array(UserBlock).min(1).max(MAX_USER_TEXT_BLOCKS + 1),
+}).superRefine((frame, ctx) => {
+  let textBlocks = 0;
+  let units = 0;
+  let mentionBlocks = 0;
+  let hasWords = false;
+  for (const block of frame.content) {
+    if (block.type === 'text') {
+      textBlocks += 1;
+      units += block.text.length;
+      if (/\S/.test(block.text)) hasWords = true;
+    } else {
+      mentionBlocks += 1;
+    }
+  }
+  if (textBlocks > MAX_USER_TEXT_BLOCKS || mentionBlocks > 1 || units > MAX_USER_TEXT_UNITS) issue(ctx, 'out_of_bounds', ['content']);
+  if (!hasWords) issue(ctx, 'invalid_format', ['content']);
+});
+export type DirectUserMsg = z.infer<typeof DirectUserMsg>;
+
+/** Spec 5.1: duplicate mentions of the same type and id keep the first item. */
+export function normalizeDirectUserMsg(frame: DirectUserMsg): DirectUserMsg {
+  return {
+    ...frame,
+    content: frame.content.map((block): UserBlock => {
+      if (block.type !== 'mentions') return block;
+      const seen = new Set<string>();
+      const items: MentionItem[] = [];
+      for (const item of block.items) {
+        const key = `${item.type}:${item.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push(item);
+      }
+      return { ...block, items };
+    }),
+  };
+}
+
+export const DirectResume = obj({ type: z.literal('resume'), last_seq: Seq, turn_id: Uuid.optional() });
+export type DirectResume = z.infer<typeof DirectResume>;
+
+/** I01, structural part: the outer and the nested tool ids agree. */
+function nestedToolIdAgrees(frame: { tool_use_id: string; content: readonly [{ tool_use_id: string }] }, ctx: z.RefinementCtx): void {
+  if (frame.content[0].tool_use_id !== frame.tool_use_id) issue(ctx, 'context_mismatch', ['content', 0, 'tool_use_id'], 'I01');
+}
+
+export const DirectToolResultFrame = obj({
+  type: z.literal('tool_result'),
+  turn_id: Uuid,
+  tool_use_id: ToolUseId,
+  content: z.tuple([
+    obj({ type: z.literal('tool_result'), tool_use_id: ToolUseId, content: z.tuple([obj({ type: z.literal('json'), json: HumanAnswer })]) }),
+  ]),
+}).superRefine(nestedToolIdAgrees);
+export type DirectToolResultFrame = z.infer<typeof DirectToolResultFrame>;
+
+export const DirectChatClientFrame = z.discriminatedUnion('type', [DirectUserMsg, DirectResume, DirectToolResultFrame]);
+export type DirectChatClientFrame = z.infer<typeof DirectChatClientFrame>;
+
+export const TurnStatus = z.enum(['not_found', 'pending', 'running', 'waiting_input', 'completed', 'failed']);
+export type TurnStatus = z.infer<typeof TurnStatus>;
+
+export const ChatErrorCode = z.enum([
+  'invalid_frame',
+  'invalid_cursor',
+  'turn_conflict',
+  'resume_pending',
+  'rate_limited',
+  'unknown_chat',
+  'not_owner',
+  'internal_error',
+  'tool_pending',
+  'iteration_cap_reached',
+  'llm_unavailable',
+  'llm_timeout',
+]);
+export type ChatErrorCode = z.infer<typeof ChatErrorCode>;
+
+/** Spec 9.1: the server adds this to session_ready only when buying is enabled here. */
+export const AgentAdvertisement = obj({ protocol: z.literal(1), contracts: ContractId });
+export type AgentAdvertisement = z.infer<typeof AgentAdvertisement>;
+
+/** `expires_at` is Unix seconds. `agent` is optional, so old and new clients read one schema. */
+export const SessionReady = obj({
+  type: z.literal('session_ready'),
+  protocol: z.literal(1),
+  connection_id: Uuid,
+  expires_at: int(1),
+  agent: AgentAdvertisement.optional(),
+});
+export type SessionReady = z.infer<typeof SessionReady>;
+
+export const ResumeBegin = obj({ type: z.literal('resume_begin'), after_seq: Seq });
+export type ResumeBegin = z.infer<typeof ResumeBegin>;
+
+export const ResumeComplete = obj({
+  type: z.literal('resume_complete'),
+  replayed_through: Seq,
+  resume_seq: Seq,
+  turn: obj({ turn_id: Uuid, status: TurnStatus }).nullable(),
+});
+export type ResumeComplete = z.infer<typeof ResumeComplete>;
+
+export const DirectControl = z.discriminatedUnion('type', [SessionReady, ResumeBegin, ResumeComplete]);
+export type DirectControl = z.infer<typeof DirectControl>;
+
+export const ToolUseBlock = obj({ type: z.literal('tool_use'), id: ToolUseId, name: ToolName, input: boundedJsonObject(MAX_TOOL_INPUT_BYTES) });
+export type ToolUseBlock = z.infer<typeof ToolUseBlock>;
+
+export const ActivityStatus = z.enum(['running', 'complete', 'error']);
+export type ActivityStatus = z.infer<typeof ActivityStatus>;
+
+/** Non-actionable progress. An activity never starts a native call (AC06). */
+export const ActivityBlock = obj({
+  type: z.literal('agent_activity'),
+  tool_use_id: ToolUseId,
+  name: ToolName,
+  label: text(1, MAX_DISPLAY_LABEL),
+  status: ActivityStatus,
+});
+export type ActivityBlock = z.infer<typeof ActivityBlock>;
+
+export const JsonBlock = obj({ type: z.literal('json'), json: JsonValue });
+export type JsonBlock = z.infer<typeof JsonBlock>;
+
+/** A public tool result in history: today, the stored MCQ answer row. Server results stay private. */
+export const PublicToolResultBlock = obj({
+  type: z.literal('tool_result'),
+  tool_use_id: ToolUseId,
+  content: z.array(z.discriminatedUnion('type', [TextBlock, JsonBlock])),
+  is_error: z.boolean().optional(),
+});
+export type PublicToolResultBlock = z.infer<typeof PublicToolResultBlock>;
+
+export const ChatContent = z.discriminatedUnion('type', [TextBlock, ThinkingBlock, ToolUseBlock, ActivityBlock, MentionsBlock, PublicToolResultBlock]);
+export type ChatContent = z.infer<typeof ChatContent>;
+
+export const TurnBeginFrame = obj({ type: z.literal('turn_begin'), turn_id: RunId, seq: Seq });
+export type TurnBeginFrame = z.infer<typeof TurnBeginFrame>;
+
+export const DeltaFrame = obj({ type: z.literal('delta'), seq: Seq, block: z.discriminatedUnion('type', [TextBlock, ThinkingBlock]) });
+export type DeltaFrame = z.infer<typeof DeltaFrame>;
+
+export const BlockEndFrame = obj({ type: z.literal('block_end'), seq: Seq, block: ChatContent });
+export type BlockEndFrame = z.infer<typeof BlockEndFrame>;
+
+export const ToolUseFrame = obj({ type: z.literal('tool_use'), seq: Seq, block: ToolUseBlock });
+export type ToolUseFrame = z.infer<typeof ToolUseFrame>;
+
+export const ToolUseStartFrame = obj({ type: z.literal('tool_use_start'), seq: Seq, tool_use_id: ToolUseId, name: ToolName });
+export type ToolUseStartFrame = z.infer<typeof ToolUseStartFrame>;
+
+export const ActivityFrame = obj({ type: z.literal('agent_activity'), seq: Seq, block: ActivityBlock });
+export type ActivityFrame = z.infer<typeof ActivityFrame>;
+
+export const ChatMetaFrame = obj({
+  type: z.literal('chat_meta'),
+  chat_id: Id,
+  version: Seq.optional(),
+  title: text(0, MAX_DISPLAY_LABEL).nullable().optional(),
+});
+export type ChatMetaFrame = z.infer<typeof ChatMetaFrame>;
+
+/** The direct terminal turn_end. It carries the stable cursor. */
+export const TurnEndFrame = obj({ type: z.literal('turn_end'), turn_id: RunId, seq: Seq, resume_seq: Seq });
+export type TurnEndFrame = z.infer<typeof TurnEndFrame>;
+
+/** Public error copy is fixed text of at most 300 units, never a raw model or HTTP error. */
+export const ChatErrorFrame = obj({ type: z.literal('error'), code: ChatErrorCode, message: text(1, 300), turn_id: RunId.optional() });
+export type ChatErrorFrame = z.infer<typeof ChatErrorFrame>;
+
+/** A compatibility control. It renews no task and no auth. */
+export const PongFrame = obj({ type: z.literal('pong') });
+export type PongFrame = z.infer<typeof PongFrame>;
+
+export const ChatServerFrame = z.discriminatedUnion('type', [
+  TurnBeginFrame,
+  DeltaFrame,
+  BlockEndFrame,
+  ToolUseFrame,
+  ToolUseStartFrame,
+  ActivityFrame,
+  ChatMetaFrame,
+  TurnEndFrame,
+  ChatErrorFrame,
+  PongFrame,
+]);
+export type ChatServerFrame = z.infer<typeof ChatServerFrame>;
+
+/** Legacy relay input. It never authorizes a buying result (spec 5.2). */
+export const LegacyClientFrame = z.discriminatedUnion('type', [
+  obj({ type: z.literal('user_msg'), turn_id: Id, content: z.array(JsonObject).max(64) }),
+  obj({ type: z.literal('tool_result'), turn_id: Id, tool_use_id: ToolUseId, content: z.array(JsonObject).max(64) }),
+  obj({ type: z.literal('render_ack'), tool_use_id: ToolUseId }),
+  obj({ type: z.literal('resume'), last_seq: Seq }),
+]);
+export type LegacyClientFrame = z.infer<typeof LegacyClientFrame>;
+
+/** The unsequenced flat activity event of the legacy relay. */
+export const LegacyActivityEvent = obj({
+  type: z.literal('agent_activity'),
+  tool_use_id: ToolUseId,
+  name: ToolName,
+  label: text(1, MAX_DISPLAY_LABEL),
+  status: ActivityStatus,
+});
+export type LegacyActivityEvent = z.infer<typeof LegacyActivityEvent>;
+
+/** The legacy replay terminator: a turn_end without turn_id. The direct route never sends it. */
+export const LegacyTurnEndSentinel = obj({ type: z.literal('turn_end'), seq: Seq });
+export type LegacyTurnEndSentinel = z.infer<typeof LegacyTurnEndSentinel>;
+
+/** Old stored and UI data only. The cleaned proxy no longer emits it. */
+export const LegacyToolProgressEvent = obj({
+  type: z.literal('tool_progress'),
+  lane: z.literal('tool_rpc').optional(),
+  tool_use_id: ToolUseId,
+  name: ToolName,
+  status: z.enum(['queued', 'running', 'executing', 'complete', 'error']),
+  message: text(0, MAX_DISPLAY_TEXT).optional(),
+  result_summary: obj({ count: int(0).optional(), top_ids: z.array(Id).max(50).optional() }).optional(),
+  error_message: text(0, MAX_DISPLAY_TEXT).optional(),
+});
+export type LegacyToolProgressEvent = z.infer<typeof LegacyToolProgressEvent>;
+
+/**
+ * A stored tool_use read from history. It keeps old card data beyond the new display caps.
+ * History is never executable: no reader may dispatch a native call from it.
+ */
+export const HistoricalToolUse = obj({ type: z.literal('tool_use'), id: ToolUseId, name: ToolName, input: JsonObject });
+export type HistoricalToolUse = z.infer<typeof HistoricalToolUse>;
+
+/** A new display input: its own shape plus the 32 KiB aggregate cap. */
+function displayInput<S extends z.core.$ZodLooseShape>(shape: S) {
+  return obj(shape).superRefine((value, ctx) => {
+    if (utf8ByteLength(JSON.stringify(value)) > MAX_TOOL_INPUT_BYTES) issue(ctx, 'out_of_bounds');
+  });
+}
+
+/** The ID of a product in new display data: 1..128 units. */
+function productId() {
+  return text(1, 128);
+}
+
+export const Highlight = obj({
+  label: text(1, MAX_DISPLAY_LABEL),
+  note: text(0, MAX_DISPLAY_TEXT),
+  score: z.number().optional(),
+  max: z.number().optional(),
+  value: text(0, MAX_DISPLAY_TEXT).optional(),
+});
+export type Highlight = z.infer<typeof Highlight>;
+
+export const RenderProductsInput = displayInput({
+  heading: text(0, MAX_DISPLAY_LABEL).optional(),
+  products: z
+    .array(obj({ id: productId(), verdict: text(0, MAX_DISPLAY_TEXT).optional(), highlights: z.array(Highlight).min(1).max(4).optional() }))
+    .min(1)
+    .max(5),
+  layout: z.enum(['auto', 'stack', 'detail', 'compare']).optional(),
+  note: text(0, MAX_DISPLAY_TEXT).optional(),
+});
+export type RenderProductsInput = z.infer<typeof RenderProductsInput>;
+
+export const ShowProductRecommendationsInput = displayInput({
+  heading: text(0, MAX_DISPLAY_LABEL),
+  reasoning: text(0, MAX_DISPLAY_TEXT),
+  products: z.array(obj({ id: productId(), verdict: text(0, MAX_DISPLAY_TEXT) })).min(1).max(3),
+});
+export type ShowProductRecommendationsInput = z.infer<typeof ShowProductRecommendationsInput>;
+
+export const ShowProductDetailInput = displayInput({
+  id: productId(),
+  highlights: z.array(Highlight).min(1).max(4),
+  answer_context: text(0, MAX_DISPLAY_TEXT).optional(),
+});
+export type ShowProductDetailInput = z.infer<typeof ShowProductDetailInput>;
+
+/** A comparison product stays bounded JSON (spec 5.3). A new one needs rubric_version. */
+const ComparisonProduct = guardedRecord(JsonValue, MAX_JSON_KEYS).superRefine((product, ctx) => {
+  depthCheck(product, ctx);
+  const version = product['rubric_version'];
+  if (typeof version !== 'string' || version.length === 0) issue(ctx, 'invalid_type');
+});
+
+export const ShowProductComparisonInput = displayInput({
+  products: z.array(ComparisonProduct).max(10),
+  verdict: text(0, MAX_DISPLAY_TEXT),
+});
+export type ShowProductComparisonInput = z.infer<typeof ShowProductComparisonInput>;
+
+export const ShowSupplementSuggestionsInput = displayInput({
+  supplements: guardedRecord(text(0, MAX_DISPLAY_TEXT), 30, text(1, MAX_DISPLAY_LABEL)),
+});
+export type ShowSupplementSuggestionsInput = z.infer<typeof ShowSupplementSuggestionsInput>;
+
+export const McqQuestion = obj({
+  question_text: text(1, 500),
+  options: z.array(text(1, 300)).min(1).max(10),
+  multi_select: z.boolean().optional(),
+}).superRefine((question, ctx) => {
+  if (new Set(question.options).size !== question.options.length) issue(ctx, 'invalid_format', ['options']);
+});
+export type McqQuestion = z.infer<typeof McqQuestion>;
+
+export const MultipleChoiceQuestionsInput = displayInput({
+  title: text(1, MAX_DISPLAY_LABEL),
+  questions: z.array(McqQuestion).min(1).max(4),
+});
+export type MultipleChoiceQuestionsInput = z.infer<typeof MultipleChoiceQuestionsInput>;
+
+/** Model input of a server tool: internal data, bounded JSON of 32 KiB at most. */
+export const ServerToolInput = boundedJsonObject(MAX_TOOL_INPUT_BYTES);
+export type ServerToolInput = z.infer<typeof ServerToolInput>;
+
+function contextError(rule: string, segments: PathSegment[]): ContractError {
+  return { code: 'context_mismatch', path: jsonPointer(segments), rule };
+}
+
+/**
+ * I02 `human_answer_matches`: one answer per question in the same order, the exact
+ * question_text, choices from that question's options, no duplicate, at most one choice
+ * for single-select. An empty `selected` is a skipped answer.
+ */
+export function validateHumanAnswer(call: MultipleChoiceQuestionsInput, answer: HumanAnswer): ContractError[] {
+  if (answer.answers.length !== call.questions.length) return [contextError('I02', ['answers'])];
+  const errors: ContractError[] = [];
+  call.questions.forEach((question, i) => {
+    const given = answer.answers[i];
+    if (given === undefined) return;
+    if (given.question_text !== question.question_text) {
+      errors.push(contextError('I02', ['answers', i, 'question_text']));
+      return;
+    }
+    const seen = new Set<string>();
+    given.selected.forEach((choice, j) => {
+      if (!question.options.includes(choice) || seen.has(choice)) errors.push(contextError('I02', ['answers', i, 'selected', j]));
+      seen.add(choice);
+    });
+    if (question.multi_select !== true && given.selected.length > 1) errors.push(contextError('I02', ['answers', i, 'selected']));
+  });
+  return sortErrors(errors);
+}
+
+// ============================================================================
 // Registry: every exported schema, by a stable name (spec 3.2)
 // ============================================================================
 
@@ -543,6 +926,55 @@ const SCHEMA_TABLE = {
   Sha256,
   ContractId,
   ScreenshotId,
+  // Chat v1 (spec 5)
+  TextBlock,
+  ThinkingBlock,
+  MentionItem,
+  MentionsBlock,
+  UserBlock,
+  HumanAnswer,
+  DirectUserMsg,
+  DirectResume,
+  DirectToolResultFrame,
+  DirectChatClientFrame,
+  TurnStatus,
+  ChatErrorCode,
+  AgentAdvertisement,
+  SessionReady,
+  ResumeBegin,
+  ResumeComplete,
+  DirectControl,
+  ToolUseBlock,
+  ActivityStatus,
+  ActivityBlock,
+  JsonBlock,
+  PublicToolResultBlock,
+  ChatContent,
+  TurnBeginFrame,
+  DeltaFrame,
+  BlockEndFrame,
+  ToolUseFrame,
+  ToolUseStartFrame,
+  ActivityFrame,
+  ChatMetaFrame,
+  TurnEndFrame,
+  ChatErrorFrame,
+  PongFrame,
+  ChatServerFrame,
+  LegacyClientFrame,
+  LegacyActivityEvent,
+  LegacyTurnEndSentinel,
+  LegacyToolProgressEvent,
+  HistoricalToolUse,
+  Highlight,
+  RenderProductsInput,
+  ShowProductRecommendationsInput,
+  ShowProductDetailInput,
+  ShowProductComparisonInput,
+  ShowSupplementSuggestionsInput,
+  McqQuestion,
+  MultipleChoiceQuestionsInput,
+  ServerToolInput,
 };
 
 export type SchemaName = keyof typeof SCHEMA_TABLE;

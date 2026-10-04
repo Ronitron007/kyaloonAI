@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import {
+  normalizeDirectUserMsg,
+  parseContract,
+  validateHumanAnswer,
+  type DirectUserMsg,
+  type MultipleChoiceQuestionsInput,
+  type SchemaName,
+} from '../../src/agent-contracts';
+
+function errorsOf(name: SchemaName, value: unknown) {
+  const result = parseContract(name, value);
+  return result.ok ? [] : result.errors;
+}
+
+const UUID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+const TEXT = { type: 'text', text: 'Which whey is best?' } as const;
+const M1 = { id: 'p1', type: 'product', label: 'Example Whey' } as const;
+const MENTIONS = { type: 'mentions', v: 1, items: [M1] } as const;
+const HASH = `sha256:${'b'.repeat(64)}`;
+
+describe('direct v1 client frames', () => {
+  it('accepts a user message with text and one mentions block', () => {
+    expect(parseContract('DirectUserMsg', { type: 'user_msg', turn_id: UUID, content: [TEXT, MENTIONS] }).ok).toBe(true);
+  });
+
+  it('user_msg needs a non-blank text block', () => {
+    expect(errorsOf('DirectUserMsg', { type: 'user_msg', turn_id: UUID, content: [{ type: 'text', text: '   ' }] }))
+      .toContainEqual({ code: 'invalid_format', path: '/content', rule: 'shape.DirectUserMsg.content' });
+    expect(parseContract('DirectUserMsg', { type: 'user_msg', turn_id: UUID, content: [MENTIONS] }).ok).toBe(false);
+  });
+
+  it('user_msg takes at most one mentions block', () => {
+    expect(errorsOf('DirectUserMsg', { type: 'user_msg', turn_id: UUID, content: [TEXT, MENTIONS, MENTIONS] }))
+      .toContainEqual({ code: 'out_of_bounds', path: '/content', rule: 'shape.DirectUserMsg.content' });
+  });
+
+  it('user_msg takes at most 16 text blocks and 8,000 text units', () => {
+    const many = Array.from({ length: 17 }, () => TEXT);
+    expect(errorsOf('DirectUserMsg', { type: 'user_msg', turn_id: UUID, content: many })).toContainEqual(
+      { code: 'out_of_bounds', path: '/content', rule: 'shape.DirectUserMsg.content' },
+    );
+    const long = [{ type: 'text', text: 'a'.repeat(4000) }, { type: 'text', text: 'b'.repeat(4001) }];
+    expect(parseContract('DirectUserMsg', { type: 'user_msg', turn_id: UUID, content: long }).ok).toBe(false);
+  });
+
+  it('a mention needs a product or category type and bounded id and label', () => {
+    expect(parseContract('MentionsBlock', { type: 'mentions', v: 1, items: [{ ...M1, type: 'brand' }] }).ok).toBe(false);
+    expect(parseContract('MentionsBlock', { type: 'mentions', v: 1, items: [{ ...M1, id: 'x'.repeat(257) }] }).ok).toBe(false);
+    expect(parseContract('MentionsBlock', { type: 'mentions', v: 1, items: Array.from({ length: 11 }, () => M1) }).ok).toBe(false);
+  });
+
+  it('duplicate mentions keep the first item', () => {
+    const frame: DirectUserMsg = {
+      type: 'user_msg',
+      turn_id: UUID,
+      content: [TEXT, { type: 'mentions', v: 1, items: [M1, { ...M1, label: 'other' }, { id: 'c1', type: 'category', label: 'Whey' }] }],
+    };
+    expect(normalizeDirectUserMsg(frame).content[1]).toEqual({
+      type: 'mentions',
+      v: 1,
+      items: [M1, { id: 'c1', type: 'category', label: 'Whey' }],
+    });
+  });
+
+  it('resume takes a cursor and an optional uuid turn id, nothing else', () => {
+    expect(parseContract('DirectResume', { type: 'resume', last_seq: 4 }).ok).toBe(true);
+    expect(parseContract('DirectResume', { type: 'resume', last_seq: 4, turn_id: UUID }).ok).toBe(true);
+    expect(parseContract('DirectResume', { type: 'resume', last_seq: -1 }).ok).toBe(false);
+    expect(errorsOf('DirectResume', { type: 'resume', last_seq: 4, agent: {} })).toEqual([
+      { code: 'unknown_key', path: '', rule: 'shape.DirectResume.$' },
+    ]);
+  });
+
+  it('the MCQ result envelope has one nested block with matching tool ids', () => {
+    const frame = (nested: string) => ({
+      type: 'tool_result',
+      turn_id: UUID,
+      tool_use_id: 'toolu_1',
+      content: [{ type: 'tool_result', tool_use_id: nested, content: [{ type: 'json', json: { answers: [{ question_text: 'Diet?', selected: ['veg'] }] } }] }],
+    });
+    expect(parseContract('DirectToolResultFrame', frame('toolu_1')).ok).toBe(true);
+    expect(errorsOf('DirectToolResultFrame', frame('toolu_2'))).toContainEqual(
+      { code: 'context_mismatch', path: '/content/0/tool_use_id', rule: 'I01' },
+    );
+  });
+
+  it('the v1 client union refuses a frame type it does not know', () => {
+    expect(errorsOf('DirectChatClientFrame', { type: 'render_ack', tool_use_id: 'toolu_1' })).toEqual([
+      { code: 'invalid_type', path: '/type', rule: 'shape.DirectChatClientFrame.type' },
+    ]);
+  });
+});
+
+describe('MCQ questions and answers (I02)', () => {
+  const call: MultipleChoiceQuestionsInput = {
+    title: 'Goal',
+    questions: [
+      { question_text: 'Diet?', options: ['veg', 'non-veg'] },
+      { question_text: 'Budget?', options: ['low', 'high'], multi_select: true },
+    ],
+  };
+
+  it('a full or a skipped answer in the same order passes', () => {
+    expect(validateHumanAnswer(call, { answers: [{ question_text: 'Diet?', selected: ['veg'] }, { question_text: 'Budget?', selected: [] }] })).toEqual([]);
+    expect(validateHumanAnswer(call, { answers: [{ question_text: 'Diet?', selected: [] }, { question_text: 'Budget?', selected: ['low', 'high'] }] })).toEqual([]);
+  });
+
+  it('reordered, missing or extra answers fail', () => {
+    expect(validateHumanAnswer(call, { answers: [{ question_text: 'Budget?', selected: [] }, { question_text: 'Diet?', selected: ['veg'] }] }))
+      .toContainEqual({ code: 'context_mismatch', path: '/answers/0/question_text', rule: 'I02' });
+    expect(validateHumanAnswer(call, { answers: [{ question_text: 'Diet?', selected: ['veg'] }] }))
+      .toEqual([{ code: 'context_mismatch', path: '/answers', rule: 'I02' }]);
+  });
+
+  it('a wrong option, a duplicate selection and two selections for single-select fail', () => {
+    expect(validateHumanAnswer(call, { answers: [{ question_text: 'Diet?', selected: ['vegan'] }, { question_text: 'Budget?', selected: [] }] }))
+      .toEqual([{ code: 'context_mismatch', path: '/answers/0/selected/0', rule: 'I02' }]);
+    expect(validateHumanAnswer(call, { answers: [{ question_text: 'Diet?', selected: [] }, { question_text: 'Budget?', selected: ['low', 'low'] }] }))
+      .toEqual([{ code: 'context_mismatch', path: '/answers/1/selected/1', rule: 'I02' }]);
+    expect(validateHumanAnswer(call, { answers: [{ question_text: 'Diet?', selected: ['veg', 'non-veg'] }, { question_text: 'Budget?', selected: [] }] }))
+      .toEqual([{ code: 'context_mismatch', path: '/answers/0/selected', rule: 'I02' }]);
+  });
+
+  it('question options are distinct and the card has 1..4 questions', () => {
+    expect(parseContract('MultipleChoiceQuestionsInput', { title: 'T', questions: [{ question_text: 'Q', options: ['a', 'a'] }] }).ok).toBe(false);
+    expect(parseContract('MultipleChoiceQuestionsInput', { title: 'T', questions: [] }).ok).toBe(false);
+    expect(parseContract('MultipleChoiceQuestionsInput', { title: 'T', questions: [{ question_text: 'Q', options: Array.from({ length: 11 }, (_, i) => `o${i}`) }] }).ok).toBe(false);
+  });
+});
+
+describe('v1 server frames', () => {
+  it('session_ready takes an optional agent advertisement', () => {
+    const ready = { type: 'session_ready', protocol: 1, connection_id: UUID, expires_at: 1_790_000_000 };
+    expect(parseContract('SessionReady', ready).ok).toBe(true);
+    expect(parseContract('SessionReady', { ...ready, agent: { protocol: 1, contracts: { name: 'agent-contracts', major: 1, hash: HASH } } }).ok).toBe(true);
+    expect(parseContract('SessionReady', { ...ready, agent: { protocol: 2, contracts: { name: 'agent-contracts', major: 1, hash: HASH } } }).ok).toBe(false);
+  });
+
+  it('the v1 server union refuses buying keys', () => {
+    expect(parseContract('ChatServerFrame', { type: 'block_end', seq: 3, block: { type: 'text', text: 'hi' } }).ok).toBe(true);
+    expect(parseContract('ChatServerFrame', { type: 'block_end', seq: 3, block: { type: 'text', text: 'hi' }, replay: true }).ok).toBe(false);
+    expect(parseContract('ChatServerFrame', { type: 'turn_end', turn_id: UUID, seq: 9, resume_seq: 8, reason: 'completed' }).ok).toBe(false);
+  });
+
+  it('replay keeps the public MCQ answer block', () => {
+    const block = { type: 'tool_result', tool_use_id: 'toolu_1', content: [{ type: 'json', json: { answers: [] } }] };
+    expect(parseContract('ChatServerFrame', { type: 'block_end', seq: 5, block }).ok).toBe(true);
+  });
+
+  it('an error frame has a known code and a bounded message', () => {
+    expect(parseContract('ChatErrorFrame', { type: 'error', code: 'turn_conflict', message: 'This turn is already in use.' }).ok).toBe(true);
+    expect(parseContract('ChatErrorFrame', { type: 'error', code: 'task_busy', message: 'x' }).ok).toBe(false);
+    expect(parseContract('ChatErrorFrame', { type: 'error', code: 'internal_error', message: 'x'.repeat(301) }).ok).toBe(false);
+  });
+
+  it('resume_complete keeps its v1 shape', () => {
+    const done = { type: 'resume_complete', replayed_through: 9, resume_seq: 8, turn: { turn_id: UUID, status: 'running' } };
+    expect(parseContract('ResumeComplete', done).ok).toBe(true);
+    expect(parseContract('ResumeComplete', { ...done, turn: null }).ok).toBe(true);
+    expect(parseContract('ResumeComplete', { ...done, turn: { turn_id: UUID, status: 'stuck' } }).ok).toBe(false);
+  });
+
+  it('a tool_use input is a bounded JSON object of 32 KiB at most', () => {
+    const block = (input: unknown) => ({ type: 'tool_use', seq: 2, block: { type: 'tool_use', id: 'toolu_1', name: 'render_products', input } });
+    expect(parseContract('ToolUseFrame', block({ products: [{ id: 'p1' }] })).ok).toBe(true);
+    expect(parseContract('ToolUseFrame', block({ blob: 'x'.repeat(33_000) })).ok).toBe(false);
+  });
+});
+
+describe('legacy compatibility', () => {
+  it('decodes the flat unsequenced activity event and the replay sentinel', () => {
+    expect(parseContract('LegacyActivityEvent', { type: 'agent_activity', tool_use_id: 't1', name: 'search_products', label: 'Searching products', status: 'complete' }).ok).toBe(true);
+    expect(parseContract('LegacyTurnEndSentinel', { type: 'turn_end', seq: 12 }).ok).toBe(true);
+  });
+
+  it('decodes render_ack and old tool_progress only as history', () => {
+    expect(parseContract('LegacyClientFrame', { type: 'render_ack', tool_use_id: 't1' }).ok).toBe(true);
+    expect(parseContract('LegacyToolProgressEvent', { type: 'tool_progress', lane: 'tool_rpc', tool_use_id: 't1', name: 'search_products', status: 'executing' }).ok).toBe(true);
+  });
+
+  it('an old stored card keeps fields beyond the new display caps', () => {
+    const products = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, final_score: 4.1 }));
+    expect(parseContract('HistoricalToolUse', { type: 'tool_use', id: 'toolu_old', name: 'show_product_comparison', input: { products, verdict: 'A' } }).ok).toBe(true);
+    expect(parseContract('ShowProductComparisonInput', { products, verdict: 'A' }).ok).toBe(false);
+  });
+});
+
+describe('public tool inputs', () => {
+  it('show_product_comparison needs rubric_version and keeps extra product fields', () => {
+    expect(parseContract('ShowProductComparisonInput', { verdict: 'A', products: [{ rubric_version: 'v3', final_score: 8.6, name: 'X' }] }).ok).toBe(true);
+    expect(errorsOf('ShowProductComparisonInput', { verdict: 'A', products: [{ final_score: 8.6 }] })).toContainEqual(
+      { code: 'invalid_type', path: '/products/0', rule: 'shape.ShowProductComparisonInput.products' },
+    );
+  });
+
+  it('render_products takes 1..5 products with an id and optional highlights', () => {
+    expect(parseContract('RenderProductsInput', { products: [{ id: 'p1', verdict: 'Good', highlights: [{ label: 'Protein', note: '24 g' }] }], layout: 'detail' }).ok).toBe(true);
+    expect(parseContract('RenderProductsInput', { products: [] }).ok).toBe(false);
+    expect(parseContract('RenderProductsInput', { products: [{ id: 'p1' }], layout: 'grid' }).ok).toBe(false);
+  });
+
+  it('show_supplement_suggestions is a map of at most 30 entries', () => {
+    expect(parseContract('ShowSupplementSuggestionsInput', { supplements: { creatine: 'For strength' } }).ok).toBe(true);
+    const many = Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`s${i}`, 'x']));
+    expect(parseContract('ShowSupplementSuggestionsInput', { supplements: many }).ok).toBe(false);
+    expect(parseContract('ShowSupplementSuggestionsInput', JSON.parse('{"supplements":{"__proto__":"x"}}')).ok).toBe(false);
+  });
+
+  it('a server tool input is a bounded JSON object', () => {
+    expect(parseContract('ServerToolInput', { category: 'whey-protein', limit: 5 }).ok).toBe(true);
+    expect(parseContract('ServerToolInput', ['not', 'an', 'object']).ok).toBe(false);
+  });
+});
