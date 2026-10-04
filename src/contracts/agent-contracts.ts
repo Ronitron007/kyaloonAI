@@ -941,6 +941,10 @@ function humanTool(name: string, release: CapabilityRelease, input: SchemaName, 
   return { name, role: 'human', release, input, result, continuation: 'new_run', projection: 'card', wait: { kind: 'fixed', ms: HUMAN_WAIT_MS } };
 }
 
+function deviceTool(name: string, input: SchemaName, result: SchemaName): CapabilityContract {
+  return { name, role: 'device', release: 'buying_v1', input, result, continuation: 'same_run', projection: 'device_activity', wait: { kind: 'heartbeat', ms: DEVICE_WAIT_MS } };
+}
+
 const SERVER_TOOL_NAMES = [
   'get_chat_state',
   'update_chat_state',
@@ -963,6 +967,7 @@ export const CAPABILITY_CONTRACTS: readonly CapabilityContract[] = Object.freeze
   displayTool('show_product_comparison', 'ShowProductComparisonInput'),
   displayTool('show_supplement_suggestions', 'ShowSupplementSuggestionsInput'),
   humanTool('show_multiple_choice_questions', 'chat_v1', 'MultipleChoiceQuestionsInput', 'HumanAnswer'),
+  deviceTool('browser_step', 'BrowserStep', 'StepResult'),
   serverTool('get_buy_targets', 'buying_v1', 'GetBuyTargetsInput', 'BuyTargets'),
 ].map((contract) => Object.freeze(contract)));
 
@@ -1316,6 +1321,467 @@ export function validateTargetForTask(target: Target, facts: TargetFacts): Contr
 }
 
 // ============================================================================
+// 7. Browser actions and results (spec 7)
+// ============================================================================
+
+/** A page class that the runtime saw. `search` permits no site-search action. */
+export const Stage = z.enum(['search', 'listing', 'product', 'cart', 'login', 'address', 'slot', 'payment', 'confirmation', 'challenge', 'account', 'unknown']);
+export type Stage = z.infer<typeof Stage>;
+
+/** `option` occurs only below a combobox. */
+export const Role = z.enum(['button', 'link', 'textbox', 'checkbox', 'radio', 'combobox', 'switch', 'tab', 'menuitem', 'spinbutton', 'slider', 'img', 'generic', 'option']);
+export type Role = z.infer<typeof Role>;
+
+export const FieldClass = z.enum([
+  'quantity',
+  'pincode',
+  'coupon',
+  'name',
+  'phone',
+  'email',
+  'address_line1',
+  'address_line2',
+  'city',
+  'state',
+  'search',
+  'password',
+  'otp',
+  'card',
+  'cvv',
+  'upi_pin',
+  'pan',
+  'aadhaar',
+  'other',
+]);
+export type FieldClass = z.infer<typeof FieldClass>;
+
+/** The agent never types into these fields, and their values never reach it (#73). */
+export const SECRET_FIELD_CLASSES: readonly FieldClass[] = Object.freeze(['password', 'otp', 'card', 'cvv', 'upi_pin', 'pan', 'aadhaar'] as const);
+
+export const ActionStatus = z.enum(['ok', 'no_effect', 'refused_user_control', 'not_run', 'commit_blocked', 'scope_blocked', 'timeout', 'outcome_unknown', 'aborted']);
+export type ActionStatus = z.infer<typeof ActionStatus>;
+
+/** The permitted reasons of each status (spec 7.3). */
+export const STATUS_REASONS = Object.freeze({
+  ok: ['re_resolved'],
+  no_effect: ['expect_failed', 'no_change'],
+  timeout: ['wait_expired', 'deadline'],
+  outcome_unknown: [
+    'deadline',
+    'process_terminated',
+    'app_backgrounded',
+    'app_restarted',
+    'no_response',
+    'cancel_timeout',
+    'orphan_recovered',
+    'invalid_result',
+    'recovery_without_receipt',
+  ],
+  not_run: [
+    'after_failure',
+    'after_navigation',
+    'after_stage_change',
+    'after_blocking_layer',
+    'after_dialog',
+    'after_new_tab',
+    'ref_unknown',
+    'ref_stale',
+    'ref_ambiguous',
+    'covered',
+    'hidden',
+    'disabled',
+    'unstable',
+    'not_editable',
+    'not_select',
+    'option_missing',
+    'text_not_found',
+    'target_unknown',
+    'tab_missing',
+    'no_history',
+    'no_dialog',
+    'dialog_open',
+    'field_not_allowed',
+    'stage_not_allowed',
+    'capture_failed',
+    'invalid_action',
+    'not_sent',
+  ],
+  commit_blocked: ['payment_stage', 'commit_method_selected', 'commit_label', 'cart_cta', 'submit_control', 'risky_toggle', 'account_stage', 'order_dialog'],
+  scope_blocked: ['host_outside_scope', 'external_scheme'],
+  refused_user_control: ['user_control'],
+  aborted: ['user_stop'],
+} as const);
+
+type ReasonOf<S extends keyof typeof STATUS_REASONS> = (typeof STATUS_REASONS)[S][number];
+const ALL_REASONS = [...new Set(Object.values(STATUS_REASONS).flat())] as [ReasonOf<keyof typeof STATUS_REASONS>, ...ReasonOf<keyof typeof STATUS_REASONS>[]];
+
+export const ActionReason = z.enum(ALL_REASONS);
+export type ActionReason = z.infer<typeof ActionReason>;
+
+const AFTER_REASONS: ReadonlySet<string> = new Set(['after_failure', 'after_navigation', 'after_stage_change', 'after_blocking_layer', 'after_dialog', 'after_new_tab']);
+
+export const HandoffKind = z.enum(['login', 'otp', 'captcha', 'location', 'address', 'approval', 'identity_check', 'outside_host', 'cart_cta', 'stuck']);
+export type HandoffKind = z.infer<typeof HandoffKind>;
+
+export const ApprovalKind = z.enum(['unit_price_over_cap', 'total_over_cap', 'unexpected_cart_line', 'substitute', 'coupon_side_effect', 'commit_method_selected']);
+export type ApprovalKind = z.infer<typeof ApprovalKind>;
+
+/** A model-supplied wait. No Expect can authorize an order action. */
+export const Expect = z.discriminatedUnion('kind', [
+  obj({ kind: z.literal('url_changes') }),
+  obj({ kind: z.literal('url_contains'), value: text(1, 200) }),
+  obj({ kind: z.literal('value_equals'), ref: Ref, value: text(0, 200) }),
+  obj({ kind: z.literal('gone'), ref: Ref }),
+  obj({ kind: z.literal('appears'), text: text(1, 120) }),
+  obj({
+    kind: z.literal('cart_count_delta'),
+    delta: int(-5, 5).superRefine((value, ctx) => {
+      if (value === 0) issue(ctx, 'out_of_bounds');
+    }),
+  }),
+]);
+export type Expect = z.infer<typeof Expect>;
+
+const waitTimeout = () => int(100, MAX_MODEL_WAIT_MS);
+
+/** The exact action union of spec 7.2. Zod 3.25.76 cannot nest a plain union in a discriminated one. */
+export const Action = z.union([
+  obj({ type: z.literal('click'), ref: Ref, expect: Expect.optional() }),
+  obj({ type: z.literal('input_text'), ref: Ref, text: text(1, 200), expect: Expect.optional() }),
+  obj({ type: z.literal('select_option'), ref: Ref, option_text: text(1, 120), expect: Expect.optional() }),
+  obj({ type: z.literal('scroll'), direction: z.enum(['up', 'down']), screens: z.number().gt(0).max(5).optional() }),
+  obj({ type: z.literal('scroll'), ref: Ref }),
+  obj({ type: z.literal('scroll_to_text'), text: text(1, 120) }),
+  obj({ type: z.literal('navigate'), target_id: shortId() }),
+  obj({ type: z.literal('go_back') }),
+  obj({ type: z.literal('switch_tab'), index: int(0, 2) }),
+  obj({ type: z.literal('wait_for'), text_visible: text(1, 120), timeout_ms: waitTimeout() }),
+  obj({ type: z.literal('wait_for'), url_contains: text(1, 200), timeout_ms: waitTimeout() }),
+  obj({ type: z.literal('wait_for'), ref_gone: Ref, timeout_ms: waitTimeout() }),
+  obj({ type: z.literal('extract'), query: text(1, 300) }),
+  obj({ type: z.literal('screenshot') }),
+  obj({ type: z.literal('answer_dialog'), accept: z.literal(false) }),
+  obj({ type: z.literal('answer_dialog'), accept: z.literal(true), text: text(1, 200).optional() }),
+]);
+export type Action = z.infer<typeof Action>;
+
+export const ActionType = z.enum([
+  'click',
+  'input_text',
+  'select_option',
+  'scroll',
+  'scroll_to_text',
+  'navigate',
+  'go_back',
+  'switch_tab',
+  'wait_for',
+  'extract',
+  'screenshot',
+  'answer_dialog',
+]);
+export type ActionType = z.infer<typeof ActionType>;
+
+const NAVIGATION_ACTIONS: ReadonlySet<string> = new Set(['navigate', 'go_back', 'switch_tab']);
+/** Actions that can change merchant state. A timeout after one of them is an unknown outcome. */
+export const SIDE_EFFECT_ACTIONS: readonly ActionType[] = Object.freeze(['click', 'input_text', 'select_option', 'navigate', 'go_back', 'switch_tab', 'answer_dialog'] as const);
+
+/** I03 `action_batch_order`. */
+function checkActionBatch(step: { actions: readonly Action[] }, report: Report): void {
+  let screenshots = 0;
+  let extracts = 0;
+  step.actions.forEach((action, i) => {
+    if (NAVIGATION_ACTIONS.has(action.type) && i !== step.actions.length - 1) report('invalid_format', ['actions', i], 'I03');
+    if (action.type === 'answer_dialog' && i !== 0) report('invalid_format', ['actions', i], 'I03');
+    if (action.type === 'screenshot' && ++screenshots > 1) report('out_of_bounds', ['actions', i], 'I03');
+    if (action.type === 'extract' && ++extracts > 1) report('out_of_bounds', ['actions', i], 'I03');
+  });
+}
+
+export const BrowserStep = obj({ status_line: StatusLine, actions: z.array(Action).min(1).max(4) }).superRefine(refineWith(checkActionBatch));
+export type BrowserStep = z.infer<typeof BrowserStep>;
+
+/** I08: a navigate target must be a target of the pinned TaskSpec. Native code rechecks the scope. */
+export function validateBrowserStepForTask(step: BrowserStep, spec: TaskSpec): ContractError[] {
+  const ids = new Set(spec.targets.map((target) => target.targetId));
+  const errors: ContractError[] = [];
+  step.actions.forEach((action, i) => {
+    if (action.type === 'navigate' && !ids.has(action.target_id)) errors.push(contextError('I08', ['actions', i, 'target_id']));
+  });
+  return sortErrors(errors);
+}
+
+/** I04, the part that one result can check alone: status and reason pairs, ref_hint, timeouts. */
+function checkActionResult(result: ActionResultShape, report: Report): void {
+  const allowed: readonly string[] = STATUS_REASONS[result.status];
+  if (result.reason === undefined) {
+    if (result.status !== 'ok') report('invalid_type', ['reason'], 'I04');
+  } else if (!allowed.includes(result.reason)) {
+    report('invalid_format', ['reason'], 'I04');
+  }
+  const hintRequired = result.status === 'ok' && result.reason === 're_resolved';
+  const hintAllowed = hintRequired || (result.status === 'not_run' && result.reason === 'covered');
+  if (hintRequired && result.ref_hint === undefined) report('invalid_type', ['ref_hint'], 'I04');
+  if (!hintAllowed && result.ref_hint !== undefined) report('unknown_key', ['ref_hint'], 'I04');
+  if (result.status === 'timeout' && SIDE_EFFECT_ACTIONS.includes(result.type)) report('invalid_format', ['status'], 'I04');
+}
+
+const ActionResultShape = obj({
+  index: int(0, 3),
+  type: ActionType,
+  ref: Ref.optional(),
+  target_id: shortId().optional(),
+  status: ActionStatus,
+  reason: ActionReason.optional(),
+  ref_hint: Ref.optional(),
+  detail: line(1, 200).optional(),
+  ms: DurationMs.optional(),
+});
+type ActionResultShape = z.infer<typeof ActionResultShape>;
+
+/** `detail` is code-generated text, never page text. */
+export const ActionResult = ActionResultShape.superRefine(refineWith(checkActionResult));
+export type ActionResult = z.infer<typeof ActionResult>;
+
+export const SIGNAL_KEYS = Object.freeze([
+  'cart_count',
+  'price_inr',
+  'cart_total_inr',
+  'commit_method_selected',
+  'out_of_stock',
+  'challenge',
+  'agent_block',
+  'identity_check',
+  'login_wall',
+  'otp_prompt',
+  'location_prompt',
+  'app_wall',
+  'dialog_open',
+] as const);
+
+export const CommitMethod = z.enum(['none', 'cod', 'wallet', 'saved_card', 'upi_reserve', 'unknown']);
+export type CommitMethod = z.infer<typeof CommitMethod>;
+
+export const Signals = obj({
+  cart_count: int(0, 999).optional(),
+  price_inr: InrAmount.optional(),
+  cart_total_inr: InrAmount.optional(),
+  commit_method_selected: CommitMethod.optional(),
+  out_of_stock: z.boolean().optional(),
+  challenge: z.boolean().optional(),
+  agent_block: z.boolean().optional(),
+  identity_check: z.boolean().optional(),
+  login_wall: z.boolean().optional(),
+  otp_prompt: z.boolean().optional(),
+  location_prompt: z.boolean().optional(),
+  app_wall: z.boolean().optional(),
+  dialog_open: z.boolean().optional(),
+});
+export type Signals = z.infer<typeof Signals>;
+
+export const ObservationMeta = obj({
+  format: z.literal(1),
+  truncated: z.boolean(),
+  omitted_items: int(0),
+  fallback: z.enum(['budget', 'loading', 'process_terminated']).optional(),
+});
+export type ObservationMeta = z.infer<typeof ObservationMeta>;
+
+const PAGE_SNAPSHOT_FIELDS = {
+  observation: text(0, OBSERVATION_MAX_UNITS),
+  stage: Stage,
+  url: SnapshotUrl,
+  tab: obj({ index: int(0, 2), count: int(1, 3) }),
+  signals: Signals,
+  observation_meta: ObservationMeta,
+  withheld: z.literal('user_control').optional(),
+};
+
+/** The structured part of a snapshot that does not need the observation grammar. */
+function checkSnapshotFields(snapshot: { tab: { index: number; count: number } }, report: Report): void {
+  if (snapshot.tab.index >= snapshot.tab.count) report('context_mismatch', ['tab', 'index'], 'I06');
+}
+
+const PageSnapshotShape = obj(PAGE_SNAPSHOT_FIELDS);
+type PageSnapshotShape = z.infer<typeof PageSnapshotShape>;
+
+/** A page observation and its structured fields. I06 and I07 tie the text to the fields. */
+export const PageSnapshot = PageSnapshotShape.superRefine(
+  refineWith((snapshot: PageSnapshotShape, report) => {
+    checkSnapshotFields(snapshot, report);
+    checkObservation(snapshot, null, report);
+  }),
+);
+export type PageSnapshot = z.infer<typeof PageSnapshot>;
+
+export const StepRejectReason = z.enum(['invalid_call', 'contract_mismatch', 'no_running_task']);
+export type StepRejectReason = z.infer<typeof StepRejectReason>;
+
+export const StepTimings = obj({ act_ms: DurationMs, settle_ms: DurationMs, observe_ms: DurationMs, bridge_ms: DurationMs.optional() });
+export type StepTimings = z.infer<typeof StepTimings>;
+
+/** I05 `result_execution_order`. Server outcomes do not use it. */
+export function validateResultOrder(results: readonly Pick<ActionResult, 'status' | 'reason'>[]): ContractError[] {
+  const errors: ContractError[] = [];
+  const isSuffix = (result: Pick<ActionResult, 'status' | 'reason'>) =>
+    (result.status === 'not_run' && result.reason !== undefined && AFTER_REASONS.has(result.reason)) ||
+    result.status === 'refused_user_control' ||
+    result.status === 'aborted';
+  let i = 0;
+  while (i < results.length && results[i]?.status === 'ok') i += 1;
+  if (results[i]?.status === 'outcome_unknown') {
+    while (results[i]?.status === 'outcome_unknown') i += 1;
+  } else if (i < results.length && !isSuffix(results[i] ?? { status: 'ok' })) {
+    i += 1;
+  }
+  for (; i < results.length; i += 1) {
+    const result = results[i];
+    if (result !== undefined && !isSuffix(result)) errors.push({ code: 'invalid_format', path: jsonPointer(['results', i]), rule: 'I05' });
+  }
+  const first = results[0];
+  if (first?.reason !== undefined && AFTER_REASONS.has(first.reason)) {
+    errors.push({ code: 'invalid_format', path: jsonPointer(['results', 0, 'reason']), rule: 'I05' });
+  }
+  return sortErrors(errors);
+}
+
+type StepResultShape = z.infer<typeof StepResultShape>;
+
+/** The checks of a phone step result that need no call: I04 (index, rejected), I05, I06, I07. */
+function checkStepResult(result: StepResultShape, report: Report): void {
+  checkSnapshotFields(result, report);
+  if ((result.rejected !== undefined) !== (result.results.length === 0)) report('context_mismatch', ['rejected'], 'I04');
+  result.results.forEach((actionResult, i) => {
+    if (actionResult.index !== i) report('context_mismatch', ['results', i, 'index'], 'I04');
+  });
+  if (result.rejected === undefined) {
+    for (const error of validateResultOrder(result.results)) report(error.code, pointerSegments(error.path), error.rule);
+  }
+  checkObservation(result, result, report);
+}
+
+const StepResultShape = obj({
+  ...PAGE_SNAPSHOT_FIELDS,
+  source: z.literal('phone'),
+  tool_use_id: ToolUseId,
+  results: z.array(ActionResult).max(4),
+  rejected: obj({ reason: StepRejectReason }).optional(),
+  timings: StepTimings,
+  takeover_ms: DurationMs.optional(),
+  screenshot_id: ScreenshotId.optional(),
+});
+
+/** The device result of browser_step: a page snapshot plus one result per action. */
+export const StepResult = StepResultShape.superRefine(refineWith(checkStepResult));
+export type StepResult = z.infer<typeof StepResult>;
+
+/** Splits a JSON pointer back into segments. Numeric segments become numbers. */
+function pointerSegments(pointer: string): PathSegment[] {
+  if (pointer === '') return [];
+  return pointer
+    .slice(1)
+    .split('/')
+    .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'))
+    .map((segment) => (/^\d+$/.test(segment) ? Number(segment) : segment));
+}
+
+/**
+ * I04 `result_matches_call` against the call, plus the call-free checks of the result.
+ * The persisted call input is the authority, never a client-supplied tool name.
+ */
+export function validateStepResultForCall(call: BrowserStep, result: StepResult): ContractError[] {
+  const errors = collect('StepResult', checkStepResult, result);
+  if (result.rejected === undefined) {
+    if (result.results.length !== call.actions.length) errors.push(contextError('I04', ['results']));
+    result.results.forEach((actionResult, i) => {
+      const action = call.actions[i];
+      if (action === undefined) return;
+      if (actionResult.type !== action.type) errors.push(contextError('I04', ['results', i, 'type']));
+      const ref = 'ref' in action ? action.ref : undefined;
+      if (actionResult.ref !== ref) errors.push(contextError('I04', ['results', i, 'ref']));
+      const targetId = action.type === 'navigate' ? action.target_id : undefined;
+      if (actionResult.target_id !== targetId) errors.push(contextError('I04', ['results', i, 'target_id']));
+    });
+  }
+  if (utf8ByteLength(JSON.stringify(result)) > MAX_DEVICE_RESULT_BYTES) errors.push({ code: 'out_of_bounds', path: '', rule: 'I07' });
+  return sortErrors(errors);
+}
+
+export const ServerCause = z.enum([
+  'no_response',
+  'cancel_timeout',
+  'orphan_recovered',
+  'invalid_result',
+  'invalid_input',
+  'dropped_parallel',
+  'no_running_task',
+  'no_targets',
+  'executor_unavailable',
+]);
+export type ServerCause = z.infer<typeof ServerCause>;
+
+export const SERVER_UNKNOWN_NOTE = 'Outcome unknown. Observe before any action.';
+export const INVALID_RESULT_NOTE_PREFIX = 'The phone result was invalid.';
+
+/** Only the server creates this type. A phone result with source `server` fails its schema. */
+export const ServerToolResult = obj({
+  source: z.literal('server'),
+  tool_use_id: ToolUseId,
+  cause: ServerCause,
+  results: z.array(ActionResult).max(4).optional(),
+  note: line(1, 500),
+  created_at: IsoTime,
+});
+export type ServerToolResult = z.infer<typeof ServerToolResult>;
+
+const UNKNOWN_CAUSES: ReadonlySet<string> = new Set(['no_response', 'cancel_timeout', 'orphan_recovered', 'invalid_result']);
+
+/** The rules of spec 7.4 for a server outcome of a known call. */
+export function validateServerToolResult(call: { name: string; input: unknown }, result: ServerToolResult): ContractError[] {
+  const errors: ContractError[] = [];
+  const mismatch = (segments: PathSegment[]) => errors.push(contextError('I04', segments));
+  if (result.cause === 'no_targets' && call.name !== 'start_purchase_task') mismatch(['cause']);
+  const step = call.name === 'browser_step' ? BrowserStep.safeParse(call.input) : null;
+  const actions = step?.success === true ? step.data.actions : null;
+  const results = result.results;
+  const expectsResults = actions !== null && result.cause !== 'invalid_input' && result.cause !== 'no_targets';
+  if (!expectsResults) {
+    if (results !== undefined) mismatch(['results']);
+  } else if (results === undefined || results.length !== actions.length) {
+    mismatch(['results']);
+  } else {
+    results.forEach((actionResult, i) => {
+      const action = actions[i];
+      if (action === undefined) return;
+      if (actionResult.index !== i || actionResult.type !== action.type) mismatch(['results', i]);
+      const ref = 'ref' in action ? action.ref : undefined;
+      if (actionResult.ref !== ref) mismatch(['results', i, 'ref']);
+      const targetId = action.type === 'navigate' ? action.target_id : undefined;
+      if (actionResult.target_id !== targetId) mismatch(['results', i, 'target_id']);
+      const unknown = actionResult.status === 'outcome_unknown';
+      const notSent = actionResult.status === 'not_run' && actionResult.reason === 'not_sent';
+      if (UNKNOWN_CAUSES.has(result.cause) && !(unknown && actionResult.reason === result.cause)) mismatch(['results', i, 'reason']);
+      if ((result.cause === 'dropped_parallel' || result.cause === 'no_running_task') && !notSent) mismatch(['results', i, 'reason']);
+      if (result.cause === 'executor_unavailable' && !unknown && !notSent) mismatch(['results', i, 'status']);
+    });
+  }
+  if (UNKNOWN_CAUSES.has(result.cause)) {
+    const prefixed = `${INVALID_RESULT_NOTE_PREFIX} ${SERVER_UNKNOWN_NOTE}`;
+    const ok = result.note === SERVER_UNKNOWN_NOTE || (result.cause === 'invalid_result' && result.note === prefixed);
+    if (!ok) mismatch(['note']);
+  }
+  return sortErrors(errors);
+}
+
+// ============================================================================
+// 8. Observation format v1 (spec 11)
+// ============================================================================
+
+/** I06 and I07 for one snapshot. `step` is the step result when the snapshot is one. */
+function checkObservation(_snapshot: PageSnapshotShape, _step: StepResultShape | null, _report: Report): void {
+  // The observation grammar arrives with spec 11 support.
+}
+
+// ============================================================================
 // Registry: every exported schema, by a stable name (spec 3.2)
 // ============================================================================
 
@@ -1405,6 +1871,28 @@ const SCHEMA_TABLE = {
   StartGrantSnapshot,
   BuyingClientToolName,
   TaskState,
+  // Browser actions and results (spec 7)
+  Stage,
+  Role,
+  FieldClass,
+  ActionStatus,
+  ActionReason,
+  HandoffKind,
+  ApprovalKind,
+  Expect,
+  Action,
+  ActionType,
+  BrowserStep,
+  ActionResult,
+  CommitMethod,
+  Signals,
+  ObservationMeta,
+  PageSnapshot,
+  StepRejectReason,
+  StepTimings,
+  StepResult,
+  ServerCause,
+  ServerToolResult,
 };
 
 export type SchemaName = keyof typeof SCHEMA_TABLE;
