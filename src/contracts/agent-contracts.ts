@@ -514,6 +514,18 @@ export type Sha256 = z.infer<typeof Sha256>;
 export const ContractId = obj({ name: z.literal(CONTRACT_NAME), major: z.literal(CONTRACT_MAJOR), hash: Sha256 });
 export type ContractId = z.infer<typeof ContractId>;
 
+/**
+ * A contract ID that a peer reports: any name and major. A peer on another version must
+ * fail negotiation, not the socket frame, so ordinary chat keeps working (spec 14.2).
+ */
+export const ContractRef = obj({ name: z.string().regex(/^[a-z0-9-]{1,64}$/), major: int(1), hash: Sha256 });
+export type ContractRef = z.infer<typeof ContractRef>;
+
+/** Exact name, major and hash match. */
+export function sameContract(a: ContractRef, b: ContractRef): boolean {
+  return a.name === b.name && a.major === b.major && a.hash === b.hash;
+}
+
 export const ScreenshotId = z.string().regex(/^scr_[A-Za-z0-9_-]{8,64}$/);
 export type ScreenshotId = z.infer<typeof ScreenshotId>;
 
@@ -2588,7 +2600,7 @@ const PHONE = { source: z.literal('phone'), tool_use_id: ToolUseId };
 export const StartPurchaseTaskResult = z.discriminatedUnion('status', [
   obj({ ...PHONE, status: z.literal('started'), contracts: ContractId, settings: TaskSettings, target_id: shortId(), page: PageSnapshot }),
   obj({ ...PHONE, status: z.literal('cancelled'), contracts: ContractId }),
-  obj({ ...PHONE, status: z.literal('contract_mismatch'), contracts: ContractId }),
+  obj({ ...PHONE, status: z.literal('contract_mismatch'), contracts: ContractRef }),
 ]);
 export type StartPurchaseTaskResult = z.infer<typeof StartPurchaseTaskResult>;
 
@@ -2838,6 +2850,432 @@ export function validateToolResultForCall(frame: unknown, call: PersistedCall): 
 }
 
 // ============================================================================
+// 10. Negotiation, task ownership, delivery and ACK (spec 9, 10)
+// ============================================================================
+
+/** Stop waits at most this long for the executor before the unknown cancellation outcome. */
+export const STOP_CANCEL_TIMEOUT_MS = 5000;
+/** The app sends a heartbeat at this interval while it is in the foreground with a task. */
+export const HEARTBEAT_INTERVAL_MS = 60_000;
+/** A device wait renews at most once in this period. */
+export const HEARTBEAT_MIN_GAP_MS = 20_000;
+/** Acknowledged final task records stay on the phone at least this long. */
+export const LOCAL_RECORD_RETENTION_MS = 7 * 24 * HOUR_MS;
+
+/** An ExecutorId is per installation and signed-in account. It is an identifier, not a secret. */
+export const AgentHello = obj({ protocol: int(1), contracts: ContractRef, executor_id: Uuid, task_id: TaskId.optional() });
+export type AgentHello = z.infer<typeof AgentHello>;
+
+/** The resume of a buying-ready app. Send `agent` only after the session_ready advertisement. */
+export const AgentResume = obj({ type: z.literal('resume'), last_seq: Seq, turn_id: Uuid.optional(), agent: AgentHello });
+export type AgentResume = z.infer<typeof AgentResume>;
+
+export const AgentAgreement = z.discriminatedUnion('status', [
+  obj({ status: z.literal('ready'), contracts: ContractId }),
+  obj({ status: z.literal('contract_mismatch'), contracts: ContractId }),
+]);
+export type AgentAgreement = z.infer<typeof AgentAgreement>;
+
+export const AgentResumeComplete = obj({
+  type: z.literal('resume_complete'),
+  replayed_through: Seq,
+  resume_seq: Seq,
+  turn: obj({ turn_id: Uuid, status: TurnStatus }).nullable(),
+  agent: AgentAgreement,
+  task: TaskState.nullable(),
+});
+export type AgentResumeComplete = z.infer<typeof AgentResumeComplete>;
+
+/** Sent when the user presses Start. No navigation happens before the grant. */
+export const TaskStartRequest = obj({
+  type: z.literal('task_start'),
+  request_id: Uuid,
+  task_id: TaskId,
+  tool_use_id: ToolUseId,
+  executor_id: Uuid,
+  contracts: ContractId,
+  target_id: shortId(),
+  settings: TaskSettings,
+});
+export type TaskStartRequest = z.infer<typeof TaskStartRequest>;
+
+/** `expires_at` is the fixed Start deadline: 10 minutes from the first Start call, never from a retry. */
+export const TaskStartGranted = obj({
+  type: z.literal('task_start_granted'),
+  request_id: Uuid,
+  task_id: TaskId,
+  tool_use_id: ToolUseId,
+  executor_id: Uuid,
+  connection_id: Uuid,
+  contracts: ContractId,
+  target_id: shortId(),
+  settings: TaskSettings,
+  expires_at: EpochMs,
+  replayed: z.boolean(),
+});
+export type TaskStartGranted = z.infer<typeof TaskStartGranted>;
+
+function isDeviceTool(name: string): boolean {
+  return getCapabilityContract(name)?.role === 'device';
+}
+
+function checkDeliveredCall(block: ToolUseBlock, report: Report): void {
+  const contract = getCapabilityContract(block.name);
+  if (contract?.role !== 'device') {
+    report('context_mismatch', ['block', 'name'], 'I14');
+    return;
+  }
+  const input = parseContract(contract.input, block.input);
+  if (!input.ok) for (const error of input.errors) report(error.code, ['block', 'input', ...pointerSegments(error.path)], error.rule);
+}
+
+/**
+ * An executable device call. The Worker sends it only to the designated live connection,
+ * after the durable writes. A live redispatch has `pending: true`. Replay never holds one.
+ */
+export const DeviceDelivery = obj({
+  type: z.literal('tool_use'),
+  seq: Seq,
+  block: ToolUseBlock,
+  agent: obj({ task_id: TaskId, executor_id: Uuid, connection_id: Uuid, contracts: ContractId }),
+  pending: z.literal(true).optional(),
+}).superRefine(refineWith((delivery: { block: ToolUseBlock }, report) => checkDeliveredCall(delivery.block, report)));
+export type DeviceDelivery = z.infer<typeof DeviceDelivery>;
+
+/** A display or human tool_use on a negotiated socket. It never carries a device call (I14). */
+export const AgentToolUseFrame = obj({ type: z.literal('tool_use'), seq: Seq, block: ToolUseBlock, replay: z.literal(true).optional() }).superRefine(
+  refineWith((frame: { block: ToolUseBlock }, report) => {
+    if (isDeviceTool(frame.block.name)) report('context_mismatch', ['block', 'name'], 'I14');
+  }),
+);
+export type AgentToolUseFrame = z.infer<typeof AgentToolUseFrame>;
+
+/** History shows device calls as activity summaries, never as executable blocks (I14). */
+export const AgentBlockEndFrame = obj({ type: z.literal('block_end'), seq: Seq, block: ChatContent, replay: z.literal(true).optional() }).superRefine(
+  refineWith((frame: { block: ChatContent }, report) => {
+    if (frame.block.type === 'tool_use' && isDeviceTool(frame.block.name)) report('context_mismatch', ['block', 'name'], 'I14');
+  }),
+);
+export type AgentBlockEndFrame = z.infer<typeof AgentBlockEndFrame>;
+
+export const AgentActivityFrame = obj({ type: z.literal('agent_activity'), seq: Seq, block: ActivityBlock, replay: z.literal(true).optional() });
+export type AgentActivityFrame = z.infer<typeof AgentActivityFrame>;
+
+/** A safe snapshot for owner sockets. Use `revision` to drop older ones. It never commands execution. */
+export const TaskStateFrame = obj({ type: z.literal('task_state'), task: TaskState });
+export type TaskStateFrame = z.infer<typeof TaskStateFrame>;
+
+export const AgentTurnEndFrame = obj({
+  type: z.literal('turn_end'),
+  turn_id: RunId,
+  seq: Seq,
+  resume_seq: Seq,
+  reason: z.enum(['completed', 'waiting_tool', 'aborted', 'error', 'limit']),
+});
+export type AgentTurnEndFrame = z.infer<typeof AgentTurnEndFrame>;
+
+/** App to Worker, every 60 s in the foreground. Only the bound executor renews its device wait. */
+export const HeartbeatFrame = obj({ type: z.literal('heartbeat'), task_id: TaskId });
+export type HeartbeatFrame = z.infer<typeof HeartbeatFrame>;
+
+/** App to Worker. Any authenticated owner socket may stop the active run. */
+export const AbortFrame = obj({ type: z.literal('abort'), turn_id: RunId });
+export type AbortFrame = z.infer<typeof AbortFrame>;
+
+/** Worker to app, to the bound executor only. */
+export const CancelStepFrame = obj({ type: z.literal('cancel_step'), task_id: TaskId, tool_use_id: ToolUseId });
+export type CancelStepFrame = z.infer<typeof CancelStepFrame>;
+
+/** Worker to app. */
+export const QueuedFrame = obj({ type: z.literal('queued'), turn_id: Uuid, position: int(1) });
+export type QueuedFrame = z.infer<typeof QueuedFrame>;
+
+export const AckDisposition = z.enum(['accepted', 'duplicate', 'late_recorded', 'rejected']);
+export type AckDisposition = z.infer<typeof AckDisposition>;
+
+/** Sent only after the durable commit. A successful WebSocket send is not an acknowledgement. */
+export const ToolResultAck = obj({
+  type: z.literal('tool_result_ack'),
+  turn_id: Uuid,
+  tool_use_id: ToolUseId,
+  disposition: AckDisposition,
+  result_seq: Seq.nullable(),
+  code: z.literal('invalid_tool_result').optional(),
+}).superRefine((ack, ctx) => {
+  if (ack.disposition === 'rejected' && ack.code === undefined) issue(ctx, 'invalid_type', ['code']);
+  if (ack.disposition !== 'rejected' && ack.code !== undefined) issue(ctx, 'unknown_key', ['code']);
+});
+export type ToolResultAck = z.infer<typeof ToolResultAck>;
+
+export const BuyingErrorCode = z.enum([
+  ...ChatErrorCode.options,
+  'invalid_tool_result',
+  'result_conflict',
+  'task_busy',
+  'task_not_running',
+  'executor_mismatch',
+  'contract_mismatch',
+  'request_conflict',
+]);
+export type BuyingErrorCode = z.infer<typeof BuyingErrorCode>;
+
+/** Only negotiated sockets get it. Echo only validated identifiers that the owner owns. */
+export const BuyingErrorFrame = obj({
+  type: z.literal('error'),
+  code: BuyingErrorCode,
+  message: text(1, 300),
+  turn_id: RunId.optional(),
+  request_id: Uuid.optional(),
+  task_id: TaskId.optional(),
+  tool_use_id: ToolUseId.optional(),
+});
+export type BuyingErrorFrame = z.infer<typeof BuyingErrorFrame>;
+
+/** App to Worker on a buying-negotiated socket. A frame in the other direction fails. */
+export const AgentClientFrame = z.union([
+  DirectUserMsg,
+  DirectResume,
+  AgentResume,
+  DirectToolResultFrame,
+  BuyingToolResultFrame,
+  TaskStartRequest,
+  HeartbeatFrame,
+  AbortFrame,
+]);
+export type AgentClientFrame = z.infer<typeof AgentClientFrame>;
+
+/** Worker to app on a buying-negotiated socket. */
+export const AgentServerFrame = z.union([
+  SessionReady,
+  ResumeBegin,
+  ResumeComplete,
+  AgentResumeComplete,
+  TurnBeginFrame,
+  DeltaFrame,
+  AgentBlockEndFrame,
+  AgentToolUseFrame,
+  DeviceDelivery,
+  ToolUseStartFrame,
+  AgentActivityFrame,
+  ChatMetaFrame,
+  TurnEndFrame,
+  AgentTurnEndFrame,
+  BuyingErrorFrame,
+  PongFrame,
+  TaskStartGranted,
+  TaskStateFrame,
+  CancelStepFrame,
+  QueuedFrame,
+  ToolResultAck,
+]);
+export type AgentServerFrame = z.infer<typeof AgentServerFrame>;
+
+/** Spec 5.4: a device call in history is an activity with the call ID, the name and its line. */
+export function deriveDeviceActivity(toolUse: { type?: 'tool_use'; id: string; name: string; input: unknown }, status: ActivityStatus): ActivityBlock {
+  const input = toolUse.input;
+  const fields = input !== null && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+  const candidate = fields['status_line'] ?? fields['summary_line'];
+  const label = typeof candidate === 'string' && StatusLine.safeParse(candidate).success ? candidate : 'Working in the store';
+  return { type: 'agent_activity', tool_use_id: toolUse.id, name: toolUse.name, label, status };
+}
+
+/** The frame fields that the submission digest reads. */
+interface SubmittedFrame {
+  tool_use_id: string;
+  agent?: { task_id: string; executor_id: string };
+  content: readonly [{ readonly content: readonly [{ readonly json: unknown }] }];
+}
+
+/**
+ * The text that the runtime hashes for the submission digest (spec 10.1): RFC 8785 JSON of the
+ * logical result. It leaves out the submission ID, connection IDs and server times.
+ */
+export function submissionDigestInput(frame: SubmittedFrame): string {
+  const result = frame.content[0].content[0].json as JsonValue;
+  if (frame.agent === undefined) return canonicalJson({ result, tool_use_id: frame.tool_use_id });
+  return canonicalJson({
+    executor_id: normalizeUuid(frame.agent.executor_id),
+    result,
+    task_id: frame.agent.task_id,
+    tool_use_id: frame.tool_use_id,
+  });
+}
+
+function sameId(a: string | null | undefined, b: string | null | undefined): boolean {
+  return a !== null && a !== undefined && b !== null && b !== undefined && normalizeUuid(a) === normalizeUuid(b);
+}
+
+function compareDecision<T extends Record<string, unknown>>(rule: string, expected: T, actual: T, report: Report): void {
+  for (const key of Object.keys(expected)) {
+    if (canonicalJson((expected[key] ?? null) as JsonValue) !== canonicalJson((actual[key] ?? null) as JsonValue)) {
+      report('context_mismatch', ['decision', key], rule);
+    }
+  }
+}
+
+export const NegotiationDecision = obj({ advertised: z.boolean(), agreement: AgentAgreement.nullable(), device_calls: z.boolean() });
+export type NegotiationDecision = z.infer<typeof NegotiationDecision>;
+
+export interface NegotiationFacts {
+  server: { buying_enabled: boolean; contracts: ContractId };
+  hello?: AgentHello | undefined;
+  /** The contract that an active task pinned. */
+  pinned?: ContractRef | undefined;
+  /** The contract of the native module, on the app side. */
+  native?: ContractRef | undefined;
+}
+
+/** I11 `agent_negotiated`: advertise, agree, and allow device calls. */
+export function decideAgentAgreement(facts: NegotiationFacts): NegotiationDecision {
+  const advertised = facts.server.buying_enabled;
+  if (!advertised || facts.hello === undefined) return { advertised, agreement: null, device_calls: false };
+  const ready = facts.hello.protocol === 1 && sameContract(facts.hello.contracts, facts.server.contracts);
+  const agreement: AgentAgreement = { status: ready ? 'ready' : 'contract_mismatch', contracts: facts.server.contracts };
+  const pinnedOk = facts.pinned === undefined || sameContract(facts.pinned, facts.server.contracts);
+  const nativeOk = facts.native === undefined || sameContract(facts.native, facts.hello.contracts);
+  return { advertised, agreement, device_calls: ready && pinnedOk && nativeOk };
+}
+
+const NegotiationCaseShape = obj({
+  server: obj({ buying_enabled: z.boolean(), contracts: ContractId }),
+  hello: AgentHello.optional(),
+  pinned: ContractRef.optional(),
+  native: ContractRef.optional(),
+  decision: NegotiationDecision,
+});
+
+function checkNegotiationCase(value: z.infer<typeof NegotiationCaseShape>, report: Report): void {
+  compareDecision('I11', decideAgentAgreement(value), value.decision, report);
+}
+
+/** Facts plus the decision that a runtime made. The decision must equal decideAgentAgreement. */
+export const NegotiationCase = NegotiationCaseShape.superRefine(refineWith(checkNegotiationCase));
+export type NegotiationCase = z.infer<typeof NegotiationCase>;
+
+export function validateNegotiationCase(value: NegotiationCase): ContractError[] {
+  return collect('NegotiationCase', checkNegotiationCase, value);
+}
+
+const ExecutorAuthorizationCaseShape = obj({
+  action: z.enum(['submit_result', 'cancel_start']),
+  submitter: obj({ owner: z.boolean(), buying_ready: z.boolean(), executor_id: Uuid.nullable(), connection_id: Uuid }),
+  call: obj({ phase: z.enum(['start', 'device']), state: z.enum(['pending', 'closed']), granted: z.boolean() }),
+  binding: obj({ executor_id: Uuid, connection_id: Uuid.nullable() }).nullable(),
+  original_executor_id: Uuid.nullable(),
+  decision: z.enum(['allow', 'deny']),
+});
+export type ExecutorAuthorizationFacts = Omit<z.infer<typeof ExecutorAuthorizationCaseShape>, 'decision'>;
+
+/** I12 `executor_authorized` (spec 10.1). */
+export function decideExecutorAuthorization(facts: ExecutorAuthorizationFacts): 'allow' | 'deny' {
+  const { submitter, call, binding } = facts;
+  if (!submitter.owner) return 'deny';
+  if (facts.action === 'cancel_start' && call.phase === 'start' && call.state === 'pending' && !call.granted) {
+    return submitter.buying_ready ? 'allow' : 'deny';
+  }
+  if (call.state === 'closed') return sameId(submitter.executor_id, facts.original_executor_id) ? 'allow' : 'deny';
+  if (call.phase === 'start' && !call.granted) return 'deny';
+  if (binding === null) return 'deny';
+  return sameId(submitter.executor_id, binding.executor_id) && sameId(submitter.connection_id, binding.connection_id) ? 'allow' : 'deny';
+}
+
+function checkExecutorAuthorizationCase(value: z.infer<typeof ExecutorAuthorizationCaseShape>, report: Report): void {
+  if (decideExecutorAuthorization(value) !== value.decision) report('context_mismatch', ['decision'], 'I12');
+}
+
+export const ExecutorAuthorizationCase = ExecutorAuthorizationCaseShape.superRefine(refineWith(checkExecutorAuthorizationCase));
+export type ExecutorAuthorizationCase = z.infer<typeof ExecutorAuthorizationCase>;
+
+export function validateExecutorAuthorizationCase(value: ExecutorAuthorizationCase): ContractError[] {
+  return collect('ExecutorAuthorizationCase', checkExecutorAuthorizationCase, value);
+}
+
+export const SubmissionDecision = obj({
+  ack: AckDisposition.nullable(),
+  error: z.enum(['turn_conflict', 'result_conflict', 'invalid_tool_result']).nullable(),
+  new_row: z.boolean(),
+});
+export type SubmissionDecision = z.infer<typeof SubmissionDecision>;
+
+const SubmissionCaseShape = obj({
+  submission: obj({ turn_id: Uuid, digest: Sha256 }),
+  stored: obj({ digest: Sha256, ack: AckDisposition }).nullable(),
+  call: obj({ state: z.enum(['pending', 'accepted', 'closed_by_server']), accepted_digest: Sha256.nullable(), late_note: z.boolean() }),
+  payload_valid: z.boolean(),
+  decision: SubmissionDecision,
+});
+export type SubmissionFacts = Omit<z.infer<typeof SubmissionCaseShape>, 'decision'>;
+
+/** I13 `submission_idempotent`: spec 10.1 steps 3 to 7. `new_row` means one durable write. */
+export function decideSubmission(facts: SubmissionFacts): SubmissionDecision {
+  const stored = facts.stored;
+  if (stored !== null) {
+    if (stored.digest !== facts.submission.digest) return { ack: null, error: 'turn_conflict', new_row: false };
+    const ack = stored.ack === 'accepted' ? 'duplicate' : stored.ack;
+    return { ack, error: ack === 'rejected' ? 'invalid_tool_result' : null, new_row: false };
+  }
+  switch (facts.call.state) {
+    case 'pending':
+      return facts.payload_valid ? { ack: 'accepted', error: null, new_row: true } : { ack: 'rejected', error: 'invalid_tool_result', new_row: true };
+    case 'accepted':
+      return facts.call.accepted_digest === facts.submission.digest
+        ? { ack: 'duplicate', error: null, new_row: false }
+        : { ack: null, error: 'result_conflict', new_row: false };
+    case 'closed_by_server':
+      if (!facts.payload_valid) return { ack: 'rejected', error: 'invalid_tool_result', new_row: false };
+      return { ack: 'late_recorded', error: null, new_row: !facts.call.late_note };
+  }
+}
+
+function checkSubmissionCase(value: z.infer<typeof SubmissionCaseShape>, report: Report): void {
+  compareDecision('I13', decideSubmission(value), value.decision, report);
+}
+
+export const SubmissionCase = SubmissionCaseShape.superRefine(refineWith(checkSubmissionCase));
+export type SubmissionCase = z.infer<typeof SubmissionCase>;
+
+export function validateSubmissionCase(value: SubmissionCase): ContractError[] {
+  return collect('SubmissionCase', checkSubmissionCase, value);
+}
+
+export const DeliveryDecision = obj({
+  handling: z.enum(['display_only', 'execute', 'attach', 'resend_cached', 'observe_unknown', 'conflict']),
+  reason: z.literal('recovery_without_receipt').nullable(),
+});
+export type DeliveryDecision = z.infer<typeof DeliveryDecision>;
+
+const DeliveryCaseShape = obj({
+  source: z.enum(['history', 'live']),
+  pending: z.boolean(),
+  ledger: obj({ receipt: z.boolean(), result: z.boolean(), same_process: z.boolean(), input_matches: z.boolean() }).nullable(),
+  decision: DeliveryDecision,
+});
+export type DeliveryFacts = Omit<z.infer<typeof DeliveryCaseShape>, 'decision'>;
+
+/** I14 `replay_non_executable`: the phone rows of the recovery matrix (spec 10.3). */
+export function decideDeliveryHandling(facts: DeliveryFacts): DeliveryDecision {
+  if (facts.source === 'history') return { handling: 'display_only', reason: null };
+  const ledger = facts.ledger;
+  if (ledger === null || !ledger.receipt) {
+    return facts.pending ? { handling: 'observe_unknown', reason: 'recovery_without_receipt' } : { handling: 'execute', reason: null };
+  }
+  if (!ledger.input_matches) return { handling: 'conflict', reason: null };
+  if (ledger.result) return { handling: 'resend_cached', reason: null };
+  return ledger.same_process ? { handling: 'attach', reason: null } : { handling: 'observe_unknown', reason: null };
+}
+
+function checkDeliveryCase(value: z.infer<typeof DeliveryCaseShape>, report: Report): void {
+  compareDecision('I14', decideDeliveryHandling(value), value.decision, report);
+}
+
+export const DeliveryCase = DeliveryCaseShape.superRefine(refineWith(checkDeliveryCase));
+export type DeliveryCase = z.infer<typeof DeliveryCase>;
+
+export function validateDeliveryCase(value: DeliveryCase): ContractError[] {
+  return collect('DeliveryCase', checkDeliveryCase, value);
+}
+
+// ============================================================================
 // Registry: every exported schema, by a stable name (spec 3.2)
 // ============================================================================
 
@@ -2862,6 +3300,7 @@ const SCHEMA_TABLE = {
   InrAmount,
   Sha256,
   ContractId,
+  ContractRef,
   ScreenshotId,
   // Chat v1 (spec 5)
   TextBlock,
@@ -2964,6 +3403,36 @@ const SCHEMA_TABLE = {
   AbortTaskResult,
   BuyingPhoneResult,
   BuyingToolResultFrame,
+  // Negotiation, ownership, delivery and ACK (spec 9, 10)
+  AgentHello,
+  AgentResume,
+  AgentAgreement,
+  AgentResumeComplete,
+  TaskStartRequest,
+  TaskStartGranted,
+  DeviceDelivery,
+  AgentToolUseFrame,
+  AgentBlockEndFrame,
+  AgentActivityFrame,
+  TaskStateFrame,
+  AgentTurnEndFrame,
+  HeartbeatFrame,
+  AbortFrame,
+  CancelStepFrame,
+  QueuedFrame,
+  AckDisposition,
+  ToolResultAck,
+  BuyingErrorCode,
+  BuyingErrorFrame,
+  AgentClientFrame,
+  AgentServerFrame,
+  NegotiationDecision,
+  NegotiationCase,
+  ExecutorAuthorizationCase,
+  SubmissionDecision,
+  SubmissionCase,
+  DeliveryDecision,
+  DeliveryCase,
 };
 
 export type SchemaName = keyof typeof SCHEMA_TABLE;
