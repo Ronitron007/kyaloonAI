@@ -9,9 +9,22 @@ import {
   type TurnRun,
 } from './schemas/chat';
 import type { ContentBlock } from '../wire/frames';
+import type { CallLedger } from './call-ledger';
+import { isHumanInputTool } from '../llm/tool_specs';
 
 type DurableDb = ReturnType<typeof drizzle>;
-export const STALE_RUNNING_MS = 5 * 60 * 1000;
+export const RUN_LEASE_MS = 5 * 60 * 1000;
+/** A row from before migration 6 has no lease. Its lease ends this long after updated_at. */
+export const STALE_RUNNING_MS = RUN_LEASE_MS;
+export const MAX_CONSECUTIVE_FAILURES = 3;
+
+export type FailureVerdict = 'retry' | 'failed' | 'stale';
+export type WaitKind = 'human' | 'device' | 'legacy_human' | 'legacy_data' | 'legacy_unknown';
+
+const RUN_COLUMNS = `turn_id, user_id, chat_id, status, thinking_strategy, pending_tool_use_id, attempt_count, last_error,
+  created_at, started_at, updated_at, expires_at, last_heartbeat_at, failure_count, lease_generation, lease_expires_at,
+  failure_recorded_generation, model_steps`;
+const LEASE_END = `COALESCE(lease_expires_at, updated_at + ${STALE_RUNNING_MS})`;
 
 export type TurnRunStatus = TurnRun['status'];
 
@@ -573,5 +586,198 @@ export class ChatStore {
       now,
       cutoff,
     );
+  }
+
+  /**
+   * Spec 4.2 and 9.2: the claim is one statement. It takes the oldest pending run only when no
+   * run executes or waits, adds one to the generation and starts a new lease.
+   */
+  claimNextRunnable(now: number): TurnRun | undefined {
+    return this.storage.sql.exec<TurnRun>(
+      `UPDATE turn_runs
+       SET status = 'running', started_at = ?, updated_at = ?, attempt_count = attempt_count + 1, last_error = NULL,
+           lease_generation = lease_generation + 1, lease_expires_at = ?
+       WHERE turn_id = (SELECT turn_id FROM turn_runs WHERE status = 'pending' ORDER BY created_at ASC, turn_id ASC LIMIT 1)
+         AND status = 'pending'
+         AND NOT EXISTS (SELECT 1 FROM turn_runs WHERE status IN ('running', 'waiting_frontend_tool'))
+       RETURNING ${RUN_COLUMNS}`,
+      now, now, now + RUN_LEASE_MS,
+    ).toArray()[0];
+  }
+
+  isLeaseCurrent(turn_id: string, generation: number): boolean {
+    return this.storage.sql.exec(
+      `SELECT 1 FROM turn_runs WHERE turn_id = ? AND status = 'running' AND lease_generation = ?`, turn_id, generation,
+    ).toArray().length === 1;
+  }
+
+  /** Renew at a durable phase boundary, before external work. */
+  renewLease(turn_id: string, generation: number, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs SET lease_expires_at = ?, updated_at = ?
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ? RETURNING turn_id`,
+      now + RUN_LEASE_MS, now, turn_id, generation,
+    ).toArray().length === 1;
+  }
+
+  /** Persist the step before the model call, so a restart cannot reset the budget. */
+  bumpModelSteps(turn_id: string, generation: number): number | undefined {
+    const row = this.storage.sql.exec<{ model_steps: number }>(
+      `UPDATE turn_runs SET model_steps = model_steps + 1
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ? RETURNING model_steps`,
+      turn_id, generation,
+    ).toArray()[0];
+    return row === undefined ? undefined : Number(row.model_steps);
+  }
+
+  finishRun(turn_id: string, generation: number, status: 'completed' | 'failed', error: string | null, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs
+       SET status = ?, last_error = ?, pending_tool_use_id = NULL, expires_at = NULL, lease_expires_at = NULL,
+           failure_count = CASE WHEN ? = 'completed' THEN 0 ELSE failure_count END, updated_at = ?
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ? RETURNING turn_id`,
+      status, error, status, now, turn_id, generation,
+    ).toArray().length === 1;
+  }
+
+  /** Spec 9.4: a valid wait is a successful segment, so the failure count resets. */
+  enterWait(turn_id: string, generation: number, tool_use_id: string, expires_at: number, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs
+       SET status = 'waiting_frontend_tool', pending_tool_use_id = ?, expires_at = ?, last_heartbeat_at = NULL,
+           lease_expires_at = NULL, failure_count = 0, updated_at = ?
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ? RETURNING turn_id`,
+      tool_use_id, expires_at, now, turn_id, generation,
+    ).toArray().length === 1;
+  }
+
+  /** The waiting run of one call goes back to the queue (device), completes, or fails. */
+  leaveWait(turn_id: string, tool_use_id: string, next: 'pending' | 'completed' | 'failed', error: string | null, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs
+       SET status = ?, pending_tool_use_id = NULL, expires_at = NULL, last_heartbeat_at = NULL, last_error = ?,
+           failure_count = CASE WHEN ? = 'pending' THEN 0 ELSE failure_count END,
+           started_at = CASE WHEN ? = 'pending' THEN NULL ELSE started_at END, updated_at = ?
+       WHERE turn_id = ? AND status = 'waiting_frontend_tool' AND pending_tool_use_id = ? RETURNING turn_id`,
+      next, error, next, next, now, turn_id, tool_use_id,
+    ).toArray().length === 1;
+  }
+
+  /** A waiting run that recovery cannot keep (spec 14). */
+  failWaitingRun(turn_id: string, error: string, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs SET status = 'failed', last_error = ?, pending_tool_use_id = NULL, expires_at = NULL, updated_at = ?
+       WHERE turn_id = ? AND status = 'waiting_frontend_tool' RETURNING turn_id`,
+      error, now, turn_id,
+    ).toArray().length === 1;
+  }
+
+  /**
+   * Spec 9.4: one failed generation counts once. Under the limit the run goes back to the queue.
+   * Call inside the transaction that also repairs the open calls of the run.
+   */
+  recordFailure(turn_id: string, generation: number, code: string, now: number): FailureVerdict {
+    const run = this.getTurnRun(turn_id);
+    if (run === undefined || run.status !== 'running' || run.lease_generation !== generation) return 'stale';
+    // A row from before migration 6 has generation 0. The status check above stops a second count for it.
+    if (generation > 0 && run.failure_recorded_generation >= generation) return 'stale';
+    const count = run.failure_count + 1;
+    const failed = count >= MAX_CONSECUTIVE_FAILURES;
+    this.storage.sql.exec(
+      `UPDATE turn_runs
+       SET status = ?, failure_count = ?, failure_recorded_generation = ?, last_error = ?, lease_expires_at = NULL,
+           started_at = CASE WHEN ? = 'pending' THEN NULL ELSE started_at END, updated_at = ?
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ?`,
+      failed ? 'failed' : 'pending', count, generation, code, failed ? 'failed' : 'pending', now, turn_id, generation,
+    );
+    return failed ? 'failed' : 'retry';
+  }
+
+  /** Spec 10: max(existing, now + extendMs), at most one persisted renewal in minGapMs. */
+  renewWait(turn_id: string, tool_use_id: string, now: number, extendMs: number, minGapMs: number): 'renewed' | 'throttled' | 'not_waiting' {
+    const run = this.getTurnRun(turn_id);
+    if (run === undefined || run.status !== 'waiting_frontend_tool' || run.pending_tool_use_id !== tool_use_id) return 'not_waiting';
+    if (run.last_heartbeat_at !== null && now - run.last_heartbeat_at < minGapMs) return 'throttled';
+    const expires = Math.max(run.expires_at ?? 0, now + extendMs);
+    this.storage.sql.exec(
+      `UPDATE turn_runs SET expires_at = ?, last_heartbeat_at = ?
+       WHERE turn_id = ? AND status = 'waiting_frontend_tool' AND pending_tool_use_id = ?`,
+      expires, now, turn_id, tool_use_id,
+    );
+    return 'renewed';
+  }
+
+  listExpiredLeases(now: number): TurnRun[] {
+    return this.storage.sql.exec<TurnRun>(
+      `SELECT ${RUN_COLUMNS} FROM turn_runs WHERE status = 'running' AND ${LEASE_END} <= ? ORDER BY created_at, turn_id`, now,
+    ).toArray();
+  }
+
+  listExpiredWaits(now: number): TurnRun[] {
+    return this.storage.sql.exec<TurnRun>(
+      `SELECT ${RUN_COLUMNS} FROM turn_runs
+       WHERE status = 'waiting_frontend_tool' AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at, turn_id`, now,
+    ).toArray();
+  }
+
+  listWaitingRuns(): TurnRun[] {
+    return this.storage.sql.exec<TurnRun>(
+      `SELECT ${RUN_COLUMNS} FROM turn_runs WHERE status = 'waiting_frontend_tool' ORDER BY created_at, turn_id`,
+    ).toArray();
+  }
+
+  nextLeaseExpiry(): number | undefined {
+    const row = this.storage.sql.exec<{ at: number | null }>(`SELECT MIN(${LEASE_END}) AS at FROM turn_runs WHERE status = 'running'`).toArray()[0];
+    return row === undefined || row.at === null ? undefined : Number(row.at);
+  }
+
+  nextWaitExpiry(): number | undefined {
+    const row = this.storage.sql.exec<{ at: number | null }>(
+      `SELECT MIN(expires_at) AS at FROM turn_runs WHERE status = 'waiting_frontend_tool'`,
+    ).toArray()[0];
+    return row === undefined || row.at === null ? undefined : Number(row.at);
+  }
+
+  hasPendingRun(): boolean {
+    return this.storage.sql.exec(`SELECT 1 FROM turn_runs WHERE status = 'pending' LIMIT 1`).toArray().length === 1;
+  }
+
+  hasActiveOrWaitingRun(): boolean {
+    return this.storage.sql.exec(
+      `SELECT 1 FROM turn_runs WHERE status IN ('running', 'waiting_frontend_tool') LIMIT 1`,
+    ).toArray().length === 1;
+  }
+
+  /**
+   * Spec 6: one capability-aware wait predicate. The ledger decides. A wait from before migration 6
+   * has no ledger row, so its tool name decides, as before.
+   */
+  waitKind(run: TurnRun, ledger: CallLedger): WaitKind | null {
+    if (run.status !== 'waiting_frontend_tool') return null;
+    if (run.pending_tool_use_id === null) return 'legacy_unknown';
+    const call = ledger.get(run.pending_tool_use_id);
+    if (call !== undefined) {
+      if (call.capability_kind === 'human' || call.capability_kind === 'device') return call.capability_kind;
+      return 'legacy_data';
+    }
+    const name = this.findToolUseName(run.pending_tool_use_id);
+    if (name === undefined) return 'legacy_unknown';
+    return isHumanInputTool(name) ? 'legacy_human' : 'legacy_data';
+  }
+
+  /** A wait that blocks a new message and a claim. A leftover data-tool wait does not block: recovery fails it. */
+  blockingWaitRun(ledger: CallLedger): TurnRun | undefined {
+    return this.listWaitingRuns().find((run) => this.waitKind(run, ledger) !== 'legacy_data');
+  }
+
+  /** A user-role row for a tool result or a late note. A clash on turn_id throws, so the transaction rolls back. */
+  insertResultRow(input: { content_json: string; turn_id: string | null; created_at: number }): number {
+    const row = this.db
+      .insert(messages)
+      .values({ seq: this.nextSeqExpression(), role: 'user', content_json: input.content_json, created_at: input.created_at, turn_id: input.turn_id })
+      .returning({ seq: messages.seq })
+      .all()[0];
+    if (row === undefined) throw new Error('the result row insert returned no row');
+    return row.seq;
   }
 }
