@@ -155,7 +155,8 @@ export async function consumeStream(
   }
 
   for (const entry of toolBuf.values()) {
-    const input = parseToolArguments(entry.name, entry.arguments);
+    const parsed = parseToolArguments(entry.arguments);
+    const input = parsed.ok ? parsed.input : {};
 
     const block: ToolUseBlock = {
       type: 'tool_use',

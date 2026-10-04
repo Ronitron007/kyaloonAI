@@ -140,7 +140,7 @@ describe('consumeStream', () => {
     }]);
   });
 
-  it('handles invalid JSON in args by setting input={} and logging', async () => {
+  it('handles invalid JSON in args by setting input={} and writes no log', async () => {
     const sink = new FakeSink();
     const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const broken = [
@@ -153,7 +153,7 @@ describe('consumeStream', () => {
     const blocks = await consumeStream(streamFromText(broken), sink, { iterSeq: 300 });
 
     expect(blocks).toEqual([{ type: 'tool_use', id: 'functions.x:0', name: 'x', input: {} }]);
-    expect(consoleSpy).toHaveBeenCalled();
+    expect(consoleSpy).not.toHaveBeenCalled();
     consoleSpy.mockRestore();
   });
 

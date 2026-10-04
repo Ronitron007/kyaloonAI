@@ -3,7 +3,6 @@
 
 import type { Message } from '../database/schemas/chat';
 import type { ContentBlock, ToolUseBlock } from '../wire/frames';
-import { parseToolArguments } from './tool_args';
 import { buildStateBlock } from './state_block';
 import type { ToolSpec } from './tool_specs';
 
@@ -34,15 +33,6 @@ export type OpenAIMessage =
 export type OpenAITool = {
   type: 'function';
   function: { name: string; description: string; parameters: object };
-};
-
-export type OpenAIResponse = {
-  message: {
-    role: 'assistant';
-    content: string | null;
-    reasoning_content?: string | null;
-    tool_calls?: OpenAIToolCall[] | null;
-  };
 };
 
 // --- Translator API ---
@@ -88,37 +78,6 @@ export function stringifyToolResultContent(content: ContentBlock[]): string {
   return content
     .map((block) => (block.type === 'text' ? block.text : JSON.stringify(block)))
     .join('\n');
-}
-
-/**
- * Convert one assistant message's OpenAI-shape response into our ContentBlock[].
- * Order: thinking -> text -> tool_use(s). Per spec §4.3.
- */
-export function fromOpenAI(response: OpenAIResponse): ContentBlock[] {
-  const out: ContentBlock[] = [];
-  const message = response.message;
-
-  if (message.reasoning_content != null && message.reasoning_content.length > 0) {
-    out.push({ type: 'thinking', thinking: message.reasoning_content });
-  }
-
-  if (message.content != null && message.content.length > 0) {
-    out.push({ type: 'text', text: message.content });
-  }
-
-  if (message.tool_calls != null) {
-    for (const toolCall of message.tool_calls) {
-      const input = parseToolArguments(toolCall.function.name, toolCall.function.arguments);
-      out.push({
-        type: 'tool_use',
-        id: toolCall.id,
-        name: toolCall.function.name,
-        input,
-      });
-    }
-  }
-
-  return out;
 }
 
 /**
