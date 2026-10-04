@@ -83,11 +83,8 @@ export class ChatDO extends DurableObject<Env> {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       applyMigrations(ctx, migrations);
-      const store = new ChatStore(ctx.storage);
-      const pendingAlarm = await ctx.storage.getAlarm();
-      if (pendingAlarm === null && store.hasRunnableTurnRuns(Date.now())) {
-        await ctx.storage.setAlarm(Date.now());
-      }
+      // Spec 9.1: restore the earliest deadline when no alarm exists. Never replace an earlier alarm.
+      if ((await ctx.storage.getAlarm()) === null) await scheduleNextAlarm(ctx);
     });
   }
 
@@ -95,7 +92,7 @@ export class ChatDO extends DurableObject<Env> {
     // Spec 1 section 5: the Worker sends verified direct upgrades to this internal path.
     if (new URL(request.url).pathname === DIRECT_INTERNAL_PATH) {
       const response = acceptDirectSocket(this.ctx, request);
-      if (response.status === 101) await scheduleNextAlarm(this.ctx);
+      if (response.status === 101) await scheduleNextAlarm(this.ctx, this.hooks);
       return response;
     }
     if (request.headers.get('Upgrade') !== 'websocket') {
@@ -268,7 +265,7 @@ export class ChatDO extends DurableObject<Env> {
       await this.runNextTurn();
     } finally {
       // Spec 1 section 7: every exit path sets the next alarm, also the path with no runnable turn.
-      await scheduleNextAlarm(this.ctx);
+      await scheduleNextAlarm(this.ctx, this.hooks);
     }
   }
 
@@ -280,7 +277,7 @@ export class ChatDO extends DurableObject<Env> {
     const claimed = store.claimNextRunnable(now);
     if (claimed === undefined) return;
     const run: ClaimedRun = { turn_id: claimed.turn_id, user_id: claimed.user_id, chat_id: claimed.chat_id, lease_generation: claimed.lease_generation };
-    await scheduleNextAlarm(this.ctx);
+    await scheduleNextAlarm(this.ctx, this.hooks);
     let outcome: RunTurnOutcome;
     try {
       outcome = await runTurn(this.ctx, this.env, run, { hooks: this.hooks });

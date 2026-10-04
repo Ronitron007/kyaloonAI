@@ -349,16 +349,16 @@ async function handleDirectToolResult(
     answerRepeatedTurn(ws, att, store, frame.turn_id, prior, contentJson);
     return;
   }
-  const waiting = store.getWaitingFrontendToolRun();
-  if (waiting?.pending_tool_use_id !== frame.tool_use_id) {
-    sendTo(ws, att, directError('tool_pending', 'no open question has this id', frame.turn_id), 'control', meta.owner_user_id, now);
-    return;
-  }
   const toolName = store.findToolUseName(frame.tool_use_id);
-  if (toolName === undefined || !isHumanInputTool(toolName)) {
-    // Spec 1 section 10: a native client never sends the result of a data tool.
+  if (toolName !== undefined && !isHumanInputTool(toolName)) {
+    // Spec 1 section 10: a native client never sends the result of a data tool, open or not.
     sendTo(ws, att, directError('invalid_frame', 'this tool takes no client answer', frame.turn_id), 'control', meta.owner_user_id, now);
     safeClose(ws, CLOSE_INVALID_FRAME, 'invalid_frame');
+    return;
+  }
+  const waiting = store.getWaitingFrontendToolRun();
+  if (toolName === undefined || waiting?.pending_tool_use_id !== frame.tool_use_id) {
+    sendTo(ws, att, directError('tool_pending', 'no open question has this id', frame.turn_id), 'control', meta.owner_user_id, now);
     return;
   }
   const accepted = ctx.storage.transactionSync((): boolean => {

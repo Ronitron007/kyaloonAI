@@ -274,12 +274,12 @@ describe('one wait rule for the alarm and the turn claim', () => {
       watch(ctx, direct(claimedAt));
       await scheduleNextAlarm(ctx);
       const alarm = await ctx.storage.getAlarm();
-      // At the alarm time, the recovery rule must take the run back.
-      if (alarm !== null) store.recoverStaleRunningTurnRuns(alarm);
-      return { claimedAt, alarm, status: directTurnStatus(store, 't1') };
+      // Node 07 spec 9.2: at the alarm time, the lease of the run has expired, so recovery takes it.
+      const expired = alarm === null ? [] : store.listExpiredLeases(alarm).map((run) => run.turn_id);
+      return { claimedAt, alarm, expired };
     });
     expect(result.alarm).not.toBeNull();
-    expect(result.alarm ?? Infinity).toBeLessThanOrEqual(result.claimedAt + STALE_RUNNING_MS + 1);
-    expect(result.status).toBe('pending');
+    expect(result.alarm ?? Infinity).toBeLessThanOrEqual(result.claimedAt + STALE_RUNNING_MS);
+    expect(result.expired).toEqual(['t1']);
   });
 });

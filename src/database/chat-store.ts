@@ -386,18 +386,6 @@ export class ChatStore {
       .all().length > 0;
   }
 
-  hasRunnableTurnRuns(now: number): boolean {
-    const staleCutoff = now - STALE_RUNNING_MS;
-    const row = this.storage.sql.exec<{ turn_id: string }>(
-      `SELECT turn_id FROM turn_runs
-       WHERE status = 'pending'
-          OR (status = 'running' AND updated_at < ?)
-       LIMIT 1`,
-      staleCutoff,
-    ).toArray()[0];
-    return row !== undefined;
-  }
-
   getWaitingFrontendToolRun(): TurnRun | undefined {
     return this.db
       .select()
@@ -487,14 +475,6 @@ export class ChatStore {
     }
 
     return undefined;
-  }
-
-  /** The first time that recoverStaleRunningTurnRuns can take back a running run. */
-  nextStaleRecoveryAt(): number | undefined {
-    const row = this.storage.sql.exec<{ updated_at: number | null }>(
-      `SELECT MIN(updated_at) AS updated_at FROM turn_runs WHERE status = 'running'`,
-    ).toArray()[0];
-    return row === undefined || row.updated_at === null ? undefined : Number(row.updated_at) + STALE_RUNNING_MS + 1;
   }
 
   recoverStaleRunningTurnRuns(now: number): void {
