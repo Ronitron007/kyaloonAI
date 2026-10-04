@@ -41,7 +41,7 @@ function fakeFrontendToolStream(toolUseId: string): ReadableStream<Uint8Array> {
                 id: null,
                 type: 'function',
                 index: 0,
-                function: { name: null, arguments: '{"questions":[]}' },
+                function: { name: null, arguments: JSON.stringify({ title: 'Pick one', questions: [{ question_text: 'What is your goal?', options: ['Sleep', 'Energy'] }] }) },
               }],
             },
             finish_reason: 'tool_calls',
@@ -220,7 +220,7 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         "SELECT status, pending_tool_use_id FROM turn_runs WHERE turn_id = 'tool-wait-turn'",
       ).one()).toMatchObject({
         status: 'waiting_frontend_tool',
-        pending_tool_use_id: 'tool-wait-1',
+        pending_tool_use_id: 'tu_2_0',
       });
 
       await instance.webSocketMessage(server, JSON.stringify({

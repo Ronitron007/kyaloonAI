@@ -271,10 +271,6 @@ export class ChatStore {
     this.updateMessageContentBySeq(seq, content_json);
   }
 
-  insertSyntheticUserMessage(content_json: string, created_at: number): void {
-    this.insertUserRoleMessageAtNextSeq({ content_json, created_at });
-  }
-
   insertToolResultMessage(input: InsertUserMessageInput): Array<Pick<Message, 'seq'>> {
     return this.insertUserRoleMessageAtNextSeq(input);
   }
@@ -381,29 +377,6 @@ export class ChatStore {
       .all()[0];
   }
 
-  claimNextPendingTurnRun(now: number): TurnRun | undefined {
-    return this.storage.sql.exec<TurnRun>(
-      `UPDATE turn_runs
-       SET status = 'running',
-           started_at = ?,
-           updated_at = ?,
-           attempt_count = attempt_count + 1,
-           last_error = NULL
-       WHERE turn_id = (
-         SELECT turn_id FROM turn_runs
-         WHERE status = 'pending'
-         ORDER BY created_at ASC, turn_id ASC
-         LIMIT 1
-       )
-       AND status = 'pending'
-       RETURNING turn_id, user_id, chat_id, status, thinking_strategy,
-         pending_tool_use_id, attempt_count, last_error, created_at,
-         started_at, updated_at`,
-      now,
-      now,
-    ).toArray()[0];
-  }
-
   hasPendingTurnRuns(): boolean {
     return this.db
       .select({ turn_id: turnRuns.turn_id })
@@ -423,18 +396,6 @@ export class ChatStore {
       staleCutoff,
     ).toArray()[0];
     return row !== undefined;
-  }
-
-  markTurnRunWaitingForFrontendTool(turn_id: string, tool_use_id: string, now: number): void {
-    this.db
-      .update(turnRuns)
-      .set({
-        status: 'waiting_frontend_tool',
-        pending_tool_use_id: tool_use_id,
-        updated_at: now,
-      })
-      .where(eq(turnRuns.turn_id, turn_id))
-      .run();
   }
 
   getWaitingFrontendToolRun(): TurnRun | undefined {
@@ -526,32 +487,6 @@ export class ChatStore {
     }
 
     return undefined;
-  }
-
-  completeTurnRun(turn_id: string, now: number): void {
-    this.db
-      .update(turnRuns)
-      .set({
-        status: 'completed',
-        pending_tool_use_id: null,
-        updated_at: now,
-      })
-      .where(eq(turnRuns.turn_id, turn_id))
-      .run();
-  }
-
-  failTurnRun(turn_id: string, err: unknown, now: number): void {
-    const message = err instanceof Error ? err.message : String(err);
-    this.db
-      .update(turnRuns)
-      .set({
-        status: 'failed',
-        last_error: message,
-        pending_tool_use_id: null,
-        updated_at: now,
-      })
-      .where(eq(turnRuns.turn_id, turn_id))
-      .run();
   }
 
   /** The first time that recoverStaleRunningTurnRuns can take back a running run. */
@@ -788,5 +723,13 @@ export class ChatStore {
     const blocks = JSON.parse(row.content_json) as ContentBlock[];
     const block = blocks.find((b) => b.type === 'tool_use' && b.id === tool_use_id);
     return block?.type === 'tool_use' ? block.input : undefined;
+  }
+
+  /** Adds activity blocks to a saved assistant row. Call inside the transaction that also checks the fence. */
+  appendBlocks(seq: number, blocks: ContentBlock[]): void {
+    const row = this.db.select({ content_json: messages.content_json }).from(messages).where(eq(messages.seq, seq)).limit(1).all()[0];
+    if (row === undefined) return;
+    const current = JSON.parse(row.content_json) as ContentBlock[];
+    this.updateMessageContentBySeq(seq, JSON.stringify([...current, ...blocks]));
   }
 }

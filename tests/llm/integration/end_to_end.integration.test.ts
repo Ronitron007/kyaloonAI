@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { runTurn } from '../../../src/llm/tool_loop';
+import { ChatStore } from '../../../src/database/chat-store';
+import { runTurn, type ClaimedRun } from '../../../src/llm/tool_loop';
 import type { ServerFrame } from '../../../src/wire/frames';
 
 function captureSend(server: WebSocket, out: ServerFrame[]): void {
@@ -17,6 +18,16 @@ function textFromAssistantContent(contentJson: string): string {
     .filter((block) => block.type === 'text' && typeof block.text === 'string')
     .map((block) => block.text!)
     .join('');
+}
+
+
+/** Node 07: runTurn takes a claimed run. */
+function claimRun(ctx: DurableObjectState, turnId: string, userId: string, chatId: string): ClaimedRun {
+  const store = new ChatStore(ctx.storage);
+  store.createPendingTurnRun({ turn_id: turnId, user_id: userId, chat_id: chatId, now: Date.now() });
+  const run = store.claimNextRunnable(Date.now());
+  if (run === undefined) throw new Error('no claim');
+  return { turn_id: run.turn_id, user_id: run.user_id, chat_id: run.chat_id, lease_generation: run.lease_generation };
 }
 
 describe('Kimi K2.6 end-to-end (real binding)', () => {
@@ -49,11 +60,12 @@ describe('Kimi K2.6 end-to-end (real binding)', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 'int-t1', userId, chatId);
+      await runTurn(ctx, env, claimRun(ctx, 'int-t1', userId, chatId));
 
       const types = frames.map((frame) => frame.type);
       expect(types).toContain('turn_begin');
-      expect(types).toContain('turn_end');
+      // Node 07: ChatDO sends turn_end after it stores the outcome. runTurn sends block_end.
+      expect(types).toContain('block_end');
       expect(types.some((type) => type === 'delta' || type === 'block_end')).toBe(true);
 
       const asst = ctx.storage.sql.exec(
@@ -98,7 +110,7 @@ describe('Kimi K2.6 end-to-end (real binding)', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 'int-search-t1', userId, chatId);
+      await runTurn(ctx, env, claimRun(ctx, 'int-search-t1', userId, chatId));
 
       expect(frames.filter((frame) => frame.type === 'tool_use').length).toBeGreaterThan(0);
     });
@@ -133,7 +145,7 @@ describe('Kimi K2.6 end-to-end (real binding)', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 'int-order-t', userId, chatId);
+      await runTurn(ctx, env, claimRun(ctx, 'int-order-t', userId, chatId));
 
       const firstDelta = frames.find((frame) => frame.type === 'delta');
       if (firstDelta?.type === 'delta') {

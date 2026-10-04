@@ -702,10 +702,12 @@ describe('ChatDO.handleToolResult', () => {
       expect(JSON.parse(String(rows[0]!['content_json']))).toEqual(content);
     });
 
-    const frames = sent.map((s) => JSON.parse(s));
-    expect(frames.map((frame) => frame.type)).toEqual(['turn_begin', 'error', 'turn_end']);
-    expect(frames[1]!.code).toBe('internal_error');
+    // Node 07 spec 9.4: a model failure retries. The third consecutive failure fails the run,
+    // and only then the fixed error and turn_end go out.
     await settleScheduledTurn(stub);
+    const frames = sent.map((s) => JSON.parse(s));
+    expect(frames.map((frame) => frame.type)).toEqual(['turn_begin', 'turn_begin', 'turn_begin', 'error', 'turn_end']);
+    expect(frames[3]!.code).toBe('llm_unavailable');
     aiSpy.mockRestore();
   });
 });

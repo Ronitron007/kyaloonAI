@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { fakeCatalogDb } from '../catalog/fake_db';
 import { CatalogQueryError, type CatalogDb } from '../../src/catalog/db';
-import { runTurn, type TurnDeps } from '../../src/llm/tool_loop';
+import { ChatStore } from '../../src/database/chat-store';
+import { runTurn, type ClaimedRun, type TurnDeps } from '../../src/llm/tool_loop';
 import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
 import type { ServerFrame } from '../../src/wire/frames';
 
@@ -105,6 +106,15 @@ function deps(over: Partial<TurnDeps> & { db?: CatalogDb } = {}): TurnDeps {
   };
 }
 
+/** Node 07: runTurn takes a claimed run. */
+function claim(ctx: DurableObjectState, turnId: string, userId: string, chatId: string): ClaimedRun {
+  const store = new ChatStore(ctx.storage);
+  store.createPendingTurnRun({ turn_id: turnId, user_id: userId, chat_id: chatId, now: Date.now() });
+  const run = store.claimNextRunnable(Date.now());
+  if (run === undefined) throw new Error('no claim');
+  return { turn_id: run.turn_id, user_id: run.user_id, chat_id: run.chat_id, lease_generation: run.lease_generation };
+}
+
 describe('runTurn — server-side data tools (no tool_rpc)', () => {
   it('T-K8/T-K9: two data tools in one iteration, two sockets: two dispatches, no tool_use frame, one turn_end', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('server-tools-parallel'));
@@ -122,27 +132,28 @@ describe('runTurn — server-side data tools (no tool_rpc)', () => {
       const socketA = capture(ctx, 'u-par', 'server-tools-parallel');
       const socketB = capture(ctx, 'u-par', 'server-tools-parallel');
 
-      const outcome = await runTurn(ctx, env, 't-par', 'u-par', 'server-tools-parallel', deps({ db: catalog.db, fetch: api.fetchImpl }));
+      const outcome = await runTurn(ctx, env, claim(ctx, 't-par', 'u-par', 'server-tools-parallel'), deps({ db: catalog.db, fetch: api.fetchImpl }));
 
       expect(outcome).toEqual({ status: 'completed' });
       expect(ai).toHaveBeenCalledTimes(2);
       expect(catalog.queries).toHaveLength(1);
       expect(api.calls.map((c) => c.tool)).toEqual(['recommend_stack']);
       expect(api.calls[0]!.body.context).toEqual({
-        user_id: 'u-par', chat_id: 'server-tools-parallel', turn_id: 't-par', tool_use_id: 'functions.recommend_stack:1',
+        user_id: 'u-par', chat_id: 'server-tools-parallel', turn_id: 't-par', tool_use_id: 'tu_2_1',
       });
 
       const results = syntheticToolResults(ctx);
       expect(results.map((r) => [r.type, r.tool_use_id, r.is_error])).toEqual([
-        ['tool_result', 'functions.search_products:0', undefined],
-        ['tool_result', 'functions.recommend_stack:1', undefined],
+        ['tool_result', 'tu_2_0', undefined],
+        ['tool_result', 'tu_2_1', undefined],
       ]);
       expect(JSON.parse(((results[0]!.content as Array<{ text: string }>)[0]!).text)).toMatchObject({ total: 1 });
 
       for (const frames of [socketA, socketB]) {
         expect(frames.filter((f) => f.type === 'tool_use')).toEqual([]);
         expect(frames.filter((f) => f.type === 'turn_begin')).toHaveLength(1);
-        expect(frames.filter((f) => f.type === 'turn_end')).toHaveLength(1);
+        // Node 07: ChatDO sends turn_end after it stores the run outcome, not runTurn.
+        expect(frames.filter((f) => f.type === 'turn_end')).toHaveLength(0);
         const activity = frames.flatMap((f) => (f.type === 'agent_activity' ? [[f.block.name, f.block.label, f.block.status]] : []));
         expect(activity).toEqual(expect.arrayContaining([
           ['search_products', 'Searching products', 'running'],
@@ -168,7 +179,7 @@ describe('runTurn — server-side data tools (no tool_rpc)', () => {
       );
       capture(ctx, 'u-qc', 'server-tools-qc');
 
-      await runTurn(ctx, env, 't-qc', 'u-qc', 'server-tools-qc', deps({ fetch: api.fetchImpl }));
+      await runTurn(ctx, env, claim(ctx, 't-qc', 'u-qc', 'server-tools-qc'), deps({ fetch: api.fetchImpl }));
 
       expect(api.calls[0]!.body.input).toEqual({ category: 'creatine', lat: 12.9716, lon: 77.5946 });
       const stored = ctx.storage.sql.exec('SELECT content_json FROM messages').toArray().map((r) => String(r['content_json'])).join('\n');
@@ -181,7 +192,7 @@ describe('runTurn — server-side data tools (no tool_rpc)', () => {
     });
   });
 
-  it('removes a disabled tool from the tool list, and a call to it ends as a tool error', async () => {
+  it('removes a disabled tool from the tool list, and a call to it closes as invalid_input with no dispatch', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('server-tools-disabled'));
     await runInDurableObject(stub, async (_instance, ctx) => {
       await seedChat(ctx, 'server-tools-disabled', 'u-dis', 't-dis', 'stack for sleep');
@@ -192,7 +203,7 @@ describe('runTurn — server-side data tools (no tool_rpc)', () => {
       );
       const frames = capture(ctx, 'u-dis', 'server-tools-disabled');
 
-      await runTurn(ctx, env, 't-dis', 'u-dis', 'server-tools-disabled', deps({
+      await runTurn(ctx, env, claim(ctx, 't-dis', 'u-dis', 'server-tools-disabled'), deps({
         fetch: api.fetchImpl,
         toolRoutes: { ...DEFAULT_TOOL_ROUTES, recommend_stack: 'disabled' },
       }));
@@ -201,14 +212,14 @@ describe('runTurn — server-side data tools (no tool_rpc)', () => {
       expect(tools).not.toContain('recommend_stack');
       expect(tools).toContain('search_products');
       expect(api.calls).toHaveLength(0);
+      // Node 07 spec 5.1: a call to a tool this run does not offer never runs. It closes as invalid_input.
       expect(syntheticToolResults(ctx)).toEqual([{
         type: 'tool_result',
-        tool_use_id: 'functions.recommend_stack:0',
+        tool_use_id: 'tu_2_0',
         is_error: true,
-        content: [{ type: 'text', text: 'Stack builder temporarily unavailable' }],
+        content: [{ type: 'json', json: expect.objectContaining({ source: 'server', tool_use_id: 'tu_2_0', cause: 'invalid_input' }) }],
       }]);
-      expect(frames.filter((f) => f.type === 'agent_activity').map((f) => f.type === 'agent_activity' && f.block.status))
-        .toEqual(['running', 'error']);
+      expect(frames.filter((f) => f.type === 'agent_activity')).toEqual([]);
       ai.mockRestore();
     });
   });
@@ -224,11 +235,11 @@ describe('runTurn — server-side data tools (no tool_rpc)', () => {
       );
       capture(ctx, 'u-dberr', 'server-tools-db-error');
 
-      await runTurn(ctx, env, 't-dberr', 'u-dberr', 'server-tools-db-error', deps({ db: broken.db }));
+      await runTurn(ctx, env, claim(ctx, 't-dberr', 'u-dberr', 'server-tools-db-error'), deps({ db: broken.db }));
 
       expect(syntheticToolResults(ctx)).toEqual([{
         type: 'tool_result',
-        tool_use_id: 'functions.search_products:0',
+        tool_use_id: 'tu_2_0',
         is_error: true,
         content: [{ type: 'text', text: 'Product search temporarily unavailable' }],
       }]);
@@ -252,7 +263,7 @@ describe('runTurn — server-side data tools (no tool_rpc)', () => {
       );
       capture(ctx, 'u-log', 'server-tools-logs');
 
-      await runTurn(ctx, env, 't-log', 'u-log', 'server-tools-logs', deps({ fetch: api.fetchImpl }));
+      await runTurn(ctx, env, claim(ctx, 't-log', 'u-log', 'server-tools-logs'), deps({ fetch: api.fetchImpl }));
 
       const dispatches = log.mock.calls
         .map((c) => String(c[0]))
@@ -260,11 +271,11 @@ describe('runTurn — server-side data tools (no tool_rpc)', () => {
         .map((line) => JSON.parse(line) as Record<string, unknown>);
       expect(dispatches).toEqual(expect.arrayContaining([
         expect.objectContaining({
-          tool: 'search_products', user_id: 'u-log', tool_use_id: 'functions.search_products:0',
+          tool: 'search_products', user_id: 'u-log', tool_use_id: 'tu_2_0',
           executor: 'catalog_db', outcome: 'ok',
         }),
         expect.objectContaining({
-          tool: 'recommend_stack', user_id: 'u-log', tool_use_id: 'functions.recommend_stack:1',
+          tool: 'recommend_stack', user_id: 'u-log', tool_use_id: 'tu_2_1',
           executor: 'realdose_api', outcome: 'api_5xx', http_status: 503,
         }),
       ]));

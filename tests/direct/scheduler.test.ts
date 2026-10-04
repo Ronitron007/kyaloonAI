@@ -68,8 +68,9 @@ function seedWaitingTurn(ctx: DurableObjectState, chatId: string, toolName: stri
     `INSERT INTO messages (seq, role, content_json, created_at, turn_id) VALUES (3, 'user', ?, ?, 't2')`,
     JSON.stringify([{ type: 'text', text: 'and vitamin D?' }]), now,
   );
-  store.claimNextPendingTurnRun(now);
-  store.markTurnRunWaitingForFrontendTool('t1', 'tool-1', now);
+  const run = store.claimNextRunnable(now);
+  if (run === undefined) throw new Error('no claim');
+  store.enterWait('t1', run.lease_generation, 'tool-1', now + 600_000, now);
   store.createPendingTurnRun({ turn_id: 't2', user_id: OWNER, chat_id: chatId, now: now + 1 });
 }
 
@@ -153,7 +154,9 @@ describe('turns and direct sockets', () => {
     const result = await runInDurableObject(stub, async (_, ctx) => {
       seedTurn(ctx, 'lapse-turn');
       const expired = watch(ctx, direct(Date.now(), { expires_at: Math.floor(Date.now() / 1000) - 1 }));
-      const outcome = await runTurn(ctx, env, 't1', OWNER, 'lapse-turn');
+      const claimed = new ChatStore(ctx.storage).claimNextRunnable(Date.now());
+      if (claimed === undefined) throw new Error('no claim');
+      const outcome = await runTurn(ctx, env, { turn_id: 't1', user_id: OWNER, chat_id: 'lapse-turn', lease_generation: claimed.lease_generation });
       const stored = ctx.storage.sql
         .exec("SELECT content_json FROM messages WHERE role = 'assistant'")
         .toArray()
@@ -189,18 +192,47 @@ describe('turns and direct sockets', () => {
     expect(result.terminal[0]).toMatchObject({ turn_id: 't1', resume_seq: expect.any(Number) });
   });
 
-  it('stores a caught model error as a failed turn', async () => {
+  it('a caught model error is an infrastructure failure: the run retries with no turn_end', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('failed-outcome'));
     const ai = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
       throw new Error('synthetic test AI unavailable');
     });
-    const status = await runInDurableObject(stub, async (instance, ctx) => {
+    const result = await runInDurableObject(stub, async (instance, ctx) => {
       seedTurn(ctx, 'failed-outcome');
+      const socket = watch(ctx, direct(Date.now()));
       await instance.alarm();
-      return directTurnStatus(new ChatStore(ctx.storage), 't1');
+      const run = ctx.storage.sql.exec("SELECT status, failure_count FROM turn_runs WHERE turn_id = 't1'").one();
+      // Stop the retry. Its alarm would call the AI mock of a later test.
+      ctx.storage.sql.exec("UPDATE turn_runs SET status = 'failed' WHERE turn_id = 't1'");
+      await ctx.storage.deleteAlarm();
+      return { run, frames: socket.sent.map((raw) => JSON.parse(raw) as Record<string, unknown>) };
     });
     ai.mockRestore();
-    expect(status).toBe('failed');
+    expect(result.run).toEqual({ status: 'pending', failure_count: 1 });
+    expect(result.frames.filter((frame) => frame['type'] === 'turn_end' || frame['type'] === 'error')).toEqual([]);
+  });
+
+  it('the third consecutive model error fails the run, then sends the fixed error and turn_end', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('failed-outcome-3'));
+    const ai = vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+      throw new Error('synthetic test AI unavailable');
+    });
+    const result = await runInDurableObject(stub, async (instance, ctx) => {
+      seedTurn(ctx, 'failed-outcome-3');
+      ctx.storage.sql.exec("UPDATE turn_runs SET failure_count = 2 WHERE turn_id = 't1'");
+      const socket = watch(ctx, direct(Date.now()));
+      await instance.alarm();
+      return {
+        status: directTurnStatus(new ChatStore(ctx.storage), 't1'),
+        frames: socket.sent.map((raw) => JSON.parse(raw) as Record<string, unknown>),
+      };
+    });
+    ai.mockRestore();
+    expect(result.status).toBe('failed');
+    const error = result.frames.find((frame) => frame['type'] === 'error');
+    expect(error).toMatchObject({ code: 'llm_unavailable', message: 'The model is not available now. Try again.', turn_id: 't1' });
+    expect(JSON.stringify(result.frames)).not.toContain('synthetic test AI unavailable');
+    expect(result.frames.filter((frame) => frame['type'] === 'turn_end')).toHaveLength(1);
   });
 });
 
@@ -238,7 +270,7 @@ describe('one wait rule for the alarm and the turn claim', () => {
       seedTurn(ctx, 'sched-stale');
       const store = new ChatStore(ctx.storage);
       const claimedAt = Date.now();
-      store.claimNextPendingTurnRun(claimedAt);
+      store.claimNextRunnable(claimedAt);
       watch(ctx, direct(claimedAt));
       await scheduleNextAlarm(ctx);
       const alarm = await ctx.storage.getAlarm();

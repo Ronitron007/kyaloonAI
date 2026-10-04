@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { dispatchInternalTool, runTurn, type DispatchCtx } from '../../src/llm/tool_loop';
+import { ChatStore } from '../../src/database/chat-store';
+import { dispatchInternalTool, runTurn, type ClaimedRun, type DispatchCtx } from '../../src/llm/tool_loop';
 import type { ToolUseBlock } from '../../src/llm/translator';
 import type { AgentActivityBlock, ServerFrame } from '../../src/wire/frames';
 
@@ -23,6 +24,15 @@ function captureSend(server: WebSocket, out: ServerFrame[]): void {
     if (typeof msg === 'string') out.push(JSON.parse(msg) as ServerFrame);
     return orig(msg);
   }) as typeof server.send;
+}
+
+/** A pending run for the seeded trigger row, then the claim (node 07: runTurn takes a claimed run). */
+function claim(ctx: DurableObjectState, turnId: string, userId: string, chatId: string): ClaimedRun {
+  const store = new ChatStore(ctx.storage);
+  store.createPendingTurnRun({ turn_id: turnId, user_id: userId, chat_id: chatId, now: Date.now() });
+  const run = store.claimNextRunnable(Date.now());
+  if (run === undefined) throw new Error('no claim');
+  return { turn_id: run.turn_id, user_id: run.user_id, chat_id: run.chat_id, lease_generation: run.lease_generation };
 }
 
 describe('dispatchInternalTool', () => {
@@ -105,15 +115,15 @@ describe('dispatchInternalTool', () => {
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
-        expect(result.error).toMatch(/unknown.*tool/i);
+        // Node 07: an unexpected error gives the model fixed text, never the raw message.
+        expect(result.error).toBe('The tool failed. Try again or answer without it.');
       }
     });
   });
 
-  it('records sanitized running and error activity for failing internal dispatch', async () => {
+  it('a failing dispatch returns fixed text and never the input', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('tool-loop-chat-activity-error'));
     await runInDurableObject(stub, async (_instance, _ctx) => {
-      const activity: AgentActivityBlock[] = [];
       const block: ToolUseBlock = { type: 'tool_use', id: 'tu-err', name: 'get_chat_state', input: { secret: 'do not leak' } };
       const dispatchCtx: DispatchCtx = {
         env,
@@ -122,32 +132,13 @@ describe('dispatchInternalTool', () => {
         chat_id: 'tool-loop-chat-activity-error',
         turn_id: 'turn-err',
         iteration: 1,
-        recordActivity: (event) => activity.push(event),
       };
 
       const result = await dispatchInternalTool(block, dispatchCtx);
 
+      // Node 07: the loop records the activity around the call. Dispatch records none.
       expect(result.ok).toBe(false);
-      expect(activity).toEqual([
-        {
-          type: 'agent_activity',
-          tool_use_id: 'tu-err',
-          name: 'get_chat_state',
-          label: 'Checking chat context',
-          status: 'running',
-        },
-        {
-          type: 'agent_activity',
-          tool_use_id: 'tu-err',
-          name: 'get_chat_state',
-          label: 'Checking chat context',
-          status: 'error',
-        },
-      ]);
-      expect(JSON.stringify(activity)).not.toContain('secret');
-      if (!result.ok) {
-        expect(JSON.stringify(activity)).not.toContain(result.error);
-      }
+      expect(JSON.stringify(result)).not.toContain('do not leak');
     });
   });
 
@@ -264,7 +255,7 @@ describe('dispatchInternalTool', () => {
 });
 
 describe('runTurn — error envelope', () => {
-  it('emits error{internal_error} + turn_end when the trigger row is missing', async () => {
+  it('a missing trigger row is a permanent failure with no frame', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('rt-missing-trigger'));
     await runInDurableObject(stub, async (_instance, ctx) => {
       ctx.storage.sql.exec(
@@ -280,28 +271,18 @@ describe('runTurn — error envelope', () => {
       const out: ServerFrame[] = [];
       captureSend(server, out);
 
-      await runTurn(ctx, env, 'nonexistent-turn-id', 'u', 'rt-missing-trigger');
+      const outcome = await runTurn(ctx, env, claim(ctx, 'nonexistent-turn-id', 'u', 'rt-missing-trigger'));
 
-      expect(out.map((frame) => frame.type)).toEqual(['error', 'turn_end']);
-      const errFrame = out.find((frame) => frame.type === 'error');
-      expect(errFrame).toMatchObject({
-        type: 'error',
-        code: 'internal_error',
-        turn_id: 'nonexistent-turn-id',
-      });
-      const endFrame = out.find((frame) => frame.type === 'turn_end');
-      expect(endFrame).toMatchObject({
-        type: 'turn_end',
-        turn_id: 'nonexistent-turn-id',
-        seq: 0,
-      });
+      // Node 07: a missing trigger is a permanent failure. ChatDO sends the error and turn_end after its commit.
+      expect(outcome).toEqual({ status: 'failed', code: 'internal_error' });
+      expect(out).toEqual([]);
     });
   });
 
 });
 
 describe('runTurn — iteration body', () => {
-  it('pure text response: 1 iteration, persists assistant row, emits turn_end', async () => {
+  it('pure text response: 1 iteration, persists assistant row, sends block_end', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-text'));
     await runInDurableObject(stub, async (_instance, ctx) => {
       const now = Date.now();
@@ -336,7 +317,7 @@ describe('runTurn — iteration body', () => {
       const out: ServerFrame[] = [];
       captureSend(server, out);
 
-      await runTurn(ctx, env, 'tt', 'u', 'iter-text');
+      await runTurn(ctx, env, claim(ctx, 'tt', 'u', 'iter-text'));
 
       expect(aiSpy).toHaveBeenCalledTimes(1);
       expect(aiSpy.mock.calls[0]?.[1]).toMatchObject({
@@ -350,7 +331,8 @@ describe('runTurn — iteration body', () => {
       expect(rows[0]!['turn_id']).toBeNull();
       const blocks = JSON.parse(String(rows[0]!['content_json'])) as Array<{ type: string; text?: string }>;
       expect(blocks.some((block) => block.type === 'text' && block.text === 'hello back')).toBe(true);
-      expect(out.some((frame) => frame.type === 'turn_end' && frame.seq === 2)).toBe(true);
+      // Node 07: block_end follows the saved content. ChatDO sends turn_end after the run is stored.
+      expect(out.some((frame) => frame.type === 'block_end' && frame.seq === 2)).toBe(true);
 
       aiSpy.mockRestore();
     });
@@ -412,14 +394,14 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      const outcome = await runTurn(ctx, env, 't-model-mcq', 'u-model-mcq', 'iter-model-mcq');
+      const outcome = await runTurn(ctx, env, claim(ctx, 't-model-mcq', 'u-model-mcq', 'iter-model-mcq'));
 
       expect(aiSpy).toHaveBeenCalled();
-      expect(outcome).toEqual({ status: 'waiting_human_input', tool_use_id: 'mcq-model-1' });
+      expect(outcome).toEqual({ status: 'waiting', role: 'human', tool_use_id: 'tu_2_0' });
       const toolFrame = frames.find((frame) => frame.type === 'tool_use');
       expect(toolFrame).toMatchObject({
         type: 'tool_use',
-        block: { type: 'tool_use', name: 'show_multiple_choice_questions', id: 'mcq-model-1' },
+        block: { type: 'tool_use', name: 'show_multiple_choice_questions', id: 'tu_2_0' },
       });
 
       aiSpy.mockRestore();
@@ -459,7 +441,7 @@ describe('runTurn — iteration body', () => {
                     id: 'tu1',
                     type: 'function',
                     index: 0,
-                    function: { name: 'get_chat_state', arguments: '{}' },
+                    function: { name: 'update_chat_state', arguments: '{"updates":{"primary_goal":"sleep"}}' },
                   }],
                 },
                 finish_reason: 'tool_calls',
@@ -485,7 +467,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 't-int', 'u2', 'iter-internal');
+      await runTurn(ctx, env, claim(ctx, 't-int', 'u2', 'iter-internal'));
 
       expect(aiSpy).toHaveBeenCalledTimes(2);
       const rows = ctx.storage.sql.exec(
@@ -502,9 +484,9 @@ describe('runTurn — iteration body', () => {
           seq: 2,
           block: {
             type: 'agent_activity',
-            tool_use_id: 'tu1',
-            name: 'get_chat_state',
-            label: 'Checking chat context',
+            tool_use_id: 'tu_2_0',
+            name: 'update_chat_state',
+            label: 'Updating chat context',
             status: 'running',
           },
         },
@@ -513,9 +495,9 @@ describe('runTurn — iteration body', () => {
           seq: 2,
           block: {
             type: 'agent_activity',
-            tool_use_id: 'tu1',
-            name: 'get_chat_state',
-            label: 'Checking chat context',
+            tool_use_id: 'tu_2_0',
+            name: 'update_chat_state',
+            label: 'Updating chat context',
             status: 'complete',
           },
         },
@@ -524,16 +506,16 @@ describe('runTurn — iteration body', () => {
       expect(firstAssistantBlocks.filter((block) => block['type'] === 'agent_activity')).toEqual([
         {
           type: 'agent_activity',
-          tool_use_id: 'tu1',
-          name: 'get_chat_state',
-          label: 'Checking chat context',
+          tool_use_id: 'tu_2_0',
+          name: 'update_chat_state',
+          label: 'Updating chat context',
           status: 'running',
         },
         {
           type: 'agent_activity',
-          tool_use_id: 'tu1',
-          name: 'get_chat_state',
-          label: 'Checking chat context',
+          tool_use_id: 'tu_2_0',
+          name: 'update_chat_state',
+          label: 'Updating chat context',
           status: 'complete',
         },
       ]);
@@ -597,7 +579,7 @@ describe('runTurn — iteration body', () => {
                     id: 'tu-profile-once',
                     type: 'function',
                     index: 0,
-                    function: { name: 'get_chat_state', arguments: '{}' },
+                    function: { name: 'update_chat_state', arguments: '{"updates":{"primary_goal":"sleep"}}' },
                   }],
                 },
                 finish_reason: 'tool_calls',
@@ -621,7 +603,7 @@ describe('runTurn — iteration body', () => {
       ctx.acceptWebSocket(server);
       server.serializeAttachment({ user_id: 'u-profile-once', chat_id: 'iter-profile-once' });
 
-      await runTurn(ctx, testEnv, 't-profile-once', 'u-profile-once', 'iter-profile-once');
+      await runTurn(ctx, testEnv, claim(ctx, 't-profile-once', 'u-profile-once', 'iter-profile-once'));
 
       expect(aiSpy).toHaveBeenCalledTimes(2);
       expect(getProfile).toHaveBeenCalledTimes(1);
@@ -676,7 +658,7 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      const outcome = await runTurn(ctx, env, 't-display', 'u-display', 'iter-display-effect');
+      const outcome = await runTurn(ctx, env, claim(ctx, 't-display', 'u-display', 'iter-display-effect'));
 
       expect(outcome).toEqual({ status: 'completed' });
       expect(aiSpy).toHaveBeenCalledTimes(1);
@@ -689,7 +671,7 @@ describe('runTurn — iteration body', () => {
     });
   });
 
-  it('5-iter cap: emits error{iteration_cap_reached} + turn_end', async () => {
+  it('5-iter cap: the persisted step count stops the run with limit', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-cap'));
     await runInDurableObject(stub, async (_instance, ctx) => {
       const now = Date.now();
@@ -717,7 +699,7 @@ describe('runTurn — iteration body', () => {
                 id: 'tu',
                 type: 'function',
                 index: 0,
-                function: { name: 'get_chat_state', arguments: '{}' },
+                function: { name: 'update_chat_state', arguments: '{"updates":{"primary_goal":"sleep"}}' },
               }],
             },
             finish_reason: 'tool_calls',
@@ -732,18 +714,17 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 't-cap', 'u3', 'iter-cap');
+      const outcome = await runTurn(ctx, env, claim(ctx, 't-cap', 'u3', 'iter-cap'));
 
+      // Node 07: the persisted step count stops the sixth call. ChatDO sends the error and turn_end.
       expect(aiSpy).toHaveBeenCalledTimes(5);
-      const errorFrame = frames.find((frame) => frame.type === 'error');
-      expect(errorFrame).toMatchObject({ code: 'iteration_cap_reached' });
-      expect(frames.filter((frame) => frame.type === 'turn_end')).toHaveLength(1);
+      expect(outcome).toEqual({ status: 'limit' });
 
       aiSpy.mockRestore();
     });
   });
 
-  it('env.AI.run throws -> emits error{llm_unavailable} + turn_end', async () => {
+  it('env.AI.run throws: an upstream failure, with no raw error text', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-throw'));
     await runInDurableObject(stub, async (_instance, ctx) => {
       const now = Date.now();
@@ -771,11 +752,11 @@ describe('runTurn — iteration body', () => {
       const frames: ServerFrame[] = [];
       captureSend(server, frames);
 
-      await runTurn(ctx, env, 't-throw', 'u4', 'iter-throw');
+      const outcome = await runTurn(ctx, env, claim(ctx, 't-throw', 'u4', 'iter-throw'));
 
-      const errorFrame = frames.find((frame) => frame.type === 'error');
-      expect(errorFrame).toMatchObject({ code: 'llm_unavailable' });
-      expect(frames.filter((frame) => frame.type === 'turn_end')).toHaveLength(1);
+      // Node 07: an upstream failure is an infrastructure failure. The raw error text never leaves.
+      expect(outcome).toEqual({ status: 'infra_failed', code: 'upstream_error' });
+      expect(JSON.stringify(frames)).not.toContain('ECONNRESET');
 
       aiSpy.mockRestore();
     });

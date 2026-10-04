@@ -119,18 +119,21 @@ describe('ChatStore', () => {
         now: 300,
       })).toBe(false);
 
-      const claimed = store.claimNextPendingTurnRun(400);
+      const claimed = store.claimNextRunnable(400);
 
       expect(claimed?.turn_id).toBe('run-a');
       expect(claimed?.status).toBe('running');
       expect(claimed?.attempt_count).toBe(1);
+      expect(claimed?.lease_generation).toBe(1);
       expect(store.getTurnRun('run-a')?.status).toBe('running');
       expect(store.hasPendingTurnRuns()).toBe(true);
+      // Node 07: one run executes at a time.
+      expect(store.claimNextRunnable(450)).toBeUndefined();
 
-      store.completeTurnRun('run-a', 500);
+      expect(store.finishRun('run-a', claimed!.lease_generation, 'completed', null, 500)).toBe(true);
 
       expect(store.getTurnRun('run-a')?.status).toBe('completed');
-      expect(store.claimNextPendingTurnRun(600)?.turn_id).toBe('run-b');
+      expect(store.claimNextRunnable(600)?.turn_id).toBe('run-b');
     });
   });
 
@@ -146,18 +149,18 @@ describe('ChatStore', () => {
         chat_id: 'c',
         now: 100,
       });
-      store.claimNextPendingTurnRun(150);
-      store.markTurnRunWaitingForFrontendTool('run-wait', 'tool-1', 200);
+      const run = store.claimNextRunnable(150);
+      store.enterWait('run-wait', run!.lease_generation, 'tool-1', 10_000, 200);
 
       const waiting = store.getWaitingFrontendToolRun();
 
       expect(waiting?.turn_id).toBe('run-wait');
       expect(waiting?.pending_tool_use_id).toBe('tool-1');
+      expect(waiting?.expires_at).toBe(10_000);
       expect(store.hasWaitingFrontendToolRun()).toBe(true);
 
-      const resolved = store.completeWaitingFrontendToolRun('tool-1', 250);
+      expect(store.leaveWait('run-wait', 'tool-1', 'completed', null, 250)).toBe(true);
 
-      expect(resolved?.turn_id).toBe('run-wait');
       expect(store.getTurnRun('run-wait')?.status).toBe('completed');
       expect(store.hasWaitingFrontendToolRun()).toBe(false);
     });
@@ -175,7 +178,7 @@ describe('ChatStore', () => {
         chat_id: 'c',
         now: 100,
       });
-      store.claimNextPendingTurnRun(200);
+      store.claimNextRunnable(200);
 
       ctx.storage.sql.exec(
         `INSERT INTO turn_runs (

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { runModelStep, type ModelStepInput } from '../../src/llm/model-step';
 import type { StreamSink } from '../../src/llm/stream';
 import type { ServerFrame } from '../../src/wire/frames';
+import textStreamedRaw from '../fixtures/kimi/text_streamed.jsonl?raw';
+import toolCallStreamedRaw from '../fixtures/kimi/tool_call_streamed.jsonl?raw';
 
 const enc = new TextEncoder();
 
@@ -144,5 +146,29 @@ describe('runModelStep: bounded failures', () => {
     });
     expect(await run).toEqual({ kind: 'cancelled' });
     expect(ticks).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('runModelStep: real Kimi K2.6 captures (moved from the consumeStream tests)', () => {
+  it('text capture: reasoning, then the text, with every delta at the assistant seq', async () => {
+    const { s, run } = step(async () => streamOf([textStreamedRaw]));
+    const result = await run;
+    expect(result.kind).toBe('completed');
+    if (result.kind !== 'completed') return;
+    expect(result.reasoning.length).toBeGreaterThan(0);
+    expect(result.text).toMatch(/1.*2.*3.*4.*5/);
+    expect(s.frames.length).toBeGreaterThan(0);
+    for (const frame of s.frames) expect(frame).toMatchObject({ type: 'delta', seq: 7 });
+  });
+
+  it('tool-call capture: arguments split over chunks assemble under a minted ID', async () => {
+    const { s, run } = step(async () => streamOf([toolCallStreamedRaw]));
+    expect(await run).toMatchObject({
+      kind: 'completed',
+      calls: [{ tool_index: 0, tool_use_id: 'tu_7_0', name: 'search_products' }],
+    });
+    const result = await run;
+    if (result.kind === 'completed') expect(JSON.parse(result.calls[0]!.arguments)).toEqual({ category: 'creatine', max_price: 30, limit: 5 });
+    expect(s.frames.filter((frame) => frame.type === 'tool_use')).toHaveLength(0);
   });
 });

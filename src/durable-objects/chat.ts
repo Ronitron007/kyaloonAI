@@ -7,7 +7,9 @@ import {
 import { CallLedger } from '../database/call-ledger';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
-import { runTurn } from '../llm/tool_loop';
+import { runTurn, type ClaimedRun, type RunTurnOutcome } from '../llm/tool_loop';
+import { announceRunEnd, applyRunOutcome } from '../llm/run-outcome';
+import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { logEvent } from '../llm/log';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool } from '../llm/tool_specs';
 import { forkChatId, isTempUser } from '../sharing';
@@ -74,6 +76,9 @@ function maxCloneSeq(messages: CloneMessage[]): number {
 }
 
 export class ChatDO extends DurableObject<Env> {
+  /** Nodes 10 and 14 plug in here. Tests set a fake inside runInDurableObject. */
+  protected hooks: BuyingHooks = NO_BUYING;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
@@ -272,32 +277,19 @@ export class ChatDO extends DurableObject<Env> {
     const now = Date.now();
     store.recoverStaleRunningTurnRuns(now);
     store.failLegacyToolWaits(now, isHumanInputTool);
-    // Spec 1 section 7: no wake starts a model run while the chat waits for required human input.
-    if (store.hasBlockingToolWait(isHumanInputTool)) return;
-
-    const run = store.claimNextPendingTurnRun(now);
-    if (run === undefined) return;
-
+    const claimed = store.claimNextRunnable(now);
+    if (claimed === undefined) return;
+    const run: ClaimedRun = { turn_id: claimed.turn_id, user_id: claimed.user_id, chat_id: claimed.chat_id, lease_generation: claimed.lease_generation };
+    await scheduleNextAlarm(this.ctx);
+    let outcome: RunTurnOutcome;
     try {
-      const outcome = await runTurn(this.ctx, this.env, run.turn_id, run.user_id, run.chat_id);
-      const finishedAt = Date.now();
-      if (outcome.status === 'waiting_human_input') {
-        store.markTurnRunWaitingForFrontendTool(run.turn_id, outcome.tool_use_id, finishedAt);
-      } else if (outcome.status === 'failed') {
-        store.failTurnRun(run.turn_id, outcome.error_code, finishedAt);
-      } else {
-        store.completeTurnRun(run.turn_id, finishedAt);
-      }
-    } catch (err) {
-      store.failTurnRun(run.turn_id, err, Date.now());
+      outcome = await runTurn(this.ctx, this.env, run, { hooks: this.hooks });
+    } catch {
+      outcome = { status: 'infra_failed', code: 'internal_error' };
     }
-    // Spec 1 section 8: the direct terminal turn_end goes out after the outcome is stored.
-    broadcastFrame(this.ctx, {
-      type: 'turn_end',
-      turn_id: run.turn_id,
-      seq: store.maxReplayableSeq(),
-      resume_seq: stableResumeSeq(store),
-    }, 'live', 'direct');
+    const ledger = new CallLedger(this.ctx.storage);
+    const end = this.ctx.storage.transactionSync(() => applyRunOutcome(store, ledger, run, outcome, Date.now()));
+    announceRunEnd(this.ctx, run.turn_id, end);
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {

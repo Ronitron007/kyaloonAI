@@ -1,152 +1,358 @@
-// KYA-76 — runTurn orchestrator + dispatchInternalTool.
-
+// Node 07: the fenced tool loop. Save the whole response and its ledger rows in one transaction,
+// run server calls one at a time with a commit after each, save a wait before its request goes
+// out, and return a typed outcome. Every write proves the run generation first.
+import { DEVICE_WAIT_MS, HUMAN_WAIT_MS } from '../agent-contracts';
+import { NO_BUYING, type BuyingHooks, type TaskFacts } from '../buying/hooks';
 import { createCatalogDb, type CatalogDb } from '../catalog/db';
+import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
-import {
-    EMPTY_CHAT_STATE,
-    getChatState,
-    updateChatState,
-    type ChatStateRecord,
-} from '../internal_tools/chat_state';
+import { sendDeviceCall } from '../direct/agent';
+import { broadcastFrame } from '../direct/broadcast';
+import { closeLapsedDirectSockets, scheduleNextAlarm } from '../direct/scheduler';
+import { EMPTY_CHAT_STATE, getChatState, updateChatState, type ChatStateRecord } from '../internal_tools/chat_state';
 import { lookupSafety, lookupSupplementFacts } from '../internal_tools/rag';
 import { recommendCategoriesFromGoals } from '../internal_tools/recommend';
 import { getUserProfile, updateUserProfile } from '../internal_tools/user_profile';
 import { ToolCallError } from '../realdose_api/client';
-import type { AgentActivityBlock } from '../wire/frames';
+import type { ContentBlock, ToolUseBlock } from '../wire/frames';
+import { deriveDeviceActivity } from '../agent-contracts';
 import { buildAgentActivityBlock } from './agent_activity';
+import { boundedAwait } from './bounded';
+import { planBatch, type BatchPlan } from './call-policy';
+import { LostRace, closeCall } from './closure';
 import { maybePromotePending, type TriggerRow } from './confirmation';
-import { classifyLLMError } from './errors';
 import { logEvent, registryToolName } from './log';
-import {
-    dispatchServerTool,
-    redactPersistedToolInputs,
-    serverToolExecutor,
-    type ServerToolDeps,
-} from './server_tools';
-import { consumeStream, createSink, type StreamSink } from './stream';
+import { runModelStep, type ModelFailureCode, type ModelStepResult, type StreamLimits } from './model-step';
+import { dispatchServerTool, redactPersistedToolInputs, serverToolExecutor, type ServerToolDeps } from './server_tools';
+import { synthesizeResult } from './server-outcomes';
+import { createSink, type StreamSink } from './stream';
 import { COMPLETE_SYSTEM_PROMPT } from './system_prompt';
-import {
-    TOOL_SPECS,
-    getCapabilityDefinition,
-    isDisplayEffectTool,
-    isHumanInputTool,
-    isInternalTool,
-    isServerDataTool,
-} from './tool_specs';
+import { TOOL_SPECS, getCapabilityDefinition, isInternalTool, isServerDataTool, type ToolSpec } from './tool_specs';
 import { disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
-import {
-    toOpenAI,
-    toOpenAITools,
-    type ContentBlock,
-    type ToolUseBlock,
-} from './translator';
+import { toOpenAI, toOpenAITools } from './translator';
+import { checkCall, inputDigest, type CheckedCall, type ValidCall } from './validate-call';
 
 export const ITERATION_CAP = 5;
+export const SERVER_CALL_TIMEOUT_MS = 120_000;
 const KIMI_MODEL = '@cf/moonshotai/kimi-k2.6';
 const EMPTY_PROFILE: Record<string, unknown> = {};
 
-// Only a human-input tool (MCQ) pauses a run. Server-side tools run inside the
-// loop and never end it, so turn_end fires once per run (spec 2026-10-03 §11.1).
-export type RunTurnOutcome =
-    | { status: 'completed' }
-    | { status: 'failed'; error_code: string }
-    | { status: 'waiting_human_input'; tool_use_id: string };
+export interface ClaimedRun {
+  turn_id: string;
+  user_id: string;
+  chat_id: string;
+  lease_generation: number;
+}
 
-// Test seams. ChatDO.alarm passes none, and production uses the defaults.
+export type InfraFailureCode = ModelFailureCode | 'internal_error';
+
+export type RunTurnOutcome =
+  | { status: 'completed' }
+  | { status: 'waiting'; tool_use_id: string; role: 'human' | 'device' }
+  | { status: 'limit' }
+  | { status: 'failed'; code: 'internal_error' }
+  | { status: 'infra_failed'; code: InfraFailureCode }
+  | { status: 'stale' };
+
 export interface TurnDeps {
-    openCatalogDb?: () => CatalogDb;
-    fetch?: typeof fetch;
-    now?: () => number;
-    toolRoutes?: ToolRoutes;
+  openCatalogDb?: () => CatalogDb;
+  fetch?: typeof fetch;
+  now?: () => number;
+  toolRoutes?: ToolRoutes;
+  hooks?: BuyingHooks;
+  streamLimits?: Partial<StreamLimits>;
+  serverCallTimeoutMs?: number;
 }
 
 export interface DispatchCtx {
-    env: Env;
-    storage: DurableObjectStorage;
-    user_id: string;
-    chat_id: string;
-    turn_id: string;
-    iteration: number;
-    recordActivity?: (block: AgentActivityBlock) => void;
-    serverTools?: ServerToolDeps;
+  env: Env;
+  storage: DurableObjectStorage;
+  user_id: string;
+  chat_id: string;
+  turn_id: string;
+  iteration: number;
+  serverTools?: ServerToolDeps;
 }
 
 export type ToolDispatchResult =
-    | { ok: true; tool_use_id: string; result: object | string }
-    | { ok: false; tool_use_id: string; error: string };
+  | { ok: true; tool_use_id: string; result: object | string }
+  | { ok: false; tool_use_id: string; error: string };
 
-export async function runTurn(
-    ctx: DurableObjectState,
-    env: Env,
-    triggerTurnId: string,
-    user_id: string,
-    chat_id: string,
-    deps: TurnDeps = {},
-): Promise<RunTurnOutcome> {
-    const store = new ChatStore(ctx.storage);
-    const sink = createSink(ctx);
+/** A write found that another path owns the run now. */
+class StaleAttempt extends Error {}
 
-    try {
-        const triggerRow = store.getTriggerRow(triggerTurnId);
-        if (triggerRow === undefined) {
-            throw new Error(`runTurn: trigger turn_id ${triggerTurnId} not found in messages`);
-        }
+interface Fence {
+  run: ClaimedRun;
+  current: () => boolean;
+}
 
-        const triggerSeq = triggerRow.seq;
-        sink.emit({ type: 'turn_begin', turn_id: triggerTurnId, seq: triggerSeq });
-
-        await maybePromotePending(ctx, env, triggerRow satisfies TriggerRow, user_id, chat_id);
-
-        const outcome = await runIterationLoop(
-            ctx,
-            env,
-            sink,
-            triggerTurnId,
-            user_id,
-            chat_id,
-            deps,
-        );
-
-        sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: store.maxReplayableSeq() });
-        return outcome;
-    } catch (err) {
-        const code = classifyLLMError(err);
-        const message = err instanceof Error ? err.message : String(err);
-        sink.emit({ type: 'error', code, message, turn_id: triggerTurnId });
-        sink.emit({ type: 'turn_end', turn_id: triggerTurnId, seq: store.maxReplayableSeq() });
-
-        logEvent('turn_failed', { chat_id, user_id, turn_id: triggerTurnId, code });
-        return { status: 'failed', error_code: code };
-    }
+export async function runTurn(ctx: DurableObjectState, env: Env, run: ClaimedRun, deps: TurnDeps = {}): Promise<RunTurnOutcome> {
+  const store = new ChatStore(ctx.storage);
+  const hooks = deps.hooks ?? NO_BUYING;
+  const fence: Fence = {
+    run,
+    current: () => store.isLeaseCurrent(run.turn_id, run.lease_generation) && hooks.cancellation(store, run.turn_id) === null,
+  };
+  const trigger = store.getTriggerRow(run.turn_id);
+  if (trigger === undefined) return { status: 'failed', code: 'internal_error' };
+  const sink = createSink(ctx);
+  sink.emit({ type: 'turn_begin', turn_id: run.turn_id, seq: trigger.seq });
+  try {
+    await maybePromotePending(ctx, env, trigger satisfies TriggerRow, run.user_id, run.chat_id);
+    return await runSteps(ctx, env, fence, deps, hooks, sink);
+  } catch (err) {
+    if (err instanceof StaleAttempt || err instanceof LostRace) return { status: 'stale' };
+    logEvent('turn_attempt_failed', { chat_id: run.chat_id, run_id: run.turn_id, generation: run.lease_generation, code: 'internal_error' });
+    return { status: 'infra_failed', code: 'internal_error' };
+  }
 }
 
 function parseJsonObject(text: string): Record<string, unknown> {
-    const parsed = JSON.parse(text) as unknown;
-    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return parsed as Record<string, unknown>;
-    }
-    return {};
+  const parsed = JSON.parse(text) as unknown;
+  return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function isInternalToolUse(block: ContentBlock): block is ToolUseBlock {
-    return block.type === 'tool_use' && isInternalTool(block.name);
+async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: TurnDeps, hooks: BuyingHooks, sink: StreamSink): Promise<RunTurnOutcome> {
+  const run = fence.run;
+  const store = new ChatStore(ctx.storage);
+  const ledger = new CallLedger(ctx.storage);
+  const routes = deps.toolRoutes ?? await loadToolRoutes(env.KV_CONFIG);
+  const disabled = new Set(disabledTools(routes));
+  const offeredSpecs: ToolSpec[] = [...TOOL_SPECS.filter((spec) => !disabled.has(spec.name)), ...hooks.buyingTools(store, run.turn_id)];
+  const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
+  const serverTools = buildServerToolDeps(env, routes, deps, new Set(offered.keys()));
+  let profile = EMPTY_PROFILE;
+  try {
+    profile = await getUserProfile(env.USER_DO.get(env.USER_DO.idFromName(run.user_id)), run.user_id);
+  } catch {
+    profile = EMPTY_PROFILE;
+  }
+  const thinking = String(env.THINKING_ENABLED) === 'true';
+  const cap = hooks.modelStepCap(store, run.turn_id) ?? ITERATION_CAP;
+
+  for (;;) {
+    if (!fence.current()) return { status: 'stale' };
+    // Spec 9.4: persist the step before the call, so a retry keeps the budget.
+    const step = store.bumpModelSteps(run.turn_id, run.lease_generation);
+    if (step === undefined) return { status: 'stale' };
+    if (step > cap) return { status: 'limit' };
+    const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
+    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT, state, profile });
+    const { seq } = store.reserveAssistantRow(Date.now());
+    if (!store.renewLease(run.turn_id, run.lease_generation, Date.now())) return { status: 'stale' };
+    await scheduleNextAlarm(ctx);
+    sink.setIterSeq(seq);
+    const result = await runModelStep({
+      open: async () => (await env.AI.run(
+        KIMI_MODEL,
+        { messages, reasoning_effort: 'low', chat_template_kwargs: { thinking }, tools: toOpenAITools(offeredSpecs), parallel_tool_calls: false, stream: true },
+        { gateway: { id: env.AI_GATEWAY_ID, metadata: { chat_id: run.chat_id, user_id: run.user_id, turn_id: run.turn_id, iteration: step } } },
+      )) as unknown as ReadableStream<Uint8Array>,
+      sink,
+      assistantSeq: seq,
+      limits: deps.streamLimits ?? {},
+      isCurrent: fence.current,
+      tick: () => closeLapsedDirectSockets(ctx, Date.now()),
+    });
+    logEvent('llm_call', {
+      chat_id: run.chat_id, user_id: run.user_id, run_id: run.turn_id, step, model: KIMI_MODEL, outcome: result.kind,
+      code: result.kind === 'model_failed' ? result.code : null, ai_gateway_log_id: env.AI.aiGatewayLogId,
+    });
+    if (result.kind === 'cancelled') return { status: 'stale' };
+    if (result.kind === 'model_failed') return { status: 'infra_failed', code: result.code };
+
+    const checked = result.calls.map((call) => checkCall(call, offered));
+    const digests = await Promise.all(checked.map(inputDigest));
+    for (const call of checked) {
+      if (!call.valid) logEvent('tool_call_invalid', { chat_id: run.chat_id, run_id: run.turn_id, tool_use_id: call.tool_use_id, tool: registryToolName(call.name), reason: call.reason });
+    }
+    const plan = planBatch(checked);
+    const blocks = assistantBlocks(result, checked);
+    const committed = commitBatch(ctx, fence, hooks, { seq, checked, digests, plan, blocks });
+    await scheduleNextAlarm(ctx);
+    for (const block of blocks) {
+      if (block.type === 'thinking' || block.type === 'text') sink.emit({ type: 'block_end', seq, block });
+    }
+    deliverBatch(ctx, sink, seq, blocks, plan, committed);
+    if (committed.wait !== null) return { status: 'waiting', tool_use_id: committed.wait.tool_use_id, role: committed.wait.role };
+
+    for (const id of plan.server) {
+      const call = checked.find((c): c is ValidCall => c.valid && c.tool_use_id === id);
+      if (call === undefined) continue;
+      const out = await runServerCall(ctx, env, fence, deps, sink, seq, step, call, serverTools);
+      if (out === 'stale') return { status: 'stale' };
+      if (out.profile !== undefined) profile = out.profile;
+    }
+    if (plan.server.length === 0 && !plan.continueModel && !committed.continueModel) return { status: 'completed' };
+  }
 }
 
-function isDisplayEffectToolUse(block: ContentBlock): block is ToolUseBlock {
-    return block.type === 'tool_use' && isDisplayEffectTool(block.name);
+function assistantBlocks(result: Extract<ModelStepResult, { kind: 'completed' }>, checked: readonly CheckedCall[]): ContentBlock[] {
+  const blocks: ContentBlock[] = [];
+  if (result.reasoning !== '') blocks.push({ type: 'thinking', thinking: result.reasoning });
+  if (result.text !== '') blocks.push({ type: 'text', text: result.text });
+  for (const call of checked) blocks.push({ type: 'tool_use', id: call.tool_use_id, name: call.name, input: call.input ?? {} });
+  // Location values never reach storage. Dispatch keeps the in-memory input.
+  return redactPersistedToolInputs(blocks);
 }
 
-function isHumanInputToolUse(block: ContentBlock): block is ToolUseBlock {
-    return block.type === 'tool_use' && isHumanInputTool(block.name);
+interface Committed {
+  wait: { tool_use_id: string; role: 'human' | 'device' } | null;
+  device: { task: TaskFacts; block: ToolUseBlock } | null;
+  /** A call closed at commit time that the model must hear about. */
+  continueModel: boolean;
 }
 
-// Tools the app must draw or answer. Every other tool runs server-side.
-function isExternalToolUse(block: ContentBlock): block is ToolUseBlock {
-    return isDisplayEffectToolUse(block) || isHumanInputToolUse(block);
+interface Batch {
+  seq: number;
+  checked: readonly CheckedCall[];
+  digests: readonly string[];
+  plan: BatchPlan;
+  blocks: readonly ContentBlock[];
+}
+
+/** Spec 5.1: one transaction saves the response, a ledger row for every call, and every decision. */
+function commitBatch(ctx: DurableObjectState, fence: Fence, hooks: BuyingHooks, batch: Batch): Committed {
+  const store = new ChatStore(ctx.storage);
+  const ledger = new CallLedger(ctx.storage);
+  const run = fence.run;
+  return ctx.storage.transactionSync((): Committed => {
+    if (!fence.current()) throw new StaleAttempt();
+    const now = Date.now();
+    const byId = new Map(batch.checked.map((call) => [call.tool_use_id, call]));
+    store.fillAssistantContent(batch.seq, JSON.stringify(batch.blocks));
+    const task = batch.checked.some((call) => call.capability_kind === 'device') ? hooks.taskForRun(store, run.turn_id) : null;
+    ledger.insertCalls(batch.checked.map((call, i) => {
+      const device = call.capability_kind === 'device';
+      return {
+        tool_use_id: call.tool_use_id,
+        run_id: run.turn_id,
+        assistant_seq: batch.seq,
+        tool_index: call.tool_index,
+        tool_name: call.name,
+        capability_kind: call.capability_kind,
+        continuation: call.continuation,
+        input_digest: batch.digests[i] ?? '',
+        input_valid: call.valid,
+        contracts_hash: device ? task?.contracts_hash ?? null : null,
+        task_id: device ? task?.task_id ?? null : null,
+        executor_id: device ? task?.executor_id ?? null : null,
+        grant_ref: null,
+      };
+    }), now);
+    const synthetic = (id: string, cause: 'invalid_input' | 'dropped_parallel' | 'no_running_task' | 'executor_unavailable'): void => {
+      const call = byId.get(id);
+      if (call === undefined) return;
+      const result = synthesizeResult({
+        tool_use_id: id, tool_name: call.name, call_input: call.input, cause, issued: false,
+        paths: call.valid ? [] : call.paths, now,
+      });
+      closeCall(store, ledger, { tool_use_id: id, outcome: { kind: 'synthetic', result }, result_turn_id: null, continuation: { kind: 'none' }, now });
+    };
+    for (const id of batch.plan.invalid) synthetic(id, 'invalid_input');
+    for (const id of batch.plan.dropped) synthetic(id, 'dropped_parallel');
+    for (const id of batch.plan.deliver) {
+      closeCall(store, ledger, { tool_use_id: id, outcome: { kind: 'ack_only' }, result_turn_id: null, continuation: { kind: 'none' }, now });
+    }
+    const waitId = batch.plan.wait;
+    const call = waitId === null ? undefined : byId.get(waitId);
+    if (call === undefined || !call.valid) return { wait: null, device: null, continueModel: false };
+    if (call.role === 'human') {
+      ledger.markIssued(call.tool_use_id, now);
+      if (!store.enterWait(run.turn_id, run.lease_generation, call.tool_use_id, now + HUMAN_WAIT_MS, now)) throw new StaleAttempt();
+      return { wait: { tool_use_id: call.tool_use_id, role: 'human' }, device: null, continueModel: false };
+    }
+    // Spec 6: a device call needs a running task and its designated executor before any send.
+    if (task === null || task.status !== 'running') {
+      synthetic(call.tool_use_id, 'no_running_task');
+      return { wait: null, device: null, continueModel: true };
+    }
+    if (task.executor_id === null || task.connection_id === null) {
+      synthetic(call.tool_use_id, 'executor_unavailable');
+      return { wait: null, device: null, continueModel: true };
+    }
+    ledger.markIssued(call.tool_use_id, now);
+    if (!store.enterWait(run.turn_id, run.lease_generation, call.tool_use_id, now + DEVICE_WAIT_MS, now)) throw new StaleAttempt();
+    const block: ToolUseBlock = { type: 'tool_use', id: call.tool_use_id, name: call.name, input: call.input };
+    return { wait: { tool_use_id: call.tool_use_id, role: 'device' }, device: { task, block }, continueModel: false };
+  });
+}
+
+function deliverBatch(ctx: DurableObjectState, sink: StreamSink, seq: number, blocks: readonly ContentBlock[], plan: BatchPlan, committed: Committed): void {
+  const uses = new Map(blocks.flatMap((block) => (block.type === 'tool_use' ? [[block.id, block] as const] : [])));
+  for (const id of plan.deliver) {
+    const block = uses.get(id);
+    if (block !== undefined) sink.emit({ type: 'tool_use', seq, block });
+  }
+  if (committed.wait?.role === 'human') {
+    const block = uses.get(committed.wait.tool_use_id);
+    if (block !== undefined) sink.emit({ type: 'tool_use', seq, block });
+  }
+  if (committed.device !== null) {
+    const { task, block } = committed.device;
+    // Observers see an activity line. Only the bound connection gets the raw call.
+    broadcastFrame(ctx, { type: 'agent_activity', seq, block: deriveDeviceActivity({ id: block.id, name: block.name, input: block.input }, 'running') });
+    if (task.executor_id !== null && task.connection_id !== null) {
+      sendDeviceCall(ctx, { task_id: task.task_id, executor_id: task.executor_id, connection_id: task.connection_id, contracts_hash: task.contracts_hash }, seq, block, false, Date.now());
+    }
+  }
+}
+
+function toolResultContent(result: ToolDispatchResult): ContentBlock[] {
+  if (result.ok) {
+    const text = typeof result.result === 'string' ? result.result : JSON.stringify(result.result);
+    return [{ type: 'tool_result', tool_use_id: result.tool_use_id, content: [{ type: 'text', text }] }];
+  }
+  return [{ type: 'tool_result', tool_use_id: result.tool_use_id, is_error: true, content: [{ type: 'text', text: result.error }] }];
+}
+
+/** Spec 6: mark issued and arm recovery before the external await. Commit the outcome at once. */
+async function runServerCall(
+  ctx: DurableObjectState, env: Env, fence: Fence, deps: TurnDeps, sink: StreamSink,
+  seq: number, step: number, call: ValidCall, serverTools: ServerToolDeps,
+): Promise<{ profile?: Record<string, unknown> } | 'stale'> {
+  const store = new ChatStore(ctx.storage);
+  const ledger = new CallLedger(ctx.storage);
+  const run = fence.run;
+  const block: ToolUseBlock = { type: 'tool_use', id: call.tool_use_id, name: call.name, input: call.input };
+  const running = buildAgentActivityBlock(block, 'running');
+  const issued = ctx.storage.transactionSync(() => {
+    if (!fence.current()) return false;
+    const now = Date.now();
+    if (!store.renewLease(run.turn_id, run.lease_generation, now) || !ledger.markIssued(call.tool_use_id, now)) return false;
+    store.appendBlocks(seq, [running]);
+    return true;
+  });
+  if (!issued) return 'stale';
+  await scheduleNextAlarm(ctx);
+  sink.emit({ type: 'agent_activity', seq, block: running });
+  const outcome = await boundedAwait(
+    dispatchInternalTool(block, { env, storage: ctx.storage, user_id: run.user_id, chat_id: run.chat_id, turn_id: run.turn_id, iteration: step, serverTools }),
+    { timeoutMs: deps.serverCallTimeoutMs ?? SERVER_CALL_TIMEOUT_MS, tick: () => closeLapsedDirectSockets(ctx, Date.now()) },
+  );
+  const ok = outcome.kind === 'value' && outcome.value.ok;
+  const finished = buildAgentActivityBlock(block, ok ? 'complete' : 'error');
+  const closed = ctx.storage.transactionSync(() => {
+    if (!fence.current()) return false;
+    const now = Date.now();
+    const close = outcome.kind === 'value'
+      ? { kind: 'accepted' as const, content_json: JSON.stringify(toolResultContent(outcome.value)), digest: null }
+      : { kind: 'synthetic' as const, result: synthesizeResult({ tool_use_id: call.tool_use_id, tool_name: call.name, call_input: call.input, cause: 'no_response', issued: true, now }) };
+    const out = closeCall(store, ledger, { tool_use_id: call.tool_use_id, outcome: close, result_turn_id: null, continuation: { kind: 'none' }, now });
+    if (!out.closed) return false;
+    store.appendBlocks(seq, [finished]);
+    return true;
+  });
+  if (!closed) return 'stale';
+  sink.emit({ type: 'agent_activity', seq, block: finished });
+  if (call.name === 'update_user_profile' && outcome.kind === 'value' && outcome.value.ok && isRecord(outcome.value.result)) {
+    return { profile: outcome.value.result };
+  }
+  return {};
 }
 
 function buildServerToolDeps(env: Env, routes: ToolRoutes, deps: TurnDeps, offered: ReadonlySet<string>): ServerToolDeps {
@@ -166,176 +372,6 @@ function buildServerToolDeps(env: Env, routes: ToolRoutes, deps: TurnDeps, offer
             stripPrices: offered.has('get_prices'),
         },
     };
-}
-
-async function runIterationLoop(
-    ctx: DurableObjectState,
-    env: Env,
-    sink: StreamSink,
-    triggerTurnId: string,
-    user_id: string,
-    chat_id: string,
-    deps: TurnDeps,
-): Promise<RunTurnOutcome> {
-    const store = new ChatStore(ctx.storage);
-    // Read once per run (spec §14.2). `disabled` removes a tool from the list.
-    const routes = deps.toolRoutes ?? await loadToolRoutes(env.KV_CONFIG);
-    const disabled = new Set(disabledTools(routes));
-    const offeredTools = TOOL_SPECS.filter((spec) => !disabled.has(spec.name));
-    const serverTools = buildServerToolDeps(env, routes, deps, new Set(offeredTools.map((spec) => spec.name)));
-    const userStub = env.USER_DO.get(env.USER_DO.idFromName(user_id));
-    let profile = EMPTY_PROFILE;
-    try {
-        profile = await getUserProfile(userStub, user_id);
-    } catch {
-        profile = EMPTY_PROFILE;
-    }
-
-    // Kimi K2.6 reasoning is a binary on/off; off by default for latency.
-    const thinkingEnabled = String(env.THINKING_ENABLED) === 'true';
-
-    for (let iteration = 1; iteration <= ITERATION_CAP; iteration++) {
-        const history = store.listMessages();
-
-        const state: ChatStateRecord = {
-            ...EMPTY_CHAT_STATE,
-            ...parseJsonObject(store.getStateJson() ?? '{}'),
-        };
-
-        const openaiMessages = toOpenAI({
-            history,
-            systemPrompt: COMPLETE_SYSTEM_PROMPT,
-            state,
-            profile,
-        });
-
-        const { seq: iterSeq } = store.reserveAssistantRow(Date.now());
-        sink.setIterSeq(iterSeq);
-
-        const stream = (await env.AI.run(
-            KIMI_MODEL,
-            {
-                messages: openaiMessages,
-                reasoning_effort: 'low',
-                chat_template_kwargs: { thinking: thinkingEnabled },
-                tools: toOpenAITools(offeredTools),
-                stream: true,
-            },
-            {
-                gateway: {
-                    id: env.AI_GATEWAY_ID,
-                    metadata: {
-                        chat_id,
-                        user_id,
-                        turn_id: triggerTurnId,
-                        iteration,
-                    },
-                },
-            },
-        )) as unknown as ReadableStream<Uint8Array>;
-
-        logEvent('llm_call', { chat_id, user_id, turn_id: triggerTurnId, iteration, model: KIMI_MODEL, ai_gateway_log_id: env.AI.aiGatewayLogId });
-
-        const blocks = await consumeStream(stream, sink, { iterSeq });
-
-        const internalUses = blocks.filter(isInternalToolUse);
-        const displayUses = blocks.filter(isDisplayEffectToolUse);
-        const humanInputUses = blocks.filter(isHumanInputToolUse);
-        const externalUses = blocks.filter(isExternalToolUse);
-
-        // When server tools and client tools share one iteration, the client
-        // tools are dropped and the model re-emits them after the results.
-        const storedBlocks = redactPersistedToolInputs(blocks);
-        const persistedBlocks = externalUses.length > 0 && internalUses.length > 0
-            ? storedBlocks.filter((block) => !isExternalToolUse(block))
-            : [...storedBlocks];
-        store.fillAssistantContent(iterSeq, JSON.stringify(persistedBlocks));
-
-        if (internalUses.length === 0 && externalUses.length === 0) {
-            return { status: 'completed' };
-        }
-
-        if (internalUses.length === 0 && humanInputUses.length > 0) {
-            const block = humanInputUses[0]!;
-            sink.emit({ type: 'tool_use', seq: iterSeq, block });
-            return { status: 'waiting_human_input', tool_use_id: block.id };
-        }
-
-        if (internalUses.length === 0 && displayUses.length > 0) {
-            for (const block of displayUses) {
-                sink.emit({ type: 'tool_use', seq: iterSeq, block });
-            }
-            return { status: 'completed' };
-        }
-
-        const recordActivity = (block: AgentActivityBlock): void => {
-            persistedBlocks.push(block);
-            store.updateMessageContentBySeq(iterSeq, JSON.stringify(persistedBlocks));
-            sink.emit({ type: 'agent_activity', seq: iterSeq, block });
-        };
-
-        const dispatchResults = await Promise.all(
-            internalUses.map((block) =>
-                dispatchInternalTool(block, {
-                    env,
-                    storage: ctx.storage,
-                    user_id,
-                    chat_id,
-                    turn_id: triggerTurnId,
-                    iteration,
-                    recordActivity,
-                    serverTools,
-                }),
-            ),
-        );
-
-        for (let i = 0; i < dispatchResults.length; i++) {
-            const result = dispatchResults[i]!;
-            const toolUse = internalUses[i]!;
-            if (toolUse.name === 'update_user_profile' && result.ok && isRecord(result.result)) {
-                profile = result.result;
-            }
-        }
-
-        const toolResultBlocks: ContentBlock[] = dispatchResults.map((result) => {
-            if (result.ok) {
-                return {
-                    type: 'tool_result',
-                    tool_use_id: result.tool_use_id,
-                    content: [
-                        {
-                            type: 'text',
-                            text:
-                                typeof result.result === 'string'
-                                    ? result.result
-                                    : JSON.stringify(result.result),
-                        },
-                    ],
-                };
-            }
-
-            return {
-                type: 'tool_result',
-                tool_use_id: result.tool_use_id,
-                is_error: true,
-                content: [{ type: 'text', text: result.error }],
-            };
-        });
-
-        store.insertSyntheticUserMessage(JSON.stringify(toolResultBlocks), Date.now());
-
-        if (iteration === ITERATION_CAP) {
-            sink.emit({
-                type: 'error',
-                code: 'iteration_cap_reached',
-                message: 'agent did not produce a user-visible response in 5 iterations',
-                turn_id: triggerTurnId,
-            });
-            logEvent('tool_loop_exhausted', { chat_id, user_id, turn_id: triggerTurnId, iteration: ITERATION_CAP, count: internalUses.length });
-            return { status: 'failed', error_code: 'iteration_cap_reached' };
-        }
-    }
-    return { status: 'completed' };
 }
 
 function recordInput(input: object): Record<string, unknown> {
@@ -358,67 +394,32 @@ function executorName(name: string, ctx: DispatchCtx): string {
     return getCapabilityDefinition(name)?.executor ?? 'unknown';
 }
 
-export async function dispatchInternalTool(
-    block: ToolUseBlock,
-    ctx: DispatchCtx,
-): Promise<ToolDispatchResult> {
-    const start = Date.now();
-    let emittedRunningActivity = false;
-    // Node 07 spec 13: ids, the registry name, the outcome and the time. Never an input key or value.
-    const logBase = {
-        chat_id: ctx.chat_id,
-        user_id: ctx.user_id,
-        turn_id: ctx.turn_id,
-        iteration: ctx.iteration,
-        tool: registryToolName(block.name),
-        tool_use_id: block.id,
-        executor: executorName(block.name, ctx),
-    };
-
-    try {
-        if (!isInternalTool(block.name)) {
-            throw new Error(`unknown internal tool: ${block.name}`);
-        }
-
-        ctx.recordActivity?.(buildAgentActivityBlock(block, 'running'));
-        emittedRunningActivity = true;
-
-        let result: object | string;
-        let httpStatus: number | undefined;
-        if (isServerDataTool(block.name)) {
-            if (ctx.serverTools === undefined) throw new Error(`no server tool dependencies for ${block.name}`);
-            const out = await dispatchServerTool(
-                block,
-                { user_id: ctx.user_id, chat_id: ctx.chat_id, turn_id: ctx.turn_id },
-                ctx.serverTools,
-            );
-            result = out.result;
-            httpStatus = out.httpStatus;
-        } else {
-            result = await dispatchCore(block, ctx);
-        }
-
-        ctx.recordActivity?.(buildAgentActivityBlock(block, 'complete'));
-        logEvent('tool_dispatch', { ...logBase, outcome: 'ok', http_status: httpStatus ?? null, latency_ms: Date.now() - start });
-
-        return { ok: true, tool_use_id: block.id, result };
-    } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        if (emittedRunningActivity) {
-            ctx.recordActivity?.(buildAgentActivityBlock(block, 'error'));
-        }
-        const toolError = err instanceof ToolCallError ? err : undefined;
-        logEvent('tool_dispatch', {
-            ...logBase,
-            outcome: toolError?.outcome ?? 'internal_error',
-            code: toolError?.outcome ?? 'internal_error',
-            http_status: toolError?.httpStatus ?? null,
-            latency_ms: Date.now() - start,
-        });
-
-        // A data tool shows the model friendly text, never a driver or HTTP detail.
-        return { ok: false, tool_use_id: block.id, error: toolError?.modelText ?? message };
+export async function dispatchInternalTool(block: ToolUseBlock, ctx: DispatchCtx): Promise<ToolDispatchResult> {
+  const start = Date.now();
+  const logBase = {
+    chat_id: ctx.chat_id, user_id: ctx.user_id, turn_id: ctx.turn_id, iteration: ctx.iteration,
+    tool: registryToolName(block.name), tool_use_id: block.id, executor: executorName(block.name, ctx),
+  };
+  try {
+    if (!isInternalTool(block.name)) throw new Error('unknown internal tool');
+    let result: object | string;
+    let httpStatus: number | undefined;
+    if (isServerDataTool(block.name)) {
+      if (ctx.serverTools === undefined) throw new Error('no server tool dependencies');
+      const out = await dispatchServerTool(block, { user_id: ctx.user_id, chat_id: ctx.chat_id, turn_id: ctx.turn_id }, ctx.serverTools);
+      result = out.result;
+      httpStatus = out.httpStatus;
+    } else {
+      result = await dispatchCore(block, ctx);
     }
+    logEvent('tool_dispatch', { ...logBase, outcome: 'ok', http_status: httpStatus ?? null, latency_ms: Date.now() - start });
+    return { ok: true, tool_use_id: block.id, result };
+  } catch (err) {
+    const toolError = err instanceof ToolCallError ? err : undefined;
+    logEvent('tool_dispatch', { ...logBase, outcome: toolError?.outcome ?? 'internal_error', http_status: toolError?.httpStatus ?? null, latency_ms: Date.now() - start });
+    // A data tool shows the model friendly text, never a driver or HTTP detail.
+    return { ok: false, tool_use_id: block.id, error: toolError?.modelText ?? 'The tool failed. Try again or answer without it.' };
+  }
 }
 
 async function dispatchCore(block: ToolUseBlock, ctx: DispatchCtx): Promise<object | string> {
