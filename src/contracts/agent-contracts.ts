@@ -1818,7 +1818,12 @@ export type ServerToolResult = z.infer<typeof ServerToolResult>;
 
 const UNKNOWN_CAUSES: ReadonlySet<string> = new Set(['no_response', 'cancel_timeout', 'orphan_recovered', 'invalid_result']);
 
-/** The rules of spec 7.4 for a server outcome of a known call. */
+/**
+ * The rules of spec 7.4 for a server outcome of a known call. Under `executor_unavailable`, an
+ * issued call reports `outcome_unknown`/`no_response` for every action, and an unsent call
+ * reports `not_run`/`not_sent` for every action (node 07 section 8.1). The fixed unknown note
+ * binds device calls only: a human wait that expires gets its own code-owned note.
+ */
 export function validateServerToolResult(call: { name: string; input: unknown }, result: ServerToolResult): ContractError[] {
   const errors: ContractError[] = [];
   const mismatch = (segments: PathSegment[]) => errors.push(contextError('I04', segments));
@@ -1832,6 +1837,7 @@ export function validateServerToolResult(call: { name: string; input: unknown },
   } else if (results === undefined || results.length !== actions.length) {
     mismatch(['results']);
   } else {
+    const issued = results[0]?.status === 'outcome_unknown';
     results.forEach((actionResult, i) => {
       const action = actions[i];
       if (action === undefined) return;
@@ -1844,10 +1850,14 @@ export function validateServerToolResult(call: { name: string; input: unknown },
       const notSent = actionResult.status === 'not_run' && actionResult.reason === 'not_sent';
       if (UNKNOWN_CAUSES.has(result.cause) && !(unknown && actionResult.reason === result.cause)) mismatch(['results', i, 'reason']);
       if ((result.cause === 'dropped_parallel' || result.cause === 'no_running_task') && !notSent) mismatch(['results', i, 'reason']);
-      if (result.cause === 'executor_unavailable' && !unknown && !notSent) mismatch(['results', i, 'status']);
+      if (result.cause === 'executor_unavailable') {
+        if (issued && !unknown) mismatch(['results', i, 'status']);
+        else if (issued && actionResult.reason !== 'no_response') mismatch(['results', i, 'reason']);
+        else if (!issued && !notSent) mismatch(['results', i, 'status']);
+      }
     });
   }
-  if (UNKNOWN_CAUSES.has(result.cause)) {
+  if (UNKNOWN_CAUSES.has(result.cause) && getCapabilityContract(call.name)?.role === 'device') {
     const prefixed = `${INVALID_RESULT_NOTE_PREFIX} ${SERVER_UNKNOWN_NOTE}`;
     const ok = result.note === SERVER_UNKNOWN_NOTE || (result.cause === 'invalid_result' && result.note === prefixed);
     if (!ok) mismatch(['note']);

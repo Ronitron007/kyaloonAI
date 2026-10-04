@@ -275,6 +275,26 @@ describe('server outcomes (spec 7.4)', () => {
       .toContainEqual({ code: 'context_mismatch', path: '/cause', rule: 'I04' });
   });
 
+  it('executor_unavailable reports no_response for an issued call and not_sent for an unsent call', () => {
+    const notSent = CALL_A.actions.map((action, index) => ({ index, type: action.type, ref: (action as { ref: number }).ref, status: 'not_run', reason: 'not_sent' }));
+    const note = 'The phone was not available.';
+    expect(validateServerToolResult({ name: 'browser_step', input: CALL_A }, server('executor_unavailable', { results: unknown('no_response'), note }) as never)).toEqual([]);
+    expect(validateServerToolResult({ name: 'browser_step', input: CALL_A }, server('executor_unavailable', { results: notSent, note }) as never)).toEqual([]);
+    expect(validateServerToolResult({ name: 'browser_step', input: CALL_A }, server('executor_unavailable', { results: unknown('deadline'), note }) as never))
+      .toContainEqual({ code: 'context_mismatch', path: '/results/0/reason', rule: 'I04' });
+    const mixed = [unknown('no_response')[0], ...notSent.slice(1)];
+    expect(validateServerToolResult({ name: 'browser_step', input: CALL_A }, server('executor_unavailable', { results: mixed, note }) as never))
+      .toContainEqual({ code: 'context_mismatch', path: '/results/1/status', rule: 'I04' });
+  });
+
+  it('the fixed unknown note binds device calls only', () => {
+    const questions = { title: 'Pick one', questions: [{ question_text: 'Goal?', options: ['Sleep', 'Energy'] }] };
+    const note = 'No answer arrived before the deadline.';
+    expect(validateServerToolResult({ name: 'show_multiple_choice_questions', input: questions }, server('no_response', { note }) as never)).toEqual([]);
+    expect(validateServerToolResult({ name: 'confirm_listing', input: {} }, server('no_response', { note }) as never))
+      .toContainEqual({ code: 'context_mismatch', path: '/note', rule: 'I04' });
+  });
+
   it('browser_step is a device capability in the registry', () => {
     expect(getCapabilityContract('browser_step')).toMatchObject({ role: 'device', input: 'BrowserStep', result: 'StepResult', continuation: 'same_run' });
   });

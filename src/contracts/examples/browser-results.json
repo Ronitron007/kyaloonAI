@@ -2036,6 +2036,281 @@
     }
   },
   {
+    "fixture_id": "res-server-unavailable-issued",
+    "schema": "ServerToolResult",
+    "valid": true,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "executor_unavailable",
+      "note": "The phone was not available.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-server-unavailable-unsent",
+    "schema": "ServerToolResult",
+    "valid": true,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "executor_unavailable",
+      "note": "The phone was not available.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "not_run",
+          "reason": "not_sent"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "not_run",
+          "reason": "not_sent"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "not_sent"
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-server-unavailable-wrong-reason",
+    "schema": "ServerToolResult",
+    "valid": false,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "executor_unavailable",
+      "note": "The phone was not available.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "outcome_unknown",
+          "reason": "deadline"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "outcome_unknown",
+          "reason": "deadline"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "outcome_unknown",
+          "reason": "deadline"
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/results/0/reason",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-server-unavailable-mixed",
+    "schema": "ServerToolResult",
+    "valid": false,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "executor_unavailable",
+      "note": "The phone was not available.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "not_run",
+          "reason": "not_sent"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "not_sent"
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/results/1/status",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-server-human-expiry-note",
+    "schema": "ServerToolResult",
+    "valid": true,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "no_response",
+      "note": "No answer arrived before the deadline.",
+      "created_at": "2026-10-04T09:00:00Z"
+    },
+    "context": {
+      "tool_name": "show_multiple_choice_questions",
+      "call_input": {
+        "title": "Pick one",
+        "questions": [
+          {
+            "question_text": "Goal?",
+            "options": [
+              "Sleep",
+              "Energy"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-server-device-expiry-note",
+    "schema": "ServerToolResult",
+    "valid": false,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "no_response",
+      "note": "No answer arrived before the deadline.",
+      "created_at": "2026-10-04T09:00:00Z"
+    },
+    "context": {
+      "tool_name": "confirm_listing",
+      "call_input": {}
+    },
+    "error": {
+      "path": "/note",
+      "rule": "I04"
+    }
+  },
+  {
     "fixture_id": "res-server-key",
     "schema": "ServerToolResult",
     "valid": false,
