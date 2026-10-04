@@ -1461,15 +1461,14 @@ export type Expect = z.infer<typeof Expect>;
 
 const waitTimeout = () => int(100, MAX_MODEL_WAIT_MS);
 
-/** The exact action union of spec 7.2. Zod 3.25.76 cannot nest a plain union in a discriminated one. */
-export const Action = z.union([
+/** Every action branch except navigate. Native code reuses them (spec 12.1). */
+const BASE_ACTION_BRANCHES = [
   obj({ type: z.literal('click'), ref: Ref, expect: Expect.optional() }),
   obj({ type: z.literal('input_text'), ref: Ref, text: text(1, 200), expect: Expect.optional() }),
   obj({ type: z.literal('select_option'), ref: Ref, option_text: text(1, 120), expect: Expect.optional() }),
   obj({ type: z.literal('scroll'), direction: z.enum(['up', 'down']), screens: z.number().gt(0).max(5).optional() }),
   obj({ type: z.literal('scroll'), ref: Ref }),
   obj({ type: z.literal('scroll_to_text'), text: text(1, 120) }),
-  obj({ type: z.literal('navigate'), target_id: shortId() }),
   obj({ type: z.literal('go_back') }),
   obj({ type: z.literal('switch_tab'), index: int(0, 2) }),
   obj({ type: z.literal('wait_for'), text_visible: text(1, 120), timeout_ms: waitTimeout() }),
@@ -1479,7 +1478,10 @@ export const Action = z.union([
   obj({ type: z.literal('screenshot') }),
   obj({ type: z.literal('answer_dialog'), accept: z.literal(false) }),
   obj({ type: z.literal('answer_dialog'), accept: z.literal(true), text: text(1, 200).optional() }),
-]);
+] as const;
+
+/** The exact action union of spec 7.2. Zod 3.25.76 cannot nest a plain union in a discriminated one. */
+export const Action = z.union([...BASE_ACTION_BRANCHES, obj({ type: z.literal('navigate'), target_id: shortId() })]);
 export type Action = z.infer<typeof Action>;
 
 export const ActionType = z.enum([
@@ -1503,7 +1505,7 @@ const NAVIGATION_ACTIONS: ReadonlySet<string> = new Set(['navigate', 'go_back', 
 export const SIDE_EFFECT_ACTIONS: readonly ActionType[] = Object.freeze(['click', 'input_text', 'select_option', 'navigate', 'go_back', 'switch_tab', 'answer_dialog'] as const);
 
 /** I03 `action_batch_order`. */
-function checkActionBatch(step: { actions: readonly Action[] }, report: Report): void {
+function checkActionBatch(step: { actions: readonly { type: string }[] }, report: Report): void {
   let screenshots = 0;
   let extracts = 0;
   step.actions.forEach((action, i) => {
@@ -3276,6 +3278,341 @@ export function validateDeliveryCase(value: DeliveryCase): ContractError[] {
 }
 
 // ============================================================================
+// 11. Native boundary and screenshots (spec 12)
+// ============================================================================
+
+/** The executor resolves `navigate.target_id` against the pinned TaskSpec and passes the URL too. */
+export const NativeAction = z.union([...BASE_ACTION_BRANCHES, obj({ type: z.literal('navigate'), target_id: shortId(), url: HttpsUrl })]);
+export type NativeAction = z.infer<typeof NativeAction>;
+
+/** Installed only from a validated server grant. It does not navigate. */
+export const NativeTaskContext = obj({ task_id: TaskId, contracts: ContractId, executor_id: Uuid, spec: TaskSpec, settings: TaskSettings });
+export type NativeTaskContext = z.infer<typeof NativeTaskContext>;
+
+export const NativeFailure = z.enum(['scope_blocked', 'load_failed', 'timeout', 'user_control', 'contract_mismatch', 'no_running_task', 'process_terminated']);
+export type NativeFailure = z.infer<typeof NativeFailure>;
+
+export const NativeMode = z.enum(['agent', 'user']);
+export type NativeMode = z.infer<typeof NativeMode>;
+
+export const ConfigureTaskReply = z.discriminatedUnion('ok', [obj({ ok: z.literal(true) }), obj({ ok: z.literal(false), error: NativeFailure })]);
+export type ConfigureTaskReply = z.infer<typeof ConfigureTaskReply>;
+
+const LOAD_URL_FIELDS = { task_id: TaskId, request_id: Uuid, url: HttpsUrl, deadline_ms: int(1000, 30_000) };
+const OBSERVE_FIELDS = { task_id: TaskId, max_chars: int(1000, OBSERVATION_MAX_UNITS), deadline_ms: int(500, 10_000) };
+const STEP_FIELDS = { task_id: TaskId, tool_use_id: ToolUseId, actions: z.array(NativeAction).min(1).max(4), deadline_ms: int(1000, 30_000) };
+const SNAPSHOT_FIELDS = { task_id: TaskId, tool_use_id: ToolUseId, width_px: int(320, 430), purpose: z.enum(['step', 'order_confirmation']) };
+
+/** Code-only: the granted initial URL or an authorized recovery. Never a retry of an uncertain cart-add. */
+export const LoadUrlRequest = obj(LOAD_URL_FIELDS);
+export type LoadUrlRequest = z.infer<typeof LoadUrlRequest>;
+
+export const LoadUrlReply = z.discriminatedUnion('ok', [
+  obj({ ok: z.literal(true), page: PageSnapshot }),
+  obj({ ok: z.literal(false), error: NativeFailure, page: PageSnapshot }),
+]);
+export type LoadUrlReply = z.infer<typeof LoadUrlReply>;
+
+export const ObserveRequest = obj(OBSERVE_FIELDS);
+export type ObserveRequest = z.infer<typeof ObserveRequest>;
+
+/** Deadlines are durations at receipt, not wall-clock times. */
+export const StepRequest = obj(STEP_FIELDS).superRefine(refineWith(checkActionBatch));
+export type StepRequest = z.infer<typeof StepRequest>;
+
+export const StepReply = obj({
+  results: z.array(ActionResult).max(4),
+  page: PageSnapshot,
+  timings: StepTimings,
+  takeover_ms: DurationMs.optional(),
+  screenshot_id: ScreenshotId.optional(),
+});
+export type StepReply = z.infer<typeof StepReply>;
+
+export const CancelRequest = obj({ task_id: TaskId, tool_use_id: ToolUseId });
+export type CancelRequest = z.infer<typeof CancelRequest>;
+
+export const CancelReply = obj({ state: z.enum(['not_running', 'cancelled_before_start', 'stopping_after_current']) });
+export type CancelReply = z.infer<typeof CancelReply>;
+
+export const ScreenshotPurpose = SNAPSHOT_FIELDS.purpose;
+export type ScreenshotPurpose = z.infer<typeof ScreenshotPurpose>;
+
+export const SnapshotRequest = obj(SNAPSHOT_FIELDS);
+export type SnapshotRequest = z.infer<typeof SnapshotRequest>;
+
+/** Swift captures, masks and uploads. Only the opaque ID crosses into JS. */
+export const SnapshotReply = z.discriminatedUnion('ok', [
+  obj({ ok: z.literal(true), screenshot_id: ScreenshotId }),
+  obj({ ok: z.literal(false), error: z.enum(['stage_not_allowed', 'user_control', 'failed']) }),
+]);
+export type SnapshotReply = z.infer<typeof SnapshotReply>;
+
+export const ClearTaskRequest = obj({ task_id: TaskId });
+export type ClearTaskRequest = z.infer<typeof ClearTaskRequest>;
+
+export const ClearTaskReply = obj({ ok: z.literal(true) });
+export type ClearTaskReply = z.infer<typeof ClearTaskReply>;
+
+/**
+ * The framework-free native boundary. A plain Swift core plus a thin Expo adapter implements it.
+ * Raw cookies, session storage, payment credentials and screenshot bytes never cross into JS.
+ * Native code enforces the scope, order and secret gates itself.
+ */
+export interface NativePageController {
+  configureTask(req: NativeTaskContext): Promise<ConfigureTaskReply>;
+  loadUrl(req: LoadUrlRequest): Promise<LoadUrlReply>;
+  observe(req: ObserveRequest): Promise<PageSnapshot>;
+  step(req: StepRequest): Promise<StepReply>;
+  cancel(req: CancelRequest): Promise<CancelReply>;
+  snapshot(req: SnapshotRequest): Promise<SnapshotReply>;
+  clearTask(req: ClearTaskRequest): Promise<ClearTaskReply>;
+  getMode(): Promise<NativeMode>;
+  onModeChange(listener: (mode: NativeMode) => void): () => void;
+}
+
+/** One native call, tagged by operation, for the I15 check. */
+export const NativeRequest = z.discriminatedUnion('op', [
+  obj({ op: z.literal('load_url'), ...LOAD_URL_FIELDS }),
+  obj({ op: z.literal('observe'), ...OBSERVE_FIELDS }),
+  obj({ op: z.literal('step'), ...STEP_FIELDS }).superRefine(refineWith(checkActionBatch)),
+  obj({ op: z.literal('snapshot'), ...SNAPSHOT_FIELDS }),
+]);
+export type NativeRequest = z.infer<typeof NativeRequest>;
+
+export interface NativeRequestFacts {
+  /** The configured task context, or null before configureTask. */
+  context: NativeTaskContext | null;
+  mode: NativeMode;
+  /** The stage of the current page. */
+  page_stage: Stage;
+  request: NativeRequest;
+}
+
+/** I15 `native_request_scoped`: context, task, mode, the target and URL pair, and the capture stage. */
+export function validateNativeRequest(facts: NativeRequestFacts): ContractError[] {
+  const errors: ContractError[] = [];
+  const mismatch = (segments: PathSegment[]) => errors.push(contextError('I15', segments));
+  const { context, request } = facts;
+  if (context === null) return [contextError('I15', ['context'])];
+  if (request.task_id !== context.task_id) mismatch(['request', 'task_id']);
+  if (request.op !== 'observe' && facts.mode === 'user') mismatch(['mode']);
+  if (request.op === 'load_url' && !context.spec.targets.some((target) => target.url === request.url)) mismatch(['request', 'url']);
+  if (request.op === 'step') {
+    request.actions.forEach((action, i) => {
+      if (action.type !== 'navigate') return;
+      const target = context.spec.targets.find((candidate) => candidate.targetId === action.target_id);
+      if (target === undefined) mismatch(['request', 'actions', i, 'target_id']);
+      else if (target.url !== action.url) mismatch(['request', 'actions', i, 'url']);
+    });
+  }
+  if (request.op === 'snapshot' && (facts.page_stage === 'login' || facts.page_stage === 'payment')) mismatch(['page_stage']);
+  return sortErrors(errors);
+}
+
+const NativeRequestCaseShape = obj({
+  context: NativeTaskContext.nullable(),
+  mode: NativeMode,
+  page_stage: Stage,
+  request: NativeRequest,
+  decision: z.enum(['allow', 'refuse']),
+});
+
+function checkNativeRequestCase(value: z.infer<typeof NativeRequestCaseShape>, report: Report): void {
+  const allowed = validateNativeRequest(value).length === 0;
+  if ((value.decision === 'allow') !== allowed) report('context_mismatch', ['decision'], 'I15');
+}
+
+export const NativeRequestCase = NativeRequestCaseShape.superRefine(refineWith(checkNativeRequestCase));
+export type NativeRequestCase = z.infer<typeof NativeRequestCase>;
+
+export function validateNativeRequestCase(value: NativeRequestCase): ContractError[] {
+  return collect('NativeRequestCase', checkNativeRequestCase, value);
+}
+
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/** Standard padded base64. Null for any other text. No platform API. */
+export function decodeBase64(value: string): Uint8Array | null {
+  if (value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return null;
+  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
+  const out = new Uint8Array((value.length / 4) * 3 - padding);
+  let o = 0;
+  const digit = (char: string | undefined) => (char === undefined || char === '=' ? 0 : BASE64_ALPHABET.indexOf(char));
+  for (let i = 0; i < value.length; i += 4) {
+    const n = (digit(value[i]) << 18) | (digit(value[i + 1]) << 12) | (digit(value[i + 2]) << 6) | digit(value[i + 3]);
+    if (o < out.length) out[o++] = (n >> 16) & 255;
+    if (o < out.length) out[o++] = (n >> 8) & 255;
+    if (o < out.length) out[o++] = n & 255;
+  }
+  return out;
+}
+
+/** Checks the JPEG signature and reads the frame size from the first SOF segment. */
+export function inspectJpeg(bytes: Uint8Array): { ok: true; width: number; height: number } | { ok: false } {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return { ok: false };
+  let i = 2;
+  while (i + 4 <= bytes.length) {
+    if (bytes[i] !== 0xff) return { ok: false };
+    let marker = bytes[i + 1] ?? 0;
+    while (marker === 0xff && i + 2 < bytes.length) {
+      i += 1;
+      marker = bytes[i + 1] ?? 0;
+    }
+    i += 2;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (marker === 0xd8 || marker === 0xd9 || marker === 0xda) return { ok: false };
+    const length = ((bytes[i] ?? 0) << 8) | (bytes[i + 1] ?? 0);
+    if (length < 2 || i + length > bytes.length) return { ok: false };
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      if (length < 7) return { ok: false };
+      const height = ((bytes[i + 3] ?? 0) << 8) | (bytes[i + 4] ?? 0);
+      const width = ((bytes[i + 5] ?? 0) << 8) | (bytes[i + 6] ?? 0);
+      return width > 0 && height > 0 ? { ok: true, width, height } : { ok: false };
+    }
+    i += length;
+  }
+  return { ok: false };
+}
+
+export const MAX_SCREENSHOT_BYTES = 307_200;
+/** Delete image bytes no later than this after upload, abandoned uploads included. */
+export const SCREENSHOT_LIFETIME_MS = 24 * HOUR_MS;
+
+/** Request headers of `POST /v1/agent/screenshots`, names in lower case. No user_id, no proxy credential. */
+export const ScreenshotUploadHeaders = obj({
+  'content-type': z.literal('image/jpeg'),
+  'x-chat-id': Id,
+  'x-task-id': TaskId,
+  'x-tool-use-id': ToolUseId,
+  'x-executor-id': Uuid,
+  'x-agent-contracts': Sha256,
+  'x-capture-purpose': ScreenshotPurpose,
+});
+export type ScreenshotUploadHeaders = z.infer<typeof ScreenshotUploadHeaders>;
+
+/** 201 for a new upload, 200 for an identical repeat. */
+export const ScreenshotUploadResponse = obj({ screenshot_id: ScreenshotId, expires_at: IsoTime });
+export type ScreenshotUploadResponse = z.infer<typeof ScreenshotUploadResponse>;
+
+export const ScreenshotErrorCode = z.enum(['invalid_request', 'unauthorized', 'not_found', 'screenshot_conflict', 'too_large', 'rate_limited', 'unavailable']);
+export type ScreenshotErrorCode = z.infer<typeof ScreenshotErrorCode>;
+
+/** Fixed, sanitized copy only. A 404 does not tell whether the task or the call exists. */
+export const ScreenshotErrorBody = obj({ error: ScreenshotErrorCode, message: text(1, 300) });
+export type ScreenshotErrorBody = z.infer<typeof ScreenshotErrorBody>;
+
+export type ScreenshotStatus = 200 | 201 | 400 | 401 | 404 | 409 | 413 | 429 | 503;
+
+const ScreenshotUploadCaseShape = obj({
+  /** The raw request headers, names in lower case. */
+  headers: guardedRecord(text(0, 512), 32),
+  body_base64: z.string().max(409_600),
+  /** The byte count that the runtime read before it stopped. */
+  body_bytes: int(0),
+  /** The SHA-256 of the body. The runtime computes it. */
+  body_sha256: Sha256,
+  authenticated: z.boolean(),
+  /** The user owns the chat and the task. */
+  owner: z.boolean(),
+  rate_limited: z.boolean(),
+  storage_available: z.boolean(),
+  pending_call: obj({
+    chat_id: Id,
+    task_id: TaskId,
+    tool_use_id: ToolUseId,
+    name: ToolName,
+    input: JsonObject,
+    executor_id: Uuid,
+    contracts_hash: Sha256,
+  }).nullable(),
+  /** Node 23 authorized the order-confirmation capture after the user acted. */
+  order_capture_authorized: z.boolean(),
+  /** The earlier successful upload for this call and purpose. */
+  existing: obj({ body_sha256: Sha256, screenshot_id: ScreenshotId, expires_at: IsoTime }).nullable(),
+  decision: z.union([
+    z.literal(200),
+    z.literal(201),
+    z.literal(400),
+    z.literal(401),
+    z.literal(404),
+    z.literal(409),
+    z.literal(413),
+    z.literal(429),
+    z.literal(503),
+  ]),
+});
+export type ScreenshotUploadFacts = Omit<z.infer<typeof ScreenshotUploadCaseShape>, 'decision'>;
+
+/** I16 `screenshot_owned`: the status of one upload (spec 12.2). */
+export function decideScreenshotUpload(facts: ScreenshotUploadFacts): ScreenshotStatus {
+  if (!facts.authenticated) return 401;
+  if (facts.body_bytes > MAX_SCREENSHOT_BYTES) return 413;
+  if (facts.rate_limited) return 429;
+  const parsed = ScreenshotUploadHeaders.safeParse(facts.headers);
+  if (!parsed.success) return 400;
+  const headers = parsed.data;
+  const call = facts.pending_call;
+  if (!facts.owner || call === null) return 404;
+  const sameCall =
+    call.chat_id === headers['x-chat-id'] &&
+    call.task_id === headers['x-task-id'] &&
+    call.tool_use_id === headers['x-tool-use-id'] &&
+    sameId(call.executor_id, headers['x-executor-id']) &&
+    call.contracts_hash === headers['x-agent-contracts'];
+  if (!sameCall) return 404;
+  if (headers['x-capture-purpose'] === 'step') {
+    const step = BrowserStep.safeParse(call.input);
+    if (call.name !== 'browser_step' || !step.success || !step.data.actions.some((action) => action.type === 'screenshot')) return 404;
+  } else if (call.name !== 'stop_at_payment' || !facts.order_capture_authorized) {
+    return 404;
+  }
+  const bytes = decodeBase64(facts.body_base64);
+  if (bytes === null || bytes.length !== facts.body_bytes) return 400;
+  const image = inspectJpeg(bytes);
+  if (!image.ok || image.width < 320 || image.width > 430 || image.height > 2048) return 400;
+  if (facts.existing !== null) return facts.existing.body_sha256 === facts.body_sha256 ? 200 : 409;
+  if (!facts.storage_available) return 503;
+  return 201;
+}
+
+function checkScreenshotUploadCase(value: z.infer<typeof ScreenshotUploadCaseShape>, report: Report): void {
+  if (decideScreenshotUpload(value) !== value.decision) report('context_mismatch', ['decision'], 'I16');
+}
+
+export const ScreenshotUploadCase = ScreenshotUploadCaseShape.superRefine(refineWith(checkScreenshotUploadCase));
+export type ScreenshotUploadCase = z.infer<typeof ScreenshotUploadCase>;
+
+export function validateScreenshotUploadCase(value: ScreenshotUploadCase): ContractError[] {
+  return collect('ScreenshotUploadCase', checkScreenshotUploadCase, value);
+}
+
+const ScreenshotReferenceCaseShape = obj({
+  screenshot_id: ScreenshotId,
+  chat_id: Id,
+  tool_use_id: ToolUseId,
+  /** The uploads that the user owns. */
+  owned: z.array(obj({ screenshot_id: ScreenshotId, chat_id: Id, tool_use_id: ToolUseId })).max(50),
+  decision: z.enum(['accept', 'reject']),
+});
+export type ScreenshotReferenceFacts = Omit<z.infer<typeof ScreenshotReferenceCaseShape>, 'decision'>;
+
+/** I16: a screenshot_id in a result must be an upload of the same user, chat and call. */
+export function decideScreenshotReference(facts: ScreenshotReferenceFacts): 'accept' | 'reject' {
+  const owned = facts.owned.some(
+    (upload) => upload.screenshot_id === facts.screenshot_id && upload.chat_id === facts.chat_id && upload.tool_use_id === facts.tool_use_id,
+  );
+  return owned ? 'accept' : 'reject';
+}
+
+function checkScreenshotReferenceCase(value: z.infer<typeof ScreenshotReferenceCaseShape>, report: Report): void {
+  if (decideScreenshotReference(value) !== value.decision) report('context_mismatch', ['decision'], 'I16');
+}
+
+export const ScreenshotReferenceCase = ScreenshotReferenceCaseShape.superRefine(refineWith(checkScreenshotReferenceCase));
+export type ScreenshotReferenceCase = z.infer<typeof ScreenshotReferenceCase>;
+
+// ============================================================================
 // Registry: every exported schema, by a stable name (spec 3.2)
 // ============================================================================
 
@@ -3433,6 +3770,32 @@ const SCHEMA_TABLE = {
   SubmissionCase,
   DeliveryDecision,
   DeliveryCase,
+  // Native boundary and screenshots (spec 12)
+  NativeAction,
+  NativeTaskContext,
+  NativeFailure,
+  NativeMode,
+  ConfigureTaskReply,
+  LoadUrlRequest,
+  LoadUrlReply,
+  ObserveRequest,
+  StepRequest,
+  StepReply,
+  CancelRequest,
+  CancelReply,
+  ScreenshotPurpose,
+  SnapshotRequest,
+  SnapshotReply,
+  ClearTaskRequest,
+  ClearTaskReply,
+  NativeRequest,
+  NativeRequestCase,
+  ScreenshotUploadHeaders,
+  ScreenshotUploadResponse,
+  ScreenshotErrorCode,
+  ScreenshotErrorBody,
+  ScreenshotUploadCase,
+  ScreenshotReferenceCase,
 };
 
 export type SchemaName = keyof typeof SCHEMA_TABLE;
