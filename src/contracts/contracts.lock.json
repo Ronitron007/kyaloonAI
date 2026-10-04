@@ -1,19 +1,19 @@
 {
   "name": "agent-contracts",
   "major": 1,
-  "hash": "sha256:e4dc7f9d1ad3f4696a87d843359e263c52a314794d54f64de2cb7f43ed830ff6",
+  "hash": "sha256:97d0563381f7d851291d82266f25c3a8ef77e3c6d756ccfdc9a50b56dcc6332e",
   "files": {
-    "agent-contracts.schema.json": "9cef5b7ee5a232291410aa49671867eba87e738ea3fb5d2bb355836c533fd44f",
-    "agent-contracts.ts": "1800a27714926986a8ce58537bdb96d6c69aad1b49a8dc685e642f9af658c7fc",
+    "agent-contracts.schema.json": "dc561c151baab352e20513fe189e914f5e7e854f5707dda71760db5853640e84",
+    "agent-contracts.ts": "ebb69c44596caa7e7fa15c4b9c2a993891f57ebb3547dad855321659f4ce63da",
     "examples/browser-actions.json": "4a4ade1b0e29cda673f25c2d5b7a3a439c6015610d5b8fa747e629d29daebec0",
-    "examples/browser-results.json": "a510de6178fe1b5ed73dff2f0dbd2ddef8857ce17d4835b05b9dcbde38496670",
+    "examples/browser-results.json": "4b31441e997168fef8455887f6e22b3341ea2376966abc6edd723fb7a043a08c",
     "examples/buying-data.json": "1bfaf85aca71b2a547657645dd74337158be558e542532fe8ec7162cec791da4",
-    "examples/chat-v1.json": "87932e022b8f286f84b878c22a36a6a6e5cfa45dc26b83d25883fccdcc9aceab",
+    "examples/chat-v1.json": "4ddad924eec1b29b9176a72f9eca45ab6bfcc18f6d87fc511a6d2ab4cef1a8af",
     "examples/control-tools.json": "f76e893973755df2cff3a889c96a153844044e26e3e23a3c4fc908efcad234f1",
     "examples/fixtures.json": "0e80c77fd623c8c626fdfce751c851b399f9b32458c5e481a2d0b9cf0580924c",
     "examples/legacy.json": "61f6f62b637167f4524971b50298660e4b168f316620df7d95f87bff55b929a7",
     "examples/native.json": "86c418657b464da764abe69e2b5a4fd60d26308b03b7b2bba7737c84cdbe4aae",
-    "examples/negotiation.json": "bc2882a686a7c6519fb59d31acca8acef331e2938ded5d32ebc09fe7a96217b1",
+    "examples/negotiation.json": "12651287a21438e35476e7e8ee64ffaaa32a0e18452db045a9cd2aabce745554",
     "examples/observation.json": "94e4a41cf15d47225491ba10c46c7bcfe87bcbd75df3cefc378a70970956f69f",
     "examples/primitives.json": "1a4f9e3375e625b33ac0e674af98bc4629077c9c57d17d75bf8b7322041ebc71",
     "examples/tool-inputs.json": "d1cfda8e0b7876cfd0ff12f71e963d03d4ba2fe7440a7644c7e9797f61d2ee41",
@@ -22,5 +22,5 @@
   },
   "zod": "3.25.76",
   "schema_draft": "2020-12",
-  "source_commit": "8e86dcdef1e860d6004c3b09d0a78c13d43a40ce"
+  "source_commit": "0046fddc3deaded50f7e7c43323f8aed9a407508"
 }

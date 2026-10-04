@@ -1432,6 +1432,9 @@
         },
         {
           "$ref": "#/$defs/PongFrame"
+        },
+        {
+          "$ref": "#/$defs/ToolResultAck"
         }
       ]
     },
@@ -5630,6 +5633,9 @@
             }
           ]
         },
+        "turn_id_taken": {
+          "type": "boolean"
+        },
         "call": {
           "type": "object",
           "properties": {
@@ -5651,14 +5657,21 @@
                 }
               ]
             },
-            "late_note": {
-              "type": "boolean"
+            "late_digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Sha256"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
             "state",
             "accepted_digest",
-            "late_note"
+            "late_digest"
           ],
           "additionalProperties": false
         },
@@ -5672,6 +5685,7 @@
       "required": [
         "submission",
         "stored",
+        "turn_id_taken",
         "call",
         "payload_valid",
         "decision"
@@ -5708,12 +5722,16 @@
         },
         "new_row": {
           "type": "boolean"
+        },
+        "receipt": {
+          "type": "boolean"
         }
       },
       "required": [
         "ack",
         "error",
-        "new_row"
+        "new_row",
+        "receipt"
       ],
       "additionalProperties": false
     },
