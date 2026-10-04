@@ -1,5 +1,6 @@
 // Spec 1 sections 6, 8 and 10: the direct socket protocol, version 1.
 import type { ServerFrame } from '../wire/frames';
+import type { AgentResumeComplete, AgentTurnEndFrame, BuyingErrorFrame, DeviceDelivery, ToolResultAck } from '../agent-contracts';
 import type { DirectAttachment } from './attachment';
 import { isUuid } from './request';
 
@@ -72,7 +73,8 @@ export type DirectServerFrame =
   | { type: 'block_end'; seq: number; block: DirectUserBlock }
   | { type: 'error'; code: DirectErrorCode; message: string; turn_id?: string };
 
-export type OutboundFrame = ServerFrame | DirectServerFrame;
+export type AgentWireFrame = DeviceDelivery | ToolResultAck | BuyingErrorFrame | AgentTurnEndFrame | AgentResumeComplete;
+export type OutboundFrame = ServerFrame | DirectServerFrame | AgentWireFrame;
 
 export function sessionReadyFrame(att: DirectAttachment): DirectServerFrame {
   return { type: 'session_ready', protocol: DIRECT_PROTOCOL, connection_id: att.connection_id, expires_at: att.expires_at };
