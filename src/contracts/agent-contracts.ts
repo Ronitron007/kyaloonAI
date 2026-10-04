@@ -3348,37 +3348,54 @@ export function validateExecutorAuthorizationCase(value: ExecutorAuthorizationCa
 export const SubmissionDecision = obj({
   ack: AckDisposition.nullable(),
   error: z.enum(['turn_conflict', 'result_conflict', 'invalid_tool_result']).nullable(),
+  /** A new outcome row or late-note row. */
   new_row: z.boolean(),
+  /** A new receipt row for this submission ID. */
+  receipt: z.boolean(),
 });
 export type SubmissionDecision = z.infer<typeof SubmissionDecision>;
 
 const SubmissionCaseShape = obj({
   submission: obj({ turn_id: Uuid, digest: Sha256 }),
   stored: obj({ digest: Sha256, ack: AckDisposition }).nullable(),
-  call: obj({ state: z.enum(['pending', 'accepted', 'closed_by_server']), accepted_digest: Sha256.nullable(), late_note: z.boolean() }),
+  /** The submission ID already names another message, such as a user message. */
+  turn_id_taken: z.boolean(),
+  call: obj({ state: z.enum(['pending', 'accepted', 'closed_by_server']), accepted_digest: Sha256.nullable(), late_digest: Sha256.nullable() }),
   payload_valid: z.boolean(),
   decision: SubmissionDecision,
 });
 export type SubmissionFacts = Omit<z.infer<typeof SubmissionCaseShape>, 'decision'>;
 
-/** I13 `submission_idempotent`: spec 10.1 steps 3 to 7. `new_row` means one durable write. */
+/**
+ * I13 `submission_idempotent`: spec 10.1 steps 3 to 7, with the node 07 receipt rules. A new
+ * submission ID that repeats an accepted result or the stored late note writes a receipt only.
+ * A different later late report is a conflict and never replaces the first note.
+ */
 export function decideSubmission(facts: SubmissionFacts): SubmissionDecision {
+  const none = { new_row: false, receipt: false };
   const stored = facts.stored;
   if (stored !== null) {
-    if (stored.digest !== facts.submission.digest) return { ack: null, error: 'turn_conflict', new_row: false };
+    if (stored.digest !== facts.submission.digest) return { ack: null, error: 'turn_conflict', ...none };
     const ack = stored.ack === 'accepted' ? 'duplicate' : stored.ack;
-    return { ack, error: ack === 'rejected' ? 'invalid_tool_result' : null, new_row: false };
+    return { ack, error: ack === 'rejected' ? 'invalid_tool_result' : null, ...none };
   }
-  switch (facts.call.state) {
+  if (facts.turn_id_taken) return { ack: null, error: 'turn_conflict', ...none };
+  const call = facts.call;
+  switch (call.state) {
     case 'pending':
-      return facts.payload_valid ? { ack: 'accepted', error: null, new_row: true } : { ack: 'rejected', error: 'invalid_tool_result', new_row: true };
+      return facts.payload_valid
+        ? { ack: 'accepted', error: null, new_row: true, receipt: true }
+        : { ack: 'rejected', error: 'invalid_tool_result', new_row: true, receipt: true };
     case 'accepted':
-      return facts.call.accepted_digest === facts.submission.digest
-        ? { ack: 'duplicate', error: null, new_row: false }
-        : { ack: null, error: 'result_conflict', new_row: false };
+      return call.accepted_digest === facts.submission.digest
+        ? { ack: 'duplicate', error: null, new_row: false, receipt: true }
+        : { ack: null, error: 'result_conflict', ...none };
     case 'closed_by_server':
-      if (!facts.payload_valid) return { ack: 'rejected', error: 'invalid_tool_result', new_row: false };
-      return { ack: 'late_recorded', error: null, new_row: !facts.call.late_note };
+      if (!facts.payload_valid) return { ack: 'rejected', error: 'invalid_tool_result', ...none };
+      if (call.late_digest === null) return { ack: 'late_recorded', error: null, new_row: true, receipt: true };
+      return call.late_digest === facts.submission.digest
+        ? { ack: 'late_recorded', error: null, new_row: false, receipt: true }
+        : { ack: null, error: 'result_conflict', ...none };
   }
 }
 

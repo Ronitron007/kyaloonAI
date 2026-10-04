@@ -124,24 +124,30 @@ describe('submission idempotency (spec 10.1, I13)', () => {
   const base: SubmissionCase = {
     submission: { turn_id: UUID_C, digest: DIGEST_1 },
     stored: null,
-    call: { state: 'pending', accepted_digest: null, late_note: false },
+    turn_id_taken: false,
+    call: { state: 'pending', accepted_digest: null, late_digest: null },
     payload_valid: true,
-    decision: { ack: 'accepted', error: null, new_row: true },
+    decision: { ack: 'accepted', error: null, new_row: true, receipt: true },
   };
+  const none = { new_row: false, receipt: false };
 
   it('decides each row of the admission table', () => {
-    expect(decideSubmission(base)).toEqual({ ack: 'accepted', error: null, new_row: true });
-    expect(decideSubmission({ ...base, payload_valid: false })).toEqual({ ack: 'rejected', error: 'invalid_tool_result', new_row: true });
-    expect(decideSubmission({ ...base, stored: { digest: DIGEST_1, ack: 'accepted' } })).toEqual({ ack: 'duplicate', error: null, new_row: false });
-    expect(decideSubmission({ ...base, stored: { digest: DIGEST_1, ack: 'late_recorded' } })).toEqual({ ack: 'late_recorded', error: null, new_row: false });
-    expect(decideSubmission({ ...base, stored: { digest: DIGEST_2, ack: 'accepted' } })).toEqual({ ack: null, error: 'turn_conflict', new_row: false });
-    const accepted = { ...base, call: { state: 'accepted' as const, accepted_digest: DIGEST_1, late_note: false } };
-    expect(decideSubmission(accepted)).toEqual({ ack: 'duplicate', error: null, new_row: false });
-    expect(decideSubmission({ ...accepted, submission: { turn_id: UUID_A, digest: DIGEST_2 } })).toEqual({ ack: null, error: 'result_conflict', new_row: false });
-    const late = { ...base, call: { state: 'closed_by_server' as const, accepted_digest: null, late_note: false } };
-    expect(decideSubmission(late)).toEqual({ ack: 'late_recorded', error: null, new_row: true });
-    expect(decideSubmission({ ...late, call: { ...late.call, late_note: true } })).toEqual({ ack: 'late_recorded', error: null, new_row: false });
-    expect(decideSubmission({ ...late, payload_valid: false })).toEqual({ ack: 'rejected', error: 'invalid_tool_result', new_row: false });
+    expect(decideSubmission(base)).toEqual({ ack: 'accepted', error: null, new_row: true, receipt: true });
+    expect(decideSubmission({ ...base, payload_valid: false })).toEqual({ ack: 'rejected', error: 'invalid_tool_result', new_row: true, receipt: true });
+    expect(decideSubmission({ ...base, stored: { digest: DIGEST_1, ack: 'accepted' } })).toEqual({ ack: 'duplicate', error: null, ...none });
+    expect(decideSubmission({ ...base, stored: { digest: DIGEST_1, ack: 'duplicate' } })).toEqual({ ack: 'duplicate', error: null, ...none });
+    expect(decideSubmission({ ...base, stored: { digest: DIGEST_1, ack: 'late_recorded' } })).toEqual({ ack: 'late_recorded', error: null, ...none });
+    expect(decideSubmission({ ...base, stored: { digest: DIGEST_1, ack: 'rejected' } })).toEqual({ ack: 'rejected', error: 'invalid_tool_result', ...none });
+    expect(decideSubmission({ ...base, stored: { digest: DIGEST_2, ack: 'accepted' } })).toEqual({ ack: null, error: 'turn_conflict', ...none });
+    expect(decideSubmission({ ...base, turn_id_taken: true })).toEqual({ ack: null, error: 'turn_conflict', ...none });
+    const accepted = { ...base, call: { state: 'accepted' as const, accepted_digest: DIGEST_1, late_digest: null } };
+    expect(decideSubmission(accepted)).toEqual({ ack: 'duplicate', error: null, new_row: false, receipt: true });
+    expect(decideSubmission({ ...accepted, submission: { turn_id: UUID_A, digest: DIGEST_2 } })).toEqual({ ack: null, error: 'result_conflict', ...none });
+    const late = { ...base, call: { state: 'closed_by_server' as const, accepted_digest: null, late_digest: null } };
+    expect(decideSubmission(late)).toEqual({ ack: 'late_recorded', error: null, new_row: true, receipt: true });
+    expect(decideSubmission({ ...late, call: { ...late.call, late_digest: DIGEST_1 } })).toEqual({ ack: 'late_recorded', error: null, new_row: false, receipt: true });
+    expect(decideSubmission({ ...late, call: { ...late.call, late_digest: DIGEST_2 } })).toEqual({ ack: null, error: 'result_conflict', ...none });
+    expect(decideSubmission({ ...late, payload_valid: false })).toEqual({ ack: 'rejected', error: 'invalid_tool_result', ...none });
   });
 
   it('a case with the wrong decision fails I13', () => {
@@ -149,6 +155,7 @@ describe('submission idempotency (spec 10.1, I13)', () => {
       { code: 'context_mismatch', path: '/decision/ack', rule: 'I13' },
       { code: 'context_mismatch', path: '/decision/error', rule: 'I13' },
       { code: 'context_mismatch', path: '/decision/new_row', rule: 'I13' },
+      { code: 'context_mismatch', path: '/decision/receipt', rule: 'I13' },
     ]);
   });
 

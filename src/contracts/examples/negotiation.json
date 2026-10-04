@@ -1995,7 +1995,8 @@
     "input": {
       "ack": "duplicate",
       "error": null,
-      "new_row": false
+      "new_row": false,
+      "receipt": true
     }
   },
   {
@@ -2005,7 +2006,8 @@
     "input": {
       "ack": null,
       "error": "timeout",
-      "new_row": false
+      "new_row": false,
+      "receipt": false
     },
     "error": {
       "path": "/error",
@@ -2022,16 +2024,18 @@
         "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
       },
       "stored": null,
+      "turn_id_taken": false,
       "call": {
         "state": "pending",
         "accepted_digest": null,
-        "late_note": false
+        "late_digest": null
       },
       "payload_valid": true,
       "decision": {
         "ack": "accepted",
         "error": null,
-        "new_row": true
+        "new_row": true,
+        "receipt": true
       }
     }
   },
@@ -2045,16 +2049,18 @@
         "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
       },
       "stored": null,
+      "turn_id_taken": false,
       "call": {
         "state": "pending",
         "accepted_digest": null,
-        "late_note": false
+        "late_digest": null
       },
       "payload_valid": false,
       "decision": {
         "ack": "rejected",
         "error": "invalid_tool_result",
-        "new_row": true
+        "new_row": true,
+        "receipt": true
       }
     }
   },
@@ -2071,16 +2077,74 @@
         "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
         "ack": "accepted"
       },
+      "turn_id_taken": false,
       "call": {
         "state": "accepted",
         "accepted_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "late_note": false
+        "late_digest": null
       },
       "payload_valid": true,
       "decision": {
         "ack": "duplicate",
         "error": null,
-        "new_row": false
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-dedup-receipt-retry",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": {
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "ack": "duplicate"
+      },
+      "turn_id_taken": false,
+      "call": {
+        "state": "accepted",
+        "accepted_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "duplicate",
+        "error": null,
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-rejected-retry",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": {
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "ack": "rejected"
+      },
+      "turn_id_taken": false,
+      "call": {
+        "state": "closed_by_server",
+        "accepted_digest": null,
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "rejected",
+        "error": "invalid_tool_result",
+        "new_row": false,
+        "receipt": false
       }
     }
   },
@@ -2097,16 +2161,43 @@
         "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
         "ack": "accepted"
       },
+      "turn_id_taken": false,
       "call": {
         "state": "pending",
         "accepted_digest": null,
-        "late_note": false
+        "late_digest": null
       },
       "payload_valid": true,
       "decision": {
         "ack": null,
         "error": "turn_conflict",
-        "new_row": false
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-turn-id-taken",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": null,
+      "turn_id_taken": true,
+      "call": {
+        "state": "pending",
+        "accepted_digest": null,
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": null,
+        "error": "turn_conflict",
+        "new_row": false,
+        "receipt": false
       }
     }
   },
@@ -2120,16 +2211,18 @@
         "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
       },
       "stored": null,
+      "turn_id_taken": false,
       "call": {
         "state": "accepted",
         "accepted_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "late_note": false
+        "late_digest": null
       },
       "payload_valid": true,
       "decision": {
         "ack": "duplicate",
         "error": null,
-        "new_row": false
+        "new_row": false,
+        "receipt": true
       }
     }
   },
@@ -2143,16 +2236,18 @@
         "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
       },
       "stored": null,
+      "turn_id_taken": false,
       "call": {
         "state": "accepted",
         "accepted_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "late_note": false
+        "late_digest": null
       },
       "payload_valid": true,
       "decision": {
         "ack": null,
         "error": "result_conflict",
-        "new_row": false
+        "new_row": false,
+        "receipt": false
       }
     }
   },
@@ -2166,39 +2261,68 @@
         "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
       },
       "stored": null,
+      "turn_id_taken": false,
       "call": {
         "state": "closed_by_server",
         "accepted_digest": null,
-        "late_note": false
+        "late_digest": null
       },
       "payload_valid": true,
       "decision": {
         "ack": "late_recorded",
         "error": null,
-        "new_row": true
+        "new_row": true,
+        "receipt": true
       }
     }
   },
   {
-    "fixture_id": "neg-sub-second-late-no-note",
+    "fixture_id": "neg-sub-second-late-same",
     "schema": "SubmissionCase",
     "valid": true,
     "input": {
       "submission": {
-        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
         "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
       },
       "stored": null,
+      "turn_id_taken": false,
       "call": {
         "state": "closed_by_server",
         "accepted_digest": null,
-        "late_note": true
+        "late_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
       },
       "payload_valid": true,
       "decision": {
         "ack": "late_recorded",
         "error": null,
-        "new_row": false
+        "new_row": false,
+        "receipt": true
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-second-late-different",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "closed_by_server",
+        "accepted_digest": null,
+        "late_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": null,
+        "error": "result_conflict",
+        "new_row": false,
+        "receipt": false
       }
     }
   },
@@ -2212,16 +2336,18 @@
         "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
       },
       "stored": null,
+      "turn_id_taken": false,
       "call": {
         "state": "closed_by_server",
         "accepted_digest": null,
-        "late_note": false
+        "late_digest": null
       },
       "payload_valid": false,
       "decision": {
         "ack": "rejected",
         "error": "invalid_tool_result",
-        "new_row": false
+        "new_row": false,
+        "receipt": false
       }
     }
   },
@@ -2238,20 +2364,80 @@
         "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
         "ack": "accepted"
       },
+      "turn_id_taken": false,
       "call": {
         "state": "pending",
         "accepted_digest": null,
-        "late_note": false
+        "late_digest": null
       },
       "payload_valid": true,
       "decision": {
         "ack": "duplicate",
         "error": null,
-        "new_row": true
+        "new_row": true,
+        "receipt": false
       }
     },
     "error": {
       "path": "/decision/new_row",
+      "rule": "I13"
+    }
+  },
+  {
+    "fixture_id": "neg-sub-missing-receipt",
+    "schema": "SubmissionCase",
+    "valid": false,
+    "input": {
+      "submission": {
+        "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "accepted",
+        "accepted_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "duplicate",
+        "error": null,
+        "new_row": false,
+        "receipt": false
+      }
+    },
+    "error": {
+      "path": "/decision/receipt",
+      "rule": "I13"
+    }
+  },
+  {
+    "fixture_id": "neg-sub-late-overwrite",
+    "schema": "SubmissionCase",
+    "valid": false,
+    "input": {
+      "submission": {
+        "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "closed_by_server",
+        "accepted_digest": null,
+        "late_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "late_recorded",
+        "error": null,
+        "new_row": true,
+        "receipt": true
+      }
+    },
+    "error": {
+      "path": "/decision/ack",
       "rule": "I13"
     }
   },
