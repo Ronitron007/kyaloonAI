@@ -2,11 +2,15 @@
 // `2026-05-02-data-layer-design.md` §6 and master spec §6.3.
 // Both ChatDO and Plan 3's tool loop import from here.
 
+export type NoteBlock = { type: 'note'; kind: 'late_tool_result'; tool_use_id: string; text: string };
+
 export type ContentBlock =
     | { type: 'text'; text: string }
     | { type: 'tool_use'; id: string; name: string; input: object }
     | { type: 'tool_result'; tool_use_id: string; content: ContentBlock[]; is_error?: boolean }
     | { type: 'thinking'; thinking: string }
+    | { type: 'json'; json: unknown }
+    | NoteBlock
     | AgentActivityBlock;
 
 export type AgentActivityBlock = {

@@ -780,4 +780,13 @@ export class ChatStore {
     if (row === undefined) throw new Error('the result row insert returned no row');
     return row.seq;
   }
+
+  /** The stored input of one call, read from its assistant row. Undefined when the row has no such block. */
+  findToolUseInput(assistant_seq: number, tool_use_id: string): unknown {
+    const row = this.db.select({ content_json: messages.content_json }).from(messages).where(eq(messages.seq, assistant_seq)).limit(1).all()[0];
+    if (row === undefined) return undefined;
+    const blocks = JSON.parse(row.content_json) as ContentBlock[];
+    const block = blocks.find((b) => b.type === 'tool_use' && b.id === tool_use_id);
+    return block?.type === 'tool_use' ? block.input : undefined;
+  }
 }
