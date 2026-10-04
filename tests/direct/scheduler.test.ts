@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
+import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore, STALE_RUNNING_MS } from '../../src/database/chat-store';
 import { newDirectAttachment, type DirectAttachment } from '../../src/direct/attachment';
 import { directTurnStatus } from '../../src/direct/resume';
@@ -223,7 +224,7 @@ describe('turns and direct sockets', () => {
       const socket = watch(ctx, direct(Date.now()));
       await instance.alarm();
       return {
-        status: directTurnStatus(new ChatStore(ctx.storage), 't1'),
+        status: directTurnStatus(new ChatStore(ctx.storage), new CallLedger(ctx.storage), 't1'),
         frames: socket.sent.map((raw) => JSON.parse(raw) as Record<string, unknown>),
       };
     });

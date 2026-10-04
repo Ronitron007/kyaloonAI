@@ -16,24 +16,19 @@ export function stableResumeSeq(store: ChatStore): number {
   return firstUnfinished === undefined ? store.maxReplayableSeq() : firstUnfinished - 1;
 }
 
-export function directTurnStatus(store: ChatStore, turnId: string): DirectTurnStatus {
+export function directTurnStatus(store: ChatStore, ledger: CallLedger, turnId: string): DirectTurnStatus {
   if (store.getTriggerRow(turnId) === undefined) return 'not_found';
   const run = store.getTurnRun(turnId);
-  // A trigger row with no run row comes from before turn_runs existed. It is finished.
   if (run === undefined) return 'completed';
   switch (run.status) {
-    case 'pending':
-      return 'pending';
-    case 'running':
-      return 'running';
-    case 'completed':
-      return 'completed';
-    case 'failed':
-      return 'failed';
+    case 'pending': return 'pending';
+    case 'running': return 'running';
+    case 'completed': return 'completed';
+    case 'failed': return 'failed';
     case 'waiting_frontend_tool': {
-      const toolName = run.pending_tool_use_id === null ? undefined : store.findToolUseName(run.pending_tool_use_id);
-      // A data-tool wait is server work. It never asks the client for an answer.
-      return toolName !== undefined && isHumanInputTool(toolName) ? 'waiting_input' : 'running';
+      // Spec 6: the one capability-aware wait predicate. A data wait is server work.
+      const kind = store.waitKind(run, ledger);
+      return kind === 'human' || kind === 'device' || kind === 'legacy_human' ? 'waiting_input' : 'running';
     }
   }
 }

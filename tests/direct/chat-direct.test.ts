@@ -212,8 +212,9 @@ describe('direct tool_result', () => {
     ]);
     await sql(id, (ctx) => ctx.storage.sql.exec(
       `INSERT INTO turn_runs (turn_id, user_id, chat_id, status, thinking_strategy, pending_tool_use_id, attempt_count, created_at, updated_at)
-       VALUES (?, ?, ?, 'waiting_frontend_tool', 'none', 'mcq-1', 1, 1, 1)`,
-      T1, A, id,
+       VALUES (?, ?, ?, 'waiting_frontend_tool', 'none', 'mcq-1', 1, ?, ?)`,
+      // A current time: recovery adopts this legacy wait with a fixed ten-minute deadline from updated_at.
+      T1, A, id, Date.now(), Date.now(),
     ));
     const client = await mustConnect(id, principal(A));
     await client.resume(2);

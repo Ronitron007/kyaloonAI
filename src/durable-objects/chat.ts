@@ -9,6 +9,7 @@ import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn, type ClaimedRun, type RunTurnOutcome } from '../llm/tool_loop';
 import { announceRunEnd, applyRunOutcome } from '../llm/run-outcome';
+import { runRecovery } from '../llm/recovery';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { logEvent } from '../llm/log';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool } from '../llm/tool_specs';
@@ -261,10 +262,13 @@ export class ChatDO extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     try {
-      closeLapsedDirectSockets(this.ctx, Date.now());
+      const now = Date.now();
+      closeLapsedDirectSockets(this.ctx, now);
+      const ends = await runRecovery(this.ctx, now, this.hooks);
+      for (const { run_id, end } of ends) announceRunEnd(this.ctx, run_id, end);
       await this.runNextTurn();
     } finally {
-      // Spec 1 section 7: every exit path sets the next alarm, also the path with no runnable turn.
+      // Spec 9.1: every exit path sets the next alarm.
       await scheduleNextAlarm(this.ctx, this.hooks);
     }
   }
@@ -272,8 +276,6 @@ export class ChatDO extends DurableObject<Env> {
   private async runNextTurn(): Promise<void> {
     const store = new ChatStore(this.ctx.storage);
     const now = Date.now();
-    store.recoverStaleRunningTurnRuns(now);
-    store.failLegacyToolWaits(now, isHumanInputTool);
     const claimed = store.claimNextRunnable(now);
     if (claimed === undefined) return;
     const run: ClaimedRun = { turn_id: claimed.turn_id, user_id: claimed.user_id, chat_id: claimed.chat_id, lease_generation: claimed.lease_generation };
@@ -416,11 +418,8 @@ export class ChatDO extends DurableObject<Env> {
       }
     }
 
-    const waitingRun = store.getWaitingFrontendToolRun();
-    const waitingToolName = waitingRun?.pending_tool_use_id == null
-      ? undefined
-      : store.findToolUseName(waitingRun.pending_tool_use_id);
-    if (waitingRun !== undefined && (waitingToolName === undefined || isHumanInputTool(waitingToolName))) {
+    // Node 07 spec 6: the one capability-aware wait predicate.
+    if (store.blockingWaitRun(new CallLedger(this.ctx.storage)) !== undefined) {
       ws.send(buildServerFrame({
         type: 'error',
         code: 'tool_pending',

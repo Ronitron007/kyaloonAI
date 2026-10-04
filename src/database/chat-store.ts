@@ -415,49 +415,6 @@ export class ChatStore {
     ).toArray()[0];
   }
 
-  // Self-heal for runs the WebSocket relay left waiting before Phase 1 (spec
-  // 2026-10-03 §11.3): the pending tool is a data tool, and its tool_result
-  // never arrives. A wait on a human-input tool, or on a tool_use this chat
-  // cannot find, is left alone, as handleUserMsg treats it.
-  failLegacyToolWaits(now: number, isHumanInput: (name: string) => boolean): number {
-    const waiting = this.db
-      .select({ turn_id: turnRuns.turn_id, pending_tool_use_id: turnRuns.pending_tool_use_id })
-      .from(turnRuns)
-      .where(eq(turnRuns.status, 'waiting_frontend_tool'))
-      .all();
-
-    let failed = 0;
-    for (const run of waiting) {
-      if (run.pending_tool_use_id === null) continue;
-      const name = this.findToolUseName(run.pending_tool_use_id);
-      if (name === undefined || isHumanInput(name)) continue;
-      this.db
-        .update(turnRuns)
-        .set({ status: 'failed', last_error: 'legacy proxy tool wait', pending_tool_use_id: null, updated_at: now })
-        .where(eq(turnRuns.turn_id, run.turn_id))
-        .run();
-      failed += 1;
-    }
-    return failed;
-  }
-
-  /**
-   * Spec 1 section 7: a wait that blocks new turns. It is a human-input question, or a wait
-   * that failLegacyToolWaits leaves alone. Every other wait fails on the next alarm.
-   */
-  hasBlockingToolWait(isHumanInput: (name: string) => boolean): boolean {
-    const waiting = this.db
-      .select({ pending_tool_use_id: turnRuns.pending_tool_use_id })
-      .from(turnRuns)
-      .where(eq(turnRuns.status, 'waiting_frontend_tool'))
-      .all();
-    return waiting.some((run) => {
-      if (run.pending_tool_use_id === null) return true;
-      const name = this.findToolUseName(run.pending_tool_use_id);
-      return name === undefined || isHumanInput(name);
-    });
-  }
-
   findToolUseName(tool_use_id: string): string | undefined {
     const rows = this.db
       .select({ content_json: messages.content_json })
@@ -475,32 +432,6 @@ export class ChatStore {
     }
 
     return undefined;
-  }
-
-  recoverStaleRunningTurnRuns(now: number): void {
-    const cutoff = now - STALE_RUNNING_MS;
-    this.storage.sql.exec(
-      `UPDATE turn_runs
-       SET status = 'failed',
-           last_error = 'stale running turn exceeded retry budget',
-           updated_at = ?
-       WHERE status = 'running'
-         AND updated_at < ?
-         AND attempt_count >= 3`,
-      now,
-      cutoff,
-    );
-    this.storage.sql.exec(
-      `UPDATE turn_runs
-       SET status = 'pending',
-           started_at = NULL,
-           updated_at = ?
-       WHERE status = 'running'
-         AND updated_at < ?
-         AND attempt_count < 3`,
-      now,
-      cutoff,
-    );
   }
 
   /**
@@ -711,5 +642,35 @@ export class ChatStore {
     if (row === undefined) return;
     const current = JSON.parse(row.content_json) as ContentBlock[];
     this.updateMessageContentBySeq(seq, JSON.stringify([...current, ...blocks]));
+  }
+
+  /** Every stored tool_use block with this ID, with its row and its position among the calls of that row. */
+  findToolUses(tool_use_id: string): Array<{ seq: number; tool_index: number; name: string; input: unknown }> {
+    const out: Array<{ seq: number; tool_index: number; name: string; input: unknown }> = [];
+    for (const row of this.listMessages()) {
+      if (row.role !== 'assistant') continue;
+      const blocks = JSON.parse(row.content_json) as ContentBlock[];
+      let index = 0;
+      for (const block of blocks) {
+        if (block.type !== 'tool_use') continue;
+        if (block.id === tool_use_id) out.push({ seq: row.seq, tool_index: index, name: block.name, input: block.input });
+        index += 1;
+      }
+    }
+    return out;
+  }
+
+  hasToolResultFor(tool_use_id: string): boolean {
+    return this.listMessages().some((row) => (JSON.parse(row.content_json) as ContentBlock[])
+      .some((block) => block.type === 'tool_result' && block.tool_use_id === tool_use_id));
+  }
+
+  /** Sets the deadline of an adopted legacy wait once. */
+  setWaitDeadline(turn_id: string, tool_use_id: string, expires_at: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs SET expires_at = ?
+       WHERE turn_id = ? AND status = 'waiting_frontend_tool' AND pending_tool_use_id = ? AND expires_at IS NULL RETURNING turn_id`,
+      expires_at, turn_id, tool_use_id,
+    ).toArray().length === 1;
   }
 }

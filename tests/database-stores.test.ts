@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { ChatStore } from '../src/database/chat-store';
+import { ChatStore, RUN_LEASE_MS } from '../src/database/chat-store';
 import { UserStore } from '../src/database/user-store';
 
 describe('ChatStore', () => {
@@ -166,7 +166,7 @@ describe('ChatStore', () => {
     });
   });
 
-  it('recovers stale running turn runs and fails rows over retry budget', async () => {
+  it('lists running rows whose lease ended, also a row from before migration 6', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('store-chat-runs-stale'));
 
     await runInDurableObject(stub, async (_, ctx) => {
@@ -199,12 +199,9 @@ describe('ChatStore', () => {
         100,
       );
 
-      store.recoverStaleRunningTurnRuns(10 * 60 * 1000);
-
-      expect(store.getTurnRun('retry-me')?.status).toBe('pending');
-      expect(store.getTurnRun('fail-budget')?.status).toBe('failed');
-      expect(store.getTurnRun('fail-budget')?.last_error)
-        .toBe('stale running turn exceeded retry budget');
+      // Node 07 spec 9.2: the lease end decides, not attempt_count. Task 13 recovery counts one failure each.
+      expect(store.listExpiredLeases(200 + RUN_LEASE_MS - 1).map((run) => run.turn_id)).toEqual(['fail-budget']);
+      expect(store.listExpiredLeases(10 * 60 * 1000).map((run) => run.turn_id)).toEqual(['fail-budget', 'retry-me']);
     });
   });
 });

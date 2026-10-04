@@ -214,7 +214,7 @@ function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectA
   const replay = replayFrames(store, new CallLedger(ctx.storage), afterSeq);
   sendTo(ws, att, { type: 'resume_begin', after_seq: afterSeq }, 'control', owner, now);
   for (const replayed of replay.frames) sendTo(ws, att, replayed, 'replay', owner, now);
-  const turn = frame.turn_id === undefined ? null : { turn_id: frame.turn_id, status: directTurnStatus(store, frame.turn_id) };
+  const turn = frame.turn_id === undefined ? null : { turn_id: frame.turn_id, status: directTurnStatus(store, new CallLedger(ctx.storage), frame.turn_id) };
   sendTo(ws, att, { type: 'resume_complete', replayed_through: replay.replayedThrough, resume_seq: resumeSeq, turn }, 'control', owner, now);
   ws.serializeAttachment({ ...att, resume_pending: false });
   console.log(JSON.stringify({
@@ -233,6 +233,7 @@ function answerRepeatedTurn(
   ws: WebSocket,
   att: DirectAttachment,
   store: ChatStore,
+  ledger: CallLedger,
   turnId: string,
   prior: { role: 'user' | 'assistant'; content_json: string },
   contentJson: string,
@@ -243,7 +244,7 @@ function answerRepeatedTurn(
     sendTo(ws, att, directError('turn_conflict', 'this turn id holds other content', turnId), 'control', owner, now);
     return;
   }
-  const status = directTurnStatus(store, turnId);
+  const status = directTurnStatus(store, ledger, turnId);
   if (status === 'completed' || status === 'failed' || status === 'waiting_input') {
     sendTo(ws, att, { type: 'turn_end', turn_id: turnId, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, 'live', owner, now);
   }
@@ -276,10 +277,10 @@ async function handleDirectUserMsg(
   }
   const prior = store.getTriggerRow(frame.turn_id);
   if (prior !== undefined) {
-    answerRepeatedTurn(ws, att, store, frame.turn_id, prior, contentJson);
+    answerRepeatedTurn(ws, att, store, new CallLedger(ctx.storage), frame.turn_id, prior, contentJson);
     return;
   }
-  if (store.hasBlockingToolWait(isHumanInputTool)) {
+  if (store.blockingWaitRun(new CallLedger(ctx.storage)) !== undefined) {
     sendTo(ws, att, directError('tool_pending', 'answer the open question first', frame.turn_id), 'control', owner, Date.now());
     return;
   }
@@ -313,7 +314,7 @@ async function handleDirectUserMsg(
   }
   if (write.kind === 'repeated') {
     const again = store.getTriggerRow(frame.turn_id);
-    if (again !== undefined) answerRepeatedTurn(ws, att, store, frame.turn_id, again, contentJson);
+    if (again !== undefined) answerRepeatedTurn(ws, att, store, new CallLedger(ctx.storage), frame.turn_id, again, contentJson);
     return;
   }
   if (write.claimed) evictOtherUsers(ctx, att.user_id);
@@ -346,7 +347,7 @@ async function handleDirectToolResult(
   const contentJson = JSON.stringify(frame.content);
   const prior = store.getTriggerRow(frame.turn_id);
   if (prior !== undefined) {
-    answerRepeatedTurn(ws, att, store, frame.turn_id, prior, contentJson);
+    answerRepeatedTurn(ws, att, store, new CallLedger(ctx.storage), frame.turn_id, prior, contentJson);
     return;
   }
   const toolName = store.findToolUseName(frame.tool_use_id);

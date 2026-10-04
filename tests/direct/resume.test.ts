@@ -65,7 +65,7 @@ describe('stableResumeSeq', () => {
 
 describe('directTurnStatus', () => {
   it('maps every stored state of a turn', async () => {
-    const statuses = await inChat('status-1', (store, _ledger, ctx) => {
+    const statuses = await inChat('status-1', (store, ledger, ctx) => {
       row(store, 1, 'user', [text('a')], 't-pending');
       row(store, 2, 'user', [text('b')], 't-running');
       row(store, 3, 'user', [text('c')], 't-done');
@@ -86,7 +86,7 @@ describe('directTurnStatus', () => {
       setStatus(ctx, 't-human', 'waiting_frontend_tool', 'mcq-1');
       setStatus(ctx, 't-data', 'waiting_frontend_tool', 'data-1');
       return ['t-unknown', 't-pending', 't-running', 't-done', 't-failed', 't-legacy', 't-human', 't-data']
-        .map((id) => directTurnStatus(store, id));
+        .map((id) => directTurnStatus(store, ledger, id));
     });
     expect(statuses).toEqual(['not_found', 'pending', 'running', 'completed', 'failed', 'completed', 'waiting_input', 'running']);
   });
