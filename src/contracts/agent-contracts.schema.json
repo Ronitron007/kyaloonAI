@@ -632,11 +632,12 @@
       "type": "object",
       "properties": {
         "protocol": {
-          "type": "number",
-          "const": 1
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         },
         "contracts": {
-          "$ref": "#/$defs/ContractId"
+          "$ref": "#/$defs/ContractRef"
         }
       },
       "required": [
@@ -672,7 +673,7 @@
               "const": "contract_mismatch"
             },
             "contracts": {
-              "$ref": "#/$defs/ContractId"
+              "$ref": "#/$defs/ContractRef"
             }
           },
           "required": [
@@ -923,7 +924,7 @@
           "$ref": "#/$defs/Seq"
         },
         "block": {
-          "$ref": "#/$defs/ToolUseBlock"
+          "$ref": "#/$defs/HistoricalToolUse"
         },
         "replay": {
           "type": "boolean",
@@ -1312,7 +1313,7 @@
           "$ref": "#/$defs/ThinkingBlock"
         },
         {
-          "$ref": "#/$defs/ToolUseBlock"
+          "$ref": "#/$defs/HistoricalToolUse"
         },
         {
           "$ref": "#/$defs/ActivityBlock"
@@ -3247,6 +3248,27 @@
         "tool_use_id",
         "name",
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "LegacyTurnEndFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "turn_end"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/RunId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        }
+      },
+      "required": [
+        "type",
+        "turn_id",
+        "seq"
       ],
       "additionalProperties": false
     },
@@ -6287,7 +6309,7 @@
           "$ref": "#/$defs/Seq"
         },
         "block": {
-          "$ref": "#/$defs/ToolUseBlock"
+          "$ref": "#/$defs/HistoricalToolUse"
         }
       },
       "required": [
