@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { CallLedger } from '../../src/database/call-ledger';
 import { NO_BUYING } from '../../src/buying/hooks';
+import { scheduleNextAlarm } from '../../src/direct/scheduler';
 import { expireWaits } from '../../src/llm/recovery';
+import { queueReplies, textReply } from '../llm/loop-kit';
 import { A, QUESTION, T1, T2, aiOff, answerFrame, chatId, mustConnect, principal, seedQuestion, settleTurns, sql } from './kit';
 
 const T3 = '66666666-6666-4666-8666-666666666663';
@@ -155,10 +157,34 @@ describe('late answers (spec 8.3, case 6, review focus 1)', () => {
     const state = await sql(id, (ctx) => ({
       call: new CallLedger(ctx.storage).get(QUESTION),
       notes: ctx.storage.sql.exec(`SELECT COUNT(*) AS c FROM messages WHERE content_json LIKE '%late_tool_result%'`).one()['c'],
-      late: ctx.storage.sql.exec(`SELECT COUNT(*) AS c FROM turn_runs WHERE turn_id = ?`, `late:${QUESTION}`).one()['c'],
+      late: ctx.storage.sql.exec(`SELECT COUNT(*) AS c FROM turn_runs WHERE turn_id = ?`, T2).one()['c'],
     }));
-    expect(state.call).toMatchObject({ outcome_kind: 'synthetic', outcome_cause: 'no_response', late_run_id: `late:${QUESTION}` });
+    // The late continuation runs under the first submission ID (final review).
+    expect(state.call).toMatchObject({ outcome_kind: 'synthetic', outcome_cause: 'no_response', late_run_id: T2 });
     expect(state).toMatchObject({ notes: 1, late: 1 });
+    await settleTurns(id);
+  });
+
+  it('the late reply streams in the turn of its submission, so the phone shows it live', async () => {
+    queueReplies(() => textReply('No answer came, so I will wait.'), () => textReply('Thanks, sleep it is.'));
+    const id = chatId(712);
+    await seedQuestion(id, A, -1);
+    await sql(id, async (ctx) => {
+      expireWaits(ctx, Date.now(), NO_BUYING);
+      await scheduleNextAlarm(ctx);
+    });
+    await settleTurns(id);
+    const client = await answered(id, answerFrame(T2));
+    await client.waitFor(() => client.frames.some((f) => f['type'] === 'turn_end' && f['turn_id'] === T2));
+    const keys = client.frames.map((f) => `${String(f['type'])}:${String(f['turn_id'] ?? '')}`);
+    expect(client.frames.find((f) => f['type'] === 'tool_result_ack')).toMatchObject({ disposition: 'late_recorded' });
+    const ack = keys.indexOf(`tool_result_ack:${T2}`);
+    const begin = keys.indexOf(`turn_begin:${T2}`);
+    const end = keys.indexOf(`turn_end:${T2}`);
+    expect(begin).toBeGreaterThan(ack);
+    expect(end).toBeGreaterThan(begin);
+    expect(client.frames.slice(begin, end).find((f) => f['type'] === 'block_end')).toMatchObject({ block: { type: 'text', text: 'Thanks, sleep it is.' } });
+    expect(await sql(id, (ctx) => new CallLedger(ctx.storage).get(QUESTION)?.late_run_id)).toBe(T2);
   });
 
   it('an invalid late answer makes no note', async () => {

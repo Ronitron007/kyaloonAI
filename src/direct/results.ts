@@ -138,7 +138,8 @@ export async function admitToolResult(
   };
   const error = decision.error === null ? null : { code: negotiated ? decision.error : V1_CODE[decision.error], message: COPY[decision.error] };
   const status = directTurnStatus(store, ledger, turnId);
-  const turnEnd = decision.ack === 'late_recorded' || (decision.ack === 'duplicate' && status !== 'pending' && status !== 'running');
+  // A queued continuation ends the turn with its own turn_end, for a late answer as for an accepted one.
+  const turnEnd = (decision.ack === 'late_recorded' || decision.ack === 'duplicate') && status !== 'pending' && status !== 'running';
   return { ack, error, close: null, turnEnd, arm: decision.new_row || decision.receipt };
 }
 
@@ -222,10 +223,14 @@ function closePending(store: ChatStore, ledger: CallLedger, hooks: BuyingHooks, 
   return out.result_seq;
 }
 
-/** Spec 8.3: one model-only note. A late human answer may queue one late continuation. */
+/**
+ * Spec 8.3: one model-only note. A late human answer may queue one late continuation. It runs under
+ * the submission ID, not `late:<tool_use_id>`, so the phone shows the reply in its open turn
+ * (final review). The receipt and this transaction keep it to one continuation for each call.
+ */
 function recordLate(store: ChatStore, ledger: CallLedger, hooks: BuyingHooks, call: LedgerCall, s: Submission): number {
   const continues = call.capability_kind === 'human' && call.tool_name !== 'start_purchase_task' && hooks.cancellation(store, call.run_id) === null;
-  const lateRunId = continues ? `late:${call.tool_use_id}` : null;
+  const lateRunId = continues ? s.turnId : null;
   const note = { type: 'note', kind: 'late_tool_result', tool_use_id: call.tool_use_id, text: lateNoteText(payloadOf(s.frame)) };
   const seq = store.insertResultRow({ content_json: JSON.stringify([note]), turn_id: lateRunId, created_at: s.now });
   if (!ledger.recordLateNote(call.tool_use_id, seq, s.digest, lateRunId)) throw new Error('a late note exists');
