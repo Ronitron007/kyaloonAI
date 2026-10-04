@@ -1,4 +1,5 @@
 // Spec 1 section 8: the stable cursor, the turn status and the replay of the direct resume exchange.
+import type { CallLedger } from '../database/call-ledger';
 import type { ChatStore } from '../database/chat-store';
 import { isHumanInputTool } from '../llm/tool_specs';
 import type { ServerFrame } from '../wire/frames';
@@ -43,10 +44,10 @@ export interface Replay {
 }
 
 /** The public projection above the cursor, in the frame shapes of the legacy replay. */
-export function replayFrames(store: ChatStore, afterSeq: number): Replay {
+export function replayFrames(store: ChatStore, ledger: CallLedger, afterSeq: number): Replay {
   const frames: ServerFrame[] = [];
   let replayedThrough = afterSeq;
-  for (const message of projectPublicMessages(store.listMessages())) {
+  for (const message of projectPublicMessages(store.listMessages(), ledger.listAll())) {
     if (message.seq <= afterSeq) continue;
     for (const block of message.content) {
       if (block.type === 'tool_use') frames.push({ type: 'tool_use', seq: message.seq, block });

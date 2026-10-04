@@ -4,6 +4,7 @@ import {
   type CloneMessage,
   type LoadCloneInput,
 } from '../database/chat-store';
+import { CallLedger } from '../database/call-ledger';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn } from '../llm/tool_loop';
@@ -164,7 +165,7 @@ export class ChatDO extends DurableObject<Env> {
     return {
       ok: true,
       version: store.maxReplayableSeq(),
-      messages: projectPublicMessages(store.listMessages()),
+      messages: projectPublicMessages(store.listMessages(), new CallLedger(this.ctx.storage).listAll()),
     };
   }
 
@@ -375,7 +376,7 @@ export class ChatDO extends DurableObject<Env> {
   ): Promise<void> {
     const store = new ChatStore(this.ctx.storage);
     const rows = store.replayAfter(frame.last_seq);
-    const index = collectProjectionIndex(store.listMessages());
+    const index = collectProjectionIndex(store.listMessages(), new CallLedger(this.ctx.storage).listAll());
 
     let highest = frame.last_seq;
     for (const row of rows) {

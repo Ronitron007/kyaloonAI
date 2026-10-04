@@ -1,4 +1,5 @@
 // Spec 1 sections 6 to 10: the direct socket inside ChatDO.
+import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import {
   MAX_FRAMES_PER_WINDOW,
@@ -210,7 +211,7 @@ function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectA
   }
   const resumeSeq = stableResumeSeq(store);
   const afterSeq = Math.min(frame.last_seq, resumeSeq);
-  const replay = replayFrames(store, afterSeq);
+  const replay = replayFrames(store, new CallLedger(ctx.storage), afterSeq);
   sendTo(ws, att, { type: 'resume_begin', after_seq: afterSeq }, 'control', owner, now);
   for (const replayed of replay.frames) sendTo(ws, att, replayed, 'replay', owner, now);
   const turn = frame.turn_id === undefined ? null : { turn_id: frame.turn_id, status: directTurnStatus(store, frame.turn_id) };

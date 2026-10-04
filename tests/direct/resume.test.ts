@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
+import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
 import { directTurnStatus, replayFrames, stableResumeSeq } from '../../src/direct/resume';
 import {
@@ -20,9 +21,9 @@ const DATA = first(LEGACY_DATA_TOOL_NAMES);
 const INTERNAL = first(INTERNAL_TOOL_NAMES);
 const DISPLAY = first(DISPLAY_EFFECT_TOOL_NAMES);
 
-async function inChat<T>(name: string, run: (store: ChatStore) => T): Promise<T> {
+async function inChat<T>(name: string, run: (store: ChatStore, ledger: CallLedger) => T): Promise<T> {
   const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName(name));
-  return runInDurableObject(stub, async (_, ctx) => run(new ChatStore(ctx.storage)));
+  return runInDurableObject(stub, async (_, ctx) => run(new ChatStore(ctx.storage), new CallLedger(ctx.storage)));
 }
 
 function row(store: ChatStore, seq: number, role: 'user' | 'assistant', content: unknown[], turnId?: string): void {
@@ -88,7 +89,7 @@ describe('directTurnStatus', () => {
 
 describe('replayFrames', () => {
   it('replays the public projection above the cursor in the legacy frame shapes', async () => {
-    const replay = await inChat('replay-1', (store) => {
+    const replay = await inChat('replay-1', (store, ledger) => {
       row(store, 1, 'user', [text('q')], 't1');
       row(store, 2, 'assistant', [
         text('Here are options.'),
@@ -97,7 +98,7 @@ describe('replayFrames', () => {
         { type: 'agent_activity', tool_use_id: 'internal-1', name: INTERNAL, label: 'Working', status: 'complete' },
       ]);
       row(store, 3, 'user', [{ type: 'tool_result', tool_use_id: 'internal-1', content: [text('secret')] }]);
-      return replayFrames(store, 1);
+      return replayFrames(store, ledger, 1);
     });
     expect(replay).toEqual({
       replayedThrough: 2,
@@ -110,9 +111,9 @@ describe('replayFrames', () => {
   });
 
   it('replays nothing and keeps the cursor when no row is above it', async () => {
-    const replay = await inChat('replay-2', (store) => {
+    const replay = await inChat('replay-2', (store, ledger) => {
       row(store, 1, 'user', [text('q')], 't1');
-      return replayFrames(store, 1);
+      return replayFrames(store, ledger, 1);
     });
     expect(replay).toEqual({ frames: [], replayedThrough: 1 });
   });
