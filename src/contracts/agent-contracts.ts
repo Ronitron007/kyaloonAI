@@ -967,8 +967,13 @@ export const CAPABILITY_CONTRACTS: readonly CapabilityContract[] = Object.freeze
   displayTool('show_product_comparison', 'ShowProductComparisonInput'),
   displayTool('show_supplement_suggestions', 'ShowSupplementSuggestionsInput'),
   humanTool('show_multiple_choice_questions', 'chat_v1', 'MultipleChoiceQuestionsInput', 'HumanAnswer'),
+  humanTool('start_purchase_task', 'buying_v1', 'StartPurchaseTaskInput', 'StartPurchaseTaskResult'),
   deviceTool('browser_step', 'BrowserStep', 'StepResult'),
+  deviceTool('confirm_listing', 'ConfirmListingInput', 'ConfirmListingResult'),
+  deviceTool('request_handoff', 'RequestHandoffInput', 'RequestHandoffResult'),
+  deviceTool('stop_at_payment', 'StopAtPaymentInput', 'StopAtPaymentResult'),
   serverTool('get_buy_targets', 'buying_v1', 'GetBuyTargetsInput', 'BuyTargets'),
+  serverTool('abort_task', 'buying_v1', 'AbortTaskInput', 'AbortTaskResult'),
 ].map((contract) => Object.freeze(contract)));
 
 /** Reserved for node 15. Not offered until it has its own contract and receiver idempotency. */
@@ -2571,6 +2576,268 @@ export function validateObservationConsistency(snapshot: PageSnapshot, step?: St
 }
 
 // ============================================================================
+// 9. Buying control tools and result admission (spec 8, 10.1)
+// ============================================================================
+
+/** ChatDO fills `{task_id, contracts, spec}` from the latest eligible target result. */
+export const StartPurchaseTaskInput = obj({});
+export type StartPurchaseTaskInput = z.infer<typeof StartPurchaseTaskInput>;
+
+const PHONE = { source: z.literal('phone'), tool_use_id: ToolUseId };
+
+export const StartPurchaseTaskResult = z.discriminatedUnion('status', [
+  obj({ ...PHONE, status: z.literal('started'), contracts: ContractId, settings: TaskSettings, target_id: shortId(), page: PageSnapshot }),
+  obj({ ...PHONE, status: z.literal('cancelled'), contracts: ContractId }),
+  obj({ ...PHONE, status: z.literal('contract_mismatch'), contracts: ContractId }),
+]);
+export type StartPurchaseTaskResult = z.infer<typeof StartPurchaseTaskResult>;
+
+export const ConfirmListingInput = obj({
+  status_line: StatusLine,
+  verdict: z.enum(['exact', 'different_pack', 'different_product', 'unsure']),
+  evidence: text(1, 300),
+  observed: obj({ title: text(1, 200).optional(), pack: text(1, 60).optional(), strength: text(1, 60).optional(), seller: text(1, 80).optional() }).optional(),
+});
+export type ConfirmListingInput = z.infer<typeof ConfirmListingInput>;
+
+/** Code enforces that the confirmation happened. It never infers a match from fuzzy strings. */
+export const ConfirmListingResult = obj({ ...PHONE, decision: z.enum(['auto_accepted', 'user_accepted', 'user_rejected', 'cancelled']) });
+export type ConfirmListingResult = z.infer<typeof ConfirmListingResult>;
+
+function checkHandoffInput(input: { kind: HandoffKind; approval?: ApprovalKind | undefined; host?: string | undefined; target_ref?: number | undefined }, report: Report): void {
+  const isApproval = input.kind === 'approval';
+  if (isApproval && input.approval === undefined) report('invalid_type', ['approval']);
+  if (!isApproval && input.approval !== undefined) report('unknown_key', ['approval']);
+  const isOutsideHost = input.kind === 'outside_host';
+  if (isOutsideHost && input.host === undefined) report('invalid_type', ['host']);
+  if (!isOutsideHost && input.host !== undefined) report('unknown_key', ['host']);
+  const needsRef = input.kind === 'cart_cta' || input.kind === 'stuck' || (isApproval && input.approval === 'commit_method_selected');
+  if (needsRef && input.target_ref === undefined) report('invalid_type', ['target_ref']);
+  if (!needsRef && input.target_ref !== undefined) report('unknown_key', ['target_ref']);
+}
+
+/** `reason` is secondary copy. Native cards use fixed copy and verified facts. */
+export const RequestHandoffInput = obj({
+  status_line: StatusLine,
+  kind: HandoffKind,
+  reason: text(1, 200),
+  approval: ApprovalKind.optional(),
+  target_ref: Ref.optional(),
+  host: Hostname.optional(),
+}).superRefine(refineWith(checkHandoffInput));
+export type RequestHandoffInput = z.infer<typeof RequestHandoffInput>;
+
+export const RequestHandoffResult = obj({
+  ...PHONE,
+  outcome: z.enum(['resolved', 'approved', 'declined', 'cancelled']),
+  user_ms: DurationMs,
+  host_approved: Hostname.optional(),
+  page: PageSnapshot.optional(),
+});
+export type RequestHandoffResult = z.infer<typeof RequestHandoffResult>;
+
+export const PaymentLine = obj({
+  title: text(1, 120),
+  pack: text(1, 60).optional(),
+  seller: text(1, 80).optional(),
+  quantity: int(1, 5),
+  unit_price_inr: InrAmount,
+  line_total_inr: InrAmount,
+});
+export type PaymentLine = z.infer<typeof PaymentLine>;
+
+/** Totals need not add up from the model's lines. The app flags a gap against cart_total_inr. */
+export const StopAtPaymentInput = obj({
+  summary_line: StatusLine,
+  lines: z.array(PaymentLine).min(1).max(10),
+  fees_inr: InrAmount.optional(),
+  discount_inr: InrAmount.optional(),
+  total_inr: InrAmount,
+  address_label: text(1, 40).optional(),
+  delivery_slot: text(1, 60).optional(),
+  coupon: text(1, 40).optional(),
+});
+export type StopAtPaymentInput = z.infer<typeof StopAtPaymentInput>;
+
+export const StopAtPaymentResult = obj({
+  ...PHONE,
+  outcome: z.enum(['confirmation_seen', 'user_says_ordered', 'user_says_not_ordered', 'abandoned', 'cancelled']),
+  confirmation: PageSnapshot.optional(),
+});
+export type StopAtPaymentResult = z.infer<typeof StopAtPaymentResult>;
+
+export const AbortTaskCode = z.enum(['no_target_left', 'out_of_stock', 'price_over_cap', 'merchant_off', 'site_blocked', 'user_declined', 'cannot_proceed']);
+export type AbortTaskCode = z.infer<typeof AbortTaskCode>;
+
+/** Runs in the Worker and exposes task state. It is not a client tool command. */
+export const AbortTaskInput = obj({ code: AbortTaskCode, reason: text(1, 200) });
+export type AbortTaskInput = z.infer<typeof AbortTaskInput>;
+
+export const AbortTaskResult = obj({ task_status: z.literal('failed'), code: AbortTaskCode });
+export type AbortTaskResult = z.infer<typeof AbortTaskResult>;
+
+/** Select the schema by the persisted call name. This union alone cannot tell every shape apart. */
+export const BuyingPhoneResult = z.union([StartPurchaseTaskResult, StepResult, ConfirmListingResult, RequestHandoffResult, StopAtPaymentResult]);
+export type BuyingPhoneResult = z.infer<typeof BuyingPhoneResult>;
+
+const PAYLOAD_POINTER = '/content/0/content/0/json';
+
+/** Buying Start and device results carry `agent`. An MCQ answer keeps the v1 envelope. */
+export const BuyingToolResultFrame = obj({
+  type: z.literal('tool_result'),
+  turn_id: Uuid,
+  tool_use_id: ToolUseId,
+  agent: obj({ task_id: TaskId, executor_id: Uuid }),
+  content: z.tuple([
+    obj({ type: z.literal('tool_result'), tool_use_id: ToolUseId, content: z.tuple([obj({ type: z.literal('json'), json: BuyingPhoneResult })]) }),
+  ]),
+}).superRefine((frame, ctx) => {
+  nestedToolIdAgrees(frame, ctx);
+  if (frame.content[0].content[0].json.tool_use_id !== frame.tool_use_id) issue(ctx, 'context_mismatch', ['content', 0, 'content', 0, 'json', 'tool_use_id'], 'I01');
+  if (utf8ByteLength(JSON.stringify(frame)) > MAX_DEVICE_RESULT_BYTES) issue(ctx, 'out_of_bounds');
+});
+export type BuyingToolResultFrame = z.infer<typeof BuyingToolResultFrame>;
+
+/** The grant that a started Start result must match (spec 9.2). */
+export interface StartGrantFacts {
+  request_id: string;
+  executor_id: string;
+  target_id: string;
+  settings: TaskSettings;
+  contracts: ContractId;
+}
+
+export interface ControlFacts {
+  grant?: StartGrantFacts;
+  spec?: TaskSpec;
+  /** The task-pinned contract. */
+  contracts?: ContractId;
+}
+
+/** The persisted call that a client result answers. The runtime loads it from durable state. */
+export interface PersistedCall extends ControlFacts {
+  tool_use_id: string;
+  name: string;
+  input: unknown;
+  task_id?: string;
+  /** The bound executor of a pending call, or the original executor of a closed call. */
+  executor_id?: string;
+}
+
+const RESOLVE_HANDOFF_KINDS: ReadonlySet<string> = new Set(['login', 'otp', 'captcha', 'location', 'identity_check', 'cart_cta', 'stuck']);
+
+/** I10 `control_result_matches`: a control result against its call and its grant. */
+export function validateControlResult(name: string, input: unknown, result: unknown, facts: ControlFacts = {}): ContractError[] {
+  const contract = getCapabilityContract(name);
+  if (contract === undefined || contract.result === null) return [{ code: 'context_mismatch', path: '/tool_use_id', rule: 'I01' }];
+  const parsedInput = parseContract(contract.input, input);
+  const parsedResult = parseContract(contract.result, result);
+  if (!parsedResult.ok) return parsedResult.errors;
+  if (!parsedInput.ok) return [{ code: 'context_mismatch', path: '/tool_use_id', rule: 'I01' }];
+  const errors: ContractError[] = [];
+  const mismatch = (segments: PathSegment[]) => errors.push(contextError('I10', segments));
+  const call = parsedInput.value as Record<string, unknown>;
+  const value = parsedResult.value as Record<string, unknown>;
+  switch (name) {
+    case 'browser_step':
+      return validateStepResultForCall(parsedInput.value as BrowserStep, parsedResult.value as StepResult);
+    case 'confirm_listing':
+      if (value['decision'] === 'auto_accepted' && call['verdict'] !== 'exact') mismatch(['decision']);
+      break;
+    case 'request_handoff': {
+      const handoff = parsedInput.value as RequestHandoffInput;
+      const outcome = (parsedResult.value as RequestHandoffResult).outcome;
+      const allowed = RESOLVE_HANDOFF_KINDS.has(handoff.kind) ? ['resolved', 'declined', 'cancelled'] : ['approved', 'declined', 'cancelled'];
+      if (!allowed.includes(outcome)) mismatch(['outcome']);
+      const hostApproved = (parsedResult.value as RequestHandoffResult).host_approved;
+      const approvedOutside = handoff.kind === 'outside_host' && outcome === 'approved';
+      if (approvedOutside !== (hostApproved !== undefined) || (hostApproved !== undefined && hostApproved !== handoff.host)) mismatch(['host_approved']);
+      if (outcome === 'resolved' && value['page'] === undefined) mismatch(['page']);
+      break;
+    }
+    case 'stop_at_payment': {
+      const payment = parsedResult.value as StopAtPaymentResult;
+      if ((payment.outcome === 'confirmation_seen') !== (payment.confirmation !== undefined)) mismatch(['confirmation']);
+      else if (payment.confirmation !== undefined && payment.confirmation.stage !== 'confirmation') mismatch(['confirmation', 'stage']);
+      break;
+    }
+    case 'start_purchase_task': {
+      const start = parsedResult.value as StartPurchaseTaskResult;
+      if (start.status === 'started') {
+        const grant = facts.grant;
+        if (grant === undefined) {
+          mismatch(['status']);
+        } else {
+          if (start.target_id !== grant.target_id) mismatch(['target_id']);
+          if (canonicalJson(start.settings as JsonValue) !== canonicalJson(grant.settings as JsonValue)) mismatch(['settings']);
+          if (start.contracts.hash !== grant.contracts.hash) mismatch(['contracts']);
+          const target = facts.spec?.targets.find((candidate) => candidate.targetId === grant.target_id);
+          const host = hostOfUrl(start.page.url);
+          if (target !== undefined && start.page.url !== UNAVAILABLE_URL && (host === null || !isHostInScope(host, target.scopeHosts))) mismatch(['page', 'url']);
+        }
+      }
+      if (start.status !== 'contract_mismatch' && facts.contracts !== undefined && start.contracts.hash !== facts.contracts.hash) mismatch(['contracts']);
+      break;
+    }
+    case 'abort_task':
+      if (value['code'] !== call['code']) mismatch(['code']);
+      break;
+    default:
+      break;
+  }
+  return sortErrors(errors);
+}
+
+function prefixErrors(prefix: string, errors: readonly ContractError[]): ContractError[] {
+  return errors.map((error) => ({ ...error, path: `${prefix}${error.path}` }));
+}
+
+function encodedBytes(value: unknown): number {
+  try {
+    return utf8ByteLength(JSON.stringify(value) ?? '');
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Admission check of a client tool_result (spec 10.1 steps 1 to 3, the pure part):
+ * the capability of the persisted call, the envelope, I01 and I12 identities, the payload
+ * schema of the persisted name, then I02, I04 to I07 or I10. The runtime still checks the
+ * socket, the owner, the binding and the ledger before any mutation.
+ */
+export function validateToolResultForCall(frame: unknown, call: PersistedCall): ContractResult<DirectToolResultFrame | BuyingToolResultFrame> {
+  const notThisCall: ContractResult<never> = { ok: false, errors: [{ code: 'context_mismatch', path: '/tool_use_id', rule: 'I01' }] };
+  const contract = getCapabilityContract(call.name);
+  if (contract === undefined || contract.result === null || (contract.role !== 'human' && contract.role !== 'device')) return notThisCall;
+  const isAnswer = call.name === 'show_multiple_choice_questions';
+  const envelope = isAnswer ? 'DirectToolResultFrame' : 'BuyingToolResultFrame';
+  if (encodedBytes(frame) > MAX_DEVICE_RESULT_BYTES) return { ok: false, errors: [{ code: 'out_of_bounds', path: '', rule: `shape.${envelope}.$` }] };
+  const parsed: ContractResult<DirectToolResultFrame | BuyingToolResultFrame> = isAnswer
+    ? parseContract('DirectToolResultFrame', frame)
+    : parseContract('BuyingToolResultFrame', frame);
+  if (!parsed.ok) return parsed;
+  const value = parsed.value;
+  if (value.tool_use_id !== call.tool_use_id) return notThisCall;
+  if ('agent' in value) {
+    const errors: ContractError[] = [];
+    if (call.task_id !== undefined && value.agent.task_id !== call.task_id) errors.push(contextError('I01', ['agent', 'task_id']));
+    if (call.executor_id !== undefined && normalizeUuid(value.agent.executor_id) !== normalizeUuid(call.executor_id)) errors.push(contextError('I12', ['agent', 'executor_id']));
+    if (errors.length > 0) return { ok: false, errors: sortErrors(errors) };
+  }
+  const json: unknown = value.content[0].content[0].json;
+  const payload = parseContract(contract.result, json);
+  if (!payload.ok) return { ok: false, errors: prefixErrors(PAYLOAD_POINTER, payload.errors) };
+  const input = parseContract(contract.input, call.input);
+  if (!input.ok) return notThisCall;
+  const contextErrors = isAnswer
+    ? validateHumanAnswer(input.value as MultipleChoiceQuestionsInput, payload.value as HumanAnswer)
+    : validateControlResult(call.name, input.value, payload.value, call);
+  if (contextErrors.length > 0) return { ok: false, errors: prefixErrors(PAYLOAD_POINTER, contextErrors) };
+  return parsed;
+}
+
+// ============================================================================
 // Registry: every exported schema, by a stable name (spec 3.2)
 // ============================================================================
 
@@ -2682,6 +2949,21 @@ const SCHEMA_TABLE = {
   StepResult,
   ServerCause,
   ServerToolResult,
+  // Buying control tools (spec 8, 10.1)
+  StartPurchaseTaskInput,
+  StartPurchaseTaskResult,
+  ConfirmListingInput,
+  ConfirmListingResult,
+  RequestHandoffInput,
+  RequestHandoffResult,
+  PaymentLine,
+  StopAtPaymentInput,
+  StopAtPaymentResult,
+  AbortTaskCode,
+  AbortTaskInput,
+  AbortTaskResult,
+  BuyingPhoneResult,
+  BuyingToolResultFrame,
 };
 
 export type SchemaName = keyof typeof SCHEMA_TABLE;
