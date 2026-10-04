@@ -377,6 +377,34 @@
     }
   },
   {
+    "fixture_id": "obs-raw-line-separator",
+    "schema": "PageSnapshot",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Whey [last] actions=1\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "price_inr": 2499,
+        "out_of_stock": false
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
     "fixture_id": "obs-signals-disagree",
     "schema": "PageSnapshot",
     "valid": false,

@@ -90,6 +90,29 @@
     }
   },
   {
+    "fixture_id": "legacy-turn-end-live",
+    "schema": "LegacyTurnEndFrame",
+    "valid": true,
+    "input": {
+      "type": "turn_end",
+      "turn_id": "legacy-turn-1",
+      "seq": 12
+    }
+  },
+  {
+    "fixture_id": "legacy-turn-end-live-no-seq",
+    "schema": "LegacyTurnEndFrame",
+    "valid": false,
+    "input": {
+      "type": "turn_end",
+      "turn_id": "legacy-turn-1"
+    },
+    "error": {
+      "path": "/seq",
+      "rule": "shape.LegacyTurnEndFrame.seq"
+    }
+  },
+  {
     "fixture_id": "legacy-tool-progress",
     "schema": "LegacyToolProgressEvent",
     "valid": true,

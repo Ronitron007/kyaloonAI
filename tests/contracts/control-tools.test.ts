@@ -169,16 +169,17 @@ describe('result admission (spec 10.1)', () => {
 
   it('checks the MCQ answer against the persisted card (I02) under the payload pointer', () => {
     const result = validateToolResultForCall(mcqFrame({ answers: [{ question_text: 'Diet?', selected: ['vegan'] }] }), mcqCall);
-    expect(result).toEqual({ ok: false, errors: [{ code: 'context_mismatch', path: '/content/0/content/0/json/answers/0/selected/0', rule: 'I02' }] });
+    expect(result).toEqual({ ok: false, stage: 'payload', errors: [{ code: 'context_mismatch', path: '/content/0/content/0/json/answers/0/selected/0', rule: 'I02' }] });
   });
 
   it('a phone cannot send a data-tool result, a display ack or another call', () => {
     const search: PersistedCall = { tool_use_id: 'toolu_q', name: 'search_products', input: {} };
-    expect(validateToolResultForCall(mcqFrame({ answers: [] }), search)).toEqual({ ok: false, errors: [{ code: 'context_mismatch', path: '/tool_use_id', rule: 'I01' }] });
+    expect(validateToolResultForCall(mcqFrame({ answers: [] }), search)).toEqual({ ok: false, stage: 'identity', errors: [{ code: 'context_mismatch', path: '/tool_use_id', rule: 'I01' }] });
     const display: PersistedCall = { tool_use_id: 'toolu_q', name: 'render_products', input: { products: [{ id: 'p1' }] } };
     expect(validateToolResultForCall(mcqFrame({ answers: [] }), display).ok).toBe(false);
     expect(validateToolResultForCall(mcqFrame({ answers: [{ question_text: 'Diet?', selected: [] }] }, 'toolu_other'), mcqCall)).toEqual({
       ok: false,
+      stage: 'identity',
       errors: [{ code: 'context_mismatch', path: '/tool_use_id', rule: 'I01' }],
     });
   });
@@ -194,10 +195,12 @@ describe('result admission (spec 10.1)', () => {
     expect(validateToolResultForCall(stepFrame(forged), stepCall).ok).toBe(false);
     expect(validateToolResultForCall(stepFrame(RESULT_A, { task_id: TASK_ID, executor_id: UUID_A }), stepCall)).toEqual({
       ok: false,
+      stage: 'identity',
       errors: [{ code: 'context_mismatch', path: '/agent/executor_id', rule: 'I12' }],
     });
     expect(validateToolResultForCall(stepFrame(RESULT_A, { task_id: 'task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2G', executor_id: UUID_B }), stepCall)).toEqual({
       ok: false,
+      stage: 'identity',
       errors: [{ code: 'context_mismatch', path: '/agent/task_id', rule: 'I01' }],
     });
   });

@@ -134,7 +134,9 @@ describe('v1 server frames', () => {
     const ready = { type: 'session_ready', protocol: 1, connection_id: UUID, expires_at: 1_790_000_000 };
     expect(parseContract('SessionReady', ready).ok).toBe(true);
     expect(parseContract('SessionReady', { ...ready, agent: { protocol: 1, contracts: { name: 'agent-contracts', major: 1, hash: HASH } } }).ok).toBe(true);
-    expect(parseContract('SessionReady', { ...ready, agent: { protocol: 2, contracts: { name: 'agent-contracts', major: 1, hash: HASH } } }).ok).toBe(false);
+    // A newer advertisement still parses, so an older app keeps ordinary chat (spec 14.2).
+    expect(parseContract('SessionReady', { ...ready, agent: { protocol: 2, contracts: { name: 'agent-contracts', major: 1, hash: HASH } } }).ok).toBe(true);
+    expect(parseContract('SessionReady', { ...ready, agent: { protocol: 0, contracts: { name: 'agent-contracts', major: 1, hash: HASH } } }).ok).toBe(false);
   });
 
   it('the v1 server union refuses buying keys', () => {
@@ -161,10 +163,11 @@ describe('v1 server frames', () => {
     expect(parseContract('ResumeComplete', { ...done, turn: { turn_id: UUID, status: 'stuck' } }).ok).toBe(false);
   });
 
-  it('a tool_use input is a bounded JSON object of 32 KiB at most', () => {
-    const block = (input: unknown) => ({ type: 'tool_use', seq: 2, block: { type: 'tool_use', id: 'toolu_1', name: 'render_products', input } });
-    expect(parseContract('ToolUseFrame', block({ products: [{ id: 'p1' }] })).ok).toBe(true);
-    expect(parseContract('ToolUseFrame', block({ blob: 'x'.repeat(33_000) })).ok).toBe(false);
+  it('a live tool_use block is at most 32 KiB, and a v1 frame also reads an old card', () => {
+    const block = (input: unknown) => ({ type: 'tool_use', id: 'toolu_1', name: 'render_products', input });
+    expect(parseContract('ToolUseBlock', block({ products: [{ id: 'p1' }] })).ok).toBe(true);
+    expect(parseContract('ToolUseBlock', block({ blob: 'x'.repeat(33_000) })).ok).toBe(false);
+    expect(parseContract('ToolUseFrame', { type: 'tool_use', seq: 2, block: block({ blob: 'x'.repeat(33_000) }) }).ok).toBe(true);
   });
 });
 

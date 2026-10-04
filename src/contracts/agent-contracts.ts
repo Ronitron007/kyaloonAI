@@ -346,12 +346,26 @@ function depthCheck(value: unknown, ctx: z.RefinementCtx): void {
   if (jsonDepth(value) > MAX_JSON_DEPTH) issue(ctx, 'out_of_bounds');
 }
 
+/**
+ * Refuses input deeper than `limit` before zod recurses into it. Without this guard a deep
+ * array makes a recursive schema throw RangeError from .safeParse.
+ */
+function depthGuarded<T extends z.ZodType>(limit: number, schema: T) {
+  return z.preprocess((input, ctx) => {
+    if (exceedsDepth(input, limit)) {
+      ctx.addIssue({ code: 'custom', message: 'out_of_bounds', input, continue: false, params: { code: 'out_of_bounds' } });
+    }
+    return input;
+  }, schema);
+}
+
 /** Bounded JSON: finite numbers, well-formed strings, depth 8, 100 keys per object, no prototype keys. */
-export const JsonValue: z.ZodType<JsonValue> = z
-  .lazy(() =>
+export const JsonValue: z.ZodType<JsonValue> = depthGuarded(
+  MAX_JSON_DEPTH,
+  z.lazy(() =>
     z.union([z.null(), z.boolean(), z.number(), z.string().superRefine(unicodeCheck), z.array(JsonValue), guardedRecord(JsonValue, MAX_JSON_KEYS)]),
-  )
-  .superRefine(depthCheck);
+  ),
+);
 
 export const JsonObject: z.ZodType<JsonObject> = guardedRecord(JsonValue, MAX_JSON_KEYS).superRefine(depthCheck);
 
@@ -629,7 +643,12 @@ export const DirectToolResultFrame = obj({
 }).superRefine(nestedToolIdAgrees);
 export type DirectToolResultFrame = z.infer<typeof DirectToolResultFrame>;
 
-export const DirectChatClientFrame = z.discriminatedUnion('type', [DirectUserMsg, DirectResume, DirectToolResultFrame]);
+/** Spec 4: a client socket envelope has at most 65,536 UTF-8 bytes. */
+function clientFrameCap(frame: unknown, ctx: z.RefinementCtx): void {
+  if (utf8ByteLength(JSON.stringify(frame)) > MAX_CLIENT_FRAME_BYTES) issue(ctx, 'out_of_bounds');
+}
+
+export const DirectChatClientFrame = z.discriminatedUnion('type', [DirectUserMsg, DirectResume, DirectToolResultFrame]).superRefine(clientFrameCap);
 export type DirectChatClientFrame = z.infer<typeof DirectChatClientFrame>;
 
 export const TurnStatus = z.enum(['not_found', 'pending', 'running', 'waiting_input', 'completed', 'failed']);
@@ -651,8 +670,12 @@ export const ChatErrorCode = z.enum([
 ]);
 export type ChatErrorCode = z.infer<typeof ChatErrorCode>;
 
-/** Spec 9.1: the server adds this to session_ready only when buying is enabled here. */
-export const AgentAdvertisement = obj({ protocol: z.literal(1), contracts: ContractId });
+/**
+ * Spec 9.1: the server adds this to session_ready only when buying is enabled here. It takes
+ * any protocol and contract version, so an older app still reads session_ready and keeps
+ * ordinary chat (spec 14.2). decideAgentAgreement decides the version match.
+ */
+export const AgentAdvertisement = obj({ protocol: int(1), contracts: ContractRef });
 export type AgentAdvertisement = z.infer<typeof AgentAdvertisement>;
 
 /** `expires_at` is Unix seconds. `agent` is optional, so old and new clients read one schema. */
@@ -682,6 +705,14 @@ export type DirectControl = z.infer<typeof DirectControl>;
 export const ToolUseBlock = obj({ type: z.literal('tool_use'), id: ToolUseId, name: ToolName, input: boundedJsonObject(MAX_TOOL_INPUT_BYTES) });
 export type ToolUseBlock = z.infer<typeof ToolUseBlock>;
 
+/**
+ * A stored tool_use read from history. It keeps old card data beyond the new display caps,
+ * the 32 KiB input cap included. History is never executable: no reader may dispatch a
+ * native call from it.
+ */
+export const HistoricalToolUse = obj({ type: z.literal('tool_use'), id: ToolUseId, name: ToolName, input: JsonObject });
+export type HistoricalToolUse = z.infer<typeof HistoricalToolUse>;
+
 export const ActivityStatus = z.enum(['running', 'complete', 'error']);
 export type ActivityStatus = z.infer<typeof ActivityStatus>;
 
@@ -698,16 +729,28 @@ export type ActivityBlock = z.infer<typeof ActivityBlock>;
 export const JsonBlock = obj({ type: z.literal('json'), json: JsonValue });
 export type JsonBlock = z.infer<typeof JsonBlock>;
 
-/** A public tool result in history: today, the stored MCQ answer row. Server results stay private. */
+/**
+ * A public tool result in history: today, the stored MCQ answer row. Server results stay
+ * private, and a device or server result object (it has a `source` key) is never public
+ * history (spec 5.4).
+ */
 export const PublicToolResultBlock = obj({
   type: z.literal('tool_result'),
   tool_use_id: ToolUseId,
   content: z.array(z.discriminatedUnion('type', [TextBlock, JsonBlock])),
   is_error: z.boolean().optional(),
+}).superRefine((block, ctx) => {
+  block.content.forEach((part, i) => {
+    const json = part.type === 'json' ? part.json : null;
+    if (json !== null && typeof json === 'object' && !Array.isArray(json) && Object.prototype.hasOwnProperty.call(json, 'source')) {
+      issue(ctx, 'invalid_format', ['content', i, 'json']);
+    }
+  });
 });
 export type PublicToolResultBlock = z.infer<typeof PublicToolResultBlock>;
 
-export const ChatContent = z.discriminatedUnion('type', [TextBlock, ThinkingBlock, ToolUseBlock, ActivityBlock, MentionsBlock, PublicToolResultBlock]);
+/** Public content of live frames and of history. Its tool_use is the history form. */
+export const ChatContent = z.discriminatedUnion('type', [TextBlock, ThinkingBlock, HistoricalToolUse, ActivityBlock, MentionsBlock, PublicToolResultBlock]);
 export type ChatContent = z.infer<typeof ChatContent>;
 
 export const TurnBeginFrame = obj({ type: z.literal('turn_begin'), turn_id: RunId, seq: Seq });
@@ -719,7 +762,12 @@ export type DeltaFrame = z.infer<typeof DeltaFrame>;
 export const BlockEndFrame = obj({ type: z.literal('block_end'), seq: Seq, block: ChatContent });
 export type BlockEndFrame = z.infer<typeof BlockEndFrame>;
 
-export const ToolUseFrame = obj({ type: z.literal('tool_use'), seq: Seq, block: ToolUseBlock });
+/**
+ * A v1 tool_use frame. The v1 frame cannot tell a live card from a replayed one, so its block
+ * is the history form. Before it sends a live frame, the producer checks the input with
+ * validateToolInput.
+ */
+export const ToolUseFrame = obj({ type: z.literal('tool_use'), seq: Seq, block: HistoricalToolUse });
 export type ToolUseFrame = z.infer<typeof ToolUseFrame>;
 
 export const ToolUseStartFrame = obj({ type: z.literal('tool_use_start'), seq: Seq, tool_use_id: ToolUseId, name: ToolName });
@@ -785,6 +833,10 @@ export type LegacyActivityEvent = z.infer<typeof LegacyActivityEvent>;
 export const LegacyTurnEndSentinel = obj({ type: z.literal('turn_end'), seq: Seq });
 export type LegacyTurnEndSentinel = z.infer<typeof LegacyTurnEndSentinel>;
 
+/** The live turn_end of the legacy relay: a turn_id and a seq, no resume_seq. */
+export const LegacyTurnEndFrame = obj({ type: z.literal('turn_end'), turn_id: RunId, seq: Seq });
+export type LegacyTurnEndFrame = z.infer<typeof LegacyTurnEndFrame>;
+
 /** Old stored and UI data only. The cleaned proxy no longer emits it. */
 export const LegacyToolProgressEvent = obj({
   type: z.literal('tool_progress'),
@@ -798,12 +850,6 @@ export const LegacyToolProgressEvent = obj({
 });
 export type LegacyToolProgressEvent = z.infer<typeof LegacyToolProgressEvent>;
 
-/**
- * A stored tool_use read from history. It keeps old card data beyond the new display caps.
- * History is never executable: no reader may dispatch a native call from it.
- */
-export const HistoricalToolUse = obj({ type: z.literal('tool_use'), id: ToolUseId, name: ToolName, input: JsonObject });
-export type HistoricalToolUse = z.infer<typeof HistoricalToolUse>;
 
 /** A new display input: its own shape plus the 32 KiB aggregate cap. */
 function displayInput<S extends z.core.$ZodLooseShape>(shape: S) {
@@ -1152,9 +1198,21 @@ function checkBuyTargets(value: { identity: Identity; targets: readonly Target[]
     const cartAdd = CART_ADD_URL.exec(target.url);
     if (target.entry === 'amazon_cart_add' && cartAdd !== null && cartAdd[1] !== value.identity.asin) report('context_mismatch', ['targets', i, 'url'], 'I08');
   });
+  checkPriceOrder(value.targets, report);
   const first = value.targets.find(isEligibleTarget);
   const expected = first === undefined ? 0 : maxUnitPriceInrFor(first.expectedPriceInr);
   if (toPaise(value.maxUnitPriceInr) !== toPaise(expected)) report('context_mismatch', ['maxUnitPriceInr'], 'I08');
+}
+
+/** Spec 6.2: eligible targets are sorted by price, lowest first. The fixed cap comes from the first. */
+function checkPriceOrder(targets: readonly Target[], report: Report): void {
+  let previous: number | null = null;
+  targets.forEach((target, i) => {
+    if (!isEligibleTarget(target)) return;
+    const paise = toPaise(target.expectedPriceInr);
+    if (previous !== null && paise < previous) report('context_mismatch', ['targets', i, 'expectedPriceInr'], 'I08');
+    previous = paise;
+  });
 }
 
 /** Runs the BuyTargets refinement on a typed value. */
@@ -1192,6 +1250,7 @@ function checkTaskSpec(spec: { identity: Identity; targets: readonly Target[]; c
       if (cartAdd[1] !== spec.identity.asin || Number(cartAdd[2]) !== spec.caps.quantity) report('context_mismatch', ['targets', i, 'url'], 'I08');
     }
   });
+  checkPriceOrder(spec.targets, report);
   const first = spec.targets[0];
   if (first !== undefined && toPaise(spec.caps.max_unit_price_inr) !== toPaise(maxUnitPriceInrFor(first.expectedPriceInr))) {
     report('context_mismatch', ['caps', 'max_unit_price_inr'], 'I09');
@@ -1820,7 +1879,7 @@ export function restorePageText(value: string): string {
 
 /** A page-derived string as one JSON string literal, after the substitutions. */
 export function renderPageString(raw: string): string {
-  return JSON.stringify(sanitizePageText(raw));
+  return quote(sanitizePageText(raw));
 }
 
 const DIALOG_KINDS = ['alert', 'confirm', 'prompt', 'beforeunload'] as const;
@@ -1898,6 +1957,8 @@ function grammarFail(): never {
   throw new ObservationGrammarError('observation grammar');
 }
 
+const UNESCAPED_SEPARATOR = /[\u007f-\u009f\u2028\u2029]/;
+const UNESCAPED_SEPARATOR_GLOBAL = /[\u007f-\u009f\u2028\u2029]/g;
 const INT_PREFIX = /^(?:0|[1-9][0-9]*)/;
 const NUM_PREFIX = /^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?/;
 const WORD_PREFIX = /^[a-z0-9_]+/;
@@ -1967,9 +2028,11 @@ class LineCursor {
       if (char === '"') break;
       i += 1;
     }
+    const literal = this.line.slice(this.pos, i + 1);
+    if (UNESCAPED_SEPARATOR.test(literal)) grammarFail();
     let value: unknown;
     try {
-      value = JSON.parse(this.line.slice(this.pos, i + 1));
+      value = JSON.parse(literal);
     } catch {
       grammarFail();
     }
@@ -2323,8 +2386,12 @@ export function parseObservation(text: string): ContractResult<ObservationDoc> {
   }
 }
 
+/**
+ * One JSON string literal. JSON.stringify leaves U+007F to U+009F, U+2028 and U+2029 raw, so
+ * they get a \uXXXX escape too (spec 11.2). A raw line separator could fake a line.
+ */
 function quote(value: string): string {
-  return JSON.stringify(value);
+  return JSON.stringify(value).replace(UNESCAPED_SEPARATOR_GLOBAL, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
 function renderItems(lines: string[], items: readonly ObservationItem[]): void {
@@ -2568,6 +2635,8 @@ function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | nu
     mismatch(['observation']);
     return;
   }
+  // A phone [last] section has no structured field that backs a note (spec 11.2).
+  if (last.note !== undefined) mismatch(['observation']);
   if (last.kind === 'rejected') {
     if (step.rejected?.reason !== last.reason || last.results.length > 0) mismatch(['rejected']);
   } else {
@@ -2825,41 +2894,90 @@ function encodedBytes(value: unknown): number {
   }
 }
 
+/** The stage that refused a client tool_result (spec 10.1). */
+export type AdmissionStage = 'envelope' | 'identity' | 'payload';
+
+/**
+ * The outcome of an admission check. `envelope` (step 1) and `identity` (step 2) change nothing.
+ * `payload` (step 3) is an invalid result for a known, authorized call: close it once with
+ * `invalid_result`.
+ */
+export type AdmissionResult =
+  | { ok: true; value: DirectToolResultFrame | BuyingToolResultFrame }
+  | { ok: false; stage: AdmissionStage; errors: ContractError[] };
+
+/** The payload stays opaque in the envelope. The persisted call name picks its schema. */
+const OpaquePayload = obj({ type: z.literal('json'), json: z.unknown() }).superRefine((block, ctx) => {
+  if (block.json === undefined) issue(ctx, 'invalid_type', ['json']);
+});
+
+const OPAQUE_CONTENT = z.tuple([obj({ type: z.literal('tool_result'), tool_use_id: ToolUseId, content: z.tuple([OpaquePayload]) })]);
+
+const AnswerEnvelope = obj({ type: z.literal('tool_result'), turn_id: Uuid, tool_use_id: ToolUseId, content: OPAQUE_CONTENT }).superRefine(nestedToolIdAgrees);
+
+const BuyingEnvelope = obj({
+  type: z.literal('tool_result'),
+  turn_id: Uuid,
+  tool_use_id: ToolUseId,
+  agent: obj({ task_id: TaskId, executor_id: Uuid }),
+  content: OPAQUE_CONTENT,
+}).superRefine(nestedToolIdAgrees);
+
 /**
  * Admission check of a client tool_result (spec 10.1 steps 1 to 3, the pure part):
- * the capability of the persisted call, the envelope, I01 and I12 identities, the payload
- * schema of the persisted name, then I02, I04 to I07 or I10. The runtime still checks the
- * socket, the owner, the binding and the ledger before any mutation.
+ * 1. envelope: the byte cap and the strict envelope, with the payload still opaque;
+ * 2. identity: the capability of the persisted call, the I01 tool and task IDs, and the I12
+ *    executor binding (required for a device call and for a granted Start);
+ * 3. payload: the result schema of the persisted name, then I02, I04 to I07 or I10.
+ * The runtime still checks the socket, the owner and the ledger before any mutation.
  */
-export function validateToolResultForCall(frame: unknown, call: PersistedCall): ContractResult<DirectToolResultFrame | BuyingToolResultFrame> {
-  const notThisCall: ContractResult<never> = { ok: false, errors: [{ code: 'context_mismatch', path: '/tool_use_id', rule: 'I01' }] };
+export function validateToolResultForCall(frame: unknown, call: PersistedCall): AdmissionResult {
+  const identityError = (errors: ContractError[]): AdmissionResult => ({ ok: false, stage: 'identity', errors: sortErrors(errors) });
+  const notThisCall = identityError([{ code: 'context_mismatch', path: '/tool_use_id', rule: 'I01' }]);
   const contract = getCapabilityContract(call.name);
   if (contract === undefined || contract.result === null || (contract.role !== 'human' && contract.role !== 'device')) return notThisCall;
   const isAnswer = call.name === 'show_multiple_choice_questions';
-  const envelope = isAnswer ? 'DirectToolResultFrame' : 'BuyingToolResultFrame';
-  if (encodedBytes(frame) > MAX_DEVICE_RESULT_BYTES) return { ok: false, errors: [{ code: 'out_of_bounds', path: '', rule: `shape.${envelope}.$` }] };
-  const parsed: ContractResult<DirectToolResultFrame | BuyingToolResultFrame> = isAnswer
-    ? parseContract('DirectToolResultFrame', frame)
-    : parseContract('BuyingToolResultFrame', frame);
-  if (!parsed.ok) return parsed;
-  const value = parsed.value;
-  if (value.tool_use_id !== call.tool_use_id) return notThisCall;
-  if ('agent' in value) {
-    const errors: ContractError[] = [];
-    if (call.task_id !== undefined && value.agent.task_id !== call.task_id) errors.push(contextError('I01', ['agent', 'task_id']));
-    if (call.executor_id !== undefined && normalizeUuid(value.agent.executor_id) !== normalizeUuid(call.executor_id)) errors.push(contextError('I12', ['agent', 'executor_id']));
-    if (errors.length > 0) return { ok: false, errors: sortErrors(errors) };
+  const envelopeName = isAnswer ? 'DirectToolResultFrame' : 'BuyingToolResultFrame';
+
+  if (exceedsDepth(frame, MAX_INPUT_DEPTH) || encodedBytes(frame) > MAX_DEVICE_RESULT_BYTES) {
+    return { ok: false, stage: 'envelope', errors: [{ code: 'out_of_bounds', path: '', rule: `shape.${envelopeName}.$` }] };
   }
+  const envelope = (isAnswer ? AnswerEnvelope : BuyingEnvelope).safeParse(frame);
+  if (!envelope.success) return { ok: false, stage: 'envelope', errors: toErrors(envelopeName, envelope.error.issues) };
+  const value = envelope.data;
+
+  if (value.tool_use_id !== call.tool_use_id) return notThisCall;
   const json: unknown = value.content[0].content[0].json;
-  const payload = parseContract(contract.result, json);
-  if (!payload.ok) return { ok: false, errors: prefixErrors(PAYLOAD_POINTER, payload.errors) };
+  const errors: ContractError[] = [];
+  if (json !== null && typeof json === 'object' && 'tool_use_id' in json && (json as Record<string, unknown>)['tool_use_id'] !== call.tool_use_id) {
+    errors.push(contextError('I01', ['content', 0, 'content', 0, 'json', 'tool_use_id']));
+  }
+  const agent = 'agent' in value ? (value as { agent: { task_id: string; executor_id: string } }).agent : undefined;
+  if (agent !== undefined) {
+    const needsBinding = contract.role === 'device' || call.grant !== undefined;
+    if (call.task_id === undefined) {
+      if (needsBinding) errors.push(contextError('I01', ['agent', 'task_id']));
+    } else if (agent.task_id !== call.task_id) {
+      errors.push(contextError('I01', ['agent', 'task_id']));
+    }
+    const bound = call.grant?.executor_id ?? call.executor_id;
+    if (bound === undefined) {
+      if (needsBinding) errors.push(contextError('I12', ['agent', 'executor_id']));
+    } else if (!sameId(agent.executor_id, bound)) {
+      errors.push(contextError('I12', ['agent', 'executor_id']));
+    }
+  }
+  if (errors.length > 0) return identityError(errors);
+
   const input = parseContract(contract.input, call.input);
   if (!input.ok) return notThisCall;
+  const payload = parseContract(contract.result, json);
+  if (!payload.ok) return { ok: false, stage: 'payload', errors: prefixErrors(PAYLOAD_POINTER, payload.errors) };
   const contextErrors = isAnswer
     ? validateHumanAnswer(input.value as MultipleChoiceQuestionsInput, payload.value as HumanAnswer)
     : validateControlResult(call.name, input.value, payload.value, call);
-  if (contextErrors.length > 0) return { ok: false, errors: prefixErrors(PAYLOAD_POINTER, contextErrors) };
-  return parsed;
+  if (contextErrors.length > 0) return { ok: false, stage: 'payload', errors: prefixErrors(PAYLOAD_POINTER, contextErrors) };
+  return { ok: true, value: value as unknown as DirectToolResultFrame | BuyingToolResultFrame };
 }
 
 // ============================================================================
@@ -2883,9 +3001,10 @@ export type AgentHello = z.infer<typeof AgentHello>;
 export const AgentResume = obj({ type: z.literal('resume'), last_seq: Seq, turn_id: Uuid.optional(), agent: AgentHello });
 export type AgentResume = z.infer<typeof AgentResume>;
 
+/** A mismatch may name a newer server contract, so an older app still reads it. */
 export const AgentAgreement = z.discriminatedUnion('status', [
   obj({ status: z.literal('ready'), contracts: ContractId }),
-  obj({ status: z.literal('contract_mismatch'), contracts: ContractId }),
+  obj({ status: z.literal('contract_mismatch'), contracts: ContractRef }),
 ]);
 export type AgentAgreement = z.infer<typeof AgentAgreement>;
 
@@ -2896,6 +3015,9 @@ export const AgentResumeComplete = obj({
   turn: obj({ turn_id: Uuid, status: TurnStatus }).nullable(),
   agent: AgentAgreement,
   task: TaskState.nullable(),
+}).superRefine((done, ctx) => {
+  // A mismatched app cannot read a task pinned to another contract.
+  if (done.agent.status === 'contract_mismatch' && done.task !== null) issue(ctx, 'context_mismatch', ['task'], 'I11');
 });
 export type AgentResumeComplete = z.infer<typeof AgentResumeComplete>;
 
@@ -2955,11 +3077,31 @@ export const DeviceDelivery = obj({
 }).superRefine(refineWith((delivery: { block: ToolUseBlock }, report) => checkDeliveredCall(delivery.block, report)));
 export type DeviceDelivery = z.infer<typeof DeviceDelivery>;
 
-/** A display or human tool_use on a negotiated socket. It never carries a device call (I14). */
-export const AgentToolUseFrame = obj({ type: z.literal('tool_use'), seq: Seq, block: ToolUseBlock, replay: z.literal(true).optional() }).superRefine(
-  refineWith((frame: { block: ToolUseBlock }, report) => {
-    if (isDeviceTool(frame.block.name)) report('context_mismatch', ['block', 'name'], 'I14');
-  }),
+function checkAgentToolUse(frame: { block: HistoricalToolUse; replay?: true | undefined }, report: Report): void {
+  const name = frame.block.name;
+  if (isDeviceTool(name)) {
+    report('context_mismatch', ['block', 'name'], 'I14');
+    return;
+  }
+  // A replayed card is history: it keeps old data beyond the new caps.
+  if (frame.replay === true) return;
+  const role = getCapabilityContract(name)?.role;
+  if (role !== 'display' && role !== 'human') {
+    report('invalid_format', ['block', 'name']);
+    return;
+  }
+  if (utf8ByteLength(JSON.stringify(frame.block.input)) > MAX_TOOL_INPUT_BYTES) report('out_of_bounds', ['block', 'input']);
+  const input = validateToolInput(name, frame.block.input);
+  if (!input.ok) for (const error of input.errors) report(error.code, ['block', 'input', ...pointerSegments(error.path)], error.rule);
+}
+
+/**
+ * A display or human tool_use on a negotiated socket. It never carries a device call (I14).
+ * A live frame names an offered display or human tool and passes its registry input schema.
+ * A replayed frame (`replay: true`) is history.
+ */
+export const AgentToolUseFrame = obj({ type: z.literal('tool_use'), seq: Seq, block: HistoricalToolUse, replay: z.literal(true).optional() }).superRefine(
+  refineWith(checkAgentToolUse),
 );
 export type AgentToolUseFrame = z.infer<typeof AgentToolUseFrame>;
 
@@ -3054,7 +3196,7 @@ export const AgentClientFrame = z.union([
   TaskStartRequest,
   HeartbeatFrame,
   AbortFrame,
-]);
+]).superRefine(clientFrameCap);
 export type AgentClientFrame = z.infer<typeof AgentClientFrame>;
 
 /** Worker to app on a buying-negotiated socket. */
@@ -3728,9 +3870,15 @@ export type FixtureJson = null | boolean | number | string | FixtureJson[] | { [
  * Open test data. It has no depth, key or prototype guard, so a fixture can hold the bad input
  * it tests. It is never accepted as a device result. The runner reads the raw fixture input.
  */
-export const FixtureJsonValue: z.ZodType<FixtureJson> = z.lazy(() =>
-  // An object with a catchall, not a record: zod reads an own `constructor` key as "not a record".
-  z.union([z.null(), z.boolean(), z.number(), z.string(), z.array(FixtureJsonValue), z.object({}).catchall(FixtureJsonValue)]),
+/** Fixture data may be deeper than a contract input, so a fixture can test the depth cap. */
+const MAX_FIXTURE_DEPTH = 2 * MAX_INPUT_DEPTH;
+
+export const FixtureJsonValue: z.ZodType<FixtureJson> = depthGuarded(
+  MAX_FIXTURE_DEPTH,
+  z.lazy(() =>
+    // An object with a catchall, not a record: zod reads an own `constructor` key as "not a record".
+    z.union([z.null(), z.boolean(), z.number(), z.string(), z.array(FixtureJsonValue), z.object({}).catchall(FixtureJsonValue)]),
+  ),
 );
 
 const RULE_PATTERN = /^(?:I(?:0[1-9]|1[0-6])|shape\.[A-Za-z][A-Za-z0-9]*\.(?:\$|[A-Za-z0-9_.-]+))$/;
@@ -3833,6 +3981,7 @@ export interface FixtureOutcome {
 export function runContractFixture(raw: unknown): FixtureOutcome {
   const record = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const id = typeof record['fixture_id'] === 'string' ? record['fixture_id'] : '(no fixture_id)';
+  if (exceedsDepth(raw, MAX_FIXTURE_DEPTH + 4)) return { fixture_id: id, ok: false, problems: ['the fixture is too deep'] };
   const meta = ContractFixture.safeParse(raw);
   if (!meta.success) return { fixture_id: id, ok: false, problems: [`the fixture does not match ContractFixture: ${JSON.stringify(toErrors('ContractFixture', meta.error.issues))}`] };
   const fixture = meta.data;
@@ -3951,6 +4100,7 @@ const SCHEMA_TABLE = {
   LegacyClientFrame,
   LegacyActivityEvent,
   LegacyTurnEndSentinel,
+  LegacyTurnEndFrame,
   LegacyToolProgressEvent,
   HistoricalToolUse,
   Highlight,
