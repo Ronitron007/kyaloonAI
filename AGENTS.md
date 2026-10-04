@@ -13,7 +13,7 @@ TypeScript Cloudflare Workers backend. Migration target of `supplement-chat-lamb
 | Durable Objects (constructor, hibernation, locking, WS) | spec §3, §6.2–6.4, plus DO discipline rules below |
 | Wire protocol (WS frames, content blocks) | spec §6.3, §6.4, §6.5 |
 | Direct native chat socket (`/v1/chat/ws`, Supabase token, resume controls, alarm scheduler) | `docs/superpowers/specs/2026-10-03-direct-mobile-chat-connection-design.md` + `docs/superpowers/plans/2026-10-04-direct-chat-ws-phase-1.md` |
-| Shared contracts and schemas (node 06) | `docs/superpowers/specs/2026-10-04-node-06-shared-contracts-design.md` |
+| Shared contracts and schemas (node 06): `src/contracts/`, `pnpm contracts:check`, mirror sync | `docs/superpowers/specs/2026-10-04-node-06-shared-contracts-design.md` + `docs/superpowers/plans/2026-10-04-node-06-shared-contracts.md` |
 | Tool loop, dispatch, ack-only fast path | spec §7 |
 | LLM call shape, prompt caching, AI Gateway | spec §11 (observability) + §6.5 (translator) |
 | RAG (AI Search × 2, ingest/query) | spec §8 |

@@ -1,0 +1,6402 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kyaloon:agent-contracts:1",
+  "title": "agent-contracts@1",
+  "$defs": {
+    "AbortFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "abort"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/RunId"
+        }
+      },
+      "required": [
+        "type",
+        "turn_id"
+      ],
+      "additionalProperties": false
+    },
+    "AbortTaskCode": {
+      "type": "string",
+      "enum": [
+        "no_target_left",
+        "out_of_stock",
+        "price_over_cap",
+        "merchant_off",
+        "site_blocked",
+        "user_declined",
+        "cannot_proceed"
+      ]
+    },
+    "AbortTaskInput": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/AbortTaskCode"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "code",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "AbortTaskResult": {
+      "type": "object",
+      "properties": {
+        "task_status": {
+          "type": "string",
+          "const": "failed"
+        },
+        "code": {
+          "$ref": "#/$defs/AbortTaskCode"
+        }
+      },
+      "required": [
+        "task_status",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "AckDisposition": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "duplicate",
+        "late_recorded",
+        "rejected"
+      ]
+    },
+    "Action": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "click"
+            },
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            },
+            "expect": {
+              "$ref": "#/$defs/Expect"
+            }
+          },
+          "required": [
+            "type",
+            "ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "input_text"
+            },
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "expect": {
+              "$ref": "#/$defs/Expect"
+            }
+          },
+          "required": [
+            "type",
+            "ref",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "select_option"
+            },
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            },
+            "option_text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "expect": {
+              "$ref": "#/$defs/Expect"
+            }
+          },
+          "required": [
+            "type",
+            "ref",
+            "option_text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "scroll"
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "up",
+                "down"
+              ]
+            },
+            "screens": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 5
+            }
+          },
+          "required": [
+            "type",
+            "direction"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "scroll"
+            },
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            }
+          },
+          "required": [
+            "type",
+            "ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "scroll_to_text"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "go_back"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "switch_tab"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            }
+          },
+          "required": [
+            "type",
+            "index"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "wait_for"
+            },
+            "text_visible": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 5000
+            }
+          },
+          "required": [
+            "type",
+            "text_visible",
+            "timeout_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "wait_for"
+            },
+            "url_contains": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 5000
+            }
+          },
+          "required": [
+            "type",
+            "url_contains",
+            "timeout_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "wait_for"
+            },
+            "ref_gone": {
+              "$ref": "#/$defs/Ref"
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 5000
+            }
+          },
+          "required": [
+            "type",
+            "ref_gone",
+            "timeout_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "extract"
+            },
+            "query": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "type",
+            "query"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "screenshot"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "answer_dialog"
+            },
+            "accept": {
+              "type": "boolean",
+              "const": false
+            }
+          },
+          "required": [
+            "type",
+            "accept"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "answer_dialog"
+            },
+            "accept": {
+              "type": "boolean",
+              "const": true
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "type",
+            "accept"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "navigate"
+            },
+            "target_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "type",
+            "target_id"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ActionReason": {
+      "type": "string",
+      "enum": [
+        "re_resolved",
+        "expect_failed",
+        "no_change",
+        "wait_expired",
+        "deadline",
+        "process_terminated",
+        "app_backgrounded",
+        "app_restarted",
+        "no_response",
+        "cancel_timeout",
+        "orphan_recovered",
+        "invalid_result",
+        "recovery_without_receipt",
+        "after_failure",
+        "after_navigation",
+        "after_stage_change",
+        "after_blocking_layer",
+        "after_dialog",
+        "after_new_tab",
+        "ref_unknown",
+        "ref_stale",
+        "ref_ambiguous",
+        "covered",
+        "hidden",
+        "disabled",
+        "unstable",
+        "not_editable",
+        "not_select",
+        "option_missing",
+        "text_not_found",
+        "target_unknown",
+        "tab_missing",
+        "no_history",
+        "no_dialog",
+        "dialog_open",
+        "field_not_allowed",
+        "stage_not_allowed",
+        "capture_failed",
+        "invalid_action",
+        "not_sent",
+        "payment_stage",
+        "commit_method_selected",
+        "commit_label",
+        "cart_cta",
+        "submit_control",
+        "risky_toggle",
+        "account_stage",
+        "order_dialog",
+        "host_outside_scope",
+        "external_scheme",
+        "user_control",
+        "user_stop"
+      ]
+    },
+    "ActionResult": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "type": {
+          "$ref": "#/$defs/ActionType"
+        },
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "status": {
+          "$ref": "#/$defs/ActionStatus"
+        },
+        "reason": {
+          "$ref": "#/$defs/ActionReason"
+        },
+        "ref_hint": {
+          "$ref": "#/$defs/Ref"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "ms": {
+          "$ref": "#/$defs/DurationMs"
+        }
+      },
+      "required": [
+        "index",
+        "type",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "ActionStatus": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "no_effect",
+        "refused_user_control",
+        "not_run",
+        "commit_blocked",
+        "scope_blocked",
+        "timeout",
+        "outcome_unknown",
+        "aborted"
+      ]
+    },
+    "ActionType": {
+      "type": "string",
+      "enum": [
+        "click",
+        "input_text",
+        "select_option",
+        "scroll",
+        "scroll_to_text",
+        "navigate",
+        "go_back",
+        "switch_tab",
+        "wait_for",
+        "extract",
+        "screenshot",
+        "answer_dialog"
+      ]
+    },
+    "ActivityBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "agent_activity"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "name": {
+          "$ref": "#/$defs/ToolName"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "$ref": "#/$defs/ActivityStatus"
+        }
+      },
+      "required": [
+        "type",
+        "tool_use_id",
+        "name",
+        "label",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "ActivityFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "agent_activity"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "block": {
+          "$ref": "#/$defs/ActivityBlock"
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "block"
+      ],
+      "additionalProperties": false
+    },
+    "ActivityStatus": {
+      "type": "string",
+      "enum": [
+        "running",
+        "complete",
+        "error"
+      ]
+    },
+    "AgentActivityFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "agent_activity"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "block": {
+          "$ref": "#/$defs/ActivityBlock"
+        },
+        "replay": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "block"
+      ],
+      "additionalProperties": false
+    },
+    "AgentAdvertisement": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "type": "number",
+          "const": 1
+        },
+        "contracts": {
+          "$ref": "#/$defs/ContractId"
+        }
+      },
+      "required": [
+        "protocol",
+        "contracts"
+      ],
+      "additionalProperties": false
+    },
+    "AgentAgreement": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "ready"
+            },
+            "contracts": {
+              "$ref": "#/$defs/ContractId"
+            }
+          },
+          "required": [
+            "status",
+            "contracts"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "contract_mismatch"
+            },
+            "contracts": {
+              "$ref": "#/$defs/ContractId"
+            }
+          },
+          "required": [
+            "status",
+            "contracts"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "AgentBlockEndFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "block_end"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "block": {
+          "$ref": "#/$defs/ChatContent"
+        },
+        "replay": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "block"
+      ],
+      "additionalProperties": false
+    },
+    "AgentClientFrame": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DirectUserMsg"
+        },
+        {
+          "$ref": "#/$defs/DirectResume"
+        },
+        {
+          "$ref": "#/$defs/AgentResume"
+        },
+        {
+          "$ref": "#/$defs/DirectToolResultFrame"
+        },
+        {
+          "$ref": "#/$defs/BuyingToolResultFrame"
+        },
+        {
+          "$ref": "#/$defs/TaskStartRequest"
+        },
+        {
+          "$ref": "#/$defs/HeartbeatFrame"
+        },
+        {
+          "$ref": "#/$defs/AbortFrame"
+        }
+      ]
+    },
+    "AgentHello": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "contracts": {
+          "$ref": "#/$defs/ContractRef"
+        },
+        "executor_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "required": [
+        "protocol",
+        "contracts",
+        "executor_id"
+      ],
+      "additionalProperties": false
+    },
+    "AgentResume": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "resume"
+        },
+        "last_seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "agent": {
+          "$ref": "#/$defs/AgentHello"
+        }
+      },
+      "required": [
+        "type",
+        "last_seq",
+        "agent"
+      ],
+      "additionalProperties": false
+    },
+    "AgentResumeComplete": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "resume_complete"
+        },
+        "replayed_through": {
+          "$ref": "#/$defs/Seq"
+        },
+        "resume_seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "turn_id": {
+                  "$ref": "#/$defs/Uuid"
+                },
+                "status": {
+                  "$ref": "#/$defs/TurnStatus"
+                }
+              },
+              "required": [
+                "turn_id",
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent": {
+          "$ref": "#/$defs/AgentAgreement"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "replayed_through",
+        "resume_seq",
+        "turn",
+        "agent",
+        "task"
+      ],
+      "additionalProperties": false
+    },
+    "AgentServerFrame": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SessionReady"
+        },
+        {
+          "$ref": "#/$defs/ResumeBegin"
+        },
+        {
+          "$ref": "#/$defs/ResumeComplete"
+        },
+        {
+          "$ref": "#/$defs/AgentResumeComplete"
+        },
+        {
+          "$ref": "#/$defs/TurnBeginFrame"
+        },
+        {
+          "$ref": "#/$defs/DeltaFrame"
+        },
+        {
+          "$ref": "#/$defs/AgentBlockEndFrame"
+        },
+        {
+          "$ref": "#/$defs/AgentToolUseFrame"
+        },
+        {
+          "$ref": "#/$defs/DeviceDelivery"
+        },
+        {
+          "$ref": "#/$defs/ToolUseStartFrame"
+        },
+        {
+          "$ref": "#/$defs/AgentActivityFrame"
+        },
+        {
+          "$ref": "#/$defs/ChatMetaFrame"
+        },
+        {
+          "$ref": "#/$defs/TurnEndFrame"
+        },
+        {
+          "$ref": "#/$defs/AgentTurnEndFrame"
+        },
+        {
+          "$ref": "#/$defs/BuyingErrorFrame"
+        },
+        {
+          "$ref": "#/$defs/PongFrame"
+        },
+        {
+          "$ref": "#/$defs/TaskStartGranted"
+        },
+        {
+          "$ref": "#/$defs/TaskStateFrame"
+        },
+        {
+          "$ref": "#/$defs/CancelStepFrame"
+        },
+        {
+          "$ref": "#/$defs/QueuedFrame"
+        },
+        {
+          "$ref": "#/$defs/ToolResultAck"
+        }
+      ]
+    },
+    "AgentToolUseFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_use"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "block": {
+          "$ref": "#/$defs/ToolUseBlock"
+        },
+        "replay": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "block"
+      ],
+      "additionalProperties": false
+    },
+    "AgentTurnEndFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "turn_end"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/RunId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "resume_seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "waiting_tool",
+            "aborted",
+            "error",
+            "limit"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "turn_id",
+        "seq",
+        "resume_seq",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "ApprovalKind": {
+      "type": "string",
+      "enum": [
+        "unit_price_over_cap",
+        "total_over_cap",
+        "unexpected_cart_line",
+        "substitute",
+        "coupon_side_effect",
+        "commit_method_selected"
+      ]
+    },
+    "BlockEndFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "block_end"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "block": {
+          "$ref": "#/$defs/ChatContent"
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "block"
+      ],
+      "additionalProperties": false
+    },
+    "BrowserStep": {
+      "type": "object",
+      "properties": {
+        "status_line": {
+          "$ref": "#/$defs/StatusLine"
+        },
+        "actions": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Action"
+          }
+        }
+      },
+      "required": [
+        "status_line",
+        "actions"
+      ],
+      "additionalProperties": false
+    },
+    "BuyTargets": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "$ref": "#/$defs/Identity"
+        },
+        "targets": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Target"
+          }
+        },
+        "maxUnitPriceInr": {
+          "$ref": "#/$defs/InrAmount"
+        }
+      },
+      "required": [
+        "identity",
+        "targets",
+        "maxUnitPriceInr"
+      ],
+      "additionalProperties": false
+    },
+    "BuyTargetsContext": {
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "chat_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/RunId"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "delivery_pin": {
+          "$ref": "#/$defs/DeliveryPin"
+        }
+      },
+      "required": [
+        "user_id",
+        "chat_id",
+        "turn_id",
+        "tool_use_id"
+      ],
+      "additionalProperties": false
+    },
+    "BuyingClientToolName": {
+      "type": "string",
+      "enum": [
+        "start_purchase_task",
+        "browser_step",
+        "confirm_listing",
+        "request_handoff",
+        "stop_at_payment"
+      ]
+    },
+    "BuyingErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_frame",
+        "invalid_cursor",
+        "turn_conflict",
+        "resume_pending",
+        "rate_limited",
+        "unknown_chat",
+        "not_owner",
+        "internal_error",
+        "tool_pending",
+        "iteration_cap_reached",
+        "llm_unavailable",
+        "llm_timeout",
+        "invalid_tool_result",
+        "result_conflict",
+        "task_busy",
+        "task_not_running",
+        "executor_mismatch",
+        "contract_mismatch",
+        "request_conflict"
+      ]
+    },
+    "BuyingErrorFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "error"
+        },
+        "code": {
+          "$ref": "#/$defs/BuyingErrorCode"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "turn_id": {
+          "$ref": "#/$defs/RunId"
+        },
+        "request_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        }
+      },
+      "required": [
+        "type",
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "BuyingPhoneResult": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StartPurchaseTaskResult"
+        },
+        {
+          "$ref": "#/$defs/StepResult"
+        },
+        {
+          "$ref": "#/$defs/ConfirmListingResult"
+        },
+        {
+          "$ref": "#/$defs/RequestHandoffResult"
+        },
+        {
+          "$ref": "#/$defs/StopAtPaymentResult"
+        }
+      ]
+    },
+    "BuyingToolResultFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_result"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "agent": {
+          "type": "object",
+          "properties": {
+            "task_id": {
+              "$ref": "#/$defs/TaskId"
+            },
+            "executor_id": {
+              "$ref": "#/$defs/Uuid"
+            }
+          },
+          "required": [
+            "task_id",
+            "executor_id"
+          ],
+          "additionalProperties": false
+        },
+        "content": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "tool_result"
+                },
+                "tool_use_id": {
+                  "$ref": "#/$defs/ToolUseId"
+                },
+                "content": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "json"
+                        },
+                        "json": {
+                          "$ref": "#/$defs/BuyingPhoneResult"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "json"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "tool_use_id",
+                "content"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "turn_id",
+        "tool_use_id",
+        "agent",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "CancelReply": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "not_running",
+            "cancelled_before_start",
+            "stopping_after_current"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "CancelRequest": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        }
+      },
+      "required": [
+        "task_id",
+        "tool_use_id"
+      ],
+      "additionalProperties": false
+    },
+    "CancelStepFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "cancel_step"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        }
+      },
+      "required": [
+        "type",
+        "task_id",
+        "tool_use_id"
+      ],
+      "additionalProperties": false
+    },
+    "ChatContent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TextBlock"
+        },
+        {
+          "$ref": "#/$defs/ThinkingBlock"
+        },
+        {
+          "$ref": "#/$defs/ToolUseBlock"
+        },
+        {
+          "$ref": "#/$defs/ActivityBlock"
+        },
+        {
+          "$ref": "#/$defs/MentionsBlock"
+        },
+        {
+          "$ref": "#/$defs/PublicToolResultBlock"
+        }
+      ]
+    },
+    "ChatErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_frame",
+        "invalid_cursor",
+        "turn_conflict",
+        "resume_pending",
+        "rate_limited",
+        "unknown_chat",
+        "not_owner",
+        "internal_error",
+        "tool_pending",
+        "iteration_cap_reached",
+        "llm_unavailable",
+        "llm_timeout"
+      ]
+    },
+    "ChatErrorFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "error"
+        },
+        "code": {
+          "$ref": "#/$defs/ChatErrorCode"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "turn_id": {
+          "$ref": "#/$defs/RunId"
+        }
+      },
+      "required": [
+        "type",
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "ChatMetaFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "chat_meta"
+        },
+        "chat_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Seq"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "chat_id"
+      ],
+      "additionalProperties": false
+    },
+    "ChatServerFrame": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TurnBeginFrame"
+        },
+        {
+          "$ref": "#/$defs/DeltaFrame"
+        },
+        {
+          "$ref": "#/$defs/BlockEndFrame"
+        },
+        {
+          "$ref": "#/$defs/ToolUseFrame"
+        },
+        {
+          "$ref": "#/$defs/ToolUseStartFrame"
+        },
+        {
+          "$ref": "#/$defs/ActivityFrame"
+        },
+        {
+          "$ref": "#/$defs/ChatMetaFrame"
+        },
+        {
+          "$ref": "#/$defs/TurnEndFrame"
+        },
+        {
+          "$ref": "#/$defs/ChatErrorFrame"
+        },
+        {
+          "$ref": "#/$defs/PongFrame"
+        }
+      ]
+    },
+    "ClearTaskReply": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    },
+    "ClearTaskRequest": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    "CommitMethod": {
+      "type": "string",
+      "enum": [
+        "none",
+        "cod",
+        "wallet",
+        "saved_card",
+        "upi_reserve",
+        "unknown"
+      ]
+    },
+    "ConfigureTaskReply": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "ok"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/$defs/NativeFailure"
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ConfirmListingInput": {
+      "type": "object",
+      "properties": {
+        "status_line": {
+          "$ref": "#/$defs/StatusLine"
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "exact",
+            "different_pack",
+            "different_product",
+            "unsure"
+          ]
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "observed": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "pack": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "strength": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "seller": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "status_line",
+        "verdict",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "ConfirmListingResult": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "const": "phone"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "auto_accepted",
+            "user_accepted",
+            "user_rejected",
+            "cancelled"
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "tool_use_id",
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "ContractFixture": {
+      "type": "object",
+      "properties": {
+        "fixture_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{3,64}$"
+        },
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,63}$"
+        },
+        "valid": {
+          "type": "boolean"
+        },
+        "input": {
+          "$ref": "#/$defs/FixtureJsonValue"
+        },
+        "context": {
+          "type": "object",
+          "properties": {
+            "tool_name": {
+              "$ref": "#/$defs/ToolName"
+            },
+            "call_input": {
+              "$ref": "#/$defs/JsonObject"
+            },
+            "task": {
+              "$ref": "#/$defs/TaskSpec"
+            },
+            "executor_id": {
+              "$ref": "#/$defs/Uuid"
+            }
+          },
+          "additionalProperties": false
+        },
+        "expected": {
+          "$ref": "#/$defs/FixtureJsonValue"
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "rule": {
+              "type": "string",
+              "pattern": "^(?:I(?:0[1-9]|1[0-6])|shape\\.[A-Za-z][A-Za-z0-9]*\\.(?:\\$|[A-Za-z0-9_.-]+))$"
+            }
+          },
+          "required": [
+            "path",
+            "rule"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "fixture_id",
+        "schema",
+        "valid",
+        "input"
+      ],
+      "additionalProperties": false
+    },
+    "ContractId": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "const": "agent-contracts"
+        },
+        "major": {
+          "type": "number",
+          "const": 1
+        },
+        "hash": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "name",
+        "major",
+        "hash"
+      ],
+      "additionalProperties": false
+    },
+    "ContractRef": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$"
+        },
+        "major": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "hash": {
+          "$ref": "#/$defs/Sha256"
+        }
+      },
+      "required": [
+        "name",
+        "major",
+        "hash"
+      ],
+      "additionalProperties": false
+    },
+    "DeliveryCase": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "history",
+            "live"
+          ]
+        },
+        "pending": {
+          "type": "boolean"
+        },
+        "ledger": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "receipt": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "boolean"
+                },
+                "same_process": {
+                  "type": "boolean"
+                },
+                "input_matches": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "receipt",
+                "result",
+                "same_process",
+                "input_matches"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decision": {
+          "$ref": "#/$defs/DeliveryDecision"
+        }
+      },
+      "required": [
+        "source",
+        "pending",
+        "ledger",
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "DeliveryDecision": {
+      "type": "object",
+      "properties": {
+        "handling": {
+          "type": "string",
+          "enum": [
+            "display_only",
+            "execute",
+            "attach",
+            "resend_cached",
+            "observe_unknown",
+            "conflict"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "recovery_without_receipt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "handling",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "DeliveryPin": {
+      "type": "object",
+      "properties": {
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      },
+      "required": [
+        "lat",
+        "lon"
+      ],
+      "additionalProperties": false
+    },
+    "DeltaFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "delta"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "block": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextBlock"
+            },
+            {
+              "$ref": "#/$defs/ThinkingBlock"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "block"
+      ],
+      "additionalProperties": false
+    },
+    "DeviceDelivery": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_use"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "block": {
+          "$ref": "#/$defs/ToolUseBlock"
+        },
+        "agent": {
+          "type": "object",
+          "properties": {
+            "task_id": {
+              "$ref": "#/$defs/TaskId"
+            },
+            "executor_id": {
+              "$ref": "#/$defs/Uuid"
+            },
+            "connection_id": {
+              "$ref": "#/$defs/Uuid"
+            },
+            "contracts": {
+              "$ref": "#/$defs/ContractId"
+            }
+          },
+          "required": [
+            "task_id",
+            "executor_id",
+            "connection_id",
+            "contracts"
+          ],
+          "additionalProperties": false
+        },
+        "pending": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "block",
+        "agent"
+      ],
+      "additionalProperties": false
+    },
+    "DirectChatClientFrame": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DirectUserMsg"
+        },
+        {
+          "$ref": "#/$defs/DirectResume"
+        },
+        {
+          "$ref": "#/$defs/DirectToolResultFrame"
+        }
+      ]
+    },
+    "DirectControl": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SessionReady"
+        },
+        {
+          "$ref": "#/$defs/ResumeBegin"
+        },
+        {
+          "$ref": "#/$defs/ResumeComplete"
+        }
+      ]
+    },
+    "DirectResume": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "resume"
+        },
+        "last_seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/Uuid"
+        }
+      },
+      "required": [
+        "type",
+        "last_seq"
+      ],
+      "additionalProperties": false
+    },
+    "DirectToolResultFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_result"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "content": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "tool_result"
+                },
+                "tool_use_id": {
+                  "$ref": "#/$defs/ToolUseId"
+                },
+                "content": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "json"
+                        },
+                        "json": {
+                          "$ref": "#/$defs/HumanAnswer"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "json"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "tool_use_id",
+                "content"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "turn_id",
+        "tool_use_id",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "DirectUserMsg": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "user_msg"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "content": {
+          "minItems": 1,
+          "maxItems": 17,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UserBlock"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "turn_id",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "DurationMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400000
+    },
+    "EpochMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "ExecutorAuthorizationCase": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "submit_result",
+            "cancel_start"
+          ]
+        },
+        "submitter": {
+          "type": "object",
+          "properties": {
+            "owner": {
+              "type": "boolean"
+            },
+            "buying_ready": {
+              "type": "boolean"
+            },
+            "executor_id": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "connection_id": {
+              "$ref": "#/$defs/Uuid"
+            }
+          },
+          "required": [
+            "owner",
+            "buying_ready",
+            "executor_id",
+            "connection_id"
+          ],
+          "additionalProperties": false
+        },
+        "call": {
+          "type": "object",
+          "properties": {
+            "phase": {
+              "type": "string",
+              "enum": [
+                "start",
+                "device"
+              ]
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "closed"
+              ]
+            },
+            "granted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "phase",
+            "state",
+            "granted"
+          ],
+          "additionalProperties": false
+        },
+        "binding": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "executor_id": {
+                  "$ref": "#/$defs/Uuid"
+                },
+                "connection_id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "executor_id",
+                "connection_id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "original_executor_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        }
+      },
+      "required": [
+        "action",
+        "submitter",
+        "call",
+        "binding",
+        "original_executor_id",
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "Expect": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "url_changes"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "url_contains"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "value_equals"
+            },
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "kind",
+            "ref",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gone"
+            },
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            }
+          },
+          "required": [
+            "kind",
+            "ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "appears"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "cart_count_delta"
+            },
+            "delta": {
+              "type": "integer",
+              "minimum": -5,
+              "maximum": 5
+            }
+          },
+          "required": [
+            "kind",
+            "delta"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "FieldClass": {
+      "type": "string",
+      "enum": [
+        "quantity",
+        "pincode",
+        "coupon",
+        "name",
+        "phone",
+        "email",
+        "address_line1",
+        "address_line2",
+        "city",
+        "state",
+        "search",
+        "password",
+        "otp",
+        "card",
+        "cvv",
+        "upi_pin",
+        "pan",
+        "aadhaar",
+        "other"
+      ]
+    },
+    "FixtureJsonValue": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FixtureJsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "$ref": "#/$defs/FixtureJsonValue"
+          }
+        }
+      ]
+    },
+    "GetBuyTargetsInput": {
+      "type": "object",
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "pack_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "qty": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      },
+      "required": [
+        "product_id",
+        "qty"
+      ],
+      "additionalProperties": false
+    },
+    "GoldenFixture": {
+      "type": "object",
+      "properties": {
+        "fixture_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{3,64}$"
+        },
+        "contract": {
+          "type": "string",
+          "const": "agent-contracts@1"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "observe",
+            "step"
+          ]
+        },
+        "page": {
+          "type": "object",
+          "properties": {
+            "html_path": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._/-]*\\.html$"
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "authored",
+                "captured"
+              ]
+            },
+            "url": {
+              "$ref": "#/$defs/HttpsUrl"
+            },
+            "viewport": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                }
+              },
+              "required": [
+                "width",
+                "height"
+              ],
+              "additionalProperties": false
+            },
+            "ref_seed": {
+              "$ref": "#/$defs/Ref"
+            }
+          },
+          "required": [
+            "html_path",
+            "source",
+            "url",
+            "viewport",
+            "ref_seed"
+          ],
+          "additionalProperties": false
+        },
+        "setup": {
+          "type": "object",
+          "properties": {
+            "scroll_y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "user_mode": {
+              "type": "boolean"
+            },
+            "open_dialog": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "alert",
+                    "confirm",
+                    "prompt"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "observation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16000
+        },
+        "expected_actions": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "click"
+                  },
+                  "ref": {
+                    "$ref": "#/$defs/Ref"
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/Expect"
+                  }
+                },
+                "required": [
+                  "type",
+                  "ref"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "input_text"
+                  },
+                  "ref": {
+                    "$ref": "#/$defs/Ref"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/Expect"
+                  }
+                },
+                "required": [
+                  "type",
+                  "ref",
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "select_option"
+                  },
+                  "ref": {
+                    "$ref": "#/$defs/Ref"
+                  },
+                  "option_text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "expect": {
+                    "$ref": "#/$defs/Expect"
+                  }
+                },
+                "required": [
+                  "type",
+                  "ref",
+                  "option_text"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "scroll"
+                  },
+                  "direction": {
+                    "type": "string",
+                    "enum": [
+                      "up",
+                      "down"
+                    ]
+                  },
+                  "screens": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 5
+                  }
+                },
+                "required": [
+                  "type",
+                  "direction"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "scroll"
+                  },
+                  "ref": {
+                    "$ref": "#/$defs/Ref"
+                  }
+                },
+                "required": [
+                  "type",
+                  "ref"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "scroll_to_text"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "type",
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "go_back"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "switch_tab"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  }
+                },
+                "required": [
+                  "type",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "wait_for"
+                  },
+                  "text_visible": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "timeout_ms": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 5000
+                  }
+                },
+                "required": [
+                  "type",
+                  "text_visible",
+                  "timeout_ms"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "wait_for"
+                  },
+                  "url_contains": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "timeout_ms": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 5000
+                  }
+                },
+                "required": [
+                  "type",
+                  "url_contains",
+                  "timeout_ms"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "wait_for"
+                  },
+                  "ref_gone": {
+                    "$ref": "#/$defs/Ref"
+                  },
+                  "timeout_ms": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 5000
+                  }
+                },
+                "required": [
+                  "type",
+                  "ref_gone",
+                  "timeout_ms"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "extract"
+                  },
+                  "query": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "type",
+                  "query"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "screenshot"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "answer_dialog"
+                  },
+                  "accept": {
+                    "type": "boolean",
+                    "const": false
+                  }
+                },
+                "required": [
+                  "type",
+                  "accept"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "answer_dialog"
+                  },
+                  "accept": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "type",
+                  "accept"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "expected_results": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActionResult"
+          }
+        },
+        "expected_observation_after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16000
+        }
+      },
+      "required": [
+        "fixture_id",
+        "contract",
+        "kind",
+        "page",
+        "observation"
+      ],
+      "additionalProperties": false
+    },
+    "HandoffKind": {
+      "type": "string",
+      "enum": [
+        "login",
+        "otp",
+        "captcha",
+        "location",
+        "address",
+        "approval",
+        "identity_check",
+        "outside_host",
+        "cart_cta",
+        "stuck"
+      ]
+    },
+    "HeartbeatFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "heartbeat"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "required": [
+        "type",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    "Highlight": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "score": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "label",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    "HistoricalToolUse": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_use"
+        },
+        "id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "name": {
+          "$ref": "#/$defs/ToolName"
+        },
+        "input": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "name",
+        "input"
+      ],
+      "additionalProperties": false
+    },
+    "Hostname": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+    },
+    "HttpsUrl": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "HumanAnswer": {
+      "type": "object",
+      "properties": {
+        "answers": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "question_text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "selected": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            },
+            "required": [
+              "question_text",
+              "selected"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "answers"
+      ],
+      "additionalProperties": false
+    },
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "Identity": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "form": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "strengthPerServing": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "strengthUnit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "packQuantity": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "packUnit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "gtin": {
+          "type": "string",
+          "pattern": "^(\\d{8}|\\d{12}|\\d{13}|\\d{14})$"
+        },
+        "asin": {
+          "type": "string",
+          "pattern": "^[A-Z0-9]{10}$"
+        }
+      },
+      "required": [
+        "brand",
+        "name",
+        "form",
+        "strengthPerServing",
+        "strengthUnit"
+      ],
+      "additionalProperties": false
+    },
+    "InrAmount": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+    },
+    "IsoTime": {
+      "type": "string",
+      "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(\\.\\d{1,3})?Z$"
+    },
+    "JsonBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "json"
+        },
+        "json": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": [
+        "type",
+        "json"
+      ],
+      "additionalProperties": false
+    },
+    "JsonObject": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      }
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    },
+    "LegacyActivityEvent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "agent_activity"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "name": {
+          "$ref": "#/$defs/ToolName"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "$ref": "#/$defs/ActivityStatus"
+        }
+      },
+      "required": [
+        "type",
+        "tool_use_id",
+        "name",
+        "label",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "LegacyClientFrame": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "user_msg"
+            },
+            "turn_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "content": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/JsonObject"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "turn_id",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "tool_result"
+            },
+            "turn_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "tool_use_id": {
+              "$ref": "#/$defs/ToolUseId"
+            },
+            "content": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/JsonObject"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "turn_id",
+            "tool_use_id",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "render_ack"
+            },
+            "tool_use_id": {
+              "$ref": "#/$defs/ToolUseId"
+            }
+          },
+          "required": [
+            "type",
+            "tool_use_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "resume"
+            },
+            "last_seq": {
+              "$ref": "#/$defs/Seq"
+            }
+          },
+          "required": [
+            "type",
+            "last_seq"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "LegacyToolProgressEvent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_progress"
+        },
+        "lane": {
+          "type": "string",
+          "const": "tool_rpc"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "name": {
+          "$ref": "#/$defs/ToolName"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "running",
+            "executing",
+            "complete",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "result_summary": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "top_ids": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "error_message": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "type",
+        "tool_use_id",
+        "name",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "LegacyTurnEndSentinel": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "turn_end"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        }
+      },
+      "required": [
+        "type",
+        "seq"
+      ],
+      "additionalProperties": false
+    },
+    "LoadUrlReply": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "page": {
+              "$ref": "#/$defs/PageSnapshot"
+            }
+          },
+          "required": [
+            "ok",
+            "page"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/$defs/NativeFailure"
+            },
+            "page": {
+              "$ref": "#/$defs/PageSnapshot"
+            }
+          },
+          "required": [
+            "ok",
+            "error",
+            "page"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "LoadUrlRequest": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "request_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "deadline_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 30000
+        }
+      },
+      "required": [
+        "task_id",
+        "request_id",
+        "url",
+        "deadline_ms"
+      ],
+      "additionalProperties": false
+    },
+    "McqQuestion": {
+      "type": "object",
+      "properties": {
+        "question_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "options": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "multi_select": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "question_text",
+        "options"
+      ],
+      "additionalProperties": false
+    },
+    "MentionItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "product",
+            "category"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "MentionsBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "mentions"
+        },
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "items": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MentionItem"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "MultipleChoiceQuestionsInput": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "questions": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/McqQuestion"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "questions"
+      ],
+      "additionalProperties": false
+    },
+    "NativeAction": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "click"
+            },
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            },
+            "expect": {
+              "$ref": "#/$defs/Expect"
+            }
+          },
+          "required": [
+            "type",
+            "ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "input_text"
+            },
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "expect": {
+              "$ref": "#/$defs/Expect"
+            }
+          },
+          "required": [
+            "type",
+            "ref",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "select_option"
+            },
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            },
+            "option_text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "expect": {
+              "$ref": "#/$defs/Expect"
+            }
+          },
+          "required": [
+            "type",
+            "ref",
+            "option_text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "scroll"
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "up",
+                "down"
+              ]
+            },
+            "screens": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 5
+            }
+          },
+          "required": [
+            "type",
+            "direction"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "scroll"
+            },
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            }
+          },
+          "required": [
+            "type",
+            "ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "scroll_to_text"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "go_back"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "switch_tab"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            }
+          },
+          "required": [
+            "type",
+            "index"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "wait_for"
+            },
+            "text_visible": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 5000
+            }
+          },
+          "required": [
+            "type",
+            "text_visible",
+            "timeout_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "wait_for"
+            },
+            "url_contains": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 5000
+            }
+          },
+          "required": [
+            "type",
+            "url_contains",
+            "timeout_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "wait_for"
+            },
+            "ref_gone": {
+              "$ref": "#/$defs/Ref"
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 5000
+            }
+          },
+          "required": [
+            "type",
+            "ref_gone",
+            "timeout_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "extract"
+            },
+            "query": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "type",
+            "query"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "screenshot"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "answer_dialog"
+            },
+            "accept": {
+              "type": "boolean",
+              "const": false
+            }
+          },
+          "required": [
+            "type",
+            "accept"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "answer_dialog"
+            },
+            "accept": {
+              "type": "boolean",
+              "const": true
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "type",
+            "accept"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "navigate"
+            },
+            "target_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "url": {
+              "$ref": "#/$defs/HttpsUrl"
+            }
+          },
+          "required": [
+            "type",
+            "target_id",
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NativeFailure": {
+      "type": "string",
+      "enum": [
+        "scope_blocked",
+        "load_failed",
+        "timeout",
+        "user_control",
+        "contract_mismatch",
+        "no_running_task",
+        "process_terminated"
+      ]
+    },
+    "NativeMode": {
+      "type": "string",
+      "enum": [
+        "agent",
+        "user"
+      ]
+    },
+    "NativeRequest": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "load_url"
+            },
+            "task_id": {
+              "$ref": "#/$defs/TaskId"
+            },
+            "request_id": {
+              "$ref": "#/$defs/Uuid"
+            },
+            "url": {
+              "$ref": "#/$defs/HttpsUrl"
+            },
+            "deadline_ms": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 30000
+            }
+          },
+          "required": [
+            "op",
+            "task_id",
+            "request_id",
+            "url",
+            "deadline_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "observe"
+            },
+            "task_id": {
+              "$ref": "#/$defs/TaskId"
+            },
+            "max_chars": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 16000
+            },
+            "deadline_ms": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 10000
+            }
+          },
+          "required": [
+            "op",
+            "task_id",
+            "max_chars",
+            "deadline_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "step"
+            },
+            "task_id": {
+              "$ref": "#/$defs/TaskId"
+            },
+            "tool_use_id": {
+              "$ref": "#/$defs/ToolUseId"
+            },
+            "actions": {
+              "minItems": 1,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NativeAction"
+              }
+            },
+            "deadline_ms": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 30000
+            }
+          },
+          "required": [
+            "op",
+            "task_id",
+            "tool_use_id",
+            "actions",
+            "deadline_ms"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "snapshot"
+            },
+            "task_id": {
+              "$ref": "#/$defs/TaskId"
+            },
+            "tool_use_id": {
+              "$ref": "#/$defs/ToolUseId"
+            },
+            "width_px": {
+              "type": "integer",
+              "minimum": 320,
+              "maximum": 430
+            },
+            "purpose": {
+              "$ref": "#/$defs/ScreenshotPurpose"
+            }
+          },
+          "required": [
+            "op",
+            "task_id",
+            "tool_use_id",
+            "width_px",
+            "purpose"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NativeRequestCase": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NativeTaskContext"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mode": {
+          "$ref": "#/$defs/NativeMode"
+        },
+        "page_stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "request": {
+          "$ref": "#/$defs/NativeRequest"
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "refuse"
+          ]
+        }
+      },
+      "required": [
+        "context",
+        "mode",
+        "page_stage",
+        "request",
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "NativeTaskContext": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "contracts": {
+          "$ref": "#/$defs/ContractId"
+        },
+        "executor_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "spec": {
+          "$ref": "#/$defs/TaskSpec"
+        },
+        "settings": {
+          "$ref": "#/$defs/TaskSettings"
+        }
+      },
+      "required": [
+        "task_id",
+        "contracts",
+        "executor_id",
+        "spec",
+        "settings"
+      ],
+      "additionalProperties": false
+    },
+    "NegotiationCase": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "object",
+          "properties": {
+            "buying_enabled": {
+              "type": "boolean"
+            },
+            "contracts": {
+              "$ref": "#/$defs/ContractId"
+            }
+          },
+          "required": [
+            "buying_enabled",
+            "contracts"
+          ],
+          "additionalProperties": false
+        },
+        "hello": {
+          "$ref": "#/$defs/AgentHello"
+        },
+        "pinned": {
+          "$ref": "#/$defs/ContractRef"
+        },
+        "native": {
+          "$ref": "#/$defs/ContractRef"
+        },
+        "decision": {
+          "$ref": "#/$defs/NegotiationDecision"
+        }
+      },
+      "required": [
+        "server",
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "NegotiationDecision": {
+      "type": "object",
+      "properties": {
+        "advertised": {
+          "type": "boolean"
+        },
+        "agreement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentAgreement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "device_calls": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "advertised",
+        "agreement",
+        "device_calls"
+      ],
+      "additionalProperties": false
+    },
+    "ObservationMeta": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "number",
+          "const": 1
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "omitted_items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "fallback": {
+          "type": "string",
+          "enum": [
+            "budget",
+            "loading",
+            "process_terminated"
+          ]
+        }
+      },
+      "required": [
+        "format",
+        "truncated",
+        "omitted_items"
+      ],
+      "additionalProperties": false
+    },
+    "ObserveRequest": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "max_chars": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 16000
+        },
+        "deadline_ms": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "task_id",
+        "max_chars",
+        "deadline_ms"
+      ],
+      "additionalProperties": false
+    },
+    "PageSnapshot": {
+      "type": "object",
+      "properties": {
+        "observation": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16000
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "url": {
+          "$ref": "#/$defs/SnapshotUrl"
+        },
+        "tab": {
+          "type": "object",
+          "properties": {
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            }
+          },
+          "required": [
+            "index",
+            "count"
+          ],
+          "additionalProperties": false
+        },
+        "signals": {
+          "$ref": "#/$defs/Signals"
+        },
+        "observation_meta": {
+          "$ref": "#/$defs/ObservationMeta"
+        },
+        "withheld": {
+          "type": "string",
+          "const": "user_control"
+        }
+      },
+      "required": [
+        "observation",
+        "stage",
+        "url",
+        "tab",
+        "signals",
+        "observation_meta"
+      ],
+      "additionalProperties": false
+    },
+    "PaymentLine": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "pack": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "seller": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "unit_price_inr": {
+          "$ref": "#/$defs/InrAmount"
+        },
+        "line_total_inr": {
+          "$ref": "#/$defs/InrAmount"
+        }
+      },
+      "required": [
+        "title",
+        "quantity",
+        "unit_price_inr",
+        "line_total_inr"
+      ],
+      "additionalProperties": false
+    },
+    "PongFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "pong"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "PublicToolResultBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_result"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TextBlock"
+              },
+              {
+                "$ref": "#/$defs/JsonBlock"
+              }
+            ]
+          }
+        },
+        "is_error": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "tool_use_id",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "QueuedFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "queued"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "turn_id",
+        "position"
+      ],
+      "additionalProperties": false
+    },
+    "Ref": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "RenderProductsInput": {
+      "type": "object",
+      "properties": {
+        "heading": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "products": {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "verdict": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 2000
+              },
+              "highlights": {
+                "minItems": 1,
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Highlight"
+                }
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "layout": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "stack",
+            "detail",
+            "compare"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "products"
+      ],
+      "additionalProperties": false
+    },
+    "RequestHandoffInput": {
+      "type": "object",
+      "properties": {
+        "status_line": {
+          "$ref": "#/$defs/StatusLine"
+        },
+        "kind": {
+          "$ref": "#/$defs/HandoffKind"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "approval": {
+          "$ref": "#/$defs/ApprovalKind"
+        },
+        "target_ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "host": {
+          "$ref": "#/$defs/Hostname"
+        }
+      },
+      "required": [
+        "status_line",
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "RequestHandoffResult": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "const": "phone"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "resolved",
+            "approved",
+            "declined",
+            "cancelled"
+          ]
+        },
+        "user_ms": {
+          "$ref": "#/$defs/DurationMs"
+        },
+        "host_approved": {
+          "$ref": "#/$defs/Hostname"
+        },
+        "page": {
+          "$ref": "#/$defs/PageSnapshot"
+        }
+      },
+      "required": [
+        "source",
+        "tool_use_id",
+        "outcome",
+        "user_ms"
+      ],
+      "additionalProperties": false
+    },
+    "ResumeBegin": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "resume_begin"
+        },
+        "after_seq": {
+          "$ref": "#/$defs/Seq"
+        }
+      },
+      "required": [
+        "type",
+        "after_seq"
+      ],
+      "additionalProperties": false
+    },
+    "ResumeComplete": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "resume_complete"
+        },
+        "replayed_through": {
+          "$ref": "#/$defs/Seq"
+        },
+        "resume_seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "turn_id": {
+                  "$ref": "#/$defs/Uuid"
+                },
+                "status": {
+                  "$ref": "#/$defs/TurnStatus"
+                }
+              },
+              "required": [
+                "turn_id",
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "replayed_through",
+        "resume_seq",
+        "turn"
+      ],
+      "additionalProperties": false
+    },
+    "Role": {
+      "type": "string",
+      "enum": [
+        "button",
+        "link",
+        "textbox",
+        "checkbox",
+        "radio",
+        "combobox",
+        "switch",
+        "tab",
+        "menuitem",
+        "spinbutton",
+        "slider",
+        "img",
+        "generic",
+        "option"
+      ]
+    },
+    "RunId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "ScreenshotErrorBody": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ScreenshotErrorCode"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "error",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "ScreenshotErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "unauthorized",
+        "not_found",
+        "screenshot_conflict",
+        "too_large",
+        "rate_limited",
+        "unavailable"
+      ]
+    },
+    "ScreenshotId": {
+      "type": "string",
+      "pattern": "^scr_[A-Za-z0-9_-]{8,64}$"
+    },
+    "ScreenshotPurpose": {
+      "type": "string",
+      "enum": [
+        "step",
+        "order_confirmation"
+      ]
+    },
+    "ScreenshotReferenceCase": {
+      "type": "object",
+      "properties": {
+        "screenshot_id": {
+          "$ref": "#/$defs/ScreenshotId"
+        },
+        "chat_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "owned": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "screenshot_id": {
+                "$ref": "#/$defs/ScreenshotId"
+              },
+              "chat_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "tool_use_id": {
+                "$ref": "#/$defs/ToolUseId"
+              }
+            },
+            "required": [
+              "screenshot_id",
+              "chat_id",
+              "tool_use_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "accept",
+            "reject"
+          ]
+        }
+      },
+      "required": [
+        "screenshot_id",
+        "chat_id",
+        "tool_use_id",
+        "owned",
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "ScreenshotUploadCase": {
+      "type": "object",
+      "properties": {
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 512
+          }
+        },
+        "body_base64": {
+          "type": "string",
+          "maxLength": 409600
+        },
+        "body_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "body_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "authenticated": {
+          "type": "boolean"
+        },
+        "owner": {
+          "type": "boolean"
+        },
+        "rate_limited": {
+          "type": "boolean"
+        },
+        "storage_available": {
+          "type": "boolean"
+        },
+        "pending_call": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "chat_id": {
+                  "$ref": "#/$defs/Id"
+                },
+                "task_id": {
+                  "$ref": "#/$defs/TaskId"
+                },
+                "tool_use_id": {
+                  "$ref": "#/$defs/ToolUseId"
+                },
+                "name": {
+                  "$ref": "#/$defs/ToolName"
+                },
+                "input": {
+                  "$ref": "#/$defs/JsonObject"
+                },
+                "executor_id": {
+                  "$ref": "#/$defs/Uuid"
+                },
+                "contracts_hash": {
+                  "$ref": "#/$defs/Sha256"
+                }
+              },
+              "required": [
+                "chat_id",
+                "task_id",
+                "tool_use_id",
+                "name",
+                "input",
+                "executor_id",
+                "contracts_hash"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "order_capture_authorized": {
+          "type": "boolean"
+        },
+        "existing": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "body_sha256": {
+                  "$ref": "#/$defs/Sha256"
+                },
+                "screenshot_id": {
+                  "$ref": "#/$defs/ScreenshotId"
+                },
+                "expires_at": {
+                  "$ref": "#/$defs/IsoTime"
+                }
+              },
+              "required": [
+                "body_sha256",
+                "screenshot_id",
+                "expires_at"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decision": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 200
+            },
+            {
+              "type": "number",
+              "const": 201
+            },
+            {
+              "type": "number",
+              "const": 400
+            },
+            {
+              "type": "number",
+              "const": 401
+            },
+            {
+              "type": "number",
+              "const": 404
+            },
+            {
+              "type": "number",
+              "const": 409
+            },
+            {
+              "type": "number",
+              "const": 413
+            },
+            {
+              "type": "number",
+              "const": 429
+            },
+            {
+              "type": "number",
+              "const": 503
+            }
+          ]
+        }
+      },
+      "required": [
+        "headers",
+        "body_base64",
+        "body_bytes",
+        "body_sha256",
+        "authenticated",
+        "owner",
+        "rate_limited",
+        "storage_available",
+        "pending_call",
+        "order_capture_authorized",
+        "existing",
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "ScreenshotUploadHeaders": {
+      "type": "object",
+      "properties": {
+        "content-type": {
+          "type": "string",
+          "const": "image/jpeg"
+        },
+        "x-chat-id": {
+          "$ref": "#/$defs/Id"
+        },
+        "x-task-id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "x-tool-use-id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "x-executor-id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "x-agent-contracts": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "x-capture-purpose": {
+          "$ref": "#/$defs/ScreenshotPurpose"
+        }
+      },
+      "required": [
+        "content-type",
+        "x-chat-id",
+        "x-task-id",
+        "x-tool-use-id",
+        "x-executor-id",
+        "x-agent-contracts",
+        "x-capture-purpose"
+      ],
+      "additionalProperties": false
+    },
+    "ScreenshotUploadResponse": {
+      "type": "object",
+      "properties": {
+        "screenshot_id": {
+          "$ref": "#/$defs/ScreenshotId"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/IsoTime"
+        }
+      },
+      "required": [
+        "screenshot_id",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "Seq": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "ServerCause": {
+      "type": "string",
+      "enum": [
+        "no_response",
+        "cancel_timeout",
+        "orphan_recovered",
+        "invalid_result",
+        "invalid_input",
+        "dropped_parallel",
+        "no_running_task",
+        "no_targets",
+        "executor_unavailable"
+      ]
+    },
+    "ServerToolInput": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      }
+    },
+    "ServerToolResult": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "const": "server"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "cause": {
+          "$ref": "#/$defs/ServerCause"
+        },
+        "results": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActionResult"
+          }
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "created_at": {
+          "$ref": "#/$defs/IsoTime"
+        }
+      },
+      "required": [
+        "source",
+        "tool_use_id",
+        "cause",
+        "note",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "SessionReady": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "session_ready"
+        },
+        "protocol": {
+          "type": "number",
+          "const": 1
+        },
+        "connection_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "agent": {
+          "$ref": "#/$defs/AgentAdvertisement"
+        }
+      },
+      "required": [
+        "type",
+        "protocol",
+        "connection_id",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "ShowProductComparisonInput": {
+      "type": "object",
+      "properties": {
+        "products": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            }
+          }
+        },
+        "verdict": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "products",
+        "verdict"
+      ],
+      "additionalProperties": false
+    },
+    "ShowProductDetailInput": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "highlights": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Highlight"
+          }
+        },
+        "answer_context": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "id",
+        "highlights"
+      ],
+      "additionalProperties": false
+    },
+    "ShowProductRecommendationsInput": {
+      "type": "object",
+      "properties": {
+        "heading": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "reasoning": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "products": {
+          "minItems": 1,
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "verdict": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "id",
+              "verdict"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "heading",
+        "reasoning",
+        "products"
+      ],
+      "additionalProperties": false
+    },
+    "ShowSupplementSuggestionsInput": {
+      "type": "object",
+      "properties": {
+        "supplements": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 2000
+          }
+        }
+      },
+      "required": [
+        "supplements"
+      ],
+      "additionalProperties": false
+    },
+    "Signals": {
+      "type": "object",
+      "properties": {
+        "cart_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "price_inr": {
+          "$ref": "#/$defs/InrAmount"
+        },
+        "cart_total_inr": {
+          "$ref": "#/$defs/InrAmount"
+        },
+        "commit_method_selected": {
+          "$ref": "#/$defs/CommitMethod"
+        },
+        "out_of_stock": {
+          "type": "boolean"
+        },
+        "challenge": {
+          "type": "boolean"
+        },
+        "agent_block": {
+          "type": "boolean"
+        },
+        "identity_check": {
+          "type": "boolean"
+        },
+        "login_wall": {
+          "type": "boolean"
+        },
+        "otp_prompt": {
+          "type": "boolean"
+        },
+        "location_prompt": {
+          "type": "boolean"
+        },
+        "app_wall": {
+          "type": "boolean"
+        },
+        "dialog_open": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SnapshotReply": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "screenshot_id": {
+              "$ref": "#/$defs/ScreenshotId"
+            }
+          },
+          "required": [
+            "ok",
+            "screenshot_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "type": "string",
+              "enum": [
+                "stage_not_allowed",
+                "user_control",
+                "failed"
+              ]
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "SnapshotRequest": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "width_px": {
+          "type": "integer",
+          "minimum": 320,
+          "maximum": 430
+        },
+        "purpose": {
+          "$ref": "#/$defs/ScreenshotPurpose"
+        }
+      },
+      "required": [
+        "task_id",
+        "tool_use_id",
+        "width_px",
+        "purpose"
+      ],
+      "additionalProperties": false
+    },
+    "SnapshotUrl": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "Stage": {
+      "type": "string",
+      "enum": [
+        "search",
+        "listing",
+        "product",
+        "cart",
+        "login",
+        "address",
+        "slot",
+        "payment",
+        "confirmation",
+        "challenge",
+        "account",
+        "unknown"
+      ]
+    },
+    "StartGrantSnapshot": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "expires_at": {
+          "$ref": "#/$defs/EpochMs"
+        }
+      },
+      "required": [
+        "request_id",
+        "target_id",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "StartPurchaseTaskInput": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "StartPurchaseTaskResult": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "phone"
+            },
+            "tool_use_id": {
+              "$ref": "#/$defs/ToolUseId"
+            },
+            "status": {
+              "type": "string",
+              "const": "started"
+            },
+            "contracts": {
+              "$ref": "#/$defs/ContractId"
+            },
+            "settings": {
+              "$ref": "#/$defs/TaskSettings"
+            },
+            "target_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "page": {
+              "$ref": "#/$defs/PageSnapshot"
+            }
+          },
+          "required": [
+            "source",
+            "tool_use_id",
+            "status",
+            "contracts",
+            "settings",
+            "target_id",
+            "page"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "phone"
+            },
+            "tool_use_id": {
+              "$ref": "#/$defs/ToolUseId"
+            },
+            "status": {
+              "type": "string",
+              "const": "cancelled"
+            },
+            "contracts": {
+              "$ref": "#/$defs/ContractId"
+            }
+          },
+          "required": [
+            "source",
+            "tool_use_id",
+            "status",
+            "contracts"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "const": "phone"
+            },
+            "tool_use_id": {
+              "$ref": "#/$defs/ToolUseId"
+            },
+            "status": {
+              "type": "string",
+              "const": "contract_mismatch"
+            },
+            "contracts": {
+              "$ref": "#/$defs/ContractRef"
+            }
+          },
+          "required": [
+            "source",
+            "tool_use_id",
+            "status",
+            "contracts"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "StatusLine": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "StepRejectReason": {
+      "type": "string",
+      "enum": [
+        "invalid_call",
+        "contract_mismatch",
+        "no_running_task"
+      ]
+    },
+    "StepReply": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActionResult"
+          }
+        },
+        "page": {
+          "$ref": "#/$defs/PageSnapshot"
+        },
+        "timings": {
+          "$ref": "#/$defs/StepTimings"
+        },
+        "takeover_ms": {
+          "$ref": "#/$defs/DurationMs"
+        },
+        "screenshot_id": {
+          "$ref": "#/$defs/ScreenshotId"
+        }
+      },
+      "required": [
+        "results",
+        "page",
+        "timings"
+      ],
+      "additionalProperties": false
+    },
+    "StepRequest": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "actions": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NativeAction"
+          }
+        },
+        "deadline_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 30000
+        }
+      },
+      "required": [
+        "task_id",
+        "tool_use_id",
+        "actions",
+        "deadline_ms"
+      ],
+      "additionalProperties": false
+    },
+    "StepResult": {
+      "type": "object",
+      "properties": {
+        "observation": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16000
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        },
+        "url": {
+          "$ref": "#/$defs/SnapshotUrl"
+        },
+        "tab": {
+          "type": "object",
+          "properties": {
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            }
+          },
+          "required": [
+            "index",
+            "count"
+          ],
+          "additionalProperties": false
+        },
+        "signals": {
+          "$ref": "#/$defs/Signals"
+        },
+        "observation_meta": {
+          "$ref": "#/$defs/ObservationMeta"
+        },
+        "withheld": {
+          "type": "string",
+          "const": "user_control"
+        },
+        "source": {
+          "type": "string",
+          "const": "phone"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "results": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActionResult"
+          }
+        },
+        "rejected": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/StepRejectReason"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "timings": {
+          "$ref": "#/$defs/StepTimings"
+        },
+        "takeover_ms": {
+          "$ref": "#/$defs/DurationMs"
+        },
+        "screenshot_id": {
+          "$ref": "#/$defs/ScreenshotId"
+        }
+      },
+      "required": [
+        "observation",
+        "stage",
+        "url",
+        "tab",
+        "signals",
+        "observation_meta",
+        "source",
+        "tool_use_id",
+        "results",
+        "timings"
+      ],
+      "additionalProperties": false
+    },
+    "StepTimings": {
+      "type": "object",
+      "properties": {
+        "act_ms": {
+          "$ref": "#/$defs/DurationMs"
+        },
+        "settle_ms": {
+          "$ref": "#/$defs/DurationMs"
+        },
+        "observe_ms": {
+          "$ref": "#/$defs/DurationMs"
+        },
+        "bridge_ms": {
+          "$ref": "#/$defs/DurationMs"
+        }
+      },
+      "required": [
+        "act_ms",
+        "settle_ms",
+        "observe_ms"
+      ],
+      "additionalProperties": false
+    },
+    "StopAtPaymentInput": {
+      "type": "object",
+      "properties": {
+        "summary_line": {
+          "$ref": "#/$defs/StatusLine"
+        },
+        "lines": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PaymentLine"
+          }
+        },
+        "fees_inr": {
+          "$ref": "#/$defs/InrAmount"
+        },
+        "discount_inr": {
+          "$ref": "#/$defs/InrAmount"
+        },
+        "total_inr": {
+          "$ref": "#/$defs/InrAmount"
+        },
+        "address_label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "delivery_slot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "coupon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "summary_line",
+        "lines",
+        "total_inr"
+      ],
+      "additionalProperties": false
+    },
+    "StopAtPaymentResult": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "const": "phone"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "confirmation_seen",
+            "user_says_ordered",
+            "user_says_not_ordered",
+            "abandoned",
+            "cancelled"
+          ]
+        },
+        "confirmation": {
+          "$ref": "#/$defs/PageSnapshot"
+        }
+      },
+      "required": [
+        "source",
+        "tool_use_id",
+        "outcome"
+      ],
+      "additionalProperties": false
+    },
+    "SubmissionCase": {
+      "type": "object",
+      "properties": {
+        "submission": {
+          "type": "object",
+          "properties": {
+            "turn_id": {
+              "$ref": "#/$defs/Uuid"
+            },
+            "digest": {
+              "$ref": "#/$defs/Sha256"
+            }
+          },
+          "required": [
+            "turn_id",
+            "digest"
+          ],
+          "additionalProperties": false
+        },
+        "stored": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "digest": {
+                  "$ref": "#/$defs/Sha256"
+                },
+                "ack": {
+                  "$ref": "#/$defs/AckDisposition"
+                }
+              },
+              "required": [
+                "digest",
+                "ack"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "call": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "accepted",
+                "closed_by_server"
+              ]
+            },
+            "accepted_digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Sha256"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "late_note": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "state",
+            "accepted_digest",
+            "late_note"
+          ],
+          "additionalProperties": false
+        },
+        "payload_valid": {
+          "type": "boolean"
+        },
+        "decision": {
+          "$ref": "#/$defs/SubmissionDecision"
+        }
+      },
+      "required": [
+        "submission",
+        "stored",
+        "call",
+        "payload_valid",
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "SubmissionDecision": {
+      "type": "object",
+      "properties": {
+        "ack": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AckDisposition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "turn_conflict",
+                "result_conflict",
+                "invalid_tool_result"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "new_row": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ack",
+        "error",
+        "new_row"
+      ],
+      "additionalProperties": false
+    },
+    "Target": {
+      "type": "object",
+      "properties": {
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "marketplace": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{2,32}$"
+        },
+        "domain": {
+          "$ref": "#/$defs/Hostname"
+        },
+        "url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "entry": {
+          "type": "string",
+          "enum": [
+            "pdp",
+            "amazon_cart_add"
+          ]
+        },
+        "expectedPriceInr": {
+          "$ref": "#/$defs/InrAmount"
+        },
+        "priceSource": {
+          "type": "string",
+          "enum": [
+            "live",
+            "seed"
+          ]
+        },
+        "observedAt": {
+          "$ref": "#/$defs/IsoTime"
+        },
+        "packMatch": {
+          "type": "string",
+          "enum": [
+            "same_pack",
+            "other_pack",
+            "unknown"
+          ]
+        },
+        "availability": {
+          "type": "string",
+          "enum": [
+            "in_stock",
+            "out_of_stock",
+            "unknown"
+          ]
+        },
+        "merchantName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "affiliateDecorated": {
+          "type": "boolean"
+        },
+        "policyMode": {
+          "type": "string",
+          "enum": [
+            "agent",
+            "off"
+          ]
+        },
+        "scopeHosts": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Hostname"
+          }
+        }
+      },
+      "required": [
+        "targetId",
+        "marketplace",
+        "domain",
+        "url",
+        "entry",
+        "expectedPriceInr",
+        "priceSource",
+        "observedAt",
+        "packMatch",
+        "availability",
+        "affiliateDecorated",
+        "policyMode",
+        "scopeHosts"
+      ],
+      "additionalProperties": false
+    },
+    "TaskCaps": {
+      "type": "object",
+      "properties": {
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "max_unit_price_inr": {
+          "$ref": "#/$defs/InrAmount"
+        },
+        "max_total_inr": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "max_steps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "max_active_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        },
+        "max_cost_usd": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "quantity",
+        "max_unit_price_inr",
+        "max_total_inr",
+        "max_steps",
+        "max_active_minutes",
+        "max_cost_usd"
+      ],
+      "additionalProperties": false
+    },
+    "TaskFailureCode": {
+      "type": "string",
+      "enum": [
+        "no_target_left",
+        "out_of_stock",
+        "price_over_cap",
+        "merchant_off",
+        "site_blocked",
+        "user_declined",
+        "cannot_proceed",
+        "limit",
+        "contract_mismatch",
+        "executor_unavailable",
+        "internal_error"
+      ]
+    },
+    "TaskId": {
+      "type": "string",
+      "pattern": "^task_[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+    },
+    "TaskSettings": {
+      "type": "object",
+      "properties": {
+        "max_total_inr": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "auto_pick_address": {
+          "type": "boolean"
+        },
+        "auto_apply_coupon": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "max_total_inr",
+        "auto_pick_address",
+        "auto_apply_coupon"
+      ],
+      "additionalProperties": false
+    },
+    "TaskSpec": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "created_at": {
+          "$ref": "#/$defs/IsoTime"
+        },
+        "identity": {
+          "$ref": "#/$defs/Identity"
+        },
+        "targets": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Target"
+          }
+        },
+        "caps": {
+          "$ref": "#/$defs/TaskCaps"
+        }
+      },
+      "required": [
+        "task_id",
+        "created_at",
+        "identity",
+        "targets",
+        "caps"
+      ],
+      "additionalProperties": false
+    },
+    "TaskStartGranted": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task_start_granted"
+        },
+        "request_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "executor_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "connection_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "contracts": {
+          "$ref": "#/$defs/ContractId"
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "settings": {
+          "$ref": "#/$defs/TaskSettings"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/EpochMs"
+        },
+        "replayed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "task_id",
+        "tool_use_id",
+        "executor_id",
+        "connection_id",
+        "contracts",
+        "target_id",
+        "settings",
+        "expires_at",
+        "replayed"
+      ],
+      "additionalProperties": false
+    },
+    "TaskStartRequest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task_start"
+        },
+        "request_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "executor_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "contracts": {
+          "$ref": "#/$defs/ContractId"
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "settings": {
+          "$ref": "#/$defs/TaskSettings"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "task_id",
+        "tool_use_id",
+        "executor_id",
+        "contracts",
+        "target_id",
+        "settings"
+      ],
+      "additionalProperties": false
+    },
+    "TaskState": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "revision": {
+          "$ref": "#/$defs/Seq"
+        },
+        "contracts": {
+          "$ref": "#/$defs/ContractId"
+        },
+        "status": {
+          "$ref": "#/$defs/TaskStatus"
+        },
+        "spec": {
+          "$ref": "#/$defs/TaskSpec"
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "step_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "active_run_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "executor": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "executor_id": {
+                  "$ref": "#/$defs/Uuid"
+                },
+                "connection_id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "executor_id",
+                "connection_id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pending": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "tool_use_id": {
+                  "$ref": "#/$defs/ToolUseId"
+                },
+                "name": {
+                  "$ref": "#/$defs/BuyingClientToolName"
+                },
+                "phase": {
+                  "type": "string",
+                  "enum": [
+                    "start",
+                    "device"
+                  ]
+                },
+                "expires_at": {
+                  "$ref": "#/$defs/EpochMs"
+                }
+              },
+              "required": [
+                "tool_use_id",
+                "name",
+                "phase",
+                "expires_at"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "failure_code": {
+          "$ref": "#/$defs/TaskFailureCode"
+        },
+        "start_grant": {
+          "$ref": "#/$defs/StartGrantSnapshot"
+        }
+      },
+      "required": [
+        "task_id",
+        "revision",
+        "contracts",
+        "status",
+        "spec",
+        "settings",
+        "step_count",
+        "active_run_id",
+        "executor",
+        "pending"
+      ],
+      "additionalProperties": false
+    },
+    "TaskStateFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task_state"
+        },
+        "task": {
+          "$ref": "#/$defs/TaskState"
+        }
+      },
+      "required": [
+        "type",
+        "task"
+      ],
+      "additionalProperties": false
+    },
+    "TaskStatus": {
+      "type": "string",
+      "enum": [
+        "created",
+        "running",
+        "needs_user",
+        "at_payment",
+        "user_paying",
+        "awaiting_confirmation",
+        "ordered",
+        "abandoned",
+        "aborted",
+        "expired",
+        "failed"
+      ]
+    },
+    "TextBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "text"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "ThinkingBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "thinking"
+        },
+        "thinking": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "thinking"
+      ],
+      "additionalProperties": false
+    },
+    "ToolName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "ToolResultAck": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_result_ack"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/Uuid"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "disposition": {
+          "$ref": "#/$defs/AckDisposition"
+        },
+        "result_seq": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Seq"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "code": {
+          "type": "string",
+          "const": "invalid_tool_result"
+        }
+      },
+      "required": [
+        "type",
+        "turn_id",
+        "tool_use_id",
+        "disposition",
+        "result_seq"
+      ],
+      "additionalProperties": false
+    },
+    "ToolUseBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_use"
+        },
+        "id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "name": {
+          "$ref": "#/$defs/ToolName"
+        },
+        "input": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "name",
+        "input"
+      ],
+      "additionalProperties": false
+    },
+    "ToolUseFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_use"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "block": {
+          "$ref": "#/$defs/ToolUseBlock"
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "block"
+      ],
+      "additionalProperties": false
+    },
+    "ToolUseId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "ToolUseStartFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_use_start"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "tool_use_id": {
+          "$ref": "#/$defs/ToolUseId"
+        },
+        "name": {
+          "$ref": "#/$defs/ToolName"
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "tool_use_id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "TurnBeginFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "turn_begin"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/RunId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        }
+      },
+      "required": [
+        "type",
+        "turn_id",
+        "seq"
+      ],
+      "additionalProperties": false
+    },
+    "TurnEndFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "turn_end"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/RunId"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        },
+        "resume_seq": {
+          "$ref": "#/$defs/Seq"
+        }
+      },
+      "required": [
+        "type",
+        "turn_id",
+        "seq",
+        "resume_seq"
+      ],
+      "additionalProperties": false
+    },
+    "TurnStatus": {
+      "type": "string",
+      "enum": [
+        "not_found",
+        "pending",
+        "running",
+        "waiting_input",
+        "completed",
+        "failed"
+      ]
+    },
+    "UserBlock": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TextBlock"
+        },
+        {
+          "$ref": "#/$defs/MentionsBlock"
+        }
+      ]
+    },
+    "Uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+    }
+  }
+}

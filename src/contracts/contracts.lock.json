@@ -1,0 +1,26 @@
+{
+  "name": "agent-contracts",
+  "major": 1,
+  "hash": "sha256:019c03b27f3aa434420a68a0600d4c416c6f290b0afab7e3e258222c1e6b43e0",
+  "files": {
+    "agent-contracts.schema.json": "faafb73c27e4fae1044d8e8cddbc3f7fd679e684e50ff9c0c5add5729565ab04",
+    "agent-contracts.ts": "6be54f47737119bbc01f82ccca5f83d3697bc91869274c8e70d6c50bd9a9ce1d",
+    "examples/browser-actions.json": "4a4ade1b0e29cda673f25c2d5b7a3a439c6015610d5b8fa747e629d29daebec0",
+    "examples/browser-results.json": "5aaae5364e408fd616f15e4211d465492c53ae9e4b386040d78fb79d5e4b73f1",
+    "examples/buying-data.json": "bde6a5949c6fcbf82e3ea25b0e92504c11a2340c46f251f5689cddfae214d0b2",
+    "examples/chat-v1.json": "f2161da814a6550afb4a941fd55a37b52f7a8f90f4ec10f09e5723a5a1fb8927",
+    "examples/control-tools.json": "6c23191985341ac3573464c978653db7c31ef6a8aad009c3cf10741d985edf0d",
+    "examples/fixtures.json": "0e80c77fd623c8c626fdfce751c851b399f9b32458c5e481a2d0b9cf0580924c",
+    "examples/legacy.json": "72736b33aa3a2f35d7c4493e9d0d029bd2816cfea48fd9c1f1ff85cebcad3733",
+    "examples/native.json": "86c418657b464da764abe69e2b5a4fd60d26308b03b7b2bba7737c84cdbe4aae",
+    "examples/negotiation.json": "13a50f9d9a7c5662bae903742761fccd12d7c6945360cd79988c450bf15f5b7d",
+    "examples/observation.json": "8568907e6e7aec308f5487753f2970cd8edff9977406352908c6fcba4d77639d",
+    "examples/primitives.json": "1a4f9e3375e625b33ac0e674af98bc4629077c9c57d17d75bf8b7322041ebc71",
+    "examples/tool-inputs.json": "d1cfda8e0b7876cfd0ff12f71e963d03d4ba2fe7440a7644c7e9797f61d2ee41",
+    "invariants.json": "99a130a44d6eeddd3d2f3a86b5a0c24ad158a81e3c122f620c801d32a92f161e",
+    "observation-v1.ebnf": "fea86e051a530df87286225aebb9b8fb362f743caa4a87bbf6ac6f20e18af425"
+  },
+  "zod": "3.25.76",
+  "schema_draft": "2020-12",
+  "source_commit": "1bff0d841b69354e1fbc822646f0f3e54bef1df6"
+}
