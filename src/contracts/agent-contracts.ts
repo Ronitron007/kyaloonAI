@@ -901,6 +901,421 @@ export function validateHumanAnswer(call: MultipleChoiceQuestionsInput, answer: 
 }
 
 // ============================================================================
+// 5. Capability registry (spec 6.1)
+// ============================================================================
+
+export const HUMAN_WAIT_MS = 600_000;
+export const DEVICE_WAIT_MS = 1_800_000;
+
+export type CapabilityRole = 'server' | 'display' | 'human' | 'device';
+export type CapabilityRelease = 'chat_v1' | 'buying_v1';
+export type CapabilityContinuation = 'continue_loop' | 'ack_only' | 'new_run' | 'same_run';
+export type CapabilityProjection = 'activity' | 'card' | 'device_activity';
+export type CapabilityWait = { kind: 'none' } | { kind: 'fixed'; ms: number } | { kind: 'heartbeat'; ms: number };
+
+/**
+ * One row per offered tool. Execution location is runtime metadata, not client authority.
+ * `tool_routes` still picks the server executor per run. It does not grant a phone anything.
+ */
+export interface CapabilityContract {
+  readonly name: string;
+  readonly role: CapabilityRole;
+  readonly release: CapabilityRelease;
+  readonly input: SchemaName;
+  readonly result: SchemaName | null;
+  readonly continuation: CapabilityContinuation;
+  readonly projection: CapabilityProjection;
+  readonly wait: CapabilityWait;
+}
+
+function serverTool(name: string, release: CapabilityRelease = 'chat_v1', input: SchemaName = 'ServerToolInput', result: SchemaName | null = null): CapabilityContract {
+  return { name, role: 'server', release, input, result, continuation: 'continue_loop', projection: 'activity', wait: { kind: 'none' } };
+}
+
+function displayTool(name: string, input: SchemaName): CapabilityContract {
+  return { name, role: 'display', release: 'chat_v1', input, result: null, continuation: 'ack_only', projection: 'card', wait: { kind: 'none' } };
+}
+
+/** A fixed 10-minute wait. An accepted answer starts a new run. */
+function humanTool(name: string, release: CapabilityRelease, input: SchemaName, result: SchemaName): CapabilityContract {
+  return { name, role: 'human', release, input, result, continuation: 'new_run', projection: 'card', wait: { kind: 'fixed', ms: HUMAN_WAIT_MS } };
+}
+
+const SERVER_TOOL_NAMES = [
+  'get_chat_state',
+  'update_chat_state',
+  'get_user_profile',
+  'update_user_profile',
+  'lookup_supplement_facts',
+  'lookup_safety',
+  'search_products',
+  'get_product_detail',
+  'compare_products',
+  'recommend_stack',
+  'qc_deliverable_products',
+];
+
+export const CAPABILITY_CONTRACTS: readonly CapabilityContract[] = Object.freeze([
+  ...SERVER_TOOL_NAMES.map((name) => serverTool(name)),
+  displayTool('render_products', 'RenderProductsInput'),
+  displayTool('show_product_recommendations', 'ShowProductRecommendationsInput'),
+  displayTool('show_product_detail', 'ShowProductDetailInput'),
+  displayTool('show_product_comparison', 'ShowProductComparisonInput'),
+  displayTool('show_supplement_suggestions', 'ShowSupplementSuggestionsInput'),
+  humanTool('show_multiple_choice_questions', 'chat_v1', 'MultipleChoiceQuestionsInput', 'HumanAnswer'),
+  serverTool('get_buy_targets', 'buying_v1', 'GetBuyTargetsInput', 'BuyTargets'),
+].map((contract) => Object.freeze(contract)));
+
+/** Reserved for node 15. Not offered until it has its own contract and receiver idempotency. */
+export const RESERVED_TOOL_NAMES: readonly string[] = Object.freeze(['record_order']);
+/** Disabled and deferred. A route entry cannot turn it on. */
+export const DISABLED_TOOL_NAMES: readonly string[] = Object.freeze(['get_prices']);
+
+const CAPABILITY_BY_NAME: ReadonlyMap<string, CapabilityContract> = new Map(CAPABILITY_CONTRACTS.map((contract) => [contract.name, contract]));
+
+export function getCapabilityContract(name: string): CapabilityContract | undefined {
+  return CAPABILITY_BY_NAME.get(name);
+}
+
+/** Parses a tool input with the input schema of its registry row. An unknown tool fails. */
+export function validateToolInput(name: string, input: unknown): ContractResult<unknown> {
+  const contract = getCapabilityContract(name);
+  if (contract === undefined) return { ok: false, errors: [{ code: 'invalid_format', path: '/name', rule: 'shape.ToolUseBlock.name' }] };
+  return parseContract(contract.input, input);
+}
+
+// ============================================================================
+// 6. Buying data (spec 6.2, 6.3)
+// ============================================================================
+
+/** Reports one failure. Checks run inside a schema refinement or a validator. */
+type Report = (code: ContractErrorCode, segments: PathSegment[], rule?: string) => void;
+
+function refineWith<T>(check: (value: T, report: Report) => void) {
+  return (value: T, ctx: z.RefinementCtx): void => check(value, (code, segments, rule) => issue(ctx, code, segments, rule));
+}
+
+function collect<T>(schemaName: string, check: (value: T, report: Report) => void, value: T): ContractError[] {
+  const errors: ContractError[] = [];
+  check(value, (code, segments, rule) => errors.push({ code, path: jsonPointer(segments), rule: rule ?? shapeRule(schemaName, segments) }));
+  return sortErrors(errors);
+}
+
+function noControlCheck(value: string, ctx: z.RefinementCtx): void {
+  if (hasControlCharacter(value)) issue(ctx, 'invalid_format');
+}
+
+/** A product, pack or target ID: 1..64 units, no control character. */
+function shortId() {
+  return text(1, 64).superRefine(noControlCheck);
+}
+
+export const GetBuyTargetsInput = obj({ product_id: shortId(), pack_id: shortId().optional(), qty: int(1, 5) });
+export type GetBuyTargetsInput = z.infer<typeof GetBuyTargetsInput>;
+
+/** Never put coordinates in a URL or a log field. */
+export const DeliveryPin = obj({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) });
+export type DeliveryPin = z.infer<typeof DeliveryPin>;
+
+/** Injected from verified server state, never from model or client input. */
+export const BuyTargetsContext = obj({ user_id: Id, chat_id: Id, turn_id: RunId, tool_use_id: ToolUseId, delivery_pin: DeliveryPin.optional() });
+export type BuyTargetsContext = z.infer<typeof BuyTargetsContext>;
+
+function hasValidGtinCheckDigit(code: string): boolean {
+  const digits = code.split('').map(Number);
+  const check = digits.pop();
+  let sum = 0;
+  digits.reverse().forEach((digit, i) => {
+    sum += digit * (i % 2 === 0 ? 3 : 1);
+  });
+  return (10 - (sum % 10)) % 10 === check;
+}
+
+/** Catalogue identity. Missing facts fail construction. Never invent a dose or a pack. */
+export const Identity = obj({
+  brand: text(1, 80),
+  name: text(1, 200),
+  form: text(1, 40),
+  strengthPerServing: z.number().gt(0),
+  strengthUnit: text(1, 16),
+  packQuantity: z.number().gt(0).optional(),
+  packUnit: text(1, 16).optional(),
+  gtin: z.string().regex(/^(\d{8}|\d{12}|\d{13}|\d{14})$/).optional(),
+  asin: z.string().regex(/^[A-Z0-9]{10}$/).optional(),
+}).superRefine((identity, ctx) => {
+  if ((identity.packQuantity === undefined) !== (identity.packUnit === undefined)) {
+    issue(ctx, 'invalid_type', [identity.packQuantity === undefined ? 'packQuantity' : 'packUnit']);
+  }
+  if (identity.gtin !== undefined && !hasValidGtinCheckDigit(identity.gtin)) issue(ctx, 'invalid_format', ['gtin']);
+});
+export type Identity = z.infer<typeof Identity>;
+
+/** Label-aware scope match. A scope entry allows itself and its subdomains, never a lookalike. */
+export function isHostInScope(host: string, scopeHosts: readonly string[]): boolean {
+  return scopeHosts.some((scope) => host === scope || host.endsWith(`.${scope}`));
+}
+
+const CART_ADD_URL = /^https:\/\/(?:www\.)?amazon\.in\/gp\/aws\/cart\/add\.html\?ASIN\.1=([A-Z0-9]{10})&Quantity\.1=([1-5])$/;
+const AFFILIATE_PARAM = /[?&](?:tag|ascsubtag)=/i;
+
+function checkTarget(target: TargetShape, report: Report): void {
+  const host = hostOfUrl(target.url);
+  if (new Set(target.scopeHosts).size !== target.scopeHosts.length) report('invalid_format', ['scopeHosts']);
+  if (host === null || !isHostInScope(host, target.scopeHosts)) report('context_mismatch', ['url'], 'I08');
+  if (!isHostInScope(target.domain, target.scopeHosts)) report('context_mismatch', ['domain'], 'I08');
+  const cartAdd = CART_ADD_URL.exec(target.url);
+  if (target.entry === 'amazon_cart_add') {
+    if (cartAdd === null) report('invalid_format', ['url'], 'I08');
+    if (target.packMatch !== 'same_pack') report('context_mismatch', ['packMatch'], 'I08');
+  } else if (cartAdd !== null) {
+    report('invalid_format', ['url'], 'I08');
+  }
+  if (host !== null && isHostInScope(host, ['amazon.in'])) {
+    if (AFFILIATE_PARAM.test(target.url)) report('invalid_format', ['url'], 'I08');
+    if (target.affiliateDecorated) report('context_mismatch', ['affiliateDecorated'], 'I08');
+  }
+}
+
+const TargetShape = obj({
+  targetId: shortId(),
+  marketplace: z.string().regex(/^[a-z0-9_]{2,32}$/),
+  domain: Hostname,
+  url: HttpsUrl,
+  entry: z.enum(['pdp', 'amazon_cart_add']),
+  expectedPriceInr: InrAmount,
+  priceSource: z.enum(['live', 'seed']),
+  observedAt: IsoTime,
+  packMatch: z.enum(['same_pack', 'other_pack', 'unknown']),
+  availability: z.enum(['in_stock', 'out_of_stock', 'unknown']),
+  merchantName: text(1, 80).optional(),
+  affiliateDecorated: z.boolean(),
+  policyMode: z.enum(['agent', 'off']),
+  scopeHosts: z.array(Hostname).min(1).max(50),
+});
+type TargetShape = z.infer<typeof TargetShape>;
+
+/** One listing for one pack, with its real price and link. Never a product-level price. */
+export const Target = TargetShape.superRefine(refineWith(checkTarget));
+export type Target = z.infer<typeof Target>;
+
+/** Only an agent-mode target that is in stock or of unknown stock can enter a TaskSpec. */
+export function isEligibleTarget(target: Pick<Target, 'policyMode' | 'availability'>): boolean {
+  return target.policyMode === 'agent' && (target.availability === 'in_stock' || target.availability === 'unknown');
+}
+
+/** max(price x 1.15, price + 150), rounded up to the next paise. A fixed task cap. */
+export function maxUnitPriceInrFor(expectedPriceInr: number): number {
+  const paise = toPaise(expectedPriceInr);
+  const percent = Math.floor((paise * 115 + 99) / 100);
+  return Math.max(percent, paise + 15_000) / 100;
+}
+
+export const BuyTargets = obj({
+  identity: Identity,
+  targets: z.array(Target).max(20),
+  maxUnitPriceInr: InrAmount,
+}).superRefine(refineWith(checkBuyTargets));
+export type BuyTargets = z.infer<typeof BuyTargets>;
+
+function checkBuyTargets(value: { identity: Identity; targets: readonly Target[]; maxUnitPriceInr: number }, report: Report): void {
+  const ids = new Set<string>();
+  value.targets.forEach((target, i) => {
+    if (ids.has(target.targetId)) report('invalid_format', ['targets', i, 'targetId']);
+    ids.add(target.targetId);
+    const cartAdd = CART_ADD_URL.exec(target.url);
+    if (target.entry === 'amazon_cart_add' && cartAdd !== null && cartAdd[1] !== value.identity.asin) report('context_mismatch', ['targets', i, 'url'], 'I08');
+  });
+  const first = value.targets.find(isEligibleTarget);
+  const expected = first === undefined ? 0 : maxUnitPriceInrFor(first.expectedPriceInr);
+  if (toPaise(value.maxUnitPriceInr) !== toPaise(expected)) report('context_mismatch', ['maxUnitPriceInr'], 'I08');
+}
+
+/** Runs the BuyTargets refinement on a typed value. */
+export function validateBuyTargets(value: BuyTargets): ContractError[] {
+  return collect('BuyTargets', checkBuyTargets, value);
+}
+
+export const DEFAULT_TASK_SETTINGS = Object.freeze({ max_total_inr: 5000, auto_pick_address: false, auto_apply_coupon: false });
+export const DEFAULT_TASK_LIMITS = Object.freeze({ max_steps: 40, max_active_minutes: 15, max_cost_usd: 0.6 });
+
+/** The only client-selectable settings. They never raise a server cap. */
+export const TaskSettings = obj({ max_total_inr: inr(100_000), auto_pick_address: z.boolean(), auto_apply_coupon: z.boolean() });
+export type TaskSettings = z.infer<typeof TaskSettings>;
+
+/** Server caps. `max_steps` counts task model steps, not clicks. */
+export const TaskCaps = obj({
+  quantity: int(1, 5),
+  max_unit_price_inr: InrAmount,
+  max_total_inr: inr(100_000),
+  max_steps: int(1, 200),
+  max_active_minutes: int(1, 120),
+  max_cost_usd: z.number().gt(0).max(10),
+});
+export type TaskCaps = z.infer<typeof TaskCaps>;
+
+function checkTaskSpec(spec: { identity: Identity; targets: readonly Target[]; caps: TaskCaps }, report: Report): void {
+  const ids = new Set<string>();
+  spec.targets.forEach((target, i) => {
+    if (ids.has(target.targetId)) report('invalid_format', ['targets', i, 'targetId']);
+    ids.add(target.targetId);
+    if (target.policyMode !== 'agent') report('context_mismatch', ['targets', i, 'policyMode'], 'I08');
+    if (target.availability === 'out_of_stock') report('context_mismatch', ['targets', i, 'availability'], 'I08');
+    const cartAdd = CART_ADD_URL.exec(target.url);
+    if (target.entry === 'amazon_cart_add' && cartAdd !== null) {
+      if (cartAdd[1] !== spec.identity.asin || Number(cartAdd[2]) !== spec.caps.quantity) report('context_mismatch', ['targets', i, 'url'], 'I08');
+    }
+  });
+  const first = spec.targets[0];
+  if (first !== undefined && toPaise(spec.caps.max_unit_price_inr) !== toPaise(maxUnitPriceInrFor(first.expectedPriceInr))) {
+    report('context_mismatch', ['caps', 'max_unit_price_inr'], 'I09');
+  }
+  if (utf8ByteLength(JSON.stringify(spec)) > MAX_TASK_SPEC_BYTES) report('out_of_bounds', []);
+}
+
+/** Built by ChatDO from a validated get_buy_targets outcome. The app never authors it. */
+export const TaskSpec = obj({
+  task_id: TaskId,
+  created_at: IsoTime,
+  identity: Identity,
+  targets: z.array(Target).min(1).max(20),
+  caps: TaskCaps,
+}).superRefine(refineWith(checkTaskSpec));
+export type TaskSpec = z.infer<typeof TaskSpec>;
+
+/** Runs the TaskSpec refinement on a typed value. */
+export function validateTaskSpec(spec: TaskSpec): ContractError[] {
+  return collect('TaskSpec', checkTaskSpec, spec);
+}
+
+export const TaskStatus = z.enum([
+  'created',
+  'running',
+  'needs_user',
+  'at_payment',
+  'user_paying',
+  'awaiting_confirmation',
+  'ordered',
+  'abandoned',
+  'aborted',
+  'expired',
+  'failed',
+]);
+export type TaskStatus = z.infer<typeof TaskStatus>;
+
+export const FINAL_TASK_STATUSES: readonly TaskStatus[] = Object.freeze(['ordered', 'abandoned', 'aborted', 'expired', 'failed'] as const);
+const STARTED_TASK_STATUSES: readonly TaskStatus[] = ['running', 'needs_user', 'at_payment', 'user_paying', 'awaiting_confirmation', 'ordered'];
+
+export const TaskFailureCode = z.enum([
+  'no_target_left',
+  'out_of_stock',
+  'price_over_cap',
+  'merchant_off',
+  'site_blocked',
+  'user_declined',
+  'cannot_proceed',
+  'limit',
+  'contract_mismatch',
+  'executor_unavailable',
+  'internal_error',
+]);
+export type TaskFailureCode = z.infer<typeof TaskFailureCode>;
+
+/** Present exactly while status is `created` and a grant is committed. */
+export const StartGrantSnapshot = obj({ request_id: Uuid, target_id: shortId(), expires_at: EpochMs });
+export type StartGrantSnapshot = z.infer<typeof StartGrantSnapshot>;
+
+export const BuyingClientToolName = z.enum(['start_purchase_task', 'browser_step', 'confirm_listing', 'request_handoff', 'stop_at_payment']);
+export type BuyingClientToolName = z.infer<typeof BuyingClientToolName>;
+
+const TaskStateShape = obj({
+  task_id: TaskId,
+  revision: Seq,
+  contracts: ContractId,
+  status: TaskStatus,
+  spec: TaskSpec,
+  settings: TaskSettings.nullable(),
+  step_count: int(0, 200),
+  active_run_id: RunId.nullable(),
+  executor: obj({ executor_id: Uuid, connection_id: Uuid.nullable() }).nullable(),
+  pending: obj({ tool_use_id: ToolUseId, name: BuyingClientToolName, phase: z.enum(['start', 'device']), expires_at: EpochMs }).nullable(),
+  failure_code: TaskFailureCode.optional(),
+  start_grant: StartGrantSnapshot.optional(),
+});
+type TaskStateShape = z.infer<typeof TaskStateShape>;
+
+/** I09 `task_caps_consistent` on a task snapshot. Node 14 owns the transitions and the lock. */
+function checkTaskState(state: TaskStateShape, report: Report): void {
+  const mismatch = (segments: PathSegment[]) => report('context_mismatch', segments, 'I09');
+  if (state.task_id !== state.spec.task_id) mismatch(['task_id']);
+  if (state.settings !== null && toPaise(state.settings.max_total_inr) > toPaise(state.spec.caps.max_total_inr)) mismatch(['settings', 'max_total_inr']);
+  if (state.step_count > state.spec.caps.max_steps) mismatch(['step_count']);
+  if (FINAL_TASK_STATUSES.includes(state.status) && state.pending !== null) mismatch(['pending']);
+  if ((state.status === 'failed') !== (state.failure_code !== undefined)) mismatch(['failure_code']);
+  if (STARTED_TASK_STATUSES.includes(state.status) && state.settings === null) mismatch(['settings']);
+  if (state.pending !== null && (state.pending.phase === 'start') !== (state.pending.name === 'start_purchase_task')) mismatch(['pending', 'phase']);
+  const grant = state.start_grant;
+  if (grant !== undefined) {
+    if (state.status !== 'created' || state.settings === null) mismatch(['start_grant']);
+    if (!state.spec.targets.some((target) => target.targetId === grant.target_id)) mismatch(['start_grant', 'target_id']);
+  }
+}
+
+/** The latest authorized task snapshot. `revision` rises on every task mutation. */
+export const TaskState = TaskStateShape.superRefine(refineWith(checkTaskState));
+export type TaskState = z.infer<typeof TaskState>;
+
+/** Runs the TaskState refinement (I09) on a typed value. */
+export function validateTaskState(state: TaskState): ContractError[] {
+  return collect('TaskState', checkTaskState, state);
+}
+
+/** Facts for the target-grade predicate of node 09b. Node 15 keeps the provenance. */
+export interface TargetGradeFacts {
+  now_ms: number;
+  last_success_ms: number;
+  provider_date_ms: number;
+  status_acceptable: boolean;
+  listing_verified: boolean;
+  pack_conflict: boolean;
+}
+
+export interface TargetFacts {
+  spec?: TaskSpec;
+  quantity?: number;
+  grade?: TargetGradeFacts;
+}
+
+const HOUR_MS = 3_600_000;
+
+/** I08 `target_eligible` against the task: eligibility, pinned membership, quantity and grade. */
+export function validateTargetForTask(target: Target, facts: TargetFacts): ContractError[] {
+  const errors: ContractError[] = [];
+  const mismatch = (segments: PathSegment[]) => errors.push(contextError('I08', segments));
+  if (target.policyMode !== 'agent') mismatch(['policyMode']);
+  if (target.availability === 'out_of_stock') mismatch(['availability']);
+  if (facts.spec !== undefined) {
+    const pinned = facts.spec.targets.find((candidate) => candidate.targetId === target.targetId);
+    if (pinned === undefined || canonicalJson(pinned as unknown as JsonValue) !== canonicalJson(target as unknown as JsonValue)) mismatch(['targetId']);
+  }
+  const cartAdd = CART_ADD_URL.exec(target.url);
+  const quantity = facts.quantity ?? facts.spec?.caps.quantity;
+  if (target.entry === 'amazon_cart_add' && cartAdd !== null) {
+    if (quantity !== undefined && Number(cartAdd[2]) !== quantity) mismatch(['url']);
+    if (facts.spec !== undefined && cartAdd[1] !== facts.spec.identity.asin) mismatch(['url']);
+  }
+  const grade = facts.grade;
+  if (grade !== undefined) {
+    const age = grade.now_ms - grade.last_success_ms;
+    if (age < 0 || age > 48 * HOUR_MS) mismatch(['observedAt']);
+    if (Math.abs(grade.now_ms - grade.provider_date_ms) > 48 * HOUR_MS) mismatch(['observedAt']);
+    if (!grade.status_acceptable) mismatch(['availability']);
+    if (!grade.listing_verified) mismatch(['url']);
+    if (grade.pack_conflict) mismatch(['packMatch']);
+  }
+  return sortErrors(errors);
+}
+
+// ============================================================================
 // Registry: every exported schema, by a stable name (spec 3.2)
 // ============================================================================
 
@@ -975,6 +1390,21 @@ const SCHEMA_TABLE = {
   McqQuestion,
   MultipleChoiceQuestionsInput,
   ServerToolInput,
+  // Buying data (spec 6)
+  GetBuyTargetsInput,
+  DeliveryPin,
+  BuyTargetsContext,
+  Identity,
+  Target,
+  BuyTargets,
+  TaskSettings,
+  TaskCaps,
+  TaskSpec,
+  TaskStatus,
+  TaskFailureCode,
+  StartGrantSnapshot,
+  BuyingClientToolName,
+  TaskState,
 };
 
 export type SchemaName = keyof typeof SCHEMA_TABLE;
