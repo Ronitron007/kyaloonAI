@@ -1,0 +1,425 @@
+[
+  {
+    "fixture_id": "fix-json-value-open",
+    "schema": "FixtureJsonValue",
+    "valid": true,
+    "input": {
+      "constructor": 1,
+      "nested": [
+        {
+          "deep": [
+            [
+              1,
+              2
+            ]
+          ]
+        }
+      ],
+      "text": "bad \udc00 kept as data"
+    }
+  },
+  {
+    "fixture_id": "fix-json-value-too-deep",
+    "schema": "FixtureJsonValue",
+    "valid": false,
+    "input": [
+      [
+        [
+          [
+            [
+              [
+                [
+                  [
+                    [
+                      [
+                        [
+                          [
+                            [
+                              [
+                                [
+                                  [
+                                    [
+                                      [
+                                        [
+                                          [
+                                            [
+                                              [
+                                                [
+                                                  [
+                                                    [
+                                                      [
+                                                        [
+                                                          [
+                                                            [
+                                                              [
+                                                                [
+                                                                  [
+                                                                    [
+                                                                      [
+                                                                        [
+                                                                          [
+                                                                            [
+                                                                              [
+                                                                                [
+                                                                                  [
+                                                                                    [
+                                                                                      [
+                                                                                        [
+                                                                                          [
+                                                                                            [
+                                                                                              [
+                                                                                                [
+                                                                                                  [
+                                                                                                    [
+                                                                                                      [
+                                                                                                        [
+                                                                                                          [
+                                                                                                            [
+                                                                                                              [
+                                                                                                                [
+                                                                                                                  [
+                                                                                                                    [
+                                                                                                                      [
+                                                                                                                        [
+                                                                                                                          [
+                                                                                                                            [
+                                                                                                                              [
+                                                                                                                                [
+                                                                                                                                  [
+                                                                                                                                    [
+                                                                                                                                      1
+                                                                                                                                    ]
+                                                                                                                                  ]
+                                                                                                                                ]
+                                                                                                                              ]
+                                                                                                                            ]
+                                                                                                                          ]
+                                                                                                                        ]
+                                                                                                                      ]
+                                                                                                                    ]
+                                                                                                                  ]
+                                                                                                                ]
+                                                                                                              ]
+                                                                                                            ]
+                                                                                                          ]
+                                                                                                        ]
+                                                                                                      ]
+                                                                                                    ]
+                                                                                                  ]
+                                                                                                ]
+                                                                                              ]
+                                                                                            ]
+                                                                                          ]
+                                                                                        ]
+                                                                                      ]
+                                                                                    ]
+                                                                                  ]
+                                                                                ]
+                                                                              ]
+                                                                            ]
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "error": {
+      "path": "",
+      "rule": "shape.FixtureJsonValue.$"
+    }
+  },
+  {
+    "fixture_id": "fix-contract-fixture",
+    "schema": "ContractFixture",
+    "valid": true,
+    "input": {
+      "fixture_id": "abc",
+      "schema": "Ref",
+      "valid": true,
+      "input": 1
+    }
+  },
+  {
+    "fixture_id": "fix-contract-fixture-unknown-schema",
+    "schema": "ContractFixture",
+    "valid": false,
+    "input": {
+      "fixture_id": "abc",
+      "schema": "NoSuchSchema",
+      "valid": true,
+      "input": 1
+    },
+    "error": {
+      "path": "/schema",
+      "rule": "shape.ContractFixture.schema"
+    }
+  },
+  {
+    "fixture_id": "fix-contract-fixture-error-on-valid",
+    "schema": "ContractFixture",
+    "valid": false,
+    "input": {
+      "fixture_id": "abc",
+      "schema": "Ref",
+      "valid": true,
+      "input": 1,
+      "error": {
+        "path": "",
+        "rule": "I01"
+      }
+    },
+    "error": {
+      "path": "/error",
+      "rule": "shape.ContractFixture.error"
+    }
+  },
+  {
+    "fixture_id": "fix-golden",
+    "schema": "GoldenFixture",
+    "valid": true,
+    "input": {
+      "fixture_id": "golden-whey-add-to-cart",
+      "contract": "agent-contracts@1",
+      "kind": "step",
+      "page": {
+        "html_path": "pages/whey.html",
+        "source": "authored",
+        "url": "https://shop.example/p/whey",
+        "viewport": {
+          "width": 393,
+          "height": 659
+        },
+        "ref_seed": 4100
+      },
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+      "expected_actions": [
+        {
+          "type": "click",
+          "ref": 4102
+        },
+        {
+          "type": "click",
+          "ref": 4120
+        },
+        {
+          "type": "click",
+          "ref": 4125
+        }
+      ],
+      "expected_results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "ok"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "after_blocking_layer"
+        }
+      ],
+      "expected_observation_after": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer"
+    }
+  },
+  {
+    "fixture_id": "fix-golden-traversal",
+    "schema": "GoldenFixture",
+    "valid": false,
+    "input": {
+      "fixture_id": "golden-whey-add-to-cart",
+      "contract": "agent-contracts@1",
+      "kind": "step",
+      "page": {
+        "html_path": "../secrets.html",
+        "source": "authored",
+        "url": "https://shop.example/p/whey",
+        "viewport": {
+          "width": 393,
+          "height": 659
+        },
+        "ref_seed": 4100
+      },
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+      "expected_actions": [
+        {
+          "type": "click",
+          "ref": 4102
+        },
+        {
+          "type": "click",
+          "ref": 4120
+        },
+        {
+          "type": "click",
+          "ref": 4125
+        }
+      ],
+      "expected_results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "ok"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "after_blocking_layer"
+        }
+      ],
+      "expected_observation_after": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer"
+    },
+    "error": {
+      "path": "/page/html_path",
+      "rule": "shape.GoldenFixture.page.html_path"
+    }
+  },
+  {
+    "fixture_id": "fix-golden-navigate",
+    "schema": "GoldenFixture",
+    "valid": false,
+    "input": {
+      "fixture_id": "golden-whey-add-to-cart",
+      "contract": "agent-contracts@1",
+      "kind": "step",
+      "page": {
+        "html_path": "pages/whey.html",
+        "source": "authored",
+        "url": "https://shop.example/p/whey",
+        "viewport": {
+          "width": 393,
+          "height": 659
+        },
+        "ref_seed": 4100
+      },
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+      "expected_actions": [
+        {
+          "type": "navigate",
+          "target_id": "t1"
+        }
+      ],
+      "expected_results": [
+        {
+          "index": 0,
+          "type": "navigate",
+          "target_id": "t1",
+          "status": "ok"
+        }
+      ],
+      "expected_observation_after": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer"
+    },
+    "error": {
+      "path": "/expected_actions/0",
+      "rule": "shape.GoldenFixture.expected_actions"
+    }
+  },
+  {
+    "fixture_id": "fix-golden-result-type",
+    "schema": "GoldenFixture",
+    "valid": false,
+    "input": {
+      "fixture_id": "golden-whey-add-to-cart",
+      "contract": "agent-contracts@1",
+      "kind": "step",
+      "page": {
+        "html_path": "pages/whey.html",
+        "source": "authored",
+        "url": "https://shop.example/p/whey",
+        "viewport": {
+          "width": 393,
+          "height": 659
+        },
+        "ref_seed": 4100
+      },
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+      "expected_actions": [
+        {
+          "type": "click",
+          "ref": 4102
+        },
+        {
+          "type": "click",
+          "ref": 4120
+        },
+        {
+          "type": "click",
+          "ref": 4125
+        }
+      ],
+      "expected_results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "scroll",
+          "ref": 4120,
+          "status": "ok"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "after_blocking_layer"
+        }
+      ],
+      "expected_observation_after": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer"
+    },
+    "error": {
+      "path": "/expected_results/1",
+      "rule": "I04"
+    }
+  }
+]

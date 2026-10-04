@@ -1,0 +1,705 @@
+[
+  {
+    "fixture_id": "act-stage",
+    "schema": "Stage",
+    "valid": true,
+    "input": "confirmation"
+  },
+  {
+    "fixture_id": "act-stage-checkout",
+    "schema": "Stage",
+    "valid": false,
+    "input": "checkout",
+    "error": {
+      "path": "",
+      "rule": "shape.Stage.$"
+    }
+  },
+  {
+    "fixture_id": "act-role",
+    "schema": "Role",
+    "valid": true,
+    "input": "spinbutton"
+  },
+  {
+    "fixture_id": "act-role-div",
+    "schema": "Role",
+    "valid": false,
+    "input": "div",
+    "error": {
+      "path": "",
+      "rule": "shape.Role.$"
+    }
+  },
+  {
+    "fixture_id": "act-field-class",
+    "schema": "FieldClass",
+    "valid": true,
+    "input": "pincode"
+  },
+  {
+    "fixture_id": "act-field-class-ssn",
+    "schema": "FieldClass",
+    "valid": false,
+    "input": "ssn",
+    "error": {
+      "path": "",
+      "rule": "shape.FieldClass.$"
+    }
+  },
+  {
+    "fixture_id": "act-status",
+    "schema": "ActionStatus",
+    "valid": true,
+    "input": "commit_blocked"
+  },
+  {
+    "fixture_id": "act-status-failed",
+    "schema": "ActionStatus",
+    "valid": false,
+    "input": "failed",
+    "error": {
+      "path": "",
+      "rule": "shape.ActionStatus.$"
+    }
+  },
+  {
+    "fixture_id": "act-reason",
+    "schema": "ActionReason",
+    "valid": true,
+    "input": "recovery_without_receipt"
+  },
+  {
+    "fixture_id": "act-reason-slot-missing",
+    "schema": "ActionReason",
+    "valid": false,
+    "input": "slot_missing",
+    "error": {
+      "path": "",
+      "rule": "shape.ActionReason.$"
+    }
+  },
+  {
+    "fixture_id": "act-handoff-kind",
+    "schema": "HandoffKind",
+    "valid": true,
+    "input": "outside_host"
+  },
+  {
+    "fixture_id": "act-handoff-kind-pay",
+    "schema": "HandoffKind",
+    "valid": false,
+    "input": "pay",
+    "error": {
+      "path": "",
+      "rule": "shape.HandoffKind.$"
+    }
+  },
+  {
+    "fixture_id": "act-approval-kind",
+    "schema": "ApprovalKind",
+    "valid": true,
+    "input": "substitute"
+  },
+  {
+    "fixture_id": "act-approval-kind-pay",
+    "schema": "ApprovalKind",
+    "valid": false,
+    "input": "pay_now",
+    "error": {
+      "path": "",
+      "rule": "shape.ApprovalKind.$"
+    }
+  },
+  {
+    "fixture_id": "act-expect-delta",
+    "schema": "Expect",
+    "valid": true,
+    "input": {
+      "kind": "cart_count_delta",
+      "delta": -5
+    }
+  },
+  {
+    "fixture_id": "act-expect-delta-zero",
+    "schema": "Expect",
+    "valid": false,
+    "input": {
+      "kind": "cart_count_delta",
+      "delta": 0
+    },
+    "error": {
+      "path": "/delta",
+      "rule": "shape.Expect.delta"
+    }
+  },
+  {
+    "fixture_id": "act-action-click",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "click",
+      "ref": 3,
+      "expect": {
+        "kind": "url_changes"
+      }
+    }
+  },
+  {
+    "fixture_id": "act-action-input-text",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "input_text",
+      "ref": 4,
+      "text": "560001",
+      "expect": {
+        "kind": "value_equals",
+        "ref": 4,
+        "value": "560001"
+      }
+    }
+  },
+  {
+    "fixture_id": "act-action-select-option",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "select_option",
+      "ref": 5,
+      "option_text": "2 lb"
+    }
+  },
+  {
+    "fixture_id": "act-action-scroll-direction",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "scroll",
+      "direction": "down",
+      "screens": 1.5
+    }
+  },
+  {
+    "fixture_id": "act-action-scroll-ref",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "scroll",
+      "ref": 9
+    }
+  },
+  {
+    "fixture_id": "act-action-scroll-to-text",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "scroll_to_text",
+      "text": "Reviews"
+    }
+  },
+  {
+    "fixture_id": "act-action-navigate",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "navigate",
+      "target_id": "t1"
+    }
+  },
+  {
+    "fixture_id": "act-action-go-back",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "go_back"
+    }
+  },
+  {
+    "fixture_id": "act-action-switch-tab",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "switch_tab",
+      "index": 2
+    }
+  },
+  {
+    "fixture_id": "act-action-wait-text",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "wait_for",
+      "text_visible": "Added",
+      "timeout_ms": 2000
+    }
+  },
+  {
+    "fixture_id": "act-action-wait-url",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "wait_for",
+      "url_contains": "/cart",
+      "timeout_ms": 100
+    }
+  },
+  {
+    "fixture_id": "act-action-wait-gone",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "wait_for",
+      "ref_gone": 7,
+      "timeout_ms": 5000
+    }
+  },
+  {
+    "fixture_id": "act-action-extract",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "extract",
+      "query": "delivery date"
+    }
+  },
+  {
+    "fixture_id": "act-action-screenshot",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "screenshot"
+    }
+  },
+  {
+    "fixture_id": "act-action-answer-dialog-no",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "answer_dialog",
+      "accept": false
+    }
+  },
+  {
+    "fixture_id": "act-action-answer-dialog-yes",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "answer_dialog",
+      "accept": true,
+      "text": "yes"
+    }
+  },
+  {
+    "fixture_id": "act-action-unknown-search",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "search",
+      "query": "whey"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-action-ambiguous-scroll",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "scroll",
+      "direction": "down",
+      "ref": 4
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-action-ambiguous-wait",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "wait_for",
+      "text_visible": "a",
+      "url_contains": "b",
+      "timeout_ms": 500
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-action-slot-input",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "input_text",
+      "ref": 4,
+      "slot": "address.line1"
+    },
+    "error": {
+      "path": "/text",
+      "rule": "shape.Action.text"
+    }
+  },
+  {
+    "fixture_id": "act-action-wait-too-long",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "wait_for",
+      "text_visible": "a",
+      "timeout_ms": 5001
+    },
+    "error": {
+      "path": "/timeout_ms",
+      "rule": "shape.Action.timeout_ms"
+    }
+  },
+  {
+    "fixture_id": "act-action-dialog-text-on-reject",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "answer_dialog",
+      "accept": false,
+      "text": "x"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-action-model-url",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "navigate",
+      "target_id": "t1",
+      "url": "https://evil.example/"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-action-type",
+    "schema": "ActionType",
+    "valid": true,
+    "input": "answer_dialog"
+  },
+  {
+    "fixture_id": "act-action-type-type-text",
+    "schema": "ActionType",
+    "valid": false,
+    "input": "type_text",
+    "error": {
+      "path": "",
+      "rule": "shape.ActionType.$"
+    }
+  },
+  {
+    "fixture_id": "act-step-dialog-click-navigate",
+    "schema": "BrowserStep",
+    "valid": true,
+    "input": {
+      "status_line": "Working on the cart",
+      "actions": [
+        {
+          "type": "answer_dialog",
+          "accept": false
+        },
+        {
+          "type": "click",
+          "ref": 3
+        },
+        {
+          "type": "navigate",
+          "target_id": "t1"
+        }
+      ]
+    },
+    "context": {
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "act-step-five-actions",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Working on the cart",
+      "actions": [
+        {
+          "type": "click",
+          "ref": 1
+        },
+        {
+          "type": "click",
+          "ref": 1
+        },
+        {
+          "type": "click",
+          "ref": 1
+        },
+        {
+          "type": "click",
+          "ref": 1
+        },
+        {
+          "type": "click",
+          "ref": 1
+        }
+      ]
+    },
+    "error": {
+      "path": "/actions",
+      "rule": "shape.BrowserStep.actions"
+    }
+  },
+  {
+    "fixture_id": "act-step-navigation-not-last",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Working on the cart",
+      "actions": [
+        {
+          "type": "go_back"
+        },
+        {
+          "type": "click",
+          "ref": 3
+        }
+      ]
+    },
+    "error": {
+      "path": "/actions/0",
+      "rule": "I03"
+    }
+  },
+  {
+    "fixture_id": "act-step-dialog-not-first",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Working on the cart",
+      "actions": [
+        {
+          "type": "click",
+          "ref": 3
+        },
+        {
+          "type": "answer_dialog",
+          "accept": false
+        }
+      ]
+    },
+    "error": {
+      "path": "/actions/1",
+      "rule": "I03"
+    }
+  },
+  {
+    "fixture_id": "act-step-two-screenshots",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Working on the cart",
+      "actions": [
+        {
+          "type": "screenshot"
+        },
+        {
+          "type": "screenshot"
+        }
+      ]
+    },
+    "error": {
+      "path": "/actions/1",
+      "rule": "I03"
+    }
+  },
+  {
+    "fixture_id": "act-step-two-extracts",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Working on the cart",
+      "actions": [
+        {
+          "type": "extract",
+          "query": "a"
+        },
+        {
+          "type": "extract",
+          "query": "b"
+        }
+      ]
+    },
+    "error": {
+      "path": "/actions/1",
+      "rule": "I03"
+    }
+  },
+  {
+    "fixture_id": "act-step-status-line-missing",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "actions": [
+        {
+          "type": "go_back"
+        }
+      ]
+    },
+    "error": {
+      "path": "/status_line",
+      "rule": "shape.BrowserStep.status_line"
+    }
+  },
+  {
+    "fixture_id": "act-step-status-line-61",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "actions": [
+        {
+          "type": "go_back"
+        }
+      ]
+    },
+    "error": {
+      "path": "/status_line",
+      "rule": "shape.BrowserStep.status_line"
+    }
+  },
+  {
+    "fixture_id": "act-step-unknown-key",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Working on the cart",
+      "actions": [
+        {
+          "type": "go_back"
+        }
+      ],
+      "reason": "x"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.BrowserStep.$"
+    }
+  },
+  {
+    "fixture_id": "act-step-wrong-target",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Working on the cart",
+      "actions": [
+        {
+          "type": "navigate",
+          "target_id": "t9"
+        }
+      ]
+    },
+    "context": {
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    },
+    "error": {
+      "path": "/actions/0/target_id",
+      "rule": "I08"
+    }
+  }
+]

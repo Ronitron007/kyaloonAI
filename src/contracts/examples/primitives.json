@@ -1,0 +1,704 @@
+[
+  {
+    "fixture_id": "prim-json-value-nested",
+    "schema": "JsonValue",
+    "valid": true,
+    "input": {
+      "a": [
+        1,
+        "b",
+        null,
+        true,
+        {
+          "c": 2.5
+        }
+      ]
+    }
+  },
+  {
+    "fixture_id": "prim-json-value-lone-surrogate",
+    "schema": "JsonValue",
+    "valid": false,
+    "input": [
+      "ok",
+      "bad \udc00"
+    ],
+    "error": {
+      "path": "/1",
+      "rule": "shape.JsonValue.$"
+    }
+  },
+  {
+    "fixture_id": "prim-json-value-depth-nine",
+    "schema": "JsonValue",
+    "valid": false,
+    "input": [
+      [
+        [
+          [
+            [
+              [
+                [
+                  [
+                    [
+                      1
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "error": {
+      "path": "",
+      "rule": "shape.JsonValue.$"
+    }
+  },
+  {
+    "fixture_id": "prim-json-value-depth-eight",
+    "schema": "JsonValue",
+    "valid": true,
+    "input": [
+      [
+        [
+          [
+            [
+              [
+                [
+                  [
+                    1
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "fixture_id": "prim-json-object",
+    "schema": "JsonObject",
+    "valid": true,
+    "input": {
+      "k": "v",
+      "n": 1
+    }
+  },
+  {
+    "fixture_id": "prim-json-object-proto-key",
+    "schema": "JsonObject",
+    "valid": false,
+    "input": {
+      "__proto__": {
+        "x": 1
+      },
+      "a": 1
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.JsonObject.$"
+    }
+  },
+  {
+    "fixture_id": "prim-json-object-constructor-key",
+    "schema": "JsonObject",
+    "valid": false,
+    "input": {
+      "constructor": 1
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.JsonObject.$"
+    }
+  },
+  {
+    "fixture_id": "prim-json-object-prototype-key",
+    "schema": "JsonObject",
+    "valid": false,
+    "input": {
+      "prototype": 1
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.JsonObject.$"
+    }
+  },
+  {
+    "fixture_id": "prim-json-object-array",
+    "schema": "JsonObject",
+    "valid": false,
+    "input": [
+      1
+    ],
+    "error": {
+      "path": "",
+      "rule": "shape.JsonObject.$"
+    }
+  },
+  {
+    "fixture_id": "prim-json-object-101-keys",
+    "schema": "JsonObject",
+    "valid": false,
+    "input": {
+      "k0": 0,
+      "k1": 1,
+      "k2": 2,
+      "k3": 3,
+      "k4": 4,
+      "k5": 5,
+      "k6": 6,
+      "k7": 7,
+      "k8": 8,
+      "k9": 9,
+      "k10": 10,
+      "k11": 11,
+      "k12": 12,
+      "k13": 13,
+      "k14": 14,
+      "k15": 15,
+      "k16": 16,
+      "k17": 17,
+      "k18": 18,
+      "k19": 19,
+      "k20": 20,
+      "k21": 21,
+      "k22": 22,
+      "k23": 23,
+      "k24": 24,
+      "k25": 25,
+      "k26": 26,
+      "k27": 27,
+      "k28": 28,
+      "k29": 29,
+      "k30": 30,
+      "k31": 31,
+      "k32": 32,
+      "k33": 33,
+      "k34": 34,
+      "k35": 35,
+      "k36": 36,
+      "k37": 37,
+      "k38": 38,
+      "k39": 39,
+      "k40": 40,
+      "k41": 41,
+      "k42": 42,
+      "k43": 43,
+      "k44": 44,
+      "k45": 45,
+      "k46": 46,
+      "k47": 47,
+      "k48": 48,
+      "k49": 49,
+      "k50": 50,
+      "k51": 51,
+      "k52": 52,
+      "k53": 53,
+      "k54": 54,
+      "k55": 55,
+      "k56": 56,
+      "k57": 57,
+      "k58": 58,
+      "k59": 59,
+      "k60": 60,
+      "k61": 61,
+      "k62": 62,
+      "k63": 63,
+      "k64": 64,
+      "k65": 65,
+      "k66": 66,
+      "k67": 67,
+      "k68": 68,
+      "k69": 69,
+      "k70": 70,
+      "k71": 71,
+      "k72": 72,
+      "k73": 73,
+      "k74": 74,
+      "k75": 75,
+      "k76": 76,
+      "k77": 77,
+      "k78": 78,
+      "k79": 79,
+      "k80": 80,
+      "k81": 81,
+      "k82": 82,
+      "k83": 83,
+      "k84": 84,
+      "k85": 85,
+      "k86": 86,
+      "k87": 87,
+      "k88": 88,
+      "k89": 89,
+      "k90": 90,
+      "k91": 91,
+      "k92": 92,
+      "k93": 93,
+      "k94": 94,
+      "k95": 95,
+      "k96": 96,
+      "k97": 97,
+      "k98": 98,
+      "k99": 99,
+      "k100": 100
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.JsonObject.$"
+    }
+  },
+  {
+    "fixture_id": "prim-id",
+    "schema": "Id",
+    "valid": true,
+    "input": "toolu_01ABC"
+  },
+  {
+    "fixture_id": "prim-id-control",
+    "schema": "Id",
+    "valid": false,
+    "input": "a\u0000b",
+    "error": {
+      "path": "",
+      "rule": "shape.Id.$"
+    }
+  },
+  {
+    "fixture_id": "prim-id-too-long",
+    "schema": "Id",
+    "valid": false,
+    "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "error": {
+      "path": "",
+      "rule": "shape.Id.$"
+    }
+  },
+  {
+    "fixture_id": "prim-tool-name",
+    "schema": "ToolName",
+    "valid": true,
+    "input": "browser_step"
+  },
+  {
+    "fixture_id": "prim-tool-name-camel",
+    "schema": "ToolName",
+    "valid": false,
+    "input": "BrowserStep",
+    "error": {
+      "path": "",
+      "rule": "shape.ToolName.$"
+    }
+  },
+  {
+    "fixture_id": "prim-uuid-upper",
+    "schema": "Uuid",
+    "valid": true,
+    "input": "0F8FAD5B-D9CB-469F-A165-70867728950E"
+  },
+  {
+    "fixture_id": "prim-uuid-no-dashes",
+    "schema": "Uuid",
+    "valid": false,
+    "input": "0f8fad5bd9cb469fa16570867728950e",
+    "error": {
+      "path": "",
+      "rule": "shape.Uuid.$"
+    }
+  },
+  {
+    "fixture_id": "prim-tool-use-id",
+    "schema": "ToolUseId",
+    "valid": true,
+    "input": "toolu_a"
+  },
+  {
+    "fixture_id": "prim-tool-use-id-empty",
+    "schema": "ToolUseId",
+    "valid": false,
+    "input": "",
+    "error": {
+      "path": "",
+      "rule": "shape.ToolUseId.$"
+    }
+  },
+  {
+    "fixture_id": "prim-run-id-internal",
+    "schema": "RunId",
+    "valid": true,
+    "input": "expiry:toolu_a"
+  },
+  {
+    "fixture_id": "prim-run-id-number",
+    "schema": "RunId",
+    "valid": false,
+    "input": 12,
+    "error": {
+      "path": "",
+      "rule": "shape.RunId.$"
+    }
+  },
+  {
+    "fixture_id": "prim-task-id",
+    "schema": "TaskId",
+    "valid": true,
+    "input": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+  },
+  {
+    "fixture_id": "prim-task-id-lower",
+    "schema": "TaskId",
+    "valid": false,
+    "input": "task_01j9zq3w4x5y6z7a8b9c0d1e2f",
+    "error": {
+      "path": "",
+      "rule": "shape.TaskId.$"
+    }
+  },
+  {
+    "fixture_id": "prim-seq",
+    "schema": "Seq",
+    "valid": true,
+    "input": 0
+  },
+  {
+    "fixture_id": "prim-seq-negative",
+    "schema": "Seq",
+    "valid": false,
+    "input": -1,
+    "error": {
+      "path": "",
+      "rule": "shape.Seq.$"
+    }
+  },
+  {
+    "fixture_id": "prim-seq-unsafe",
+    "schema": "Seq",
+    "valid": false,
+    "input": 1152921504606847000,
+    "error": {
+      "path": "",
+      "rule": "shape.Seq.$"
+    }
+  },
+  {
+    "fixture_id": "prim-ref",
+    "schema": "Ref",
+    "valid": true,
+    "input": 2147483647
+  },
+  {
+    "fixture_id": "prim-ref-zero",
+    "schema": "Ref",
+    "valid": false,
+    "input": 0,
+    "error": {
+      "path": "",
+      "rule": "shape.Ref.$"
+    }
+  },
+  {
+    "fixture_id": "prim-iso-time",
+    "schema": "IsoTime",
+    "valid": true,
+    "input": "2028-02-29T23:59:59.123Z"
+  },
+  {
+    "fixture_id": "prim-iso-time-calendar",
+    "schema": "IsoTime",
+    "valid": false,
+    "input": "2026-02-30T10:00:00Z",
+    "error": {
+      "path": "",
+      "rule": "shape.IsoTime.$"
+    }
+  },
+  {
+    "fixture_id": "prim-iso-time-offset",
+    "schema": "IsoTime",
+    "valid": false,
+    "input": "2026-02-28T10:00:00+05:30",
+    "error": {
+      "path": "",
+      "rule": "shape.IsoTime.$"
+    }
+  },
+  {
+    "fixture_id": "prim-epoch-ms",
+    "schema": "EpochMs",
+    "valid": true,
+    "input": 1790000000000
+  },
+  {
+    "fixture_id": "prim-epoch-ms-fraction",
+    "schema": "EpochMs",
+    "valid": false,
+    "input": 1.5,
+    "error": {
+      "path": "",
+      "rule": "shape.EpochMs.$"
+    }
+  },
+  {
+    "fixture_id": "prim-duration-day",
+    "schema": "DurationMs",
+    "valid": true,
+    "input": 86400000
+  },
+  {
+    "fixture_id": "prim-duration-over-day",
+    "schema": "DurationMs",
+    "valid": false,
+    "input": 86400001,
+    "error": {
+      "path": "",
+      "rule": "shape.DurationMs.$"
+    }
+  },
+  {
+    "fixture_id": "prim-hostname",
+    "schema": "Hostname",
+    "valid": true,
+    "input": "www.amazon.in"
+  },
+  {
+    "fixture_id": "prim-hostname-ip",
+    "schema": "Hostname",
+    "valid": false,
+    "input": "192.168.1.1",
+    "error": {
+      "path": "",
+      "rule": "shape.Hostname.$"
+    }
+  },
+  {
+    "fixture_id": "prim-hostname-wildcard",
+    "schema": "Hostname",
+    "valid": false,
+    "input": "*.amazon.in",
+    "error": {
+      "path": "",
+      "rule": "shape.Hostname.$"
+    }
+  },
+  {
+    "fixture_id": "prim-status-line",
+    "schema": "StatusLine",
+    "valid": true,
+    "input": "Adding the 2 lb pack to the cart"
+  },
+  {
+    "fixture_id": "prim-status-line-61-units",
+    "schema": "StatusLine",
+    "valid": false,
+    "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "error": {
+      "path": "",
+      "rule": "shape.StatusLine.$"
+    }
+  },
+  {
+    "fixture_id": "prim-status-line-lone-surrogate",
+    "schema": "StatusLine",
+    "valid": false,
+    "input": "Adding \ud800 to cart",
+    "error": {
+      "path": "",
+      "rule": "shape.StatusLine.$"
+    }
+  },
+  {
+    "fixture_id": "prim-status-line-two-lines",
+    "schema": "StatusLine",
+    "valid": false,
+    "input": "two\nlines",
+    "error": {
+      "path": "",
+      "rule": "shape.StatusLine.$"
+    }
+  },
+  {
+    "fixture_id": "prim-https-url",
+    "schema": "HttpsUrl",
+    "valid": true,
+    "input": "https://www.amazon.in/dp/B0EXAMPLE1?th=1"
+  },
+  {
+    "fixture_id": "prim-https-url-credentials",
+    "schema": "HttpsUrl",
+    "valid": false,
+    "input": "https://u:p@a.in/",
+    "error": {
+      "path": "",
+      "rule": "shape.HttpsUrl.$"
+    }
+  },
+  {
+    "fixture_id": "prim-https-url-port",
+    "schema": "HttpsUrl",
+    "valid": false,
+    "input": "https://a.in:8443/",
+    "error": {
+      "path": "",
+      "rule": "shape.HttpsUrl.$"
+    }
+  },
+  {
+    "fixture_id": "prim-https-url-ip",
+    "schema": "HttpsUrl",
+    "valid": false,
+    "input": "https://1.2.3.4/",
+    "error": {
+      "path": "",
+      "rule": "shape.HttpsUrl.$"
+    }
+  },
+  {
+    "fixture_id": "prim-snapshot-url-sentinel",
+    "schema": "SnapshotUrl",
+    "valid": true,
+    "input": "https://invalid.local/unavailable"
+  },
+  {
+    "fixture_id": "prim-snapshot-url-query",
+    "schema": "SnapshotUrl",
+    "valid": false,
+    "input": "https://shop.example/p?x=1",
+    "error": {
+      "path": "",
+      "rule": "shape.SnapshotUrl.$"
+    }
+  },
+  {
+    "fixture_id": "prim-inr-two-decimals",
+    "schema": "InrAmount",
+    "valid": true,
+    "input": 2548.55
+  },
+  {
+    "fixture_id": "prim-inr-float-artifact",
+    "schema": "InrAmount",
+    "valid": false,
+    "input": 0.30000000000000004,
+    "error": {
+      "path": "",
+      "rule": "shape.InrAmount.$"
+    }
+  },
+  {
+    "fixture_id": "prim-inr-three-decimals",
+    "schema": "InrAmount",
+    "valid": false,
+    "input": 1.005,
+    "error": {
+      "path": "",
+      "rule": "shape.InrAmount.$"
+    }
+  },
+  {
+    "fixture_id": "prim-inr-over-cap",
+    "schema": "InrAmount",
+    "valid": false,
+    "input": 1000000.01,
+    "error": {
+      "path": "",
+      "rule": "shape.InrAmount.$"
+    }
+  },
+  {
+    "fixture_id": "prim-sha256",
+    "schema": "Sha256",
+    "valid": true,
+    "input": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  {
+    "fixture_id": "prim-sha256-upper",
+    "schema": "Sha256",
+    "valid": false,
+    "input": "SHA256:DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+    "error": {
+      "path": "",
+      "rule": "shape.Sha256.$"
+    }
+  },
+  {
+    "fixture_id": "prim-contract-id",
+    "schema": "ContractId",
+    "valid": true,
+    "input": {
+      "name": "agent-contracts",
+      "major": 1,
+      "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  },
+  {
+    "fixture_id": "prim-contract-id-major-two",
+    "schema": "ContractId",
+    "valid": false,
+    "input": {
+      "name": "agent-contracts",
+      "major": 2,
+      "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    "error": {
+      "path": "/major",
+      "rule": "shape.ContractId.major"
+    }
+  },
+  {
+    "fixture_id": "prim-contract-id-extra-key",
+    "schema": "ContractId",
+    "valid": false,
+    "input": {
+      "name": "agent-contracts",
+      "major": 1,
+      "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "extra": 1
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.ContractId.$"
+    }
+  },
+  {
+    "fixture_id": "prim-contract-ref-other-major",
+    "schema": "ContractRef",
+    "valid": true,
+    "input": {
+      "name": "agent-contracts",
+      "major": 2,
+      "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  },
+  {
+    "fixture_id": "prim-contract-ref-bad-name",
+    "schema": "ContractRef",
+    "valid": false,
+    "input": {
+      "name": "Agent Contracts",
+      "major": 1,
+      "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    "error": {
+      "path": "/name",
+      "rule": "shape.ContractRef.name"
+    }
+  },
+  {
+    "fixture_id": "prim-screenshot-id",
+    "schema": "ScreenshotId",
+    "valid": true,
+    "input": "scr_ABCdef12"
+  },
+  {
+    "fixture_id": "prim-screenshot-id-short",
+    "schema": "ScreenshotId",
+    "valid": false,
+    "input": "scr_short",
+    "error": {
+      "path": "",
+      "rule": "shape.ScreenshotId.$"
+    }
+  }
+]

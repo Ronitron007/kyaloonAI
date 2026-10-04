@@ -1,0 +1,1439 @@
+[
+  {
+    "fixture_id": "nat-action-navigate",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "navigate",
+      "target_id": "t1",
+      "url": "https://shop.example/p/whey"
+    }
+  },
+  {
+    "fixture_id": "nat-action-navigate-no-url",
+    "schema": "NativeAction",
+    "valid": false,
+    "input": {
+      "type": "navigate",
+      "target_id": "t1"
+    },
+    "error": {
+      "path": "/url",
+      "rule": "shape.NativeAction.url"
+    }
+  },
+  {
+    "fixture_id": "nat-context",
+    "schema": "NativeTaskContext",
+    "valid": true,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "spec": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      },
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      }
+    }
+  },
+  {
+    "fixture_id": "nat-context-no-settings",
+    "schema": "NativeTaskContext",
+    "valid": false,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "spec": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    },
+    "error": {
+      "path": "/settings",
+      "rule": "shape.NativeTaskContext.settings"
+    }
+  },
+  {
+    "fixture_id": "nat-failure",
+    "schema": "NativeFailure",
+    "valid": true,
+    "input": "process_terminated"
+  },
+  {
+    "fixture_id": "nat-failure-crash",
+    "schema": "NativeFailure",
+    "valid": false,
+    "input": "crash",
+    "error": {
+      "path": "",
+      "rule": "shape.NativeFailure.$"
+    }
+  },
+  {
+    "fixture_id": "nat-mode",
+    "schema": "NativeMode",
+    "valid": true,
+    "input": "user"
+  },
+  {
+    "fixture_id": "nat-mode-auto",
+    "schema": "NativeMode",
+    "valid": false,
+    "input": "auto",
+    "error": {
+      "path": "",
+      "rule": "shape.NativeMode.$"
+    }
+  },
+  {
+    "fixture_id": "nat-configure-reply",
+    "schema": "ConfigureTaskReply",
+    "valid": true,
+    "input": {
+      "ok": false,
+      "error": "contract_mismatch"
+    }
+  },
+  {
+    "fixture_id": "nat-configure-reply-ok-error",
+    "schema": "ConfigureTaskReply",
+    "valid": false,
+    "input": {
+      "ok": true,
+      "error": "timeout"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.ConfigureTaskReply.$"
+    }
+  },
+  {
+    "fixture_id": "nat-load-request",
+    "schema": "LoadUrlRequest",
+    "valid": true,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "url": "https://shop.example/p/whey",
+      "deadline_ms": 15000
+    }
+  },
+  {
+    "fixture_id": "nat-load-request-deadline",
+    "schema": "LoadUrlRequest",
+    "valid": false,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "url": "https://shop.example/p/whey",
+      "deadline_ms": 30001
+    },
+    "error": {
+      "path": "/deadline_ms",
+      "rule": "shape.LoadUrlRequest.deadline_ms"
+    }
+  },
+  {
+    "fixture_id": "nat-load-reply-failed",
+    "schema": "LoadUrlReply",
+    "valid": true,
+    "input": {
+      "ok": false,
+      "error": "load_failed",
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"invalid.local\" path=\"/unavailable\" stage=unknown tab=0 tabs=1 title=\"\"\n[content] unavailable reason=loading\n[signals]\n<</PAGE>>",
+        "stage": "unknown",
+        "url": "https://invalid.local/unavailable",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {},
+        "observation_meta": {
+          "format": 1,
+          "truncated": false,
+          "omitted_items": 0,
+          "fallback": "loading"
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "nat-load-reply-no-page",
+    "schema": "LoadUrlReply",
+    "valid": false,
+    "input": {
+      "ok": true
+    },
+    "error": {
+      "path": "/page",
+      "rule": "shape.LoadUrlReply.page"
+    }
+  },
+  {
+    "fixture_id": "nat-observe",
+    "schema": "ObserveRequest",
+    "valid": true,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "max_chars": 8000,
+      "deadline_ms": 2000
+    }
+  },
+  {
+    "fixture_id": "nat-observe-chars",
+    "schema": "ObserveRequest",
+    "valid": false,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "max_chars": 999,
+      "deadline_ms": 2000
+    },
+    "error": {
+      "path": "/max_chars",
+      "rule": "shape.ObserveRequest.max_chars"
+    }
+  },
+  {
+    "fixture_id": "nat-step-request",
+    "schema": "StepRequest",
+    "valid": true,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a",
+      "actions": [
+        {
+          "type": "click",
+          "ref": 4
+        }
+      ],
+      "deadline_ms": 10000
+    }
+  },
+  {
+    "fixture_id": "nat-step-request-order",
+    "schema": "StepRequest",
+    "valid": false,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a",
+      "actions": [
+        {
+          "type": "go_back"
+        },
+        {
+          "type": "click",
+          "ref": 1
+        }
+      ],
+      "deadline_ms": 10000
+    },
+    "error": {
+      "path": "/actions/0",
+      "rule": "I03"
+    }
+  },
+  {
+    "fixture_id": "nat-step-reply",
+    "schema": "StepReply",
+    "valid": true,
+    "input": {
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "ok"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "after_blocking_layer"
+        }
+      ],
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 1,
+          "price_inr": 2499,
+          "out_of_stock": false
+        },
+        "observation_meta": {
+          "format": 1,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      },
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    }
+  },
+  {
+    "fixture_id": "nat-step-reply-no-timings",
+    "schema": "StepReply",
+    "valid": false,
+    "input": {
+      "results": [],
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 1,
+          "price_inr": 2499,
+          "out_of_stock": false
+        },
+        "observation_meta": {
+          "format": 1,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      }
+    },
+    "error": {
+      "path": "/timings",
+      "rule": "shape.StepReply.timings"
+    }
+  },
+  {
+    "fixture_id": "nat-cancel-request",
+    "schema": "CancelRequest",
+    "valid": true,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a"
+    }
+  },
+  {
+    "fixture_id": "nat-cancel-request-key",
+    "schema": "CancelRequest",
+    "valid": false,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a",
+      "force": true
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.CancelRequest.$"
+    }
+  },
+  {
+    "fixture_id": "nat-cancel-reply",
+    "schema": "CancelReply",
+    "valid": true,
+    "input": {
+      "state": "cancelled_before_start"
+    }
+  },
+  {
+    "fixture_id": "nat-cancel-reply-killed",
+    "schema": "CancelReply",
+    "valid": false,
+    "input": {
+      "state": "killed"
+    },
+    "error": {
+      "path": "/state",
+      "rule": "shape.CancelReply.state"
+    }
+  },
+  {
+    "fixture_id": "nat-screenshot-purpose",
+    "schema": "ScreenshotPurpose",
+    "valid": true,
+    "input": "order_confirmation"
+  },
+  {
+    "fixture_id": "nat-screenshot-purpose-debug",
+    "schema": "ScreenshotPurpose",
+    "valid": false,
+    "input": "debug",
+    "error": {
+      "path": "",
+      "rule": "shape.ScreenshotPurpose.$"
+    }
+  },
+  {
+    "fixture_id": "nat-snapshot-request",
+    "schema": "SnapshotRequest",
+    "valid": true,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a",
+      "width_px": 393,
+      "purpose": "step"
+    }
+  },
+  {
+    "fixture_id": "nat-snapshot-request-width",
+    "schema": "SnapshotRequest",
+    "valid": false,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a",
+      "width_px": 1170,
+      "purpose": "step"
+    },
+    "error": {
+      "path": "/width_px",
+      "rule": "shape.SnapshotRequest.width_px"
+    }
+  },
+  {
+    "fixture_id": "nat-snapshot-reply",
+    "schema": "SnapshotReply",
+    "valid": true,
+    "input": {
+      "ok": true,
+      "screenshot_id": "scr_abcdefgh"
+    }
+  },
+  {
+    "fixture_id": "nat-snapshot-reply-bytes",
+    "schema": "SnapshotReply",
+    "valid": false,
+    "input": {
+      "ok": true,
+      "screenshot_id": "scr_abcdefgh",
+      "jpeg": "..."
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.SnapshotReply.$"
+    }
+  },
+  {
+    "fixture_id": "nat-clear-request",
+    "schema": "ClearTaskRequest",
+    "valid": true,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+    }
+  },
+  {
+    "fixture_id": "nat-clear-request-no-task",
+    "schema": "ClearTaskRequest",
+    "valid": false,
+    "input": {},
+    "error": {
+      "path": "/task_id",
+      "rule": "shape.ClearTaskRequest.task_id"
+    }
+  },
+  {
+    "fixture_id": "nat-clear-reply",
+    "schema": "ClearTaskReply",
+    "valid": true,
+    "input": {
+      "ok": true
+    }
+  },
+  {
+    "fixture_id": "nat-clear-reply-false",
+    "schema": "ClearTaskReply",
+    "valid": false,
+    "input": {
+      "ok": false
+    },
+    "error": {
+      "path": "/ok",
+      "rule": "shape.ClearTaskReply.ok"
+    }
+  },
+  {
+    "fixture_id": "nat-request-step",
+    "schema": "NativeRequest",
+    "valid": true,
+    "input": {
+      "op": "step",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a",
+      "actions": [
+        {
+          "type": "click",
+          "ref": 4
+        }
+      ],
+      "deadline_ms": 10000
+    }
+  },
+  {
+    "fixture_id": "nat-request-unknown-op",
+    "schema": "NativeRequest",
+    "valid": false,
+    "input": {
+      "op": "evaluate",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+    },
+    "error": {
+      "path": "/op",
+      "rule": "shape.NativeRequest.op"
+    }
+  },
+  {
+    "fixture_id": "nat-case-navigate-pinned",
+    "schema": "NativeRequestCase",
+    "valid": true,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "agent",
+      "page_stage": "product",
+      "request": {
+        "op": "step",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "actions": [
+          {
+            "type": "navigate",
+            "target_id": "t1",
+            "url": "https://shop.example/p/whey"
+          }
+        ],
+        "deadline_ms": 10000
+      },
+      "decision": "allow"
+    }
+  },
+  {
+    "fixture_id": "nat-case-user-mode-refused",
+    "schema": "NativeRequestCase",
+    "valid": true,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "user",
+      "page_stage": "product",
+      "request": {
+        "op": "step",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "actions": [
+          {
+            "type": "navigate",
+            "target_id": "t1",
+            "url": "https://shop.example/p/whey"
+          }
+        ],
+        "deadline_ms": 10000
+      },
+      "decision": "refuse"
+    }
+  },
+  {
+    "fixture_id": "nat-case-snapshot-payment-refused",
+    "schema": "NativeRequestCase",
+    "valid": true,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "agent",
+      "page_stage": "payment",
+      "request": {
+        "op": "snapshot",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "width_px": 393,
+        "purpose": "step"
+      },
+      "decision": "refuse"
+    }
+  },
+  {
+    "fixture_id": "nat-case-load-target-url",
+    "schema": "NativeRequestCase",
+    "valid": true,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "agent",
+      "page_stage": "product",
+      "request": {
+        "op": "load_url",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "url": "https://shop.example/p/whey",
+        "deadline_ms": 15000
+      },
+      "decision": "allow"
+    }
+  },
+  {
+    "fixture_id": "nat-case-no-context-refused",
+    "schema": "NativeRequestCase",
+    "valid": true,
+    "input": {
+      "context": null,
+      "mode": "agent",
+      "page_stage": "product",
+      "request": {
+        "op": "step",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "actions": [
+          {
+            "type": "navigate",
+            "target_id": "t1",
+            "url": "https://shop.example/p/whey"
+          }
+        ],
+        "deadline_ms": 10000
+      },
+      "decision": "refuse"
+    }
+  },
+  {
+    "fixture_id": "nat-case-wrong-url-allowed",
+    "schema": "NativeRequestCase",
+    "valid": false,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "agent",
+      "page_stage": "product",
+      "request": {
+        "op": "step",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "actions": [
+          {
+            "type": "navigate",
+            "target_id": "t1",
+            "url": "https://shop.example/p/other"
+          }
+        ],
+        "deadline_ms": 10000
+      },
+      "decision": "allow"
+    },
+    "error": {
+      "path": "/decision",
+      "rule": "I15"
+    }
+  },
+  {
+    "fixture_id": "nat-upload-headers",
+    "schema": "ScreenshotUploadHeaders",
+    "valid": true,
+    "input": {
+      "content-type": "image/jpeg",
+      "x-chat-id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "x-task-id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "x-tool-use-id": "toolu_a",
+      "x-executor-id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "x-agent-contracts": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "x-capture-purpose": "step"
+    }
+  },
+  {
+    "fixture_id": "nat-upload-headers-user-id",
+    "schema": "ScreenshotUploadHeaders",
+    "valid": false,
+    "input": {
+      "content-type": "image/jpeg",
+      "x-chat-id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "x-task-id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "x-tool-use-id": "toolu_a",
+      "x-executor-id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "x-agent-contracts": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "x-capture-purpose": "step",
+      "x-user-id": "u1"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.ScreenshotUploadHeaders.$"
+    }
+  },
+  {
+    "fixture_id": "nat-upload-response",
+    "schema": "ScreenshotUploadResponse",
+    "valid": true,
+    "input": {
+      "screenshot_id": "scr_abcdefgh",
+      "expires_at": "2026-10-05T09:00:00Z"
+    }
+  },
+  {
+    "fixture_id": "nat-upload-response-url",
+    "schema": "ScreenshotUploadResponse",
+    "valid": false,
+    "input": {
+      "screenshot_id": "scr_abcdefgh",
+      "expires_at": "2026-10-05T09:00:00Z",
+      "url": "https://x.example/a.jpg"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.ScreenshotUploadResponse.$"
+    }
+  },
+  {
+    "fixture_id": "nat-upload-error-code",
+    "schema": "ScreenshotErrorCode",
+    "valid": true,
+    "input": "screenshot_conflict"
+  },
+  {
+    "fixture_id": "nat-upload-error-code-forbidden",
+    "schema": "ScreenshotErrorCode",
+    "valid": false,
+    "input": "forbidden",
+    "error": {
+      "path": "",
+      "rule": "shape.ScreenshotErrorCode.$"
+    }
+  },
+  {
+    "fixture_id": "nat-upload-error-body",
+    "schema": "ScreenshotErrorBody",
+    "valid": true,
+    "input": {
+      "error": "not_found",
+      "message": "Not found."
+    }
+  },
+  {
+    "fixture_id": "nat-upload-error-body-empty",
+    "schema": "ScreenshotErrorBody",
+    "valid": false,
+    "input": {
+      "error": "not_found",
+      "message": ""
+    },
+    "error": {
+      "path": "/message",
+      "rule": "shape.ScreenshotErrorBody.message"
+    }
+  },
+  {
+    "fixture_id": "nat-upload-created",
+    "schema": "ScreenshotUploadCase",
+    "valid": true,
+    "input": {
+      "headers": {
+        "content-type": "image/jpeg",
+        "x-chat-id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "x-task-id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "x-tool-use-id": "toolu_a",
+        "x-executor-id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "x-agent-contracts": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "x-capture-purpose": "step"
+      },
+      "body_base64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAKTAYkDAREAAhEAAxEA/9k=",
+      "body_bytes": 41,
+      "body_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "authenticated": true,
+      "owner": true,
+      "rate_limited": false,
+      "storage_available": true,
+      "pending_call": {
+        "chat_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Taking a picture",
+          "actions": [
+            {
+              "type": "screenshot"
+            }
+          ]
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "contracts_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "order_capture_authorized": false,
+      "existing": null,
+      "decision": 201
+    }
+  },
+  {
+    "fixture_id": "nat-upload-png-masquerade",
+    "schema": "ScreenshotUploadCase",
+    "valid": true,
+    "input": {
+      "headers": {
+        "content-type": "image/jpeg",
+        "x-chat-id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "x-task-id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "x-tool-use-id": "toolu_a",
+        "x-executor-id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "x-agent-contracts": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "x-capture-purpose": "step"
+      },
+      "body_base64": "iVBORw0KGgoAAAANSUhEUgAAAYkAAAKTCAIAAAA=",
+      "body_bytes": 29,
+      "body_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "authenticated": true,
+      "owner": true,
+      "rate_limited": false,
+      "storage_available": true,
+      "pending_call": {
+        "chat_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Taking a picture",
+          "actions": [
+            {
+              "type": "screenshot"
+            }
+          ]
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "contracts_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "order_capture_authorized": false,
+      "existing": null,
+      "decision": 400
+    }
+  },
+  {
+    "fixture_id": "nat-upload-repeat-same-bytes",
+    "schema": "ScreenshotUploadCase",
+    "valid": true,
+    "input": {
+      "headers": {
+        "content-type": "image/jpeg",
+        "x-chat-id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "x-task-id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "x-tool-use-id": "toolu_a",
+        "x-executor-id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "x-agent-contracts": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "x-capture-purpose": "step"
+      },
+      "body_base64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAKTAYkDAREAAhEAAxEA/9k=",
+      "body_bytes": 41,
+      "body_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "authenticated": true,
+      "owner": true,
+      "rate_limited": false,
+      "storage_available": true,
+      "pending_call": {
+        "chat_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Taking a picture",
+          "actions": [
+            {
+              "type": "screenshot"
+            }
+          ]
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "contracts_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "order_capture_authorized": false,
+      "existing": {
+        "body_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "screenshot_id": "scr_abcdefgh",
+        "expires_at": "2026-10-05T09:00:00Z"
+      },
+      "decision": 200
+    }
+  },
+  {
+    "fixture_id": "nat-upload-conflict",
+    "schema": "ScreenshotUploadCase",
+    "valid": true,
+    "input": {
+      "headers": {
+        "content-type": "image/jpeg",
+        "x-chat-id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "x-task-id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "x-tool-use-id": "toolu_a",
+        "x-executor-id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "x-agent-contracts": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "x-capture-purpose": "step"
+      },
+      "body_base64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAKTAYkDAREAAhEAAxEA/9k=",
+      "body_bytes": 41,
+      "body_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "authenticated": true,
+      "owner": true,
+      "rate_limited": false,
+      "storage_available": true,
+      "pending_call": {
+        "chat_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Taking a picture",
+          "actions": [
+            {
+              "type": "screenshot"
+            }
+          ]
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "contracts_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "order_capture_authorized": false,
+      "existing": {
+        "body_sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "screenshot_id": "scr_abcdefgh",
+        "expires_at": "2026-10-05T09:00:00Z"
+      },
+      "decision": 409
+    }
+  },
+  {
+    "fixture_id": "nat-upload-too-large",
+    "schema": "ScreenshotUploadCase",
+    "valid": true,
+    "input": {
+      "headers": {
+        "content-type": "image/jpeg",
+        "x-chat-id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "x-task-id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "x-tool-use-id": "toolu_a",
+        "x-executor-id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "x-agent-contracts": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "x-capture-purpose": "step"
+      },
+      "body_base64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAKTAYkDAREAAhEAAxEA/9k=",
+      "body_bytes": 307201,
+      "body_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "authenticated": true,
+      "owner": true,
+      "rate_limited": false,
+      "storage_available": true,
+      "pending_call": {
+        "chat_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Taking a picture",
+          "actions": [
+            {
+              "type": "screenshot"
+            }
+          ]
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "contracts_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "order_capture_authorized": false,
+      "existing": null,
+      "decision": 413
+    }
+  },
+  {
+    "fixture_id": "nat-upload-no-pending-call",
+    "schema": "ScreenshotUploadCase",
+    "valid": true,
+    "input": {
+      "headers": {
+        "content-type": "image/jpeg",
+        "x-chat-id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "x-task-id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "x-tool-use-id": "toolu_a",
+        "x-executor-id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "x-agent-contracts": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "x-capture-purpose": "step"
+      },
+      "body_base64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAKTAYkDAREAAhEAAxEA/9k=",
+      "body_bytes": 41,
+      "body_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "authenticated": true,
+      "owner": true,
+      "rate_limited": false,
+      "storage_available": true,
+      "pending_call": null,
+      "order_capture_authorized": false,
+      "existing": null,
+      "decision": 404
+    }
+  },
+  {
+    "fixture_id": "nat-upload-wrong-executor-created",
+    "schema": "ScreenshotUploadCase",
+    "valid": false,
+    "input": {
+      "headers": {
+        "content-type": "image/jpeg",
+        "x-chat-id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "x-task-id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "x-tool-use-id": "toolu_a",
+        "x-executor-id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "x-agent-contracts": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "x-capture-purpose": "step"
+      },
+      "body_base64": "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAKTAYkDAREAAhEAAxEA/9k=",
+      "body_bytes": 41,
+      "body_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "authenticated": true,
+      "owner": true,
+      "rate_limited": false,
+      "storage_available": true,
+      "pending_call": {
+        "chat_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Taking a picture",
+          "actions": [
+            {
+              "type": "screenshot"
+            }
+          ]
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "contracts_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "order_capture_authorized": false,
+      "existing": null,
+      "decision": 201
+    },
+    "error": {
+      "path": "/decision",
+      "rule": "I16"
+    }
+  },
+  {
+    "fixture_id": "nat-reference-own",
+    "schema": "ScreenshotReferenceCase",
+    "valid": true,
+    "input": {
+      "screenshot_id": "scr_abcdefgh",
+      "chat_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "tool_use_id": "toolu_a",
+      "owned": [
+        {
+          "screenshot_id": "scr_abcdefgh",
+          "chat_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "tool_use_id": "toolu_a"
+        }
+      ],
+      "decision": "accept"
+    }
+  },
+  {
+    "fixture_id": "nat-reference-other-chat-rejected",
+    "schema": "ScreenshotReferenceCase",
+    "valid": true,
+    "input": {
+      "screenshot_id": "scr_abcdefgh",
+      "chat_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "tool_use_id": "toolu_a",
+      "owned": [
+        {
+          "screenshot_id": "scr_abcdefgh",
+          "chat_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "tool_use_id": "toolu_a"
+        }
+      ],
+      "decision": "reject"
+    }
+  },
+  {
+    "fixture_id": "nat-reference-wrong-owner-accepted",
+    "schema": "ScreenshotReferenceCase",
+    "valid": false,
+    "input": {
+      "screenshot_id": "scr_abcdefgh",
+      "chat_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "tool_use_id": "toolu_a",
+      "owned": [
+        {
+          "screenshot_id": "scr_abcdefgh",
+          "chat_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "tool_use_id": "toolu_a"
+        }
+      ],
+      "decision": "accept"
+    },
+    "error": {
+      "path": "/decision",
+      "rule": "I16"
+    }
+  }
+]

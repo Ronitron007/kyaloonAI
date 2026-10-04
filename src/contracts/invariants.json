@@ -1,0 +1,31 @@
+{
+  "contract": "agent-contracts@1",
+  "error": {
+    "shape": "{code, path, rule}",
+    "codes": ["invalid_type", "unknown_key", "out_of_bounds", "invalid_format", "invalid_unicode", "context_mismatch"],
+    "path": "A JSON pointer. It keeps array indices and declared field names only, and stops at the first other key.",
+    "order": "Errors are sorted by rule, then path, then code, by UTF-16 code units. Exact duplicates are removed."
+  },
+  "rule_formats": {
+    "structural": "shape.<SchemaName>.<field path>: declared field names joined by '.', array indices left out, '$' for the root.",
+    "contextual": "I01 to I16, listed below."
+  },
+  "invariants": [
+    { "id": "I01", "name": "tool_ids_agree", "description": "The outer, nested and payload tool IDs and the persisted call match. A phone cannot answer another call or another task." },
+    { "id": "I02", "name": "human_answer_matches", "description": "An MCQ answer has one entry per pending question in the same order, with the exact question text, choices from that question's options, no duplicate, and at most one choice for single-select." },
+    { "id": "I03", "name": "action_batch_order", "description": "A browser_step has 1 to 4 actions. Navigation is last, answer_dialog is first, and the batch has at most one screenshot and one extract." },
+    { "id": "I04", "name": "result_matches_call", "description": "One result per action with matching index, type, ref and target_id echoes. Rejected comes exactly with empty results. Status and reason pairs follow the reason map. A timeout is legal only for an action with no side effect." },
+    { "id": "I05", "name": "result_execution_order", "description": "An ok prefix, then one stopping result or a run of unknown outcomes, then only after_* not_run, refused_user_control or aborted results. An after_* reason is never at index 0." },
+    { "id": "I06", "name": "snapshot_agrees", "description": "The observation follows the v1 grammar, and its page line, signals, dialog, fallback, content counts and [last] section agree with the structured fields and results." },
+    { "id": "I07", "name": "snapshot_visibility_budget", "description": "User control withholds all page data. Page strings are well-formed, carry no raw < and no { outside the secret marker, and keep their caps. Secret fields show no value. The result stays within 64 KiB." },
+    { "id": "I08", "name": "target_eligible", "description": "A target has an agent policy, a usable availability, a URL inside its scope, a valid entry, no affiliate tag on Amazon, membership in the pinned TaskSpec, and a fresh target-grade reading." },
+    { "id": "I09", "name": "task_caps_consistent", "description": "Settings never raise a server cap. Task and target IDs agree. Final states have no pending call, failed has a failure code, and a start grant exists only while the task is created." },
+    { "id": "I10", "name": "control_result_matches", "description": "A Start result matches its grant. A listing decision fits the verdict. A handoff outcome fits its kind and approved host. A payment confirmation comes exactly with confirmation_seen." },
+    { "id": "I11", "name": "agent_negotiated", "description": "Ready needs an exact name, major and hash match on protocol 1. A mismatch keeps ordinary chat. A task-pinned or native mismatch stops device calls." },
+    { "id": "I12", "name": "executor_authorized", "description": "A pending call takes results only from its bound executor and connection. A closed call takes a retry or late report only from its original executor. Any buying-ready owner may cancel a Start before the grant." },
+    { "id": "I13", "name": "submission_idempotent", "description": "One committed outcome per call. A retry gets its terminal disposition. A reused submission ID with other content is turn_conflict. Other content for an accepted call is result_conflict. A late result records one note at most." },
+    { "id": "I14", "name": "replay_non_executable", "description": "History never dispatches an action. A pending redispatch consults the local ledger: resend a cached result, attach to a running call, or observe and report unknown." },
+    { "id": "I15", "name": "native_request_scoped", "description": "A native call needs the configured task, agent mode, a pinned target and URL pair, and a capture stage other than login or payment." },
+    { "id": "I16", "name": "screenshot_owned", "description": "An upload needs an authorized pending call with a matching executor and hash, a JPEG within the size bounds, and one image per call and purpose. A screenshot ID belongs to its own chat and call." }
+  ]
+}

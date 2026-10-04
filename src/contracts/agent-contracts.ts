@@ -146,9 +146,14 @@ function codeOf(raw: ZodIssue): ContractErrorCode {
   }
 }
 
-/** True when a union branch failed because the input is not of its kind. */
+/**
+ * True when a union branch failed because the input is not of its kind: the wrong base type,
+ * the wrong `type` literal, or no match for the branch's own discriminator.
+ */
 function isKindMismatch(raw: ZodIssue): boolean {
   if (raw.code === 'invalid_type' && raw.path.length === 0) return true;
+  const note = (raw as { note?: unknown }).note;
+  if (raw.code === 'invalid_union' && note === 'No matching discriminator' && raw.path.length === 1) return true;
   return raw.code === 'invalid_value' && raw.path.length === 1 && raw.path[0] === 'type';
 }
 
@@ -2353,6 +2358,11 @@ function renderResultLine(result: ObservationResultLine): string {
   return line;
 }
 
+/** Renders a `[last]` section. The executor appends it to the page text of a step (spec 11.1). */
+export function renderLastSection(last: ObservationLast): string {
+  return renderLast(last).join('\n');
+}
+
 function renderLast(last: ObservationLast): string[] {
   let header: string;
   if (last.kind === 'actions') header = `[last] actions=${last.actions} took_ms=${last.took_ms}${last.takeover_ms === undefined ? '' : ` takeover_ms=${last.takeover_ms}`}`;
@@ -2410,7 +2420,8 @@ export function renderObservation(doc: ObservationDoc): string {
   return lines.join('\n');
 }
 
-function toResultLine(result: Pick<ActionResult, 'index' | 'type' | 'ref' | 'target_id' | 'status' | 'reason' | 'ref_hint'>): ObservationResultLine {
+/** The `[last]` line of one action result. */
+export function toObservationResultLine(result: Pick<ActionResult, 'index' | 'type' | 'ref' | 'target_id' | 'status' | 'reason' | 'ref_hint'>): ObservationResultLine {
   const line: ObservationResultLine = { index: result.index, type: result.type, status: result.status };
   if (result.ref !== undefined) line.ref = result.ref;
   else if (result.target_id !== undefined) line.target = result.target_id;
@@ -2421,7 +2432,7 @@ function toResultLine(result: Pick<ActionResult, 'index' | 'type' | 'ref' | 'tar
 
 /** The model text of a server-only outcome: a `[last]` section with no page. */
 export function renderServerLastSection(result: ServerToolResult): string {
-  const results = (result.results ?? []).map(toResultLine);
+  const results = (result.results ?? []).map(toObservationResultLine);
   return renderLast({ kind: 'server', cause: result.cause, actions: results.length, results, note: result.note }).join('\n');
 }
 
@@ -2485,7 +2496,7 @@ function allItems(doc: ObservationDoc): ObservationItem[] {
 }
 
 function sameResultLine(line: ObservationResultLine | undefined, result: ActionResult): boolean {
-  return line !== undefined && canonicalJson(line as unknown as JsonValue) === canonicalJson(toResultLine(result) as unknown as JsonValue);
+  return line !== undefined && canonicalJson(line as unknown as JsonValue) === canonicalJson(toObservationResultLine(result) as unknown as JsonValue);
 }
 
 /** I06 and I07 for one snapshot. `step` is the step result when the snapshot is one. */
@@ -3613,6 +3624,239 @@ export const ScreenshotReferenceCase = ScreenshotReferenceCaseShape.superRefine(
 export type ScreenshotReferenceCase = z.infer<typeof ScreenshotReferenceCase>;
 
 // ============================================================================
+// 12. Invariants and the context table (spec 13.3)
+// ============================================================================
+
+/** The stable contextual invariant IDs. invariants.json describes each one. */
+export const INVARIANTS = Object.freeze({
+  I01: 'tool_ids_agree',
+  I02: 'human_answer_matches',
+  I03: 'action_batch_order',
+  I04: 'result_matches_call',
+  I05: 'result_execution_order',
+  I06: 'snapshot_agrees',
+  I07: 'snapshot_visibility_budget',
+  I08: 'target_eligible',
+  I09: 'task_caps_consistent',
+  I10: 'control_result_matches',
+  I11: 'agent_negotiated',
+  I12: 'executor_authorized',
+  I13: 'submission_idempotent',
+  I14: 'replay_non_executable',
+  I15: 'native_request_scoped',
+  I16: 'screenshot_owned',
+} as const);
+export type InvariantId = keyof typeof INVARIANTS;
+
+/** The context of a contract fixture (spec 13.1). */
+export interface FixtureContext {
+  tool_name?: string | undefined;
+  /** The persisted call input. */
+  call_input?: unknown;
+  task?: TaskSpec | undefined;
+  executor_id?: string | undefined;
+}
+
+const PERSISTED_CALL_ERROR: ContractError = { code: 'context_mismatch', path: '/tool_use_id', rule: 'I01' };
+
+function resultErrors(result: ContractResult<unknown>): ContractError[] {
+  return result.ok ? [] : result.errors;
+}
+
+function admissionErrors(frame: { tool_use_id: string }, context: FixtureContext): ContractError[] {
+  if (context.tool_name === undefined) return [];
+  const call: PersistedCall = { tool_use_id: frame.tool_use_id, name: context.tool_name, input: context.call_input ?? {} };
+  if (context.executor_id !== undefined) call.executor_id = context.executor_id;
+  if (context.task !== undefined) {
+    call.task_id = context.task.task_id;
+    call.spec = context.task;
+  }
+  return resultErrors(validateToolResultForCall(frame, call));
+}
+
+function controlErrors(name: string) {
+  return (value: unknown, context: FixtureContext): ContractError[] =>
+    context.call_input === undefined ? [] : validateControlResult(name, context.call_input, value, context.task === undefined ? {} : { spec: context.task });
+}
+
+/** The context checks of a fixture schema. They run after the structural parse. */
+const CONTEXT_CHECKS: Partial<Record<string, (value: never, context: FixtureContext) => ContractError[]>> = {
+  DirectToolResultFrame: (frame: DirectToolResultFrame, context) => admissionErrors(frame, context),
+  BuyingToolResultFrame: (frame: BuyingToolResultFrame, context) => admissionErrors(frame, context),
+  HumanAnswer: (answer: HumanAnswer, context) => {
+    if (context.call_input === undefined) return [];
+    const call = MultipleChoiceQuestionsInput.safeParse(context.call_input);
+    return call.success ? validateHumanAnswer(call.data, answer) : [PERSISTED_CALL_ERROR];
+  },
+  StepResult: (result: StepResult, context) => {
+    if (context.call_input === undefined) return [];
+    const call = BrowserStep.safeParse(context.call_input);
+    return call.success ? validateStepResultForCall(call.data, result) : [PERSISTED_CALL_ERROR];
+  },
+  ServerToolResult: (result: ServerToolResult, context) =>
+    context.tool_name === undefined ? [] : validateServerToolResult({ name: context.tool_name, input: context.call_input }, result),
+  Target: (target: Target, context) => (context.task === undefined ? [] : validateTargetForTask(target, { spec: context.task })),
+  BrowserStep: (step: BrowserStep, context) => (context.task === undefined ? [] : validateBrowserStepForTask(step, context.task)),
+  ToolUseBlock: (block: ToolUseBlock) => {
+    const role = getCapabilityContract(block.name)?.role;
+    return role === 'display' || role === 'human' ? resultErrors(validateToolInput(block.name, block.input)) : [];
+  },
+  StartPurchaseTaskResult: controlErrors('start_purchase_task'),
+  ConfirmListingResult: controlErrors('confirm_listing'),
+  RequestHandoffResult: controlErrors('request_handoff'),
+  StopAtPaymentResult: controlErrors('stop_at_payment'),
+  AbortTaskResult: controlErrors('abort_task'),
+};
+
+/** The structural parse, then the context check of the schema when a context is given. */
+export function checkContract<N extends SchemaName>(name: N, value: unknown, context?: FixtureContext): ContractResult<ContractType<N>> {
+  const parsed = parseContract(name, value);
+  if (!parsed.ok || context === undefined) return parsed;
+  const check = CONTEXT_CHECKS[name] as ((value: unknown, context: FixtureContext) => ContractError[]) | undefined;
+  if (check === undefined) return parsed;
+  const errors = check(parsed.value, context);
+  return errors.length === 0 ? parsed : { ok: false, errors: sortErrors(errors) };
+}
+
+// ============================================================================
+// 13. Fixtures and the runner (spec 13.1)
+// ============================================================================
+
+export type FixtureJson = null | boolean | number | string | FixtureJson[] | { [key: string]: FixtureJson };
+
+/**
+ * Open test data. It has no depth, key or prototype guard, so a fixture can hold the bad input
+ * it tests. It is never accepted as a device result. The runner reads the raw fixture input.
+ */
+export const FixtureJsonValue: z.ZodType<FixtureJson> = z.lazy(() =>
+  // An object with a catchall, not a record: zod reads an own `constructor` key as "not a record".
+  z.union([z.null(), z.boolean(), z.number(), z.string(), z.array(FixtureJsonValue), z.object({}).catchall(FixtureJsonValue)]),
+);
+
+const RULE_PATTERN = /^(?:I(?:0[1-9]|1[0-6])|shape\.[A-Za-z][A-Za-z0-9]*\.(?:\$|[A-Za-z0-9_.-]+))$/;
+
+export const ContractFixture = obj({
+  fixture_id: z.string().regex(/^[a-z0-9-]{3,64}$/),
+  schema: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/),
+  valid: z.boolean(),
+  input: FixtureJsonValue,
+  context: obj({ tool_name: ToolName.optional(), call_input: JsonObject.optional(), task: TaskSpec.optional(), executor_id: Uuid.optional() }).optional(),
+  expected: FixtureJsonValue.optional(),
+  error: obj({ path: z.string().max(512), rule: z.string().regex(RULE_PATTERN) }).optional(),
+}).superRefine((fixture, ctx) => {
+  if (!SCHEMA_BY_NAME.has(fixture.schema)) issue(ctx, 'invalid_format', ['schema']);
+  if (fixture.valid && fixture.error !== undefined) issue(ctx, 'unknown_key', ['error']);
+  if (!fixture.valid && fixture.error === undefined) issue(ctx, 'invalid_type', ['error']);
+  if (!fixture.valid && fixture.expected !== undefined) issue(ctx, 'unknown_key', ['expected']);
+});
+export type ContractFixture = z.infer<typeof ContractFixture>;
+
+const GoldenAction = z.union([...BASE_ACTION_BRANCHES]);
+
+function checkGoldenFixture(fixture: GoldenFixtureShape, report: Report): void {
+  const segments = fixture.page.html_path.split('/');
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) report('invalid_format', ['page', 'html_path']);
+  const isStep = fixture.kind === 'step';
+  if (isStep !== (fixture.expected_actions !== undefined)) report(isStep ? 'invalid_type' : 'unknown_key', ['expected_actions']);
+  if (isStep !== (fixture.expected_results !== undefined)) report(isStep ? 'invalid_type' : 'unknown_key', ['expected_results']);
+  if (!parseObservation(fixture.observation).ok) report('invalid_format', ['observation'], 'I06');
+  if (fixture.expected_observation_after !== undefined && !parseObservation(fixture.expected_observation_after).ok) {
+    report('invalid_format', ['expected_observation_after'], 'I06');
+  }
+  const actions = fixture.expected_actions;
+  const results = fixture.expected_results;
+  if (actions !== undefined && results !== undefined) {
+    if (actions.length !== results.length) report('context_mismatch', ['expected_results'], 'I04');
+    results.forEach((result, i) => {
+      const action = actions[i];
+      if (action === undefined) return;
+      const ref = 'ref' in action ? action.ref : undefined;
+      if (result.index !== i || result.type !== action.type || result.ref !== ref) report('context_mismatch', ['expected_results', i], 'I04');
+    });
+    for (const error of validateResultOrder(results)) report(error.code, ['expected_results', ...pointerSegments(error.path).slice(1)], error.rule);
+  }
+}
+
+const GoldenFixtureShape = obj({
+  fixture_id: z.string().regex(/^[a-z0-9-]{3,64}$/),
+  contract: z.literal('agent-contracts@1'),
+  kind: z.enum(['observe', 'step']),
+  page: obj({
+    html_path: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9._/-]*\.html$/),
+    source: z.enum(['authored', 'captured']),
+    url: HttpsUrl,
+    viewport: obj({ width: int(1, 4096), height: int(1, 4096) }),
+    ref_seed: Ref,
+  }),
+  setup: obj({
+    scroll_y: int(0).optional(),
+    user_mode: z.boolean().optional(),
+    open_dialog: obj({ kind: z.enum(['alert', 'confirm', 'prompt']), text: text(1, 500) }).optional(),
+  }).optional(),
+  observation: text(1, OBSERVATION_MAX_UNITS),
+  expected_actions: z.array(GoldenAction).min(1).max(4).optional(),
+  expected_results: z.array(ActionResult).max(4).optional(),
+  expected_observation_after: text(1, OBSERVATION_MAX_UNITS).optional(),
+});
+type GoldenFixtureShape = z.infer<typeof GoldenFixtureShape>;
+
+/** A page fixture for the browser runtime (spec 13.1). One-page fixtures do not navigate. */
+export const GoldenFixture = GoldenFixtureShape.superRefine(refineWith(checkGoldenFixture));
+export type GoldenFixture = z.infer<typeof GoldenFixture>;
+
+/** Result comparison for golden runs: everything except `ms` and `detail` must match. */
+export function compareActionResults(expected: readonly ActionResult[], actual: readonly ActionResult[]): boolean {
+  if (expected.length !== actual.length) return false;
+  const strip = (result: ActionResult) => {
+    const { ms: _ms, detail: _detail, ...rest } = result;
+    return canonicalJson(rest as JsonValue);
+  };
+  return expected.every((result, i) => {
+    const other = actual[i];
+    return other !== undefined && strip(result) === strip(other);
+  });
+}
+
+/** The explicit normalization of a schema's parsed value, for fixture `expected` checks. */
+const NORMALIZERS: Partial<Record<string, (value: never) => unknown>> = {
+  DirectUserMsg: (value: DirectUserMsg) => normalizeDirectUserMsg(value),
+};
+
+export interface FixtureOutcome {
+  fixture_id: string;
+  ok: boolean;
+  /** Rule and path text only. Never a fixture value. */
+  problems: string[];
+}
+
+/** Runs one contract fixture (spec 13.1). Consumers run the same corpus with their mirror. */
+export function runContractFixture(raw: unknown): FixtureOutcome {
+  const record = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const id = typeof record['fixture_id'] === 'string' ? record['fixture_id'] : '(no fixture_id)';
+  const meta = ContractFixture.safeParse(raw);
+  if (!meta.success) return { fixture_id: id, ok: false, problems: [`the fixture does not match ContractFixture: ${JSON.stringify(toErrors('ContractFixture', meta.error.issues))}`] };
+  const fixture = meta.data;
+  const input = record['input'];
+  const result = checkContract(fixture.schema as SchemaName, input, fixture.context);
+  const problems: string[] = [];
+  if (fixture.valid) {
+    if (!result.ok) {
+      problems.push(`expected valid, got ${JSON.stringify(result.errors)}`);
+    } else {
+      const normalize = NORMALIZERS[fixture.schema] as ((value: unknown) => unknown) | undefined;
+      const actual = normalize === undefined ? result.value : normalize(result.value);
+      const expected = 'expected' in record ? record['expected'] : input;
+      if (canonicalJson(actual as JsonValue) !== canonicalJson(expected as JsonValue)) problems.push('the parsed value differs from the expected value');
+    }
+  } else if (result.ok) {
+    problems.push(`expected ${fixture.error?.rule ?? '?'} at "${fixture.error?.path ?? '?'}", got valid`);
+  } else if (!result.errors.some((error) => error.path === fixture.error?.path && error.rule === fixture.error.rule)) {
+    problems.push(`expected ${fixture.error?.rule ?? '?'} at "${fixture.error?.path ?? '?'}", got ${JSON.stringify(result.errors)}`);
+  }
+  return { fixture_id: fixture.fixture_id, ok: problems.length === 0, problems };
+}
+
+// ============================================================================
 // Registry: every exported schema, by a stable name (spec 3.2)
 // ============================================================================
 
@@ -3796,6 +4040,10 @@ const SCHEMA_TABLE = {
   ScreenshotErrorBody,
   ScreenshotUploadCase,
   ScreenshotReferenceCase,
+  // Fixtures (spec 13.1)
+  FixtureJsonValue,
+  ContractFixture,
+  GoldenFixture,
 };
 
 export type SchemaName = keyof typeof SCHEMA_TABLE;

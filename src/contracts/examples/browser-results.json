@@ -1,0 +1,1999 @@
+[
+  {
+    "fixture_id": "res-pair-ok-re-resolved",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "ok",
+      "reason": "re_resolved",
+      "ref_hint": 4
+    }
+  },
+  {
+    "fixture_id": "res-pair-no-effect-expect-failed",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "no_effect",
+      "reason": "expect_failed"
+    }
+  },
+  {
+    "fixture_id": "res-pair-no-effect-no-change",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "no_effect",
+      "reason": "no_change"
+    }
+  },
+  {
+    "fixture_id": "res-pair-timeout-wait-expired",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "wait_for",
+      "status": "timeout",
+      "reason": "wait_expired"
+    }
+  },
+  {
+    "fixture_id": "res-pair-timeout-deadline",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "wait_for",
+      "status": "timeout",
+      "reason": "deadline"
+    }
+  },
+  {
+    "fixture_id": "res-pair-outcome-unknown-deadline",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "outcome_unknown",
+      "reason": "deadline"
+    }
+  },
+  {
+    "fixture_id": "res-pair-outcome-unknown-process-terminated",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "outcome_unknown",
+      "reason": "process_terminated"
+    }
+  },
+  {
+    "fixture_id": "res-pair-outcome-unknown-app-backgrounded",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "outcome_unknown",
+      "reason": "app_backgrounded"
+    }
+  },
+  {
+    "fixture_id": "res-pair-outcome-unknown-app-restarted",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "outcome_unknown",
+      "reason": "app_restarted"
+    }
+  },
+  {
+    "fixture_id": "res-pair-outcome-unknown-no-response",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "outcome_unknown",
+      "reason": "no_response"
+    }
+  },
+  {
+    "fixture_id": "res-pair-outcome-unknown-cancel-timeout",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "outcome_unknown",
+      "reason": "cancel_timeout"
+    }
+  },
+  {
+    "fixture_id": "res-pair-outcome-unknown-orphan-recovered",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "outcome_unknown",
+      "reason": "orphan_recovered"
+    }
+  },
+  {
+    "fixture_id": "res-pair-outcome-unknown-invalid-result",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "outcome_unknown",
+      "reason": "invalid_result"
+    }
+  },
+  {
+    "fixture_id": "res-pair-outcome-unknown-recovery-without-receipt",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "outcome_unknown",
+      "reason": "recovery_without_receipt"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-after-failure",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "after_failure"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-after-navigation",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "after_navigation"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-after-stage-change",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "after_stage_change"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-after-blocking-layer",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "after_blocking_layer"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-after-dialog",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "after_dialog"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-after-new-tab",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "after_new_tab"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-ref-unknown",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "ref_unknown"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-ref-stale",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "ref_stale"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-ref-ambiguous",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "ref_ambiguous"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-covered",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "covered",
+      "ref_hint": 4
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-hidden",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "hidden"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-disabled",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "disabled"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-unstable",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "unstable"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-not-editable",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "not_editable"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-not-select",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "not_select"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-option-missing",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "option_missing"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-text-not-found",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "scroll_to_text",
+      "status": "not_run",
+      "reason": "text_not_found"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-target-unknown",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "navigate",
+      "target_id": "t1",
+      "status": "not_run",
+      "reason": "target_unknown"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-tab-missing",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "switch_tab",
+      "status": "not_run",
+      "reason": "tab_missing"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-no-history",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "go_back",
+      "status": "not_run",
+      "reason": "no_history"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-no-dialog",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "answer_dialog",
+      "status": "not_run",
+      "reason": "no_dialog"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-dialog-open",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "answer_dialog",
+      "status": "not_run",
+      "reason": "dialog_open"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-field-not-allowed",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "field_not_allowed"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-stage-not-allowed",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "stage_not_allowed"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-capture-failed",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "screenshot",
+      "status": "not_run",
+      "reason": "capture_failed"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-invalid-action",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "invalid_action"
+    }
+  },
+  {
+    "fixture_id": "res-pair-not-run-not-sent",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run",
+      "reason": "not_sent"
+    }
+  },
+  {
+    "fixture_id": "res-pair-commit-blocked-payment-stage",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "commit_blocked",
+      "reason": "payment_stage"
+    }
+  },
+  {
+    "fixture_id": "res-pair-commit-blocked-commit-method-selected",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "commit_blocked",
+      "reason": "commit_method_selected"
+    }
+  },
+  {
+    "fixture_id": "res-pair-commit-blocked-commit-label",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "commit_blocked",
+      "reason": "commit_label"
+    }
+  },
+  {
+    "fixture_id": "res-pair-commit-blocked-cart-cta",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "commit_blocked",
+      "reason": "cart_cta"
+    }
+  },
+  {
+    "fixture_id": "res-pair-commit-blocked-submit-control",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "commit_blocked",
+      "reason": "submit_control"
+    }
+  },
+  {
+    "fixture_id": "res-pair-commit-blocked-risky-toggle",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "commit_blocked",
+      "reason": "risky_toggle"
+    }
+  },
+  {
+    "fixture_id": "res-pair-commit-blocked-account-stage",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "commit_blocked",
+      "reason": "account_stage"
+    }
+  },
+  {
+    "fixture_id": "res-pair-commit-blocked-order-dialog",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "answer_dialog",
+      "status": "commit_blocked",
+      "reason": "order_dialog"
+    }
+  },
+  {
+    "fixture_id": "res-pair-scope-blocked-host-outside-scope",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "navigate",
+      "target_id": "t1",
+      "status": "scope_blocked",
+      "reason": "host_outside_scope"
+    }
+  },
+  {
+    "fixture_id": "res-pair-scope-blocked-external-scheme",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "navigate",
+      "target_id": "t1",
+      "status": "scope_blocked",
+      "reason": "external_scheme"
+    }
+  },
+  {
+    "fixture_id": "res-pair-refused-user-control-user-control",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "refused_user_control",
+      "reason": "user_control"
+    }
+  },
+  {
+    "fixture_id": "res-pair-aborted-user-stop",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "aborted",
+      "reason": "user_stop"
+    }
+  },
+  {
+    "fixture_id": "res-ok-no-reason",
+    "schema": "ActionResult",
+    "valid": true,
+    "input": {
+      "index": 1,
+      "type": "click",
+      "ref": 3,
+      "status": "ok",
+      "ms": 120,
+      "detail": "clicked after one retry"
+    }
+  },
+  {
+    "fixture_id": "res-reason-wrong-status",
+    "schema": "ActionResult",
+    "valid": false,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "ok",
+      "reason": "no_change"
+    },
+    "error": {
+      "path": "/reason",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-reason-missing",
+    "schema": "ActionResult",
+    "valid": false,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "not_run"
+    },
+    "error": {
+      "path": "/reason",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-ref-hint-missing",
+    "schema": "ActionResult",
+    "valid": false,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "ok",
+      "reason": "re_resolved"
+    },
+    "error": {
+      "path": "/ref_hint",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-ref-hint-forbidden",
+    "schema": "ActionResult",
+    "valid": false,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "no_effect",
+      "reason": "no_change",
+      "ref_hint": 9
+    },
+    "error": {
+      "path": "/ref_hint",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-click-timeout",
+    "schema": "ActionResult",
+    "valid": false,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "timeout",
+      "reason": "deadline"
+    },
+    "error": {
+      "path": "/status",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-detail-long",
+    "schema": "ActionResult",
+    "valid": false,
+    "input": {
+      "index": 0,
+      "type": "click",
+      "ref": 3,
+      "status": "ok",
+      "detail": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "error": {
+      "path": "/detail",
+      "rule": "shape.ActionResult.detail"
+    }
+  },
+  {
+    "fixture_id": "res-commit-method",
+    "schema": "CommitMethod",
+    "valid": true,
+    "input": "upi_reserve"
+  },
+  {
+    "fixture_id": "res-commit-method-card",
+    "schema": "CommitMethod",
+    "valid": false,
+    "input": "card",
+    "error": {
+      "path": "",
+      "rule": "shape.CommitMethod.$"
+    }
+  },
+  {
+    "fixture_id": "res-signals",
+    "schema": "Signals",
+    "valid": true,
+    "input": {
+      "cart_count": 1,
+      "cart_total_inr": 2548,
+      "commit_method_selected": "none",
+      "challenge": false
+    }
+  },
+  {
+    "fixture_id": "res-signals-unknown-key",
+    "schema": "Signals",
+    "valid": false,
+    "input": {
+      "cart_count": 1,
+      "coupon_applied": true
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Signals.$"
+    }
+  },
+  {
+    "fixture_id": "res-signals-cart-count",
+    "schema": "Signals",
+    "valid": false,
+    "input": {
+      "cart_count": 1000
+    },
+    "error": {
+      "path": "/cart_count",
+      "rule": "shape.Signals.cart_count"
+    }
+  },
+  {
+    "fixture_id": "res-observation-meta",
+    "schema": "ObservationMeta",
+    "valid": true,
+    "input": {
+      "format": 1,
+      "truncated": true,
+      "omitted_items": 41,
+      "fallback": "budget"
+    }
+  },
+  {
+    "fixture_id": "res-observation-meta-format-two",
+    "schema": "ObservationMeta",
+    "valid": false,
+    "input": {
+      "format": 2,
+      "truncated": false,
+      "omitted_items": 0
+    },
+    "error": {
+      "path": "/format",
+      "rule": "shape.ObservationMeta.format"
+    }
+  },
+  {
+    "fixture_id": "res-reject-reason",
+    "schema": "StepRejectReason",
+    "valid": true,
+    "input": "no_running_task"
+  },
+  {
+    "fixture_id": "res-reject-reason-unknown",
+    "schema": "StepRejectReason",
+    "valid": false,
+    "input": "busy",
+    "error": {
+      "path": "",
+      "rule": "shape.StepRejectReason.$"
+    }
+  },
+  {
+    "fixture_id": "res-timings",
+    "schema": "StepTimings",
+    "valid": true,
+    "input": {
+      "act_ms": 1500,
+      "settle_ms": 400,
+      "observe_ms": 240,
+      "bridge_ms": 12
+    }
+  },
+  {
+    "fixture_id": "res-timings-negative",
+    "schema": "StepTimings",
+    "valid": false,
+    "input": {
+      "act_ms": -1,
+      "settle_ms": 0,
+      "observe_ms": 0
+    },
+    "error": {
+      "path": "/act_ms",
+      "rule": "shape.StepTimings.act_ms"
+    }
+  },
+  {
+    "fixture_id": "res-step-example-a",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "price_inr": 2499,
+        "out_of_stock": false
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_a",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "ok"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "after_blocking_layer"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-step-example-b",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/cart\" stage=cart tab=0 tabs=1 title=\"Cart\"\n[view] screen=1 screens=2 size=393x659 scrolled=0%\n[content] items=4\n  text \"Deliver to Test Buyer, Bengaluru 560001\"\n  6115 textbox \"Coupon code\" value=\"\" field=coupon\n  text \"Total ₹2,548\"\n  6120 button \"Place order\" pos=sticky_bottom\n[offscreen] above=0 below=0\n[signals] cart_count=1 cart_total_inr=2548 commit_method_selected=none\n<</PAGE>>\n[last] actions=1 took_ms=240\n  0 click ref=6120 commit_blocked reason=cart_cta",
+      "stage": "cart",
+      "url": "https://shop.example/cart",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "cart_total_inr": 2548,
+        "commit_method_selected": "none"
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_b",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 6120,
+          "status": "commit_blocked",
+          "reason": "cart_cta"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Opening the order button",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 6120
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-step-example-c",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"checkout.example\" path=\"/pay\" stage=payment tab=0 tabs=1 title=\"Payment\"\n[dialog] kind=confirm text=\"Place this order for ₹2,548?\"\n[content] unavailable reason=dialog_open\n[frames]\n  frame origin=\"https://gateway.example\" class=payment covers=35%\n[signals] dialog_open=true\n<</PAGE>>\n[last] actions=1 took_ms=310\n  0 answer_dialog commit_blocked reason=order_dialog",
+      "stage": "payment",
+      "url": "https://checkout.example/pay",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "dialog_open": true
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_c",
+      "results": [
+        {
+          "index": 0,
+          "type": "answer_dialog",
+          "status": "commit_blocked",
+          "reason": "order_dialog"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Answering the dialog",
+        "actions": [
+          {
+            "type": "answer_dialog",
+            "accept": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-step-wrong-count",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "price_inr": 2499,
+        "out_of_stock": false
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_a",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "ok"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "after_blocking_layer"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/results",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-step-wrong-type",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "price_inr": 2499,
+        "out_of_stock": false
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_a",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "ok"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "after_blocking_layer"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "scroll",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/results/1/type",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-step-wrong-ref",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "price_inr": 2499,
+        "out_of_stock": false
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_a",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "ok"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "after_blocking_layer"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 9999
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/results/1/ref",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-step-wrong-index",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "price_inr": 2499,
+        "out_of_stock": false
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_a",
+      "results": [
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "ok"
+        },
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "after_blocking_layer"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "error": {
+      "path": "/results/0/index",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-step-empty-without-rejected",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "price_inr": 2499,
+        "out_of_stock": false
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_a",
+      "results": [],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "error": {
+      "path": "/rejected",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-step-after-at-zero",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/cart\" stage=cart tab=0 tabs=1 title=\"Cart\"\n[view] screen=1 screens=2 size=393x659 scrolled=0%\n[content] items=4\n  text \"Deliver to Test Buyer, Bengaluru 560001\"\n  6115 textbox \"Coupon code\" value=\"\" field=coupon\n  text \"Total ₹2,548\"\n  6120 button \"Place order\" pos=sticky_bottom\n[offscreen] above=0 below=0\n[signals] cart_count=1 cart_total_inr=2548 commit_method_selected=none\n<</PAGE>>\n[last] actions=1 took_ms=240\n  0 click ref=6120 not_run reason=after_failure",
+      "stage": "cart",
+      "url": "https://shop.example/cart",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "cart_total_inr": 2548,
+        "commit_method_selected": "none"
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_b",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 6120,
+          "status": "not_run",
+          "reason": "after_failure"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "error": {
+      "path": "/results/0/reason",
+      "rule": "I05"
+    }
+  },
+  {
+    "fixture_id": "res-step-recovery-unknowns",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 outcome_unknown reason=app_restarted\n  2 click ref=4125 outcome_unknown reason=app_restarted",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "price_inr": 2499,
+        "out_of_stock": false
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_a",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "outcome_unknown",
+          "reason": "app_restarted"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "outcome_unknown",
+          "reason": "app_restarted"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-step-two-stops",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 no_effect reason=no_change\n  2 click ref=4125 commit_blocked reason=cart_cta",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "price_inr": 2499,
+        "out_of_stock": false
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_a",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "no_effect",
+          "reason": "no_change"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "commit_blocked",
+          "reason": "cart_cta"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "error": {
+      "path": "/results/2",
+      "rule": "I05"
+    }
+  },
+  {
+    "fixture_id": "res-step-server-source",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 1,
+        "price_inr": 2499,
+        "out_of_stock": false
+      },
+      "observation_meta": {
+        "format": 1,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "ok"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "after_blocking_layer"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "error": {
+      "path": "/source",
+      "rule": "shape.StepResult.source"
+    }
+  },
+  {
+    "fixture_id": "res-server-cause",
+    "schema": "ServerCause",
+    "valid": true,
+    "input": "orphan_recovered"
+  },
+  {
+    "fixture_id": "res-server-cause-crash",
+    "schema": "ServerCause",
+    "valid": false,
+    "input": "crash",
+    "error": {
+      "path": "",
+      "rule": "shape.ServerCause.$"
+    }
+  },
+  {
+    "fixture_id": "res-server-no-response",
+    "schema": "ServerToolResult",
+    "valid": true,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "no_response",
+      "note": "Outcome unknown. Observe before any action.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-server-invalid-result",
+    "schema": "ServerToolResult",
+    "valid": true,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "invalid_result",
+      "note": "The phone result was invalid. Outcome unknown. Observe before any action.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "outcome_unknown",
+          "reason": "invalid_result"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "outcome_unknown",
+          "reason": "invalid_result"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "outcome_unknown",
+          "reason": "invalid_result"
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-server-dropped-parallel",
+    "schema": "ServerToolResult",
+    "valid": true,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "dropped_parallel",
+      "note": "The call was not sent.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "not_run",
+          "reason": "not_sent"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "not_run",
+          "reason": "not_sent"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "not_run",
+          "reason": "not_sent"
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-server-invalid-input",
+    "schema": "ServerToolResult",
+    "valid": true,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "invalid_input",
+      "note": "The call input was invalid at /actions/0.",
+      "created_at": "2026-10-04T09:00:00Z"
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "res-server-missing-action",
+    "schema": "ServerToolResult",
+    "valid": false,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "no_response",
+      "note": "Outcome unknown. Observe before any action.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/results",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-server-wrong-note",
+    "schema": "ServerToolResult",
+    "valid": false,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "no_response",
+      "note": "All good.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/note",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-server-invalid-input-results",
+    "schema": "ServerToolResult",
+    "valid": false,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "invalid_input",
+      "note": "Outcome unknown. Observe before any action.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "results": [
+        {
+          "index": 0,
+          "type": "click",
+          "ref": 4102,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        },
+        {
+          "index": 1,
+          "type": "click",
+          "ref": 4120,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        },
+        {
+          "index": 2,
+          "type": "click",
+          "ref": 4125,
+          "status": "outcome_unknown",
+          "reason": "no_response"
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/results",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-server-no-targets-step",
+    "schema": "ServerToolResult",
+    "valid": false,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "no_targets",
+      "note": "No targets.",
+      "created_at": "2026-10-04T09:00:00Z"
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/cause",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "res-server-key",
+    "schema": "ServerToolResult",
+    "valid": false,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "no_response",
+      "note": "Outcome unknown. Observe before any action.",
+      "created_at": "2026-10-04T09:00:00Z",
+      "phone": true
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.ServerToolResult.$"
+    }
+  }
+]
