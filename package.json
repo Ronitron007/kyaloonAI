@@ -34,7 +34,8 @@
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.16",
     "jose": "^6.2.12",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "zod": "3.25.76"
   },
   "packageManager": "pnpm@10.28.1+sha1.20817ab95fb7f61154ba5ff3bcb61f27defb6142"
 }
