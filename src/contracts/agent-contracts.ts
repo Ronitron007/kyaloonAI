@@ -3857,6 +3857,36 @@ export function runContractFixture(raw: unknown): FixtureOutcome {
 }
 
 // ============================================================================
+// 14. JSON Schema document (spec 3.2)
+// ============================================================================
+
+export const JSON_SCHEMA_ID = 'urn:kyaloon:agent-contracts:1';
+
+/**
+ * The Draft 2020-12 registry of every exported schema, from z.toJSONSchema. An unrepresentable
+ * type throws. Refinements are not in it: runtime validation is the authority (spec decision 11).
+ */
+export function buildJsonSchemaDocument(): JsonObject {
+  const generated = z.toJSONSchema(REGISTRY, {
+    target: 'draft-2020-12',
+    unrepresentable: 'throw',
+    uri: (id) => `#/$defs/${id}`,
+  }) as { schemas: Record<string, Record<string, unknown>> };
+  const defs: Record<string, JsonValue> = {};
+  for (const name of Object.keys(generated.schemas).sort(compareCodeUnits)) {
+    if (!SCHEMA_BY_NAME.has(name)) throw new Error(`the JSON Schema has an unnamed shared schema: ${name}`);
+    const { $schema: _schema, $id: _id, ...schema } = generated.schemas[name] ?? {};
+    defs[name] = schema as JsonValue;
+  }
+  return {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: JSON_SCHEMA_ID,
+    title: `${CONTRACT_NAME}@${CONTRACT_MAJOR}`,
+    $defs: defs,
+  };
+}
+
+// ============================================================================
 // Registry: every exported schema, by a stable name (spec 3.2)
 // ============================================================================
 
