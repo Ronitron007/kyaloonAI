@@ -7,7 +7,8 @@ This record goes with `2026-10-04-node-06-shared-contracts.md`. It lists the rel
 | Release commit | Hash | Source commit | Status |
 |---|---|---|---|
 | `9468d65f1e94ee4c1db90cf6044480d47a51b54e` | `sha256:019c03b2…` | `1bff0d8` | Replaced before any merge |
-| `ea0e0dd0842432fd02d4f297f797c5d7fcf12afb` | `sha256:e4dc7f9d1ad3f4696a87d843359e263c52a314794d54f64de2cb7f43ed830ff6` | `8e86dcd` | Pinned by kyaloon-app and RealDose |
+| `ea0e0dd0842432fd02d4f297f797c5d7fcf12afb` | `sha256:e4dc7f9d1ad3f4696a87d843359e263c52a314794d54f64de2cb7f43ed830ff6` | `8e86dcd` | Replaced before any merge |
+| `4a67737f7a0967dfa40b0f8f2fada8addf74c872` | `sha256:97d0563381f7d851291d82266f25c3a8ef77e3c6d756ccfdc9a50b56dcc6332e` | `0046fdd` | Pinned by kyaloon-app and RealDose |
 
 ## Decisions made during the build
 
@@ -43,6 +44,19 @@ Each decision adds to the "Choices the spec leaves open" table of the plan.
 | C3 fetches `source_commit` from `origin` when it is not local. | A squash merge moves branch commits off `staging`. | None. |
 | The app tests read files with `import.meta.glob` plus `?raw` and hash with WebCrypto. | The app has no Node types. | None. |
 | C5 for RealDose is the NodeNext build plus an import of `@kyaloon/shared/agent-contracts`. | It proves the export works. | None. |
+
+## Release 3: amendments for node 07
+
+The node 07 spec (PR #36, `bc77c20`) needs four changes. The plan is `2026-10-04-node-06-release-3-amendments.md`.
+
+| ID | Change | Why |
+|---|---|---|
+| A1 | `SubmissionCase` facts carry `turn_id_taken` and `call.late_digest`. The decision adds `receipt`. | Node 07 writes a receipt for a duplicate under a new ID, and a different later late report is `result_conflict`. |
+| A2 | Under `executor_unavailable`, every action is `outcome_unknown`/`no_response`, or every action is `not_run`/`not_sent`. | Node 07 section 8.1. |
+| A3 | The fixed unknown note binds device calls only. | An expired MCQ must tell the model that no answer arrived. |
+| A4 | `ChatServerFrame` takes `ToolResultAck`. | Node 07 acknowledges an MCQ answer. The phase-1 app drops frame types it does not know. |
+
+The corpus has 640 fixtures. The kyaloon-app mirror passes 907 tests and the RealDose mirror passes 723 tests.
 
 ## Final review
 
