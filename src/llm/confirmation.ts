@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import { chatMeta } from '../database/schemas/chat';
 import type { ContentBlock } from './translator';
+import { SETUP_CALL_TIMEOUT_MS, boundedAwait } from './bounded';
 import { logEvent } from './log';
 
 const AFFIRM_TOKENS = new Set([
@@ -71,6 +72,7 @@ export async function maybePromotePending(
   triggerRow: TriggerRow,
   user_id: string,
   chat_id: string,
+  timeoutMs = SETUP_CALL_TIMEOUT_MS,
 ): Promise<void> {
   if (triggerRow.role !== 'user') return;
 
@@ -102,7 +104,12 @@ export async function maybePromotePending(
 
   if (intent === 'affirm') {
     const userStub = env.USER_DO.get(env.USER_DO.idFromName(user_id));
-    await userStub.updateProfile(pending, chat_id);
+    const sent = await boundedAwait(userStub.updateProfile(pending, chat_id), { timeoutMs });
+    if (sent.kind === 'timeout') {
+      // Node 07 spec 9.2: a hung UserDO call cannot hold the run. The updates stay pending for a later turn.
+      logEvent('pending_promoted', { chat_id, user_id, outcome: 'timeout', count: Object.keys(pending).length });
+      return;
+    }
   }
 
   state['pending_profile_updates'] = {};

@@ -17,7 +17,7 @@ import { ToolCallError } from '../realdose_api/client';
 import type { ContentBlock, ToolUseBlock } from '../wire/frames';
 import { deriveDeviceActivity } from '../agent-contracts';
 import { buildAgentActivityBlock } from './agent_activity';
-import { boundedAwait } from './bounded';
+import { SETUP_CALL_TIMEOUT_MS, boundedAwait } from './bounded';
 import { planBatch, type BatchPlan } from './call-policy';
 import { LostRace, closeCall } from './closure';
 import { maybePromotePending, type TriggerRow } from './confirmation';
@@ -28,7 +28,7 @@ import { synthesizeResult } from './server-outcomes';
 import { createSink, type StreamSink } from './stream';
 import { COMPLETE_SYSTEM_PROMPT } from './system_prompt';
 import { TOOL_SPECS, getCapabilityDefinition, isInternalTool, isServerDataTool, type ToolSpec } from './tool_specs';
-import { disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
+import { DEFAULT_TOOL_ROUTES, disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
 import { toOpenAI, toOpenAITools } from './translator';
 import { checkCall, inputDigest, type CheckedCall, type ValidCall } from './validate-call';
 
@@ -62,6 +62,7 @@ export interface TurnDeps {
   hooks?: BuyingHooks;
   streamLimits?: Partial<StreamLimits>;
   serverCallTimeoutMs?: number;
+  setupCallTimeoutMs?: number;
 }
 
 export interface DispatchCtx {
@@ -98,13 +99,21 @@ export async function runTurn(ctx: DurableObjectState, env: Env, run: ClaimedRun
   const sink = createSink(ctx);
   sink.emit({ type: 'turn_begin', turn_id: run.turn_id, seq: trigger.seq });
   try {
-    await maybePromotePending(ctx, env, trigger satisfies TriggerRow, run.user_id, run.chat_id);
+    await maybePromotePending(ctx, env, trigger satisfies TriggerRow, run.user_id, run.chat_id, deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS);
     return await runSteps(ctx, env, fence, deps, hooks, sink);
   } catch (err) {
     if (err instanceof StaleAttempt || err instanceof LostRace) return { status: 'stale' };
     logEvent('turn_attempt_failed', { chat_id: run.chat_id, run_id: run.turn_id, generation: run.lease_generation, code: 'internal_error' });
     return { status: 'infra_failed', code: 'internal_error' };
   }
+}
+
+/** Spec 9.2: a hung KV read cannot hold the run. The default routes apply. */
+async function readToolRoutes(env: Env, timeoutMs: number): Promise<ToolRoutes> {
+  const read = await boundedAwait(loadToolRoutes(env.KV_CONFIG), { timeoutMs });
+  if (read.kind === 'value') return read.value;
+  logEvent('tool_routes_read_failed', { code: 'kv_read_timeout' });
+  return DEFAULT_TOOL_ROUTES;
 }
 
 function parseJsonObject(text: string): Record<string, unknown> {
@@ -120,14 +129,17 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const run = fence.run;
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
-  const routes = deps.toolRoutes ?? await loadToolRoutes(env.KV_CONFIG);
+  const setupMs = deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS;
+  const routes = deps.toolRoutes ?? await readToolRoutes(env, setupMs);
   const disabled = new Set(disabledTools(routes));
   const offeredSpecs: ToolSpec[] = [...TOOL_SPECS.filter((spec) => !disabled.has(spec.name)), ...hooks.buyingTools(store, run.turn_id)];
   const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
   const serverTools = buildServerToolDeps(env, routes, deps, new Set(offered.keys()));
   let profile = EMPTY_PROFILE;
   try {
-    profile = await getUserProfile(env.USER_DO.get(env.USER_DO.idFromName(run.user_id)), run.user_id);
+    const read = await boundedAwait(getUserProfile(env.USER_DO.get(env.USER_DO.idFromName(run.user_id)), run.user_id), { timeoutMs: setupMs });
+    if (read.kind === 'value') profile = read.value;
+    else logEvent('setup_call_timeout', { chat_id: run.chat_id, run_id: run.turn_id, code: 'profile_read' });
   } catch {
     profile = EMPTY_PROFILE;
   }

@@ -199,3 +199,40 @@ describe('runTurn (node 07 spec 5 and 6)', () => {
     expect(out.call).toMatchObject({ outcome_kind: 'synthetic', outcome_cause: 'no_response', dispatch_state: 'issued' });
   });
 });
+
+describe('setup calls before the first model step are bounded (spec 9.2)', () => {
+  it('a hung profile read does not hold the run', async () => {
+    queueReplies(() => textReply('Hello'));
+    vi.spyOn(env.USER_DO, 'get').mockReturnValue({ getProfile: () => new Promise(() => {}) } as never);
+    const outcome = await inChat('loop-hung-profile', async (ctx) => (
+      runTurn(ctx, env, seedClaimedRun(ctx, 'loop-hung-profile'), { setupCallTimeoutMs: 50 })
+    ));
+    expect(outcome).toEqual({ status: 'completed' });
+  });
+
+  it('a hung routes read uses the default routes', async () => {
+    queueReplies(() => textReply('Hello'));
+    vi.spyOn(env.KV_CONFIG, 'get').mockImplementation((() => new Promise(() => {})) as never);
+    const outcome = await inChat('loop-hung-routes', async (ctx) => (
+      runTurn(ctx, env, seedClaimedRun(ctx, 'loop-hung-routes'), { setupCallTimeoutMs: 50 })
+    ));
+    expect(outcome).toEqual({ status: 'completed' });
+  });
+
+  it('a hung profile update skips the promotion and keeps the pending updates', async () => {
+    queueReplies(() => textReply('Saved.'));
+    vi.spyOn(env.USER_DO, 'get').mockReturnValue({
+      getProfile: async () => ({ ok: true, profile: {} }),
+      updateProfile: () => new Promise(() => {}),
+    } as never);
+    const out = await inChat('loop-hung-update', async (ctx) => {
+      const run = seedClaimedRun(ctx, 'loop-hung-update', 'turn-1', 'yes, save it');
+      ctx.storage.sql.exec(`UPDATE chat_meta SET state_json = ? WHERE id = 1`, JSON.stringify({ pending_profile_updates: { age: 34 } }));
+      const outcome = await runTurn(ctx, env, run, { setupCallTimeoutMs: 50 });
+      const state = JSON.parse(String(ctx.storage.sql.exec(`SELECT state_json FROM chat_meta WHERE id = 1`).one()['state_json'])) as Record<string, unknown>;
+      return { outcome, pending: state['pending_profile_updates'] };
+    });
+    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(out.pending).toEqual({ age: 34 });
+  });
+});
