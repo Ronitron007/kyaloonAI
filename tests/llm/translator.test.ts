@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  DISPLAY_ACK,
+  MISSING_RESULT,
   toOpenAI,
   toOpenAITools,
   stringifyToolResultContent,
@@ -183,7 +185,7 @@ describe('toOpenAI', () => {
     // Thinking blocks from history are no longer re-injected (ThinkingStrategy removed).
     expect(assistant.reasoning_content).toBeUndefined();
     expect(assistant.tool_calls).toHaveLength(1);
-    expect(assistant.tool_calls![0]!.id).toBe('tu_1');
+    expect(assistant.tool_calls![0]!.id).toBe('functions.search_products:0');
     expect(assistant.tool_calls![0]!.function.name).toBe('search_products');
     expect(assistant.tool_calls![0]!.function.arguments).toBe(JSON.stringify({ category: 'creatine' }));
   });
@@ -234,7 +236,7 @@ describe('toOpenAI', () => {
     });
 
     const tool = out.find((message) => message.role === 'tool');
-    expect(tool).toEqual({ role: 'tool', tool_call_id: 'tu_1', content: 'OK' });
+    expect(tool).toEqual({ role: 'tool', tool_call_id: 'functions.get_chat_state:0', content: 'OK' });
   });
 
   it('drops thinking blocks from history (never re-injected into model input)', () => {
@@ -287,5 +289,87 @@ describe('toOpenAI', () => {
     expect(out[1]!.role).toBe('user');
     const parts = out[1]!.content as Array<{ type: 'text'; text: string }>;
     expect(parts[0]!.text).toMatch(/<context>/);
+  });
+});
+
+function row(seq: number, role: 'user' | 'assistant', blocks: unknown[]): Message {
+  return persistedMessage(seq, role, blocks as ContentBlock[]);
+}
+
+describe('toOpenAI: one outcome for each provider call (spec 5.3)', () => {
+  const base = { systemPrompt: 'S', state: {}, profile: {} };
+
+  it('maps stored call IDs to provider IDs and puts each result after its call, in call order', () => {
+    const history = [
+      row(1, 'user', [{ type: 'text', text: 'hi' }]),
+      row(2, 'assistant', [
+        { type: 'tool_use', id: 'tu_2_0', name: 'search_products', input: {} },
+        { type: 'tool_use', id: 'tu_2_1', name: 'get_chat_state', input: {} },
+      ]),
+      row(3, 'user', [{ type: 'tool_result', tool_use_id: 'tu_2_1', content: [{ type: 'text', text: 'state' }] }]),
+      row(4, 'user', [{ type: 'tool_result', tool_use_id: 'tu_2_0', content: [{ type: 'text', text: 'products' }] }]),
+    ];
+    const out = toOpenAI({ ...base, history });
+    expect(out.slice(2)).toEqual([
+      { role: 'assistant', content: null, tool_calls: [
+        { id: 'functions.search_products:0', type: 'function', function: { name: 'search_products', arguments: '{}' } },
+        { id: 'functions.get_chat_state:1', type: 'function', function: { name: 'get_chat_state', arguments: '{}' } },
+      ] },
+      { role: 'tool', tool_call_id: 'functions.search_products:0', content: 'products' },
+      { role: 'tool', tool_call_id: 'functions.get_chat_state:1', content: expect.stringContaining('state') },
+    ]);
+  });
+
+  it('attaches each result to its own call when old rows repeat a provider ID', () => {
+    const history = [
+      row(1, 'assistant', [{ type: 'tool_use', id: 'functions.search_products:0', name: 'search_products', input: { q: 1 } }]),
+      row(2, 'user', [{ type: 'tool_result', tool_use_id: 'functions.search_products:0', content: [{ type: 'text', text: 'first' }] }]),
+      row(3, 'assistant', [{ type: 'tool_use', id: 'functions.search_products:0', name: 'search_products', input: { q: 2 } }]),
+      row(4, 'user', [{ type: 'tool_result', tool_use_id: 'functions.search_products:0', content: [{ type: 'text', text: 'second' }] }]),
+    ];
+    const tools = toOpenAI({ ...base, history }).filter((m) => m.role === 'tool');
+    expect(tools).toEqual([
+      { role: 'tool', tool_call_id: 'functions.search_products:0', content: 'first' },
+      { role: 'tool', tool_call_id: 'functions.search_products:1', content: expect.stringContaining('second') },
+    ]);
+  });
+
+  it('acknowledges a display call for the provider only, and fills a call with no saved result', () => {
+    const history = [
+      row(1, 'assistant', [
+        { type: 'tool_use', id: 'tu_1_0', name: 'render_products', input: {} },
+        { type: 'tool_use', id: 'old_lost', name: 'search_products', input: {} },
+      ]),
+    ];
+    const calls = [{ tool_use_id: 'tu_1_0', tool_name: 'render_products', capability_kind: 'display' as const, outcome_kind: 'ack_only' as const }];
+    const tools = toOpenAI({ ...base, history, calls }).filter((m) => m.role === 'tool');
+    expect(tools.map((m) => (m as { content: string }).content)).toEqual([DISPLAY_ACK, MISSING_RESULT]);
+  });
+
+  it('renders a synthetic outcome as its note', () => {
+    const synthetic = { source: 'server', tool_use_id: 'tu_1_0', cause: 'dropped_parallel', note: 'Not run. Another call in the same response ran first. Call it again if you still need it.', created_at: '2026-10-04T09:00:00Z' };
+    const history = [
+      row(1, 'assistant', [{ type: 'tool_use', id: 'tu_1_0', name: 'render_products', input: {} }]),
+      row(2, 'user', [{ type: 'tool_result', tool_use_id: 'tu_1_0', is_error: true, content: [{ type: 'json', json: synthetic }] }]),
+    ];
+    const tool = toOpenAI({ ...base, history }).find((m) => m.role === 'tool');
+    expect(tool).toMatchObject({ content: synthetic.note });
+  });
+
+  it('places a late note as a user message at its row, with its stored wrapper', () => {
+    const note = { type: 'note', kind: 'late_tool_result', tool_use_id: 'tu_1_0', text: 'A late result arrived.\n<page-data nonce="0123456789abcdef">\n{}\n</page-data>' };
+    const history = [
+      row(1, 'assistant', [{ type: 'tool_use', id: 'tu_1_0', name: 'show_multiple_choice_questions', input: {} }]),
+      row(2, 'user', [{ type: 'tool_result', tool_use_id: 'tu_1_0', is_error: true, content: [{ type: 'json', json: { source: 'server', tool_use_id: 'tu_1_0', cause: 'no_response', note: 'No answer arrived before the deadline.', created_at: '2026-10-04T09:00:00Z' } }] }]),
+      row(3, 'user', [note]),
+    ];
+    const out = toOpenAI({ ...base, history });
+    expect(out.at(-1)).toMatchObject({ role: 'user' });
+    expect(JSON.stringify(out.at(-1))).toContain('<page-data nonce=\\"0123456789abcdef\\">');
+  });
+
+  it('drops a result that has no call', () => {
+    const history = [row(1, 'user', [{ type: 'tool_result', tool_use_id: 'ghost', content: [{ type: 'text', text: 'x' }] }])];
+    expect(toOpenAI({ ...base, history }).some((m) => m.role === 'tool')).toBe(false);
   });
 });
