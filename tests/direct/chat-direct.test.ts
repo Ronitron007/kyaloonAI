@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { HUMAN_INPUT_TOOL_NAMES } from '../../src/llm/tool_specs';
 import { LEGACY_DATA_TOOL_NAMES } from '../../src/wire/public-content';
-import { T1, T2, A, B, chatId, principal, first, Client, connect, mustConnect, sql, seedOwned, settleTurns, aiOff, text } from './kit';
+import { T1, T2, A, B, chatId, principal, first, Client, connect, mustConnect, sql, seedOwned, settleTurns, aiOff, text, seedQuestion, answerFrame } from './kit';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -205,25 +205,12 @@ describe('direct tool_result', () => {
   it('accepts the answer to the open question as a new turn', async () => {
     aiOff();
     const id = chatId(41);
-    const human = first(HUMAN_INPUT_TOOL_NAMES);
-    await seedOwned(id, A, [
-      { seq: 1, role: 'user', content: [text('help me pick')], turn_id: T1 },
-      { seq: 2, role: 'assistant', content: [{ type: 'tool_use', id: 'mcq-1', name: human, input: {} }] },
-    ]);
-    await sql(id, (ctx) => ctx.storage.sql.exec(
-      `INSERT INTO turn_runs (turn_id, user_id, chat_id, status, thinking_strategy, pending_tool_use_id, attempt_count, created_at, updated_at)
-       VALUES (?, ?, ?, 'waiting_frontend_tool', 'none', 'mcq-1', 1, ?, ?)`,
-      // A current time: recovery adopts this legacy wait with a fixed ten-minute deadline from updated_at.
-      T1, A, id, Date.now(), Date.now(),
-    ));
+    // Node 07: the question and the answer pass node 06, so admission accepts the answer.
+    await seedQuestion(id, A);
     const client = await mustConnect(id, principal(A));
     await client.resume(2);
-    client.send({
-      type: 'tool_result',
-      turn_id: T2,
-      tool_use_id: 'mcq-1',
-      content: [{ type: 'tool_result', tool_use_id: 'mcq-1', content: [{ type: 'json', json: { answers: [] } }] }],
-    });
+    client.send(answerFrame(T2));
+    await client.waitFor(() => client.frames.some((f) => f['type'] === 'tool_result_ack'));
     await settleTurns(id);
     const runs = await sql(id, (ctx) => ctx.storage.sql.exec('SELECT turn_id, status FROM turn_runs ORDER BY created_at').toArray());
     expect(runs.map((run) => run['turn_id'])).toEqual([T1, T2]);

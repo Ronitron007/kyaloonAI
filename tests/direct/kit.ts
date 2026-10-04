@@ -3,6 +3,10 @@ import { vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { DirectPrincipal } from '../../src/direct/auth';
 import { buildDirectInternalRequest, type DirectAnnounce } from '../../src/durable-objects/chat-direct';
+import { HUMAN_WAIT_MS } from '../../src/agent-contracts';
+import { CallLedger } from '../../src/database/call-ledger';
+import { ChatStore } from '../../src/database/chat-store';
+import { MCQ_INPUT } from '../llm/loop-kit';
 
 export const T1 = '66666666-6666-4666-8666-666666666661';
 export const T2 = '66666666-6666-4666-8666-666666666662';
@@ -112,3 +116,35 @@ export function aiOff() {
 }
 
 export const text = (value: string) => ({ type: 'text', text: value });
+
+export const QUESTION = 'tu_2_0';
+
+/** A chat whose run T1 waits on one valid question at assistant row 2. */
+export async function seedQuestion(id: string, owner: string, expiresInMs = HUMAN_WAIT_MS): Promise<void> {
+  await seedOwned(id, owner, [
+    { seq: 1, role: 'user', content: [text('help me pick')], turn_id: T1 },
+    { seq: 2, role: 'assistant', content: [{ type: 'tool_use', id: QUESTION, name: 'show_multiple_choice_questions', input: MCQ_INPUT }] },
+  ]);
+  await sql(id, (ctx) => {
+    const store = new ChatStore(ctx.storage);
+    const ledger = new CallLedger(ctx.storage);
+    const now = Date.now();
+    store.createPendingTurnRun({ turn_id: T1, user_id: owner, chat_id: id, now });
+    const run = store.claimNextRunnable(now);
+    if (run === undefined) throw new Error('no claim');
+    ledger.insertCalls([{
+      tool_use_id: QUESTION, run_id: T1, assistant_seq: 2, tool_index: 0, tool_name: 'show_multiple_choice_questions',
+      capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true,
+      contracts_hash: null, task_id: null, executor_id: null, grant_ref: null,
+    }], now);
+    ledger.markIssued(QUESTION, now);
+    store.enterWait(T1, run.lease_generation, QUESTION, now + expiresInMs, now);
+  });
+}
+
+export function answerFrame(turnId: string, selected: string[] = ['Sleep']) {
+  return {
+    type: 'tool_result', turn_id: turnId, tool_use_id: QUESTION,
+    content: [{ type: 'tool_result', tool_use_id: QUESTION, content: [{ type: 'json', json: { answers: [{ question_text: 'What is your goal?', selected }] } }] }],
+  };
+}

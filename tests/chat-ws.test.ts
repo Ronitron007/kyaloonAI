@@ -649,9 +649,10 @@ describe('ChatDO.handleToolResult', () => {
         content: [{ type: 'tool_result', tool_use_id: 'functions.search_products:0', content: [{ type: 'text', text: '{}' }] }],
       }));
 
+      // Node 07 spec 14: the legacy data wait fails once, here on the first frame that names it.
       expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM messages').one()['c']).toBe(2);
-      expect(ctx.storage.sql.exec('SELECT turn_id, status FROM turn_runs').toArray()).toEqual([
-        { turn_id: 'original-turn', status: 'waiting_frontend_tool' },
+      expect(ctx.storage.sql.exec('SELECT turn_id, status, last_error FROM turn_runs').toArray()).toEqual([
+        { turn_id: 'original-turn', status: 'failed', last_error: 'legacy proxy tool wait' },
       ]);
     });
   });
@@ -666,6 +667,12 @@ describe('ChatDO.handleToolResult', () => {
       throw new Error('synthetic test AI unavailable');
     });
     await runInDurableObject(stub, async (_, ctx) => {
+      // Node 07 spec 14: a legacy wait needs its question in history, so recovery can adopt it.
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at) VALUES ((SELECT COALESCE(MAX(seq), 0) + 1 FROM messages), 'assistant', ?, ?)`,
+        JSON.stringify([{ type: 'tool_use', id: 'tu-7', name: 'show_multiple_choice_questions', input: {} }]),
+        Date.now(),
+      );
       ctx.storage.sql.exec(
         `INSERT INTO turn_runs (
           turn_id, user_id, chat_id, status, thinking_strategy,

@@ -18,12 +18,15 @@ import {
   CLOSE_TOO_MUCH,
   directError,
   parseDirectClientFrame,
+  type OutboundFrame,
   sessionReadyFrame,
   type DirectClientFrame,
 } from '../direct/frames';
 import { directErrorResponse } from '../direct/http';
 import { isDirectChatId } from '../direct/request';
 import { directTurnStatus, replayFrames, stableResumeSeq } from '../direct/resume';
+import { admitToolResult } from '../direct/results';
+import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { scheduleNextAlarm } from '../direct/scheduler';
 import { isHumanInputTool } from '../llm/tool_specs';
 import { titleFromContentBlocks } from '../wire/chat-title';
@@ -148,6 +151,7 @@ export async function onDirectMessage(
   ws: WebSocket,
   stored: DirectAttachment,
   raw: string | ArrayBuffer,
+  hooks: BuyingHooks = NO_BUYING,
 ): Promise<void> {
   const now = Date.now();
   // Spec 1 section 7: check the token expiry before the frame is parsed.
@@ -185,7 +189,7 @@ export async function onDirectMessage(
     await handleDirectUserMsg(ctx, env, ws, att, frame);
     return;
   }
-  await handleDirectToolResult(ctx, ws, att, frame);
+  await handleDirectToolResult(ctx, ws, att, frame, hooks);
 }
 
 /**
@@ -327,47 +331,25 @@ async function handleDirectUserMsg(
   await scheduleNextAlarm(ctx);
 }
 
-async function handleDirectToolResult(
-  ctx: DurableObjectState,
-  ws: WebSocket,
-  att: DirectAttachment,
-  frame: ToolResultFrame,
-): Promise<void> {
+async function handleDirectToolResult(ctx: DurableObjectState, ws: WebSocket, att: DirectAttachment, frame: ToolResultFrame, hooks: BuyingHooks): Promise<void> {
   const store = new ChatStore(ctx.storage);
-  const now = Date.now();
   const meta = store.getMeta();
   if (meta === undefined) {
-    sendTo(ws, att, directError('unknown_chat', 'chat not found', frame.turn_id), 'control', undefined, now);
+    sendTo(ws, att, directError('unknown_chat', 'chat not found', frame.turn_id), 'control', undefined, Date.now());
     return;
   }
   if (meta.owner_user_id !== att.user_id) {
     safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
     return;
   }
-  const contentJson = JSON.stringify(frame.content);
-  const prior = store.getTriggerRow(frame.turn_id);
-  if (prior !== undefined) {
-    answerRepeatedTurn(ws, att, store, new CallLedger(ctx.storage), frame.turn_id, prior, contentJson);
-    return;
+  const reply = await admitToolResult(ctx, att, frame as unknown as Record<string, unknown>, Date.now(), hooks);
+  const now = Date.now();
+  // Spec 7: the ACK is a control reply to the submitting socket. It does not move the resume cursor.
+  if (reply.ack !== null) sendTo(ws, att, reply.ack, 'control', meta.owner_user_id, now);
+  if (reply.error !== null) sendTo(ws, att, { type: 'error', code: reply.error.code, message: reply.error.message, turn_id: frame.turn_id } as OutboundFrame, 'control', meta.owner_user_id, now);
+  if (reply.turnEnd) {
+    sendTo(ws, att, { type: 'turn_end', turn_id: frame.turn_id, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, 'live', meta.owner_user_id, now);
   }
-  const toolName = store.findToolUseName(frame.tool_use_id);
-  if (toolName !== undefined && !isHumanInputTool(toolName)) {
-    // Spec 1 section 10: a native client never sends the result of a data tool, open or not.
-    sendTo(ws, att, directError('invalid_frame', 'this tool takes no client answer', frame.turn_id), 'control', meta.owner_user_id, now);
-    safeClose(ws, CLOSE_INVALID_FRAME, 'invalid_frame');
-    return;
-  }
-  const waiting = store.getWaitingFrontendToolRun();
-  if (toolName === undefined || waiting?.pending_tool_use_id !== frame.tool_use_id) {
-    sendTo(ws, att, directError('tool_pending', 'no open question has this id', frame.turn_id), 'control', meta.owner_user_id, now);
-    return;
-  }
-  const accepted = ctx.storage.transactionSync((): boolean => {
-    if (store.getTriggerRow(frame.turn_id) !== undefined) return false;
-    if (store.insertToolResultMessage({ turn_id: frame.turn_id, content_json: contentJson, created_at: now }).length === 0) return false;
-    store.completeWaitingFrontendToolRun(frame.tool_use_id, now);
-    store.createPendingTurnRun({ turn_id: frame.turn_id, user_id: att.user_id, chat_id: att.chat_id, now });
-    return true;
-  });
-  if (accepted) await scheduleNextAlarm(ctx);
+  if (reply.close !== null) safeClose(ws, reply.close, 'invalid_frame');
+  if (reply.arm) await scheduleNextAlarm(ctx, hooks);
 }

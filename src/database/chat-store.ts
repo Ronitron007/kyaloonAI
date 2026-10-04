@@ -271,27 +271,6 @@ export class ChatStore {
     this.updateMessageContentBySeq(seq, content_json);
   }
 
-  insertToolResultMessage(input: InsertUserMessageInput): Array<Pick<Message, 'seq'>> {
-    return this.insertUserRoleMessageAtNextSeq(input);
-  }
-
-  private insertUserRoleMessageAtNextSeq(
-    input: { content_json: string; created_at: number; turn_id?: string },
-  ): Array<Pick<Message, 'seq'>> {
-    return this.db
-      .insert(messages)
-      .values({
-        seq: this.nextSeqExpression(),
-        role: 'user',
-        content_json: input.content_json,
-        created_at: input.created_at,
-        turn_id: input.turn_id ?? null,
-      })
-      .onConflictDoNothing({ target: messages.turn_id })
-      .returning({ seq: messages.seq })
-      .all();
-  }
-
   updateMessageContentBySeq(seq: number, content_json: string): void {
     this.db
       .update(messages)
@@ -384,35 +363,6 @@ export class ChatStore {
       .where(eq(turnRuns.status, 'pending'))
       .limit(1)
       .all().length > 0;
-  }
-
-  getWaitingFrontendToolRun(): TurnRun | undefined {
-    return this.db
-      .select()
-      .from(turnRuns)
-      .where(eq(turnRuns.status, 'waiting_frontend_tool'))
-      .limit(1)
-      .all()[0];
-  }
-
-  hasWaitingFrontendToolRun(): boolean {
-    return this.getWaitingFrontendToolRun() !== undefined;
-  }
-
-  completeWaitingFrontendToolRun(tool_use_id: string, now: number): TurnRun | undefined {
-    return this.storage.sql.exec<TurnRun>(
-      `UPDATE turn_runs
-       SET status = 'completed',
-           pending_tool_use_id = NULL,
-           updated_at = ?
-       WHERE status = 'waiting_frontend_tool'
-         AND pending_tool_use_id = ?
-       RETURNING turn_id, user_id, chat_id, status, thinking_strategy,
-         pending_tool_use_id, attempt_count, last_error, created_at,
-         started_at, updated_at`,
-      now,
-      tool_use_id,
-    ).toArray()[0];
   }
 
   findToolUseName(tool_use_id: string): string | undefined {

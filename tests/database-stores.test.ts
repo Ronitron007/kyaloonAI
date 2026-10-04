@@ -152,17 +152,17 @@ describe('ChatStore', () => {
       const run = store.claimNextRunnable(150);
       store.enterWait('run-wait', run!.lease_generation, 'tool-1', 10_000, 200);
 
-      const waiting = store.getWaitingFrontendToolRun();
+      const waiting = store.listWaitingRuns()[0];
 
       expect(waiting?.turn_id).toBe('run-wait');
       expect(waiting?.pending_tool_use_id).toBe('tool-1');
       expect(waiting?.expires_at).toBe(10_000);
-      expect(store.hasWaitingFrontendToolRun()).toBe(true);
+      expect(store.hasActiveOrWaitingRun()).toBe(true);
 
       expect(store.leaveWait('run-wait', 'tool-1', 'completed', null, 250)).toBe(true);
 
       expect(store.getTurnRun('run-wait')?.status).toBe('completed');
-      expect(store.hasWaitingFrontendToolRun()).toBe(false);
+      expect(store.listWaitingRuns()).toEqual([]);
     });
   });
 

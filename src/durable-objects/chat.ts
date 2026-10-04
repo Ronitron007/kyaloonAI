@@ -9,7 +9,8 @@ import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
 import { runTurn, type ClaimedRun, type RunTurnOutcome } from '../llm/tool_loop';
 import { announceRunEnd, applyRunOutcome } from '../llm/run-outcome';
-import { runRecovery } from '../llm/recovery';
+import { adoptLegacyWaitFor, runRecovery } from '../llm/recovery';
+import { closeCall } from '../llm/closure';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { logEvent } from '../llm/log';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool } from '../llm/tool_specs';
@@ -299,7 +300,7 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
     if (att.mode === 'direct') {
-      await onDirectMessage(this.ctx, this.env, ws, att, raw);
+      await onDirectMessage(this.ctx, this.env, ws, att, raw, this.hooks);
       return;
     }
     const result = parseClientFrame(raw);
@@ -485,55 +486,32 @@ export class ChatDO extends DurableObject<Env> {
 
   private async handleRenderAck(
     _ws: WebSocket,
-    frame: Extract<ClientFrame, { type: 'render_ack' }>,
+    _frame: Extract<ClientFrame, { type: 'render_ack' }>,
   ): Promise<void> {
-    const store = new ChatStore(this.ctx.storage);
-    const resolved = store.completeWaitingFrontendToolRun(frame.tool_use_id, Date.now());
-    if (resolved !== undefined && store.hasPendingTurnRuns()) {
-      await this.ctx.storage.setAlarm(Date.now());
-    }
-    // Display acknowledgements are runtime receipts. New display effects do not
-    // become model-visible tool_result rows by default.
+    // Display calls close ack_only when they go out (node 07 spec 5.2). A render_ack changes nothing.
   }
 
-  private async handleToolResult(
-    ws: WebSocket,
-    frame: Extract<ClientFrame, { type: 'tool_result' }>,
-  ): Promise<void> {
+  private async handleToolResult(ws: WebSocket, frame: Extract<ClientFrame, { type: 'tool_result' }>): Promise<void> {
+    const now = Date.now();
+    await adoptLegacyWaitFor(this.ctx, frame.tool_use_id, now);
     const store = new ChatStore(this.ctx.storage);
-    const waiting = store.getWaitingFrontendToolRun();
-    if (waiting?.pending_tool_use_id !== frame.tool_use_id) {
-      ws.send(buildServerFrame({
-        type: 'error',
-        code: 'tool_pending',
-        message: 'tool_result does not match the pending frontend tool',
-        turn_id: frame.turn_id,
-      }));
+    const ledger = new CallLedger(this.ctx.storage);
+    const call = ledger.get(frame.tool_use_id);
+    if (call === undefined || call.capability_kind !== 'human' || call.status !== 'open') {
+      ws.send(buildServerFrame({ type: 'error', code: 'tool_pending', message: 'tool_result does not match the pending frontend tool', turn_id: frame.turn_id }));
       return;
     }
-
-    const now = Date.now();
-
-    // The answer to a human-input tool (MCQ) is a new client turn. No data
-    // tool waits for a client tool_result any more (spec 2026-10-03 §11).
     if (store.getMessageByTurnId(frame.turn_id).length > 0) return;
-
-    const inserted = store.insertToolResultMessage({
-      turn_id: frame.turn_id,
-      content_json: JSON.stringify(frame.content),
-      created_at: now,
-    });
-    if (inserted.length === 0) return;
-
     const att = readAttachment(ws.deserializeAttachment());
     if (att === null) return;
-    store.completeWaitingFrontendToolRun(frame.tool_use_id, now);
-    store.createPendingTurnRun({
-      turn_id: frame.turn_id,
-      user_id: att.user_id,
-      chat_id: att.chat_id,
+    // The legacy relay is trusted. It uses the same compare-and-close, with no receipt or ACK.
+    const out = this.ctx.storage.transactionSync(() => closeCall(store, ledger, {
+      tool_use_id: call.tool_use_id,
+      outcome: { kind: 'accepted', content_json: JSON.stringify(frame.content), digest: null },
+      result_turn_id: frame.turn_id,
+      continuation: { kind: 'new_run', turn_id: frame.turn_id, user_id: att.user_id, chat_id: att.chat_id, complete_run_id: call.run_id },
       now,
-    });
-    await this.ctx.storage.setAlarm(Date.now());
+    }));
+    if (out.closed) await scheduleNextAlarm(this.ctx, this.hooks);
   }
 }
