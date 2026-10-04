@@ -796,6 +796,26 @@ export type ChatErrorFrame = z.infer<typeof ChatErrorFrame>;
 export const PongFrame = obj({ type: z.literal('pong') });
 export type PongFrame = z.infer<typeof PongFrame>;
 
+export const AckDisposition = z.enum(['accepted', 'duplicate', 'late_recorded', 'rejected']);
+export type AckDisposition = z.infer<typeof AckDisposition>;
+
+/**
+ * Sent only after the durable commit. A successful WebSocket send is not an acknowledgement.
+ * A direct v1 socket gets it for an MCQ answer. The phase-1 app drops frame types it does not know.
+ */
+export const ToolResultAck = obj({
+  type: z.literal('tool_result_ack'),
+  turn_id: Uuid,
+  tool_use_id: ToolUseId,
+  disposition: AckDisposition,
+  result_seq: Seq.nullable(),
+  code: z.literal('invalid_tool_result').optional(),
+}).superRefine((ack, ctx) => {
+  if (ack.disposition === 'rejected' && ack.code === undefined) issue(ctx, 'invalid_type', ['code']);
+  if (ack.disposition !== 'rejected' && ack.code !== undefined) issue(ctx, 'unknown_key', ['code']);
+});
+export type ToolResultAck = z.infer<typeof ToolResultAck>;
+
 export const ChatServerFrame = z.discriminatedUnion('type', [
   TurnBeginFrame,
   DeltaFrame,
@@ -807,6 +827,7 @@ export const ChatServerFrame = z.discriminatedUnion('type', [
   TurnEndFrame,
   ChatErrorFrame,
   PongFrame,
+  ToolResultAck,
 ]);
 export type ChatServerFrame = z.infer<typeof ChatServerFrame>;
 
@@ -3155,22 +3176,6 @@ export type CancelStepFrame = z.infer<typeof CancelStepFrame>;
 export const QueuedFrame = obj({ type: z.literal('queued'), turn_id: Uuid, position: int(1) });
 export type QueuedFrame = z.infer<typeof QueuedFrame>;
 
-export const AckDisposition = z.enum(['accepted', 'duplicate', 'late_recorded', 'rejected']);
-export type AckDisposition = z.infer<typeof AckDisposition>;
-
-/** Sent only after the durable commit. A successful WebSocket send is not an acknowledgement. */
-export const ToolResultAck = obj({
-  type: z.literal('tool_result_ack'),
-  turn_id: Uuid,
-  tool_use_id: ToolUseId,
-  disposition: AckDisposition,
-  result_seq: Seq.nullable(),
-  code: z.literal('invalid_tool_result').optional(),
-}).superRefine((ack, ctx) => {
-  if (ack.disposition === 'rejected' && ack.code === undefined) issue(ctx, 'invalid_type', ['code']);
-  if (ack.disposition !== 'rejected' && ack.code !== undefined) issue(ctx, 'unknown_key', ['code']);
-});
-export type ToolResultAck = z.infer<typeof ToolResultAck>;
 
 export const BuyingErrorCode = z.enum([
   ...ChatErrorCode.options,

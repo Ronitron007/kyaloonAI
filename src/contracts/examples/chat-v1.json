@@ -2147,6 +2147,47 @@
     }
   },
   {
+    "fixture_id": "chat-server-frame-mcq-ack",
+    "schema": "ChatServerFrame",
+    "valid": true,
+    "input": {
+      "type": "tool_result_ack",
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "tool_use_id": "tu_4_0",
+      "disposition": "accepted",
+      "result_seq": 5
+    }
+  },
+  {
+    "fixture_id": "chat-server-frame-mcq-ack-rejected",
+    "schema": "ChatServerFrame",
+    "valid": true,
+    "input": {
+      "type": "tool_result_ack",
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "tool_use_id": "tu_4_0",
+      "disposition": "rejected",
+      "result_seq": null,
+      "code": "invalid_tool_result"
+    }
+  },
+  {
+    "fixture_id": "chat-server-frame-mcq-ack-no-code",
+    "schema": "ChatServerFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_result_ack",
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "tool_use_id": "tu_4_0",
+      "disposition": "rejected",
+      "result_seq": null
+    },
+    "error": {
+      "path": "/code",
+      "rule": "shape.ChatServerFrame.code"
+    }
+  },
+  {
     "fixture_id": "chat-server-frame-buying-turn-end",
     "schema": "ChatServerFrame",
     "valid": false,

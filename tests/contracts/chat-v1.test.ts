@@ -130,6 +130,13 @@ describe('MCQ questions and answers (I02)', () => {
 });
 
 describe('v1 server frames', () => {
+  it('a direct v1 socket may receive the durable ACK of an MCQ answer', () => {
+    const ack = { type: 'tool_result_ack', turn_id: UUID, tool_use_id: 'tu_4_0', disposition: 'accepted', result_seq: 5 };
+    expect(parseContract('ChatServerFrame', ack).ok).toBe(true);
+    expect(parseContract('ChatServerFrame', { ...ack, disposition: 'rejected', result_seq: null, code: 'invalid_tool_result' }).ok).toBe(true);
+    expect(parseContract('ChatServerFrame', { ...ack, disposition: 'rejected', result_seq: null }).ok).toBe(false);
+  });
+
   it('session_ready takes an optional agent advertisement', () => {
     const ready = { type: 'session_ready', protocol: 1, connection_id: UUID, expires_at: 1_790_000_000 };
     expect(parseContract('SessionReady', ready).ok).toBe(true);
