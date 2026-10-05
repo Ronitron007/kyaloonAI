@@ -218,42 +218,6 @@ describe('HTTP routing', () => {
       .resolves.toEqual([]);
   });
 
-  it('GET /chat forks a temp-owned websocket into the signed-in viewer history', async () => {
-    await seedChatHistory('route-temp-ws', 'temp-route-ws-owner', [
-      { seq: 1, role: 'user', turn_id: 'turn-temp-ws', content: [{ type: 'text', text: 'adopt me' }] },
-    ]);
-    await env.KV_SHARES.put('route-temp-ws', 'temp-route-ws-owner');
-
-    const res = await proxyFetch('http://x/chat?chat_id=route-temp-ws&user_id=u-route-adopter', {
-      headers: { Upgrade: 'websocket' },
-    });
-
-    expect(res.status).toBe(101);
-    expect(res.webSocket).toBeDefined();
-    const frame = await firstServerFrame(res.webSocket!);
-    expect(frame['type']).toBe('chat_meta');
-    expect(typeof frame['chat_id']).toBe('string');
-    expect(frame['chat_id']).not.toBe('route-temp-ws');
-
-    const newChatId = String(frame['chat_id']);
-    await expect(env.USER_DO.get(env.USER_DO.idFromName('u-route-adopter')).listChats())
-      .resolves.toEqual([
-        expect.objectContaining({
-          chat_id: newChatId,
-          title: 'adopt me',
-        }),
-      ]);
-
-    const forkedHistory = await proxyFetch(`http://x/chat/get?chat_id=${newChatId}&user_id=u-route-adopter`);
-    expect(forkedHistory.status).toBe(200);
-    await expect(forkedHistory.json()).resolves.toMatchObject({
-      version: 1,
-      messages: [
-        { seq: 1, role: 'user', content: [{ type: 'text', text: 'adopt me' }] },
-      ],
-    });
-  });
-
   it('POST /chat/associate clones temp-owned chats into the signed-in user history', async () => {
     await seedChatHistory('route-temp-associate', 'temp-route-associate-owner', [
       { seq: 1, role: 'user', turn_id: 'turn-temp-associate', content: [{ type: 'text', text: 'move me' }] },

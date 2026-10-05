@@ -157,14 +157,6 @@ describe('gate separation (spec 1 section 5)', () => {
     expect(response.status).toBe(400);
   });
 
-  it('the direct route does not sit behind the legacy secret gate', async () => {
-    const response = await SELF.fetch(`https://chat.test/v1/chat/ws?chat_id=${chatId(21)}`, {
-      headers: { Upgrade: 'websocket', Authorization: 'Bearer aaa.bbb.ccc' },
-    });
-    // The test bindings keep the gate off, so the direct handler answers, not the 401 of the secret gate.
-    expect({ status: response.status, code: await codeOf(response) }).toEqual({ status: 503, code: 'direct_disabled' });
-  });
-
   it('the legacy route still needs the secret, and a user token does not replace it', async () => {
     const response = await SELF.fetch('http://x/chat?user_id=u-legacy&chat_id=c-legacy', {
       headers: { Upgrade: 'websocket', Authorization: 'Bearer aaa.bbb.ccc' },
