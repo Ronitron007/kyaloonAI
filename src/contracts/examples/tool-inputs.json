@@ -1,0 +1,506 @@
+[
+  {
+    "fixture_id": "input-highlight",
+    "schema": "Highlight",
+    "valid": true,
+    "input": {
+      "label": "Protein",
+      "note": "24 g per scoop",
+      "score": 8,
+      "max": 10
+    }
+  },
+  {
+    "fixture_id": "input-highlight-no-note",
+    "schema": "Highlight",
+    "valid": false,
+    "input": {
+      "label": "Protein"
+    },
+    "error": {
+      "path": "/note",
+      "rule": "shape.Highlight.note"
+    }
+  },
+  {
+    "fixture_id": "input-render-products",
+    "schema": "RenderProductsInput",
+    "valid": true,
+    "input": {
+      "heading": "Top picks",
+      "products": [
+        {
+          "id": "p1",
+          "verdict": "Best value",
+          "highlights": [
+            {
+              "label": "Protein",
+              "note": "24 g per scoop",
+              "score": 8,
+              "max": 10
+            }
+          ]
+        }
+      ],
+      "layout": "detail"
+    }
+  },
+  {
+    "fixture_id": "input-render-products-six",
+    "schema": "RenderProductsInput",
+    "valid": false,
+    "input": {
+      "products": [
+        {
+          "id": "p0"
+        },
+        {
+          "id": "p1"
+        },
+        {
+          "id": "p2"
+        },
+        {
+          "id": "p3"
+        },
+        {
+          "id": "p4"
+        },
+        {
+          "id": "p5"
+        }
+      ]
+    },
+    "error": {
+      "path": "/products",
+      "rule": "shape.RenderProductsInput.products"
+    }
+  },
+  {
+    "fixture_id": "input-render-products-layout",
+    "schema": "RenderProductsInput",
+    "valid": false,
+    "input": {
+      "products": [
+        {
+          "id": "p1"
+        }
+      ],
+      "layout": "grid"
+    },
+    "error": {
+      "path": "/layout",
+      "rule": "shape.RenderProductsInput.layout"
+    }
+  },
+  {
+    "fixture_id": "input-recommendations",
+    "schema": "ShowProductRecommendationsInput",
+    "valid": true,
+    "input": {
+      "heading": "For sleep",
+      "reasoning": "Evidence first.",
+      "products": [
+        {
+          "id": "p1",
+          "verdict": "Good"
+        }
+      ]
+    }
+  },
+  {
+    "fixture_id": "input-recommendations-no-verdict",
+    "schema": "ShowProductRecommendationsInput",
+    "valid": false,
+    "input": {
+      "heading": "H",
+      "reasoning": "R",
+      "products": [
+        {
+          "id": "p1"
+        }
+      ]
+    },
+    "error": {
+      "path": "/products/0/verdict",
+      "rule": "shape.ShowProductRecommendationsInput.products.verdict"
+    }
+  },
+  {
+    "fixture_id": "input-product-detail",
+    "schema": "ShowProductDetailInput",
+    "valid": true,
+    "input": {
+      "id": "p1",
+      "highlights": [
+        {
+          "label": "Protein",
+          "note": "24 g per scoop",
+          "score": 8,
+          "max": 10
+        }
+      ],
+      "answer_context": "Asked about protein."
+    }
+  },
+  {
+    "fixture_id": "input-product-detail-five-highlights",
+    "schema": "ShowProductDetailInput",
+    "valid": false,
+    "input": {
+      "id": "p1",
+      "highlights": [
+        {
+          "label": "Protein",
+          "note": "24 g per scoop",
+          "score": 8,
+          "max": 10
+        },
+        {
+          "label": "Protein",
+          "note": "24 g per scoop",
+          "score": 8,
+          "max": 10
+        },
+        {
+          "label": "Protein",
+          "note": "24 g per scoop",
+          "score": 8,
+          "max": 10
+        },
+        {
+          "label": "Protein",
+          "note": "24 g per scoop",
+          "score": 8,
+          "max": 10
+        },
+        {
+          "label": "Protein",
+          "note": "24 g per scoop",
+          "score": 8,
+          "max": 10
+        }
+      ]
+    },
+    "error": {
+      "path": "/highlights",
+      "rule": "shape.ShowProductDetailInput.highlights"
+    }
+  },
+  {
+    "fixture_id": "input-comparison-extras",
+    "schema": "ShowProductComparisonInput",
+    "valid": true,
+    "input": {
+      "verdict": "A wins",
+      "products": [
+        {
+          "rubric_version": "v3",
+          "final_score": 8.6,
+          "name": "X",
+          "price": {
+            "inr": 2499
+          }
+        }
+      ]
+    }
+  },
+  {
+    "fixture_id": "input-comparison-no-rubric",
+    "schema": "ShowProductComparisonInput",
+    "valid": false,
+    "input": {
+      "verdict": "A",
+      "products": [
+        {
+          "final_score": 8.6
+        }
+      ]
+    },
+    "error": {
+      "path": "/products/0",
+      "rule": "shape.ShowProductComparisonInput.products"
+    }
+  },
+  {
+    "fixture_id": "input-comparison-eleven",
+    "schema": "ShowProductComparisonInput",
+    "valid": false,
+    "input": {
+      "verdict": "A",
+      "products": [
+        {
+          "rubric_version": "v3"
+        },
+        {
+          "rubric_version": "v3"
+        },
+        {
+          "rubric_version": "v3"
+        },
+        {
+          "rubric_version": "v3"
+        },
+        {
+          "rubric_version": "v3"
+        },
+        {
+          "rubric_version": "v3"
+        },
+        {
+          "rubric_version": "v3"
+        },
+        {
+          "rubric_version": "v3"
+        },
+        {
+          "rubric_version": "v3"
+        },
+        {
+          "rubric_version": "v3"
+        },
+        {
+          "rubric_version": "v3"
+        }
+      ]
+    },
+    "error": {
+      "path": "/products",
+      "rule": "shape.ShowProductComparisonInput.products"
+    }
+  },
+  {
+    "fixture_id": "input-supplements",
+    "schema": "ShowSupplementSuggestionsInput",
+    "valid": true,
+    "input": {
+      "supplements": {
+        "creatine": "For strength",
+        "magnesium": "For sleep"
+      }
+    }
+  },
+  {
+    "fixture_id": "input-supplements-31",
+    "schema": "ShowSupplementSuggestionsInput",
+    "valid": false,
+    "input": {
+      "supplements": {
+        "s0": "x",
+        "s1": "x",
+        "s2": "x",
+        "s3": "x",
+        "s4": "x",
+        "s5": "x",
+        "s6": "x",
+        "s7": "x",
+        "s8": "x",
+        "s9": "x",
+        "s10": "x",
+        "s11": "x",
+        "s12": "x",
+        "s13": "x",
+        "s14": "x",
+        "s15": "x",
+        "s16": "x",
+        "s17": "x",
+        "s18": "x",
+        "s19": "x",
+        "s20": "x",
+        "s21": "x",
+        "s22": "x",
+        "s23": "x",
+        "s24": "x",
+        "s25": "x",
+        "s26": "x",
+        "s27": "x",
+        "s28": "x",
+        "s29": "x",
+        "s30": "x"
+      }
+    },
+    "error": {
+      "path": "/supplements",
+      "rule": "shape.ShowSupplementSuggestionsInput.supplements"
+    }
+  },
+  {
+    "fixture_id": "input-supplements-proto",
+    "schema": "ShowSupplementSuggestionsInput",
+    "valid": false,
+    "input": {
+      "supplements": {
+        "__proto__": "x"
+      }
+    },
+    "error": {
+      "path": "/supplements",
+      "rule": "shape.ShowSupplementSuggestionsInput.supplements"
+    }
+  },
+  {
+    "fixture_id": "input-mcq-question",
+    "schema": "McqQuestion",
+    "valid": true,
+    "input": {
+      "question_text": "Diet?",
+      "options": [
+        "veg",
+        "non-veg"
+      ],
+      "multi_select": false
+    }
+  },
+  {
+    "fixture_id": "input-mcq-question-duplicate-options",
+    "schema": "McqQuestion",
+    "valid": false,
+    "input": {
+      "question_text": "Diet?",
+      "options": [
+        "veg",
+        "veg"
+      ]
+    },
+    "error": {
+      "path": "/options",
+      "rule": "shape.McqQuestion.options"
+    }
+  },
+  {
+    "fixture_id": "input-mcq-question-eleven-options",
+    "schema": "McqQuestion",
+    "valid": false,
+    "input": {
+      "question_text": "Q",
+      "options": [
+        "o0",
+        "o1",
+        "o2",
+        "o3",
+        "o4",
+        "o5",
+        "o6",
+        "o7",
+        "o8",
+        "o9",
+        "o10"
+      ]
+    },
+    "error": {
+      "path": "/options",
+      "rule": "shape.McqQuestion.options"
+    }
+  },
+  {
+    "fixture_id": "input-mcq",
+    "schema": "MultipleChoiceQuestionsInput",
+    "valid": true,
+    "input": {
+      "title": "Goal",
+      "questions": [
+        {
+          "question_text": "Diet?",
+          "options": [
+            "veg",
+            "non-veg"
+          ]
+        },
+        {
+          "question_text": "Budget?",
+          "options": [
+            "low",
+            "high"
+          ],
+          "multi_select": true
+        }
+      ]
+    }
+  },
+  {
+    "fixture_id": "input-mcq-five-questions",
+    "schema": "MultipleChoiceQuestionsInput",
+    "valid": false,
+    "input": {
+      "title": "T",
+      "questions": [
+        {
+          "question_text": "Q0",
+          "options": [
+            "a"
+          ]
+        },
+        {
+          "question_text": "Q1",
+          "options": [
+            "a"
+          ]
+        },
+        {
+          "question_text": "Q2",
+          "options": [
+            "a"
+          ]
+        },
+        {
+          "question_text": "Q3",
+          "options": [
+            "a"
+          ]
+        },
+        {
+          "question_text": "Q4",
+          "options": [
+            "a"
+          ]
+        }
+      ]
+    },
+    "error": {
+      "path": "/questions",
+      "rule": "shape.MultipleChoiceQuestionsInput.questions"
+    }
+  },
+  {
+    "fixture_id": "input-mcq-free-text-option",
+    "schema": "MultipleChoiceQuestionsInput",
+    "valid": false,
+    "input": {
+      "title": "T",
+      "questions": [
+        {
+          "question_text": "Q",
+          "options": [
+            "a"
+          ],
+          "free_text": true
+        }
+      ]
+    },
+    "error": {
+      "path": "/questions/0",
+      "rule": "shape.MultipleChoiceQuestionsInput.questions"
+    }
+  },
+  {
+    "fixture_id": "input-server-tool",
+    "schema": "ServerToolInput",
+    "valid": true,
+    "input": {
+      "category": "whey-protein",
+      "limit": 5
+    }
+  },
+  {
+    "fixture_id": "input-server-tool-array",
+    "schema": "ServerToolInput",
+    "valid": false,
+    "input": [
+      "whey"
+    ],
+    "error": {
+      "path": "",
+      "rule": "shape.ServerToolInput.$"
+    }
+  }
+]

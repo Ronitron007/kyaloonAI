@@ -1,0 +1,2 @@
+# Node 06 contract files are hashed as UTF-8 with LF line ends (spec 3.3).
+src/contracts/** text eol=lf

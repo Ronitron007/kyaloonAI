@@ -1,0 +1,2620 @@
+[
+  {
+    "fixture_id": "neg-hello",
+    "schema": "AgentHello",
+    "valid": true,
+    "input": {
+      "protocol": 1,
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+    }
+  },
+  {
+    "fixture_id": "neg-hello-unsupported-version",
+    "schema": "AgentHello",
+    "valid": true,
+    "input": {
+      "protocol": 2,
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+    }
+  },
+  {
+    "fixture_id": "neg-hello-no-executor",
+    "schema": "AgentHello",
+    "valid": false,
+    "input": {
+      "protocol": 1,
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    },
+    "error": {
+      "path": "/executor_id",
+      "rule": "shape.AgentHello.executor_id"
+    }
+  },
+  {
+    "fixture_id": "neg-agent-resume",
+    "schema": "AgentResume",
+    "valid": true,
+    "input": {
+      "type": "resume",
+      "last_seq": 3,
+      "agent": {
+        "protocol": 1,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-agent-resume-no-agent",
+    "schema": "AgentResume",
+    "valid": false,
+    "input": {
+      "type": "resume",
+      "last_seq": 3
+    },
+    "error": {
+      "path": "/agent",
+      "rule": "shape.AgentResume.agent"
+    }
+  },
+  {
+    "fixture_id": "neg-agreement-ready",
+    "schema": "AgentAgreement",
+    "valid": true,
+    "input": {
+      "status": "ready",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-agreement-unknown",
+    "schema": "AgentAgreement",
+    "valid": false,
+    "input": {
+      "status": "maybe",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    },
+    "error": {
+      "path": "/status",
+      "rule": "shape.AgentAgreement.status"
+    }
+  },
+  {
+    "fixture_id": "neg-resume-complete-task",
+    "schema": "AgentResumeComplete",
+    "valid": true,
+    "input": {
+      "type": "resume_complete",
+      "replayed_through": 9,
+      "resume_seq": 8,
+      "turn": null,
+      "agent": {
+        "status": "ready",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "revision": 3,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "status": "running",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        },
+        "step_count": 2,
+        "active_run_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "executor": {
+          "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+        },
+        "pending": {
+          "tool_use_id": "toolu_a",
+          "name": "browser_step",
+          "phase": "device",
+          "expires_at": 1790001800000
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-resume-complete-no-task",
+    "schema": "AgentResumeComplete",
+    "valid": false,
+    "input": {
+      "type": "resume_complete",
+      "replayed_through": 9,
+      "resume_seq": 8,
+      "turn": null,
+      "agent": {
+        "status": "ready",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      }
+    },
+    "error": {
+      "path": "/task",
+      "rule": "shape.AgentResumeComplete.task"
+    }
+  },
+  {
+    "fixture_id": "neg-resume-complete-newer-mismatch",
+    "schema": "AgentResumeComplete",
+    "valid": true,
+    "input": {
+      "type": "resume_complete",
+      "replayed_through": 9,
+      "resume_seq": 8,
+      "turn": null,
+      "agent": {
+        "status": "contract_mismatch",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 2,
+          "hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      },
+      "task": null
+    }
+  },
+  {
+    "fixture_id": "neg-resume-complete-mismatch-with-task",
+    "schema": "AgentResumeComplete",
+    "valid": false,
+    "input": {
+      "type": "resume_complete",
+      "replayed_through": 9,
+      "resume_seq": 8,
+      "turn": null,
+      "agent": {
+        "status": "contract_mismatch",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "revision": 3,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "status": "running",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        },
+        "step_count": 2,
+        "active_run_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "executor": {
+          "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+        },
+        "pending": {
+          "tool_use_id": "toolu_a",
+          "name": "browser_step",
+          "phase": "device",
+          "expires_at": 1790001800000
+        }
+      }
+    },
+    "error": {
+      "path": "/task",
+      "rule": "I11"
+    }
+  },
+  {
+    "fixture_id": "neg-task-start",
+    "schema": "TaskStartRequest",
+    "valid": true,
+    "input": {
+      "type": "task_start",
+      "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_s",
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "target_id": "t1",
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-task-start-url",
+    "schema": "TaskStartRequest",
+    "valid": false,
+    "input": {
+      "type": "task_start",
+      "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_s",
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "target_id": "t1",
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      },
+      "url": "https://shop.example/p/whey"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.TaskStartRequest.$"
+    }
+  },
+  {
+    "fixture_id": "neg-task-start-granted",
+    "schema": "TaskStartGranted",
+    "valid": true,
+    "input": {
+      "type": "task_start_granted",
+      "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_s",
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "target_id": "t1",
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      },
+      "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "expires_at": 1790000600000,
+      "replayed": false
+    }
+  },
+  {
+    "fixture_id": "neg-task-start-granted-repeat",
+    "schema": "TaskStartGranted",
+    "valid": true,
+    "input": {
+      "type": "task_start_granted",
+      "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_s",
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "target_id": "t1",
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      },
+      "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "expires_at": 1790000600000,
+      "replayed": true
+    }
+  },
+  {
+    "fixture_id": "neg-task-start-granted-no-connection",
+    "schema": "TaskStartGranted",
+    "valid": false,
+    "input": {
+      "type": "task_start_granted",
+      "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_s",
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "target_id": "t1",
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      },
+      "expires_at": 1790000600000,
+      "replayed": false
+    },
+    "error": {
+      "path": "/connection_id",
+      "rule": "shape.TaskStartGranted.connection_id"
+    }
+  },
+  {
+    "fixture_id": "neg-device-delivery",
+    "schema": "DeviceDelivery",
+    "valid": true,
+    "input": {
+      "type": "tool_use",
+      "seq": 7,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Adding the 2 lb pack to the cart",
+          "actions": [
+            {
+              "type": "click",
+              "ref": 4102
+            },
+            {
+              "type": "click",
+              "ref": 4120
+            },
+            {
+              "type": "click",
+              "ref": 4125
+            }
+          ]
+        }
+      },
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-device-redispatch",
+    "schema": "DeviceDelivery",
+    "valid": true,
+    "input": {
+      "type": "tool_use",
+      "seq": 7,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Adding the 2 lb pack to the cart",
+          "actions": [
+            {
+              "type": "click",
+              "ref": 4102
+            },
+            {
+              "type": "click",
+              "ref": 4120
+            },
+            {
+              "type": "click",
+              "ref": 4125
+            }
+          ]
+        }
+      },
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "pending": true
+    }
+  },
+  {
+    "fixture_id": "neg-device-delivery-display-tool",
+    "schema": "DeviceDelivery",
+    "valid": false,
+    "input": {
+      "type": "tool_use",
+      "seq": 7,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_c",
+        "name": "render_products",
+        "input": {
+          "products": [
+            {
+              "id": "p1",
+              "verdict": "Best value"
+            }
+          ]
+        }
+      },
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      }
+    },
+    "error": {
+      "path": "/block/name",
+      "rule": "I14"
+    }
+  },
+  {
+    "fixture_id": "neg-device-delivery-bad-input",
+    "schema": "DeviceDelivery",
+    "valid": false,
+    "input": {
+      "type": "tool_use",
+      "seq": 7,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "x",
+          "actions": []
+        }
+      },
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      }
+    },
+    "error": {
+      "path": "/block/input/actions",
+      "rule": "shape.BrowserStep.actions"
+    }
+  },
+  {
+    "fixture_id": "neg-tool-use-card-replay",
+    "schema": "AgentToolUseFrame",
+    "valid": true,
+    "input": {
+      "type": "tool_use",
+      "seq": 3,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_c",
+        "name": "render_products",
+        "input": {
+          "products": [
+            {
+              "id": "p1",
+              "verdict": "Best value"
+            }
+          ]
+        }
+      },
+      "replay": true
+    }
+  },
+  {
+    "fixture_id": "neg-tool-use-device-call",
+    "schema": "AgentToolUseFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_use",
+      "seq": 3,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Adding the 2 lb pack to the cart",
+          "actions": [
+            {
+              "type": "click",
+              "ref": 4102
+            },
+            {
+              "type": "click",
+              "ref": 4120
+            },
+            {
+              "type": "click",
+              "ref": 4125
+            }
+          ]
+        }
+      }
+    },
+    "error": {
+      "path": "/block/name",
+      "rule": "I14"
+    }
+  },
+  {
+    "fixture_id": "neg-tool-use-old-card-replay",
+    "schema": "AgentToolUseFrame",
+    "valid": true,
+    "input": {
+      "type": "tool_use",
+      "seq": 3,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_old",
+        "name": "show_product_comparison",
+        "input": {
+          "verdict": "A",
+          "products": [
+            {
+              "id": "p0",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p1",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p2",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p3",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p4",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p5",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p6",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p7",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p8",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p9",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p10",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "p11",
+              "final_score": 4.1,
+              "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          ]
+        }
+      },
+      "replay": true
+    }
+  },
+  {
+    "fixture_id": "neg-tool-use-live-empty-card",
+    "schema": "AgentToolUseFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_use",
+      "seq": 3,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_c",
+        "name": "render_products",
+        "input": {
+          "products": []
+        }
+      }
+    },
+    "error": {
+      "path": "/block/input/products",
+      "rule": "shape.RenderProductsInput.products"
+    }
+  },
+  {
+    "fixture_id": "neg-tool-use-live-server-tool",
+    "schema": "AgentToolUseFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_use",
+      "seq": 3,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_s",
+        "name": "search_products",
+        "input": {}
+      }
+    },
+    "error": {
+      "path": "/block/name",
+      "rule": "shape.AgentToolUseFrame.block.name"
+    }
+  },
+  {
+    "fixture_id": "neg-tool-use-live-reserved-tool",
+    "schema": "AgentToolUseFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_use",
+      "seq": 3,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_r",
+        "name": "record_order",
+        "input": {}
+      }
+    },
+    "error": {
+      "path": "/block/name",
+      "rule": "shape.AgentToolUseFrame.block.name"
+    }
+  },
+  {
+    "fixture_id": "neg-block-end-replay",
+    "schema": "AgentBlockEndFrame",
+    "valid": true,
+    "input": {
+      "type": "block_end",
+      "seq": 5,
+      "block": {
+        "type": "text",
+        "text": "Which whey is best?"
+      },
+      "replay": true
+    }
+  },
+  {
+    "fixture_id": "neg-block-end-device-history",
+    "schema": "AgentBlockEndFrame",
+    "valid": false,
+    "input": {
+      "type": "block_end",
+      "seq": 5,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Adding the 2 lb pack to the cart",
+          "actions": [
+            {
+              "type": "click",
+              "ref": 4102
+            },
+            {
+              "type": "click",
+              "ref": 4120
+            },
+            {
+              "type": "click",
+              "ref": 4125
+            }
+          ]
+        }
+      },
+      "replay": true
+    },
+    "error": {
+      "path": "/block/name",
+      "rule": "I14"
+    }
+  },
+  {
+    "fixture_id": "neg-activity-replay",
+    "schema": "AgentActivityFrame",
+    "valid": true,
+    "input": {
+      "type": "agent_activity",
+      "seq": 5,
+      "block": {
+        "type": "agent_activity",
+        "tool_use_id": "toolu_a",
+        "name": "browser_step",
+        "label": "Adding the 2 lb pack to the cart",
+        "status": "complete"
+      },
+      "replay": true
+    }
+  },
+  {
+    "fixture_id": "neg-activity-replay-false",
+    "schema": "AgentActivityFrame",
+    "valid": false,
+    "input": {
+      "type": "agent_activity",
+      "seq": 5,
+      "block": {
+        "type": "agent_activity",
+        "tool_use_id": "toolu_s",
+        "name": "search_products",
+        "label": "Searching products",
+        "status": "running"
+      },
+      "replay": false
+    },
+    "error": {
+      "path": "/replay",
+      "rule": "shape.AgentActivityFrame.replay"
+    }
+  },
+  {
+    "fixture_id": "neg-task-state-frame",
+    "schema": "TaskStateFrame",
+    "valid": true,
+    "input": {
+      "type": "task_state",
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "revision": 3,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "status": "running",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        },
+        "step_count": 2,
+        "active_run_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "executor": {
+          "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+        },
+        "pending": {
+          "tool_use_id": "toolu_a",
+          "name": "browser_step",
+          "phase": "device",
+          "expires_at": 1790001800000
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-task-state-frame-newer-revision",
+    "schema": "TaskStateFrame",
+    "valid": true,
+    "input": {
+      "type": "task_state",
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "revision": 4,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "status": "running",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        },
+        "step_count": 3,
+        "active_run_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "executor": {
+          "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+        },
+        "pending": {
+          "tool_use_id": "toolu_a",
+          "name": "browser_step",
+          "phase": "device",
+          "expires_at": 1790001800000
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-task-state-frame-raw-input",
+    "schema": "TaskStateFrame",
+    "valid": false,
+    "input": {
+      "type": "task_state",
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "revision": 3,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "status": "running",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        },
+        "step_count": 2,
+        "active_run_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "executor": {
+          "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+        },
+        "pending": {
+          "tool_use_id": "toolu_a",
+          "name": "browser_step",
+          "phase": "device",
+          "expires_at": 1790001800000
+        }
+      },
+      "input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.TaskStateFrame.$"
+    }
+  },
+  {
+    "fixture_id": "neg-turn-end-waiting",
+    "schema": "AgentTurnEndFrame",
+    "valid": true,
+    "input": {
+      "type": "turn_end",
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "seq": 9,
+      "resume_seq": 8,
+      "reason": "waiting_tool"
+    }
+  },
+  {
+    "fixture_id": "neg-turn-end-paused",
+    "schema": "AgentTurnEndFrame",
+    "valid": false,
+    "input": {
+      "type": "turn_end",
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "seq": 9,
+      "resume_seq": 8,
+      "reason": "paused"
+    },
+    "error": {
+      "path": "/reason",
+      "rule": "shape.AgentTurnEndFrame.reason"
+    }
+  },
+  {
+    "fixture_id": "neg-heartbeat",
+    "schema": "HeartbeatFrame",
+    "valid": true,
+    "input": {
+      "type": "heartbeat",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+    }
+  },
+  {
+    "fixture_id": "neg-heartbeat-deadline",
+    "schema": "HeartbeatFrame",
+    "valid": false,
+    "input": {
+      "type": "heartbeat",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "expires_at": 1
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.HeartbeatFrame.$"
+    }
+  },
+  {
+    "fixture_id": "neg-abort",
+    "schema": "AbortFrame",
+    "valid": true,
+    "input": {
+      "type": "abort",
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e"
+    }
+  },
+  {
+    "fixture_id": "neg-abort-no-turn",
+    "schema": "AbortFrame",
+    "valid": false,
+    "input": {
+      "type": "abort"
+    },
+    "error": {
+      "path": "/turn_id",
+      "rule": "shape.AbortFrame.turn_id"
+    }
+  },
+  {
+    "fixture_id": "neg-cancel-step",
+    "schema": "CancelStepFrame",
+    "valid": true,
+    "input": {
+      "type": "cancel_step",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a"
+    }
+  },
+  {
+    "fixture_id": "neg-cancel-step-no-call",
+    "schema": "CancelStepFrame",
+    "valid": false,
+    "input": {
+      "type": "cancel_step",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+    },
+    "error": {
+      "path": "/tool_use_id",
+      "rule": "shape.CancelStepFrame.tool_use_id"
+    }
+  },
+  {
+    "fixture_id": "neg-queued",
+    "schema": "QueuedFrame",
+    "valid": true,
+    "input": {
+      "type": "queued",
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "position": 1
+    }
+  },
+  {
+    "fixture_id": "neg-queued-zero",
+    "schema": "QueuedFrame",
+    "valid": false,
+    "input": {
+      "type": "queued",
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "position": 0
+    },
+    "error": {
+      "path": "/position",
+      "rule": "shape.QueuedFrame.position"
+    }
+  },
+  {
+    "fixture_id": "neg-ack-disposition",
+    "schema": "AckDisposition",
+    "valid": true,
+    "input": "late_recorded"
+  },
+  {
+    "fixture_id": "neg-ack-disposition-ok",
+    "schema": "AckDisposition",
+    "valid": false,
+    "input": "ok",
+    "error": {
+      "path": "",
+      "rule": "shape.AckDisposition.$"
+    }
+  },
+  {
+    "fixture_id": "neg-ack-accepted",
+    "schema": "ToolResultAck",
+    "valid": true,
+    "input": {
+      "type": "tool_result_ack",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "disposition": "accepted",
+      "result_seq": 12
+    }
+  },
+  {
+    "fixture_id": "neg-ack-rejected",
+    "schema": "ToolResultAck",
+    "valid": true,
+    "input": {
+      "type": "tool_result_ack",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "disposition": "rejected",
+      "result_seq": null,
+      "code": "invalid_tool_result"
+    }
+  },
+  {
+    "fixture_id": "neg-ack-rejected-no-code",
+    "schema": "ToolResultAck",
+    "valid": false,
+    "input": {
+      "type": "tool_result_ack",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "disposition": "rejected",
+      "result_seq": null
+    },
+    "error": {
+      "path": "/code",
+      "rule": "shape.ToolResultAck.code"
+    }
+  },
+  {
+    "fixture_id": "neg-ack-accepted-code",
+    "schema": "ToolResultAck",
+    "valid": false,
+    "input": {
+      "type": "tool_result_ack",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "disposition": "accepted",
+      "result_seq": 12,
+      "code": "invalid_tool_result"
+    },
+    "error": {
+      "path": "/code",
+      "rule": "shape.ToolResultAck.code"
+    }
+  },
+  {
+    "fixture_id": "neg-buying-error-code",
+    "schema": "BuyingErrorCode",
+    "valid": true,
+    "input": "request_conflict"
+  },
+  {
+    "fixture_id": "neg-buying-error-code-unknown",
+    "schema": "BuyingErrorCode",
+    "valid": false,
+    "input": "nope",
+    "error": {
+      "path": "",
+      "rule": "shape.BuyingErrorCode.$"
+    }
+  },
+  {
+    "fixture_id": "neg-buying-error",
+    "schema": "BuyingErrorFrame",
+    "valid": true,
+    "input": {
+      "type": "error",
+      "code": "task_busy",
+      "message": "Another task is running.",
+      "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e"
+    }
+  },
+  {
+    "fixture_id": "neg-buying-error-raw",
+    "schema": "BuyingErrorFrame",
+    "valid": false,
+    "input": {
+      "type": "error",
+      "code": "internal_error",
+      "message": ""
+    },
+    "error": {
+      "path": "/message",
+      "rule": "shape.BuyingErrorFrame.message"
+    }
+  },
+  {
+    "fixture_id": "neg-client-frame-task-start",
+    "schema": "AgentClientFrame",
+    "valid": true,
+    "input": {
+      "type": "task_start",
+      "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_s",
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "target_id": "t1",
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-client-frame-heartbeat",
+    "schema": "AgentClientFrame",
+    "valid": true,
+    "input": {
+      "type": "heartbeat",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+    }
+  },
+  {
+    "fixture_id": "neg-client-frame-render-ack",
+    "schema": "AgentClientFrame",
+    "valid": false,
+    "input": {
+      "type": "render_ack",
+      "tool_use_id": "toolu_a"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.AgentClientFrame.$"
+    }
+  },
+  {
+    "fixture_id": "neg-client-frame-cancel-step",
+    "schema": "AgentClientFrame",
+    "valid": false,
+    "input": {
+      "type": "cancel_step",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.AgentClientFrame.$"
+    }
+  },
+  {
+    "fixture_id": "neg-server-frame-granted",
+    "schema": "AgentServerFrame",
+    "valid": true,
+    "input": {
+      "type": "task_start_granted",
+      "request_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_s",
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "target_id": "t1",
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      },
+      "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "expires_at": 1790000600000,
+      "replayed": false
+    }
+  },
+  {
+    "fixture_id": "neg-server-frame-delivery",
+    "schema": "AgentServerFrame",
+    "valid": true,
+    "input": {
+      "type": "tool_use",
+      "seq": 7,
+      "block": {
+        "type": "tool_use",
+        "id": "toolu_a",
+        "name": "browser_step",
+        "input": {
+          "status_line": "Adding the 2 lb pack to the cart",
+          "actions": [
+            {
+              "type": "click",
+              "ref": 4102
+            },
+            {
+              "type": "click",
+              "ref": 4120
+            },
+            {
+              "type": "click",
+              "ref": 4125
+            }
+          ]
+        }
+      },
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-server-frame-heartbeat",
+    "schema": "AgentServerFrame",
+    "valid": false,
+    "input": {
+      "type": "heartbeat",
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.AgentServerFrame.$"
+    }
+  },
+  {
+    "fixture_id": "neg-decision",
+    "schema": "NegotiationDecision",
+    "valid": true,
+    "input": {
+      "advertised": true,
+      "agreement": {
+        "status": "ready",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "device_calls": true
+    }
+  },
+  {
+    "fixture_id": "neg-decision-missing",
+    "schema": "NegotiationDecision",
+    "valid": false,
+    "input": {
+      "advertised": true,
+      "agreement": null
+    },
+    "error": {
+      "path": "/device_calls",
+      "rule": "shape.NegotiationDecision.device_calls"
+    }
+  },
+  {
+    "fixture_id": "neg-case-exact-match",
+    "schema": "NegotiationCase",
+    "valid": true,
+    "input": {
+      "server": {
+        "buying_enabled": true,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "hello": {
+        "protocol": 1,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+      },
+      "decision": {
+        "advertised": true,
+        "agreement": {
+          "status": "ready",
+          "contracts": {
+            "name": "agent-contracts",
+            "major": 1,
+            "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        },
+        "device_calls": true
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-case-mismatch-keeps-chat",
+    "schema": "NegotiationCase",
+    "valid": true,
+    "input": {
+      "server": {
+        "buying_enabled": true,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "hello": {
+        "protocol": 1,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+      },
+      "decision": {
+        "advertised": true,
+        "agreement": {
+          "status": "contract_mismatch",
+          "contracts": {
+            "name": "agent-contracts",
+            "major": 1,
+            "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        },
+        "device_calls": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-case-unsupported-version",
+    "schema": "NegotiationCase",
+    "valid": true,
+    "input": {
+      "server": {
+        "buying_enabled": true,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "hello": {
+        "protocol": 2,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+      },
+      "decision": {
+        "advertised": true,
+        "agreement": {
+          "status": "contract_mismatch",
+          "contracts": {
+            "name": "agent-contracts",
+            "major": 1,
+            "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        },
+        "device_calls": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-case-old-client",
+    "schema": "NegotiationCase",
+    "valid": true,
+    "input": {
+      "server": {
+        "buying_enabled": true,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "decision": {
+        "advertised": true,
+        "agreement": null,
+        "device_calls": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-case-disabled",
+    "schema": "NegotiationCase",
+    "valid": true,
+    "input": {
+      "server": {
+        "buying_enabled": false,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "hello": {
+        "protocol": 1,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+      },
+      "decision": {
+        "advertised": false,
+        "agreement": null,
+        "device_calls": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-case-pinned-task-mismatch",
+    "schema": "NegotiationCase",
+    "valid": true,
+    "input": {
+      "server": {
+        "buying_enabled": true,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "hello": {
+        "protocol": 1,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+      },
+      "pinned": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "decision": {
+        "advertised": true,
+        "agreement": {
+          "status": "ready",
+          "contracts": {
+            "name": "agent-contracts",
+            "major": 1,
+            "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        },
+        "device_calls": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-case-native-mismatch",
+    "schema": "NegotiationCase",
+    "valid": true,
+    "input": {
+      "server": {
+        "buying_enabled": true,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "hello": {
+        "protocol": 1,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+      },
+      "native": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "decision": {
+        "advertised": true,
+        "agreement": {
+          "status": "ready",
+          "contracts": {
+            "name": "agent-contracts",
+            "major": 1,
+            "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        },
+        "device_calls": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-case-mismatch-called-ready",
+    "schema": "NegotiationCase",
+    "valid": false,
+    "input": {
+      "server": {
+        "buying_enabled": true,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "hello": {
+        "protocol": 1,
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F"
+      },
+      "decision": {
+        "advertised": true,
+        "agreement": {
+          "status": "ready",
+          "contracts": {
+            "name": "agent-contracts",
+            "major": 1,
+            "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        },
+        "device_calls": true
+      }
+    },
+    "error": {
+      "path": "/decision/agreement",
+      "rule": "I11"
+    }
+  },
+  {
+    "fixture_id": "neg-auth-bound-executor",
+    "schema": "ExecutorAuthorizationCase",
+    "valid": true,
+    "input": {
+      "action": "submit_result",
+      "submitter": {
+        "owner": true,
+        "buying_ready": true,
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+      },
+      "call": {
+        "phase": "device",
+        "state": "pending",
+        "granted": true
+      },
+      "binding": {
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+      },
+      "original_executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "decision": "allow"
+    }
+  },
+  {
+    "fixture_id": "neg-auth-second-phone-denied",
+    "schema": "ExecutorAuthorizationCase",
+    "valid": true,
+    "input": {
+      "action": "submit_result",
+      "submitter": {
+        "owner": true,
+        "buying_ready": true,
+        "executor_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+      },
+      "call": {
+        "phase": "device",
+        "state": "pending",
+        "granted": true
+      },
+      "binding": {
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+      },
+      "original_executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "decision": "deny"
+    }
+  },
+  {
+    "fixture_id": "neg-auth-late-report-original",
+    "schema": "ExecutorAuthorizationCase",
+    "valid": true,
+    "input": {
+      "action": "submit_result",
+      "submitter": {
+        "owner": true,
+        "buying_ready": true,
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "0f8fad5b-d9cb-469f-a165-70867728950e"
+      },
+      "call": {
+        "phase": "device",
+        "state": "closed",
+        "granted": true
+      },
+      "binding": null,
+      "original_executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "decision": "allow"
+    }
+  },
+  {
+    "fixture_id": "neg-auth-pre-grant-cancel",
+    "schema": "ExecutorAuthorizationCase",
+    "valid": true,
+    "input": {
+      "action": "cancel_start",
+      "submitter": {
+        "owner": true,
+        "buying_ready": true,
+        "executor_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+      },
+      "call": {
+        "phase": "start",
+        "state": "pending",
+        "granted": false
+      },
+      "binding": null,
+      "original_executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "decision": "allow"
+    }
+  },
+  {
+    "fixture_id": "neg-auth-non-owner",
+    "schema": "ExecutorAuthorizationCase",
+    "valid": true,
+    "input": {
+      "action": "submit_result",
+      "submitter": {
+        "owner": false,
+        "buying_ready": true,
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+      },
+      "call": {
+        "phase": "device",
+        "state": "pending",
+        "granted": true
+      },
+      "binding": {
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+      },
+      "original_executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "decision": "deny"
+    }
+  },
+  {
+    "fixture_id": "neg-auth-forged-executor",
+    "schema": "ExecutorAuthorizationCase",
+    "valid": false,
+    "input": {
+      "action": "submit_result",
+      "submitter": {
+        "owner": true,
+        "buying_ready": true,
+        "executor_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+      },
+      "call": {
+        "phase": "device",
+        "state": "pending",
+        "granted": true
+      },
+      "binding": {
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "connection_id": "16fd2706-8baf-433b-82eb-8c7fada847da"
+      },
+      "original_executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "decision": "allow"
+    },
+    "error": {
+      "path": "/decision",
+      "rule": "I12"
+    }
+  },
+  {
+    "fixture_id": "neg-submission-decision",
+    "schema": "SubmissionDecision",
+    "valid": true,
+    "input": {
+      "ack": "duplicate",
+      "error": null,
+      "new_row": false,
+      "receipt": true
+    }
+  },
+  {
+    "fixture_id": "neg-submission-decision-error",
+    "schema": "SubmissionDecision",
+    "valid": false,
+    "input": {
+      "ack": null,
+      "error": "timeout",
+      "new_row": false,
+      "receipt": false
+    },
+    "error": {
+      "path": "/error",
+      "rule": "shape.SubmissionDecision.error"
+    }
+  },
+  {
+    "fixture_id": "neg-sub-accepted",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "pending",
+        "accepted_digest": null,
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "accepted",
+        "error": null,
+        "new_row": true,
+        "receipt": true
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-invalid-pending",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "pending",
+        "accepted_digest": null,
+        "late_digest": null
+      },
+      "payload_valid": false,
+      "decision": {
+        "ack": "rejected",
+        "error": "invalid_tool_result",
+        "new_row": true,
+        "receipt": true
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-ack-lost-retry",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": {
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "ack": "accepted"
+      },
+      "turn_id_taken": false,
+      "call": {
+        "state": "accepted",
+        "accepted_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "duplicate",
+        "error": null,
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-dedup-receipt-retry",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": {
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "ack": "duplicate"
+      },
+      "turn_id_taken": false,
+      "call": {
+        "state": "accepted",
+        "accepted_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "duplicate",
+        "error": null,
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-rejected-retry",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": {
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "ack": "rejected"
+      },
+      "turn_id_taken": false,
+      "call": {
+        "state": "closed_by_server",
+        "accepted_digest": null,
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "rejected",
+        "error": "invalid_tool_result",
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-changed-same-id",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": {
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "ack": "accepted"
+      },
+      "turn_id_taken": false,
+      "call": {
+        "state": "pending",
+        "accepted_digest": null,
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": null,
+        "error": "turn_conflict",
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-turn-id-taken",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": null,
+      "turn_id_taken": true,
+      "call": {
+        "state": "pending",
+        "accepted_digest": null,
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": null,
+        "error": "turn_conflict",
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-duplicate-other-id",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "accepted",
+        "accepted_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "duplicate",
+        "error": null,
+        "new_row": false,
+        "receipt": true
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-result-conflict",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "accepted",
+        "accepted_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": null,
+        "error": "result_conflict",
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-first-late-note",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "closed_by_server",
+        "accepted_digest": null,
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "late_recorded",
+        "error": null,
+        "new_row": true,
+        "receipt": true
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-second-late-same",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "closed_by_server",
+        "accepted_digest": null,
+        "late_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "late_recorded",
+        "error": null,
+        "new_row": false,
+        "receipt": true
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-second-late-different",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "closed_by_server",
+        "accepted_digest": null,
+        "late_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": null,
+        "error": "result_conflict",
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-stop-race-invalid-late",
+    "schema": "SubmissionCase",
+    "valid": true,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "closed_by_server",
+        "accepted_digest": null,
+        "late_digest": null
+      },
+      "payload_valid": false,
+      "decision": {
+        "ack": "rejected",
+        "error": "invalid_tool_result",
+        "new_row": false,
+        "receipt": false
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-sub-second-row",
+    "schema": "SubmissionCase",
+    "valid": false,
+    "input": {
+      "submission": {
+        "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": {
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "ack": "accepted"
+      },
+      "turn_id_taken": false,
+      "call": {
+        "state": "pending",
+        "accepted_digest": null,
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "duplicate",
+        "error": null,
+        "new_row": true,
+        "receipt": false
+      }
+    },
+    "error": {
+      "path": "/decision/new_row",
+      "rule": "I13"
+    }
+  },
+  {
+    "fixture_id": "neg-sub-missing-receipt",
+    "schema": "SubmissionCase",
+    "valid": false,
+    "input": {
+      "submission": {
+        "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "accepted",
+        "accepted_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "late_digest": null
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "duplicate",
+        "error": null,
+        "new_row": false,
+        "receipt": false
+      }
+    },
+    "error": {
+      "path": "/decision/receipt",
+      "rule": "I13"
+    }
+  },
+  {
+    "fixture_id": "neg-sub-late-overwrite",
+    "schema": "SubmissionCase",
+    "valid": false,
+    "input": {
+      "submission": {
+        "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "stored": null,
+      "turn_id_taken": false,
+      "call": {
+        "state": "closed_by_server",
+        "accepted_digest": null,
+        "late_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "payload_valid": true,
+      "decision": {
+        "ack": "late_recorded",
+        "error": null,
+        "new_row": true,
+        "receipt": true
+      }
+    },
+    "error": {
+      "path": "/decision/ack",
+      "rule": "I13"
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-decision",
+    "schema": "DeliveryDecision",
+    "valid": true,
+    "input": {
+      "handling": "observe_unknown",
+      "reason": "recovery_without_receipt"
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-decision-retry",
+    "schema": "DeliveryDecision",
+    "valid": false,
+    "input": {
+      "handling": "retry",
+      "reason": null
+    },
+    "error": {
+      "path": "/handling",
+      "rule": "shape.DeliveryDecision.handling"
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-first-live",
+    "schema": "DeliveryCase",
+    "valid": true,
+    "input": {
+      "source": "live",
+      "pending": false,
+      "ledger": null,
+      "decision": {
+        "handling": "execute",
+        "reason": null
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-history-display",
+    "schema": "DeliveryCase",
+    "valid": true,
+    "input": {
+      "source": "history",
+      "pending": false,
+      "ledger": null,
+      "decision": {
+        "handling": "display_only",
+        "reason": null
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-duplicate-attach",
+    "schema": "DeliveryCase",
+    "valid": true,
+    "input": {
+      "source": "live",
+      "pending": false,
+      "ledger": {
+        "receipt": true,
+        "result": false,
+        "same_process": true,
+        "input_matches": true
+      },
+      "decision": {
+        "handling": "attach",
+        "reason": null
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-cached-resend",
+    "schema": "DeliveryCase",
+    "valid": true,
+    "input": {
+      "source": "live",
+      "pending": true,
+      "ledger": {
+        "receipt": true,
+        "result": true,
+        "same_process": true,
+        "input_matches": true
+      },
+      "decision": {
+        "handling": "resend_cached",
+        "reason": null
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-restart-unknown",
+    "schema": "DeliveryCase",
+    "valid": true,
+    "input": {
+      "source": "live",
+      "pending": true,
+      "ledger": {
+        "receipt": true,
+        "result": false,
+        "same_process": false,
+        "input_matches": true
+      },
+      "decision": {
+        "handling": "observe_unknown",
+        "reason": null
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-no-receipt",
+    "schema": "DeliveryCase",
+    "valid": true,
+    "input": {
+      "source": "live",
+      "pending": true,
+      "ledger": null,
+      "decision": {
+        "handling": "observe_unknown",
+        "reason": "recovery_without_receipt"
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-changed-input",
+    "schema": "DeliveryCase",
+    "valid": true,
+    "input": {
+      "source": "live",
+      "pending": false,
+      "ledger": {
+        "receipt": true,
+        "result": false,
+        "same_process": true,
+        "input_matches": false
+      },
+      "decision": {
+        "handling": "conflict",
+        "reason": null
+      }
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-history-executes",
+    "schema": "DeliveryCase",
+    "valid": false,
+    "input": {
+      "source": "history",
+      "pending": false,
+      "ledger": null,
+      "decision": {
+        "handling": "execute",
+        "reason": null
+      }
+    },
+    "error": {
+      "path": "/decision/handling",
+      "rule": "I14"
+    }
+  },
+  {
+    "fixture_id": "neg-delivery-cart-add-repeat",
+    "schema": "DeliveryCase",
+    "valid": false,
+    "input": {
+      "source": "live",
+      "pending": true,
+      "ledger": null,
+      "decision": {
+        "handling": "execute",
+        "reason": null
+      }
+    },
+    "error": {
+      "path": "/decision/handling",
+      "rule": "I14"
+    }
+  }
+]

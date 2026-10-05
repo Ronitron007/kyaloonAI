@@ -1,0 +1,267 @@
+[
+  {
+    "fixture_id": "legacy-client-render-ack",
+    "schema": "LegacyClientFrame",
+    "valid": true,
+    "input": {
+      "type": "render_ack",
+      "tool_use_id": "toolu_c"
+    }
+  },
+  {
+    "fixture_id": "legacy-client-user-msg",
+    "schema": "LegacyClientFrame",
+    "valid": true,
+    "input": {
+      "type": "user_msg",
+      "turn_id": "legacy-turn-1",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hi"
+        }
+      ]
+    }
+  },
+  {
+    "fixture_id": "legacy-client-user-id",
+    "schema": "LegacyClientFrame",
+    "valid": false,
+    "input": {
+      "type": "resume",
+      "last_seq": 1,
+      "user_id": "u1"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.LegacyClientFrame.$"
+    }
+  },
+  {
+    "fixture_id": "legacy-activity-flat",
+    "schema": "LegacyActivityEvent",
+    "valid": true,
+    "input": {
+      "type": "agent_activity",
+      "tool_use_id": "toolu_s",
+      "name": "search_products",
+      "label": "Searching products",
+      "status": "running"
+    }
+  },
+  {
+    "fixture_id": "legacy-activity-seq",
+    "schema": "LegacyActivityEvent",
+    "valid": false,
+    "input": {
+      "type": "agent_activity",
+      "tool_use_id": "toolu_s",
+      "name": "search_products",
+      "label": "Searching products",
+      "status": "running",
+      "seq": 4
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.LegacyActivityEvent.$"
+    }
+  },
+  {
+    "fixture_id": "legacy-turn-end-sentinel",
+    "schema": "LegacyTurnEndSentinel",
+    "valid": true,
+    "input": {
+      "type": "turn_end",
+      "seq": 12
+    }
+  },
+  {
+    "fixture_id": "legacy-turn-end-sentinel-turn-id",
+    "schema": "LegacyTurnEndSentinel",
+    "valid": false,
+    "input": {
+      "type": "turn_end",
+      "seq": 12,
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.LegacyTurnEndSentinel.$"
+    }
+  },
+  {
+    "fixture_id": "legacy-turn-end-live",
+    "schema": "LegacyTurnEndFrame",
+    "valid": true,
+    "input": {
+      "type": "turn_end",
+      "turn_id": "legacy-turn-1",
+      "seq": 12
+    }
+  },
+  {
+    "fixture_id": "legacy-turn-end-live-no-seq",
+    "schema": "LegacyTurnEndFrame",
+    "valid": false,
+    "input": {
+      "type": "turn_end",
+      "turn_id": "legacy-turn-1"
+    },
+    "error": {
+      "path": "/seq",
+      "rule": "shape.LegacyTurnEndFrame.seq"
+    }
+  },
+  {
+    "fixture_id": "legacy-tool-progress",
+    "schema": "LegacyToolProgressEvent",
+    "valid": true,
+    "input": {
+      "type": "tool_progress",
+      "lane": "tool_rpc",
+      "tool_use_id": "t1",
+      "name": "search_products",
+      "status": "executing",
+      "result_summary": {
+        "count": 3
+      }
+    }
+  },
+  {
+    "fixture_id": "legacy-tool-progress-status",
+    "schema": "LegacyToolProgressEvent",
+    "valid": false,
+    "input": {
+      "type": "tool_progress",
+      "tool_use_id": "t1",
+      "name": "search_products",
+      "status": "paused"
+    },
+    "error": {
+      "path": "/status",
+      "rule": "shape.LegacyToolProgressEvent.status"
+    }
+  },
+  {
+    "fixture_id": "legacy-old-comparison-card",
+    "schema": "HistoricalToolUse",
+    "valid": true,
+    "input": {
+      "type": "tool_use",
+      "id": "toolu_old",
+      "name": "show_product_comparison",
+      "input": {
+        "products": [
+          {
+            "id": "p0",
+            "final_score": 4.1,
+            "name": "Product 0"
+          },
+          {
+            "id": "p1",
+            "final_score": 4.1,
+            "name": "Product 1"
+          },
+          {
+            "id": "p2",
+            "final_score": 4.1,
+            "name": "Product 2"
+          },
+          {
+            "id": "p3",
+            "final_score": 4.1,
+            "name": "Product 3"
+          },
+          {
+            "id": "p4",
+            "final_score": 4.1,
+            "name": "Product 4"
+          },
+          {
+            "id": "p5",
+            "final_score": 4.1,
+            "name": "Product 5"
+          },
+          {
+            "id": "p6",
+            "final_score": 4.1,
+            "name": "Product 6"
+          },
+          {
+            "id": "p7",
+            "final_score": 4.1,
+            "name": "Product 7"
+          },
+          {
+            "id": "p8",
+            "final_score": 4.1,
+            "name": "Product 8"
+          },
+          {
+            "id": "p9",
+            "final_score": 4.1,
+            "name": "Product 9"
+          },
+          {
+            "id": "p10",
+            "final_score": 4.1,
+            "name": "Product 10"
+          },
+          {
+            "id": "p11",
+            "final_score": 4.1,
+            "name": "Product 11"
+          }
+        ],
+        "verdict": "A"
+      }
+    }
+  },
+  {
+    "fixture_id": "legacy-old-data-tool-history",
+    "schema": "HistoricalToolUse",
+    "valid": true,
+    "input": {
+      "type": "tool_use",
+      "id": "toolu_old2",
+      "name": "search_products",
+      "input": {
+        "category": "whey-protein"
+      }
+    }
+  },
+  {
+    "fixture_id": "legacy-unknown-tool-no-dispatch",
+    "schema": "HistoricalToolUse",
+    "valid": true,
+    "input": {
+      "type": "tool_use",
+      "id": "toolu_old3",
+      "name": "recommend_categories_from_goals",
+      "input": {
+        "goals": [
+          "sleep"
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "legacy-historical-proto-input",
+    "schema": "HistoricalToolUse",
+    "valid": false,
+    "input": {
+      "type": "tool_use",
+      "id": "toolu_x",
+      "name": "render_products",
+      "input": {
+        "__proto__": {
+          "x": 1
+        }
+      }
+    },
+    "error": {
+      "path": "/input",
+      "rule": "shape.HistoricalToolUse.input"
+    }
+  }
+]

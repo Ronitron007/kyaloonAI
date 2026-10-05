@@ -1,0 +1,51 @@
+(* agent-contracts@1: observation format v1.
+   Source: spec 2026-10-04-node-06-shared-contracts-design.md, section 11.1.
+   The rule set below is a byte-for-byte copy of that section.
+   Rules that the grammar does not express (string rules, caps, agreement with the
+   structured fields) are invariants I06 and I07 in invariants.json.
+   An observation uses LF only, has no CR and has no trailing LF. *)
+
+observation = page-block [ LF last-section ] ;
+page-block = "<<PAGE>>" LF page-line LF [view-line LF] [dialog-line LF]
+             {blocking-block} content-block [offscreen-line LF]
+             [frames-block] [extract-block] signals-line LF "<</PAGE>>" ;
+page-line = "[page] host=" STR " path=" STR " stage=" STAGE
+            " tab=" TABIDX " tabs=" TABCOUNT " title=" STR ;
+view-line = "[view] screen=" INT " screens=" INT " size=" INT "x" INT " scrolled=" PCT ;
+dialog-line = "[dialog] kind=" DIALOG " text=" STR [" default=" STR] ;
+blocking-block = "[blocking] kind=" LAYER " label=" STR " covers=" PCT LF {item-line} ;
+content-block = "[content] items=" INT [" truncated=" INT] LF {item-line}
+              | "[content] unavailable reason=" UNAVAILABLE LF ;
+item-line = element-line LF {option-line LF} | static-line LF ;
+element-line = "  " ["*"] REF " " ROLE " " STR {" " ATTR} ;
+option-line = "    option " STR [" selected"] ;
+static-line = "  heading " DIGIT1TO6 " " STR | "  text " STR | "  img " STR
+            | "  list " STR " items=" INT " loaded=" INT ;
+ATTR = "checked" | "selected" | "disabled" | "required" | "expanded" | "collapsed"
+     | "value=" STR | "field=" FIELDCLASS
+     | "pos=" ("sticky_top"|"sticky_bottom"|"fixed") | "options=" INT ;
+offscreen-line = "[offscreen] above=" INT " below=" INT [" landmarks_below=" STRARRAY] ;
+frames-block = "[frames]" LF {"  frame origin=" STR " class=" FRAMECLASS " covers=" PCT LF} ;
+extract-block = "[extract] index=" ACTIONIDX " chars=" INT LF {"  text " STR LF} ;
+signals-line = "[signals]" {" " SIGNAL} ;
+last-section = "[last] " ("actions=" INT " took_ms=" INT [" takeover_ms=" INT]
+              | "rejected=" REJECTREASON | "server=" SERVERCAUSE " actions=" INT)
+              {LF result-line} [LF note-line] ;
+result-line = "  " ACTIONIDX " " ACTIONTYPE [" ref=" REF | " target=" STR] " " STATUS
+              [" reason=" REASON] [" ref_hint=" REF] ;
+note-line = "  note " STR ;
+STR = one JSON string literal, transformed by the string rules below ;
+STRARRAY = "[" [STR {"," STR}] "]" ;
+DIGIT = "0"|"1"|"2"|"3"|"4"|"5"|"6"|"7"|"8"|"9" ;
+NONZERO = "1"|"2"|"3"|"4"|"5"|"6"|"7"|"8"|"9" ;
+DIGIT1TO6 = "1"|"2"|"3"|"4"|"5"|"6" ;
+INT = "0" | NONZERO {DIGIT} ; NUM = INT ["." DIGIT [DIGIT]] ;
+PCT = INT "%" ; REF = NONZERO {DIGIT} ;
+TABIDX = "0"|"1"|"2" ; TABCOUNT = "1"|"2"|"3" ; ACTIONIDX = "0"|"1"|"2"|"3" ;
+DIALOG = "alert"|"confirm"|"prompt"|"beforeunload" ;
+LAYER = "bottom_sheet"|"modal"|"banner"|"app_wall"|"overlay" ;
+FRAMECLASS = "payment"|"login"|"challenge"|"other" ;
+UNAVAILABLE = "dialog_open"|"loading"|"process_terminated"|"budget" ;
+REJECTREASON = "invalid_call"|"contract_mismatch"|"no_running_task" ;
+SIGNAL = "cart_count=" INT | "price_inr=" NUM | "cart_total_inr=" NUM
+       | "commit_method_selected=" METHOD | BOOLKEY "=" ("true"|"false") ;

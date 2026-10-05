@@ -4,9 +4,16 @@ import {
   type CloneMessage,
   type LoadCloneInput,
 } from '../database/chat-store';
+import { CallLedger } from '../database/call-ledger';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
-import { runTurn } from '../llm/tool_loop';
+import { runTurn, type ClaimedRun, type RunTurnOutcome } from '../llm/tool_loop';
+import { announceRunEnd, applyRunOutcome } from '../llm/run-outcome';
+import { adoptLegacyWaitFor, runRecovery } from '../llm/recovery';
+import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
+import { closeCall } from '../llm/closure';
+import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
+import { logEvent } from '../llm/log';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool } from '../llm/tool_specs';
 import { forkChatId, isTempUser } from '../sharing';
 import { titleFromContentBlocks } from '../wire/chat-title';
@@ -72,23 +79,28 @@ function maxCloneSeq(messages: CloneMessage[]): number {
 }
 
 export class ChatDO extends DurableObject<Env> {
+  /** Nodes 10 and 14 plug in here. Tests set a fake inside runInDurableObject. */
+  protected hooks: BuyingHooks = NO_BUYING;
+
+  /** Node 06 section 9.1: the buying advertisement. Tests turn it on for one instance. */
+  protected agentGate(): boolean {
+    return String(this.env.BUYING_AGENT_ENABLED) === 'true';
+  }
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       applyMigrations(ctx, migrations);
-      const store = new ChatStore(ctx.storage);
-      const pendingAlarm = await ctx.storage.getAlarm();
-      if (pendingAlarm === null && store.hasRunnableTurnRuns(Date.now())) {
-        await ctx.storage.setAlarm(Date.now());
-      }
+      // Spec 9.1: restore the earliest deadline when no alarm exists. Never replace an earlier alarm.
+      if ((await ctx.storage.getAlarm()) === null) await scheduleNextAlarm(ctx);
     });
   }
 
   async fetch(request: Request): Promise<Response> {
     // Spec 1 section 5: the Worker sends verified direct upgrades to this internal path.
     if (new URL(request.url).pathname === DIRECT_INTERNAL_PATH) {
-      const response = acceptDirectSocket(this.ctx, request);
-      if (response.status === 101) await scheduleNextAlarm(this.ctx);
+      const response = acceptDirectSocket(this.ctx, request, this.agentGate());
+      if (response.status === 101) await scheduleNextAlarm(this.ctx, this.hooks);
       return response;
     }
     if (request.headers.get('Upgrade') !== 'websocket') {
@@ -145,12 +157,13 @@ export class ChatDO extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  async webSocketClose(_ws: WebSocket, code: number, reason: string, wasClean: boolean): Promise<void> {
-    console.log('ws_close', { code, reason, wasClean });
+  async webSocketClose(_ws: WebSocket, code: number, _reason: string, wasClean: boolean): Promise<void> {
+    // The close reason is client text. It never reaches a log (node 07 spec 13).
+    logEvent('ws_close', { code, outcome: wasClean ? 'clean' : 'unclean' });
   }
 
-  async webSocketError(_ws: WebSocket, err: unknown): Promise<void> {
-    console.error('ws_error', { err: err instanceof Error ? err.message : String(err) });
+  async webSocketError(_ws: WebSocket, _err: unknown): Promise<void> {
+    logEvent('ws_error', {});
   }
 
   async getHistory(viewer_user_id: string): Promise<GetHistoryResult> {
@@ -162,7 +175,7 @@ export class ChatDO extends DurableObject<Env> {
     return {
       ok: true,
       version: store.maxReplayableSeq(),
-      messages: projectPublicMessages(store.listMessages()),
+      messages: projectPublicMessages(store.listMessages(), new CallLedger(this.ctx.storage).listAll()),
     };
   }
 
@@ -256,45 +269,35 @@ export class ChatDO extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     try {
-      closeLapsedDirectSockets(this.ctx, Date.now());
+      const now = Date.now();
+      closeLapsedDirectSockets(this.ctx, now);
+      const ends = await runRecovery(this.ctx, now, this.hooks);
+      for (const { run_id, end } of ends) announceRunEnd(this.ctx, run_id, end);
       await this.runNextTurn();
+      // Spec 12: the index repair runs after the turn, so a slow addChat never delays a claimed run.
+      await syncChatIndex(this.ctx, this.env, Date.now());
     } finally {
-      // Spec 1 section 7: every exit path sets the next alarm, also the path with no runnable turn.
-      await scheduleNextAlarm(this.ctx);
+      // Spec 9.1: every exit path sets the next alarm.
+      await scheduleNextAlarm(this.ctx, this.hooks);
     }
   }
 
   private async runNextTurn(): Promise<void> {
     const store = new ChatStore(this.ctx.storage);
     const now = Date.now();
-    store.recoverStaleRunningTurnRuns(now);
-    store.failLegacyToolWaits(now, isHumanInputTool);
-    // Spec 1 section 7: no wake starts a model run while the chat waits for required human input.
-    if (store.hasBlockingToolWait(isHumanInputTool)) return;
-
-    const run = store.claimNextPendingTurnRun(now);
-    if (run === undefined) return;
-
+    const claimed = store.claimNextRunnable(now);
+    if (claimed === undefined) return;
+    const run: ClaimedRun = { turn_id: claimed.turn_id, user_id: claimed.user_id, chat_id: claimed.chat_id, lease_generation: claimed.lease_generation };
+    await scheduleNextAlarm(this.ctx, this.hooks);
+    let outcome: RunTurnOutcome;
     try {
-      const outcome = await runTurn(this.ctx, this.env, run.turn_id, run.user_id, run.chat_id);
-      const finishedAt = Date.now();
-      if (outcome.status === 'waiting_human_input') {
-        store.markTurnRunWaitingForFrontendTool(run.turn_id, outcome.tool_use_id, finishedAt);
-      } else if (outcome.status === 'failed') {
-        store.failTurnRun(run.turn_id, outcome.error_code, finishedAt);
-      } else {
-        store.completeTurnRun(run.turn_id, finishedAt);
-      }
-    } catch (err) {
-      store.failTurnRun(run.turn_id, err, Date.now());
+      outcome = await runTurn(this.ctx, this.env, run, { hooks: this.hooks });
+    } catch {
+      outcome = { status: 'infra_failed', code: 'internal_error' };
     }
-    // Spec 1 section 8: the direct terminal turn_end goes out after the outcome is stored.
-    broadcastFrame(this.ctx, {
-      type: 'turn_end',
-      turn_id: run.turn_id,
-      seq: store.maxReplayableSeq(),
-      resume_seq: stableResumeSeq(store),
-    }, 'live', 'direct');
+    const ledger = new CallLedger(this.ctx.storage);
+    const end = this.ctx.storage.transactionSync(() => applyRunOutcome(store, ledger, run, outcome, Date.now()));
+    announceRunEnd(this.ctx, run.turn_id, end);
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
@@ -305,7 +308,7 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
     if (att.mode === 'direct') {
-      await onDirectMessage(this.ctx, this.env, ws, att, raw);
+      await onDirectMessage(this.ctx, this.env, ws, att, raw, this.hooks, this.agentGate());
       return;
     }
     const result = parseClientFrame(raw);
@@ -373,7 +376,7 @@ export class ChatDO extends DurableObject<Env> {
   ): Promise<void> {
     const store = new ChatStore(this.ctx.storage);
     const rows = store.replayAfter(frame.last_seq);
-    const index = collectProjectionIndex(store.listMessages());
+    const index = collectProjectionIndex(store.listMessages(), new CallLedger(this.ctx.storage).listAll());
 
     let highest = frame.last_seq;
     for (const row of rows) {
@@ -424,11 +427,8 @@ export class ChatDO extends DurableObject<Env> {
       }
     }
 
-    const waitingRun = store.getWaitingFrontendToolRun();
-    const waitingToolName = waitingRun?.pending_tool_use_id == null
-      ? undefined
-      : store.findToolUseName(waitingRun.pending_tool_use_id);
-    if (waitingRun !== undefined && (waitingToolName === undefined || isHumanInputTool(waitingToolName))) {
+    // Node 07 spec 6: the one capability-aware wait predicate.
+    if (store.blockingWaitRun(new CallLedger(this.ctx.storage)) !== undefined) {
       ws.send(buildServerFrame({
         type: 'error',
         code: 'tool_pending',
@@ -448,10 +448,15 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
 
-    const inserted = store.insertUserMessage({
-      turn_id: frame.turn_id,
-      content_json: contentJson,
-      created_at: now,
+    // Node 07 spec 12: the row, the run and the index intent commit together.
+    const title = titleFromContentBlocks(frame.content);
+    const inserted = this.ctx.storage.transactionSync(() => {
+      const rows = store.insertUserMessage({ turn_id: frame.turn_id, content_json: contentJson, created_at: now });
+      if (rows.length === 0) return rows;
+      store.createPendingTurnRun({ turn_id: frame.turn_id, user_id, chat_id, now });
+      store.updateLastMessageAt(now);
+      recordIndexIntent(store, { last_msg_at: now, title }, now);
+      return rows;
     });
 
     if (inserted.length === 0) {
@@ -468,81 +473,44 @@ export class ChatDO extends DurableObject<Env> {
     }
 
     const seq = Number(inserted[0]!['seq']);
-    store.createPendingTurnRun({
-      turn_id: frame.turn_id,
-      user_id,
-      chat_id,
-      now,
-    });
-
-    // Sync recency on chat_meta + user's chat index.
-    store.updateLastMessageAt(now);
-    const title = titleFromContentBlocks(frame.content);
-    await this.env.USER_DO.get(this.env.USER_DO.idFromName(user_id))
-      .addChat(chat_id, {
-        last_msg_at: now,
-        ...(title !== undefined ? { title } : {}),
-      });
-
     // Echo the user row to every socket, checked for each recipient (spec 1 section 7).
     for (const block of frame.content) {
       broadcastFrame(this.ctx, { type: 'block_end', seq, block });
     }
 
-    await this.ctx.storage.setAlarm(Date.now());
+    // Spec 12: arm the committed run before the index call.
+    await scheduleNextAlarm(this.ctx, this.hooks);
+    await syncChatIndex(this.ctx, this.env, Date.now());
   }
 
   private async handleRenderAck(
     _ws: WebSocket,
-    frame: Extract<ClientFrame, { type: 'render_ack' }>,
+    _frame: Extract<ClientFrame, { type: 'render_ack' }>,
   ): Promise<void> {
-    const store = new ChatStore(this.ctx.storage);
-    const resolved = store.completeWaitingFrontendToolRun(frame.tool_use_id, Date.now());
-    if (resolved !== undefined && store.hasPendingTurnRuns()) {
-      await this.ctx.storage.setAlarm(Date.now());
-    }
-    // Display acknowledgements are runtime receipts. New display effects do not
-    // become model-visible tool_result rows by default.
+    // Display calls close ack_only when they go out (node 07 spec 5.2). A render_ack changes nothing.
   }
 
-  private async handleToolResult(
-    ws: WebSocket,
-    frame: Extract<ClientFrame, { type: 'tool_result' }>,
-  ): Promise<void> {
+  private async handleToolResult(ws: WebSocket, frame: Extract<ClientFrame, { type: 'tool_result' }>): Promise<void> {
+    const now = Date.now();
+    await adoptLegacyWaitFor(this.ctx, frame.tool_use_id, now);
     const store = new ChatStore(this.ctx.storage);
-    const waiting = store.getWaitingFrontendToolRun();
-    if (waiting?.pending_tool_use_id !== frame.tool_use_id) {
-      ws.send(buildServerFrame({
-        type: 'error',
-        code: 'tool_pending',
-        message: 'tool_result does not match the pending frontend tool',
-        turn_id: frame.turn_id,
-      }));
+    const ledger = new CallLedger(this.ctx.storage);
+    const call = ledger.get(frame.tool_use_id);
+    if (call === undefined || call.capability_kind !== 'human' || call.status !== 'open') {
+      ws.send(buildServerFrame({ type: 'error', code: 'tool_pending', message: 'tool_result does not match the pending frontend tool', turn_id: frame.turn_id }));
       return;
     }
-
-    const now = Date.now();
-
-    // The answer to a human-input tool (MCQ) is a new client turn. No data
-    // tool waits for a client tool_result any more (spec 2026-10-03 §11).
     if (store.getMessageByTurnId(frame.turn_id).length > 0) return;
-
-    const inserted = store.insertToolResultMessage({
-      turn_id: frame.turn_id,
-      content_json: JSON.stringify(frame.content),
-      created_at: now,
-    });
-    if (inserted.length === 0) return;
-
     const att = readAttachment(ws.deserializeAttachment());
     if (att === null) return;
-    store.completeWaitingFrontendToolRun(frame.tool_use_id, now);
-    store.createPendingTurnRun({
-      turn_id: frame.turn_id,
-      user_id: att.user_id,
-      chat_id: att.chat_id,
+    // The legacy relay is trusted. It uses the same compare-and-close, with no receipt or ACK.
+    const out = this.ctx.storage.transactionSync(() => closeCall(store, ledger, {
+      tool_use_id: call.tool_use_id,
+      outcome: { kind: 'accepted', content_json: JSON.stringify(frame.content), digest: null },
+      result_turn_id: frame.turn_id,
+      continuation: { kind: 'new_run', turn_id: frame.turn_id, user_id: att.user_id, chat_id: att.chat_id, complete_run_id: call.run_id },
       now,
-    });
-    await this.ctx.storage.setAlarm(Date.now());
+    }));
+    if (out.closed) await scheduleNextAlarm(this.ctx, this.hooks);
   }
 }

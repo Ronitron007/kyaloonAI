@@ -124,6 +124,8 @@
         "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_mxYoOiOeQIuEjELBwyzb2A_TPqSHwdr",
         "SUPABASE_JWT_AUDIENCE": "authenticated",
         "SUPABASE_JWT_ALGORITHMS": "ES256",
+        // Node 06 section 9.1: the buying advertisement. Stays "false" until nodes 10, 14, 19 and 21 pass their gates.
+        "BUYING_AGENT_ENABLED": "false",
     },
 
     "env": {
@@ -218,6 +220,8 @@
                 "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_mxYoOiOeQIuEjELBwyzb2A_TPqSHwdr",
                 "SUPABASE_JWT_AUDIENCE": "authenticated",
                 "SUPABASE_JWT_ALGORITHMS": "ES256",
+                // Node 06 section 9.1: the buying advertisement. Stays "false" until nodes 10, 14, 19 and 21 pass their gates.
+                "BUYING_AGENT_ENABLED": "false",
             },
             "secrets": {
                 "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN", "CHAT_TOOLS_HMAC_SECRET"],
@@ -314,6 +318,8 @@
                 "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_mxYoOiOeQIuEjELBwyzb2A_TPqSHwdr",
                 "SUPABASE_JWT_AUDIENCE": "authenticated",
                 "SUPABASE_JWT_ALGORITHMS": "ES256",
+                // Node 06 section 9.1: the buying advertisement. Stays "false" until nodes 10, 14, 19 and 21 pass their gates.
+                "BUYING_AGENT_ENABLED": "false",
             },
             "secrets": {
                 "required": ["PROXY_SHARED_SECRET", "RAG_ADMIN_TOKEN", "CHAT_TOOLS_HMAC_SECRET"],

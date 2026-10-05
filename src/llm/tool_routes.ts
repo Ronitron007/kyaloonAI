@@ -1,3 +1,4 @@
+import { logEvent } from './log';
 // Per-tool routing switch (spec 2026-10-03 §14.2). KV_CONFIG key
 // `tool_routes` holds JSON, read once per runTurn:
 //   worker   — a catalog tool runs in the Worker (catalog tools only)
@@ -56,17 +57,14 @@ export async function loadToolRoutes(kv: KVNamespace): Promise<ToolRoutes> {
   let raw: string | null;
   try {
     raw = await kv.get(TOOL_ROUTES_KEY);
-  } catch (err) {
-    console.log(JSON.stringify({
-      event: 'tool_routes_read_failed',
-      error: err instanceof Error ? err.message : String(err),
-    }));
+  } catch {
+    logEvent('tool_routes_read_failed', { code: 'kv_read_failed' });
     return DEFAULT_TOOL_ROUTES;
   }
 
   const { routes, problems } = parseToolRoutes(raw);
   if (problems.length > 0) {
-    console.log(JSON.stringify({ event: 'tool_routes_invalid', problems }));
+    logEvent('tool_routes_invalid', { count: problems.length });
   }
   return routes;
 }

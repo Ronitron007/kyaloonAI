@@ -1,0 +1,42 @@
+name: agent-contracts
+
+# Node 06 shared contracts. Spec: docs/superpowers/specs/2026-10-04-node-06-shared-contracts-design.md §3.3.
+# C1: the content hash matches the lock. C2: every fixture and invariant passes.
+# C3: regeneration from the lock's source commit is byte-identical. C5: the Worker typecheck passes.
+# The mirrors in kyaloon-app and RealDose run C4 against a pinned release commit.
+
+on:
+    pull_request:
+        # staging = integration branch (all feature PRs); main = staging -> main promotions.
+        branches: [staging, main]
+    push:
+        branches: [staging, main]
+
+jobs:
+    contracts:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  # C3 reads the source commit of the lock from git history.
+                  fetch-depth: 0
+
+            - uses: pnpm/action-setup@v3
+              with:
+                  version: 10
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: pnpm
+
+            - run: pnpm install --frozen-lockfile
+
+            - name: C1 and C3 (hash and deterministic regeneration)
+              run: pnpm contracts:check
+
+            - name: C2 (fixtures and invariants)
+              run: pnpm vitest run tests/contracts
+
+            - name: C5 (Worker typecheck)
+              run: pnpm typecheck

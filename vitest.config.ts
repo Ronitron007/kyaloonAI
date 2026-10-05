@@ -35,6 +35,8 @@ export default defineConfig({
           DIRECT_CHAT_HOSTS: 'chat.test',
           DIRECT_CHAT_ORIGINS: 'https://chat.test',
           SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+          // Node 06 section 9.1: the buying gate stays off. Agent tests turn it on for one ChatDO.
+          BUYING_AGENT_ENABLED: 'false',
         },
       },
     }),

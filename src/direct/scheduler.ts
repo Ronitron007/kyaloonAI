@@ -1,6 +1,7 @@
 // Spec 1 section 7: ChatDO has one alarm. Turn work and direct socket deadlines share it.
+import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
+import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
-import { isHumanInputTool } from '../llm/tool_specs';
 import { readAttachment } from './attachment';
 import { safeClose } from './broadcast';
 import { CLOSE_AUTH_EXPIRED, CLOSE_RESUME_TIMEOUT } from './frames';
@@ -28,21 +29,32 @@ export function directDeadlines(ctx: DurableObjectState): number[] {
 }
 
 /**
- * Sets the alarm only when the new time is earlier than the current alarm. A later deadline
- * therefore never hides runnable turn work. Each alarm run calls this again at its end.
+ * Spec 9.1: every persisted deadline in one list. A claimable run is due now. A wait, a lease and
+ * a legacy wait that recovery must adopt each give a time. The hooks add task and Stop deadlines.
  */
-export async function scheduleNextAlarm(ctx: DurableObjectState): Promise<void> {
-  const store = new ChatStore(ctx.storage);
+export function workDeadlines(store: ChatStore, ledger: CallLedger, hooks: BuyingHooks, now: number): number[] {
+  const deadlines: number[] = [];
+  if (store.hasPendingRun() && !store.hasActiveOrWaitingRun()) deadlines.push(now);
+  const legacyWait = store.listWaitingRuns().some((run) => run.pending_tool_use_id === null || ledger.get(run.pending_tool_use_id) === undefined);
+  if (legacyWait) deadlines.push(now);
+  const lease = store.nextLeaseExpiry();
+  if (lease !== undefined) deadlines.push(lease);
+  const wait = store.nextWaitExpiry();
+  if (wait !== undefined) deadlines.push(wait);
+  const index = store.getIndexIntent();
+  if (index !== undefined) deadlines.push(index.next_attempt_at);
+  deadlines.push(...hooks.deadlines(store));
+  return deadlines;
+}
+
+/**
+ * One helper sets the alarm. It recomputes from persisted state and only moves the alarm earlier,
+ * so a later calculation never hides an earlier deadline. Each handler calls it in its finally path.
+ */
+export async function scheduleNextAlarm(ctx: DurableObjectState, hooks: BuyingHooks = NO_BUYING): Promise<void> {
   const now = Date.now();
-  const deadlines = directDeadlines(ctx);
-  // A turn that a reset left running needs a wake at its recovery time (spec 1 section 7).
-  const recoveryAt = store.nextStaleRecoveryAt();
-  if (recoveryAt !== undefined) deadlines.push(recoveryAt);
-  const next = nextAlarmAt({
-    now,
-    runnable: store.hasPendingTurnRuns() && !store.hasBlockingToolWait(isHumanInputTool),
-    deadlines,
-  });
+  const deadlines = [...directDeadlines(ctx), ...workDeadlines(new ChatStore(ctx.storage), new CallLedger(ctx.storage), hooks, now)];
+  const next = nextAlarmAt({ now, runnable: false, deadlines });
   if (next === null) return;
   const current = await ctx.storage.getAlarm();
   if (current === null || next < current) await ctx.storage.setAlarm(next);

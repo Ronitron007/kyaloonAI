@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
+import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
 import { directTurnStatus, replayFrames, stableResumeSeq } from '../../src/direct/resume';
 import {
@@ -20,9 +21,14 @@ const DATA = first(LEGACY_DATA_TOOL_NAMES);
 const INTERNAL = first(INTERNAL_TOOL_NAMES);
 const DISPLAY = first(DISPLAY_EFFECT_TOOL_NAMES);
 
-async function inChat<T>(name: string, run: (store: ChatStore) => T): Promise<T> {
+async function inChat<T>(name: string, run: (store: ChatStore, ledger: CallLedger, ctx: DurableObjectState) => T): Promise<T> {
   const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName(name));
-  return runInDurableObject(stub, async (_, ctx) => run(new ChatStore(ctx.storage)));
+  return runInDurableObject(stub, async (_, ctx) => run(new ChatStore(ctx.storage), new CallLedger(ctx.storage), ctx));
+}
+
+/** Sets a run state directly. These tests read the projection, not the transitions. */
+function setStatus(ctx: DurableObjectState, turnId: string, status: string, pending: string | null = null): void {
+  ctx.storage.sql.exec('UPDATE turn_runs SET status = ?, pending_tool_use_id = ? WHERE turn_id = ?', status, pending, turnId);
 }
 
 function row(store: ChatStore, seq: number, role: 'user' | 'assistant', content: unknown[], turnId?: string): void {
@@ -34,11 +40,11 @@ const text = (value: string) => ({ type: 'text', text: value });
 describe('stableResumeSeq', () => {
   it('is 0 for an empty chat and the max replayable seq when every turn is finished', async () => {
     expect(await inChat('stable-1', (store) => stableResumeSeq(store))).toBe(0);
-    const settled = await inChat('stable-2', (store) => {
+    const settled = await inChat('stable-2', (store, _ledger, ctx) => {
       row(store, 1, 'user', [text('q')], 't1');
       row(store, 2, 'assistant', [text('a')]);
       store.createPendingTurnRun({ turn_id: 't1', user_id: 'u', chat_id: 'c', now: 1 });
-      store.completeTurnRun('t1', 2);
+      setStatus(ctx, 't1', 'completed');
       return stableResumeSeq(store);
     });
     expect(settled).toBe(2);
@@ -59,7 +65,7 @@ describe('stableResumeSeq', () => {
 
 describe('directTurnStatus', () => {
   it('maps every stored state of a turn', async () => {
-    const statuses = await inChat('status-1', (store) => {
+    const statuses = await inChat('status-1', (store, ledger, ctx) => {
       row(store, 1, 'user', [text('a')], 't-pending');
       row(store, 2, 'user', [text('b')], 't-running');
       row(store, 3, 'user', [text('c')], 't-done');
@@ -71,16 +77,16 @@ describe('directTurnStatus', () => {
       row(store, 9, 'assistant', [{ type: 'tool_use', id: 'data-1', name: DATA, input: {} }]);
       // Claim t-running while it is the only pending run. The claim order is created_at, then turn_id.
       store.createPendingTurnRun({ turn_id: 't-running', user_id: 'u', chat_id: 'c', now: 1 });
-      store.claimNextPendingTurnRun(2);
+      store.claimNextRunnable(2);
       for (const id of ['t-pending', 't-done', 't-failed', 't-human', 't-data']) {
         store.createPendingTurnRun({ turn_id: id, user_id: 'u', chat_id: 'c', now: 3 });
       }
-      store.completeTurnRun('t-done', 4);
-      store.failTurnRun('t-failed', new Error('model error'), 4);
-      store.markTurnRunWaitingForFrontendTool('t-human', 'mcq-1', 4);
-      store.markTurnRunWaitingForFrontendTool('t-data', 'data-1', 4);
+      setStatus(ctx, 't-done', 'completed');
+      setStatus(ctx, 't-failed', 'failed');
+      setStatus(ctx, 't-human', 'waiting_frontend_tool', 'mcq-1');
+      setStatus(ctx, 't-data', 'waiting_frontend_tool', 'data-1');
       return ['t-unknown', 't-pending', 't-running', 't-done', 't-failed', 't-legacy', 't-human', 't-data']
-        .map((id) => directTurnStatus(store, id));
+        .map((id) => directTurnStatus(store, ledger, id));
     });
     expect(statuses).toEqual(['not_found', 'pending', 'running', 'completed', 'failed', 'completed', 'waiting_input', 'running']);
   });
@@ -88,7 +94,7 @@ describe('directTurnStatus', () => {
 
 describe('replayFrames', () => {
   it('replays the public projection above the cursor in the legacy frame shapes', async () => {
-    const replay = await inChat('replay-1', (store) => {
+    const replay = await inChat('replay-1', (store, ledger) => {
       row(store, 1, 'user', [text('q')], 't1');
       row(store, 2, 'assistant', [
         text('Here are options.'),
@@ -97,7 +103,7 @@ describe('replayFrames', () => {
         { type: 'agent_activity', tool_use_id: 'internal-1', name: INTERNAL, label: 'Working', status: 'complete' },
       ]);
       row(store, 3, 'user', [{ type: 'tool_result', tool_use_id: 'internal-1', content: [text('secret')] }]);
-      return replayFrames(store, 1);
+      return replayFrames(store, ledger, 1);
     });
     expect(replay).toEqual({
       replayedThrough: 2,
@@ -110,9 +116,9 @@ describe('replayFrames', () => {
   });
 
   it('replays nothing and keeps the cursor when no row is above it', async () => {
-    const replay = await inChat('replay-2', (store) => {
+    const replay = await inChat('replay-2', (store, ledger) => {
       row(store, 1, 'user', [text('q')], 't1');
-      return replayFrames(store, 1);
+      return replayFrames(store, ledger, 1);
     });
     expect(replay).toEqual({ frames: [], replayedThrough: 1 });
   });

@@ -1,4 +1,5 @@
 // Spec 1 section 7: one send path, checked for each recipient of each frame.
+import type { AgentTurnEndFrame } from '../agent-contracts';
 import { ChatStore } from '../database/chat-store';
 import { readAttachment, type SocketAttachment } from './attachment';
 import { CLOSE_AUTH_EXPIRED, CLOSE_NOT_OWNER, type OutboundFrame } from './frames';
@@ -84,5 +85,20 @@ export function broadcastFrame(
     if (att === null) continue;
     if (only === 'direct' && att.mode !== 'direct') continue;
     sendTo(ws, att, frame, kind, ownerUserId, nowMs);
+  }
+}
+
+/** A negotiated socket gets the node 06 turn_end with its reason. A v1 socket gets the v1 shape. */
+export function broadcastTurnEnd(
+  ctx: DurableObjectState,
+  frame: { type: 'turn_end'; turn_id: string; seq: number; resume_seq: number },
+  reason: AgentTurnEndFrame['reason'],
+): void {
+  const ownerUserId = new ChatStore(ctx.storage).getMeta()?.owner_user_id;
+  const nowMs = Date.now();
+  for (const ws of ctx.getWebSockets()) {
+    const att = readAttachment(ws.deserializeAttachment());
+    if (att === null || att.mode !== 'direct') continue;
+    sendTo(ws, att, att.agent?.ready === true ? { ...frame, reason } : frame, 'live', ownerUserId, nowMs);
   }
 }

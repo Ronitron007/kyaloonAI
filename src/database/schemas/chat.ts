@@ -53,12 +53,86 @@ export const turnRuns = sqliteTable(
     created_at: integer('created_at').notNull(),
     started_at: integer('started_at'),
     updated_at: integer('updated_at').notNull(),
+    // Node 07 spec 4.2. A wait deadline is null outside a wait.
+    expires_at: integer('expires_at'),
+    last_heartbeat_at: integer('last_heartbeat_at'),
+    // Consecutive failed attempts. attempt_count stays a diagnostic claim count.
+    failure_count: integer('failure_count').notNull().default(0),
+    // Each claim adds one. A stale completion carries an older generation.
+    lease_generation: integer('lease_generation').notNull().default(0),
+    lease_expires_at: integer('lease_expires_at'),
+    failure_recorded_generation: integer('failure_recorded_generation').notNull().default(0),
+    model_steps: integer('model_steps').notNull().default(0),
   },
   (t) => [
     index('turn_runs_status_idx').on(t.status),
     index('turn_runs_updated_at_idx').on(t.updated_at),
+    index('turn_runs_expires_at_idx').on(t.expires_at),
+    index('turn_runs_lease_expires_at_idx').on(t.lease_expires_at),
   ],
 );
+
+// Node 07 spec 4.1: one row for each tool call of each saved model response.
+export const toolCalls = sqliteTable(
+  'tool_calls',
+  {
+    tool_use_id: text('tool_use_id').primaryKey(),
+    run_id: text('run_id').notNull(),
+    assistant_seq: integer('assistant_seq').notNull(),
+    tool_index: integer('tool_index').notNull(),
+    tool_name: text('tool_name').notNull(),
+    capability_kind: text('capability_kind', { enum: ['server', 'display', 'human', 'device', 'unknown'] }).notNull(),
+    continuation: text('continuation', { enum: ['continue_loop', 'ack_only', 'new_run', 'same_run', 'none'] }).notNull(),
+    contracts_hash: text('contracts_hash'),
+    task_id: text('task_id'),
+    executor_id: text('executor_id'),
+    grant_ref: text('grant_ref'),
+    input_digest: text('input_digest').notNull(),
+    input_valid: integer('input_valid', { mode: 'boolean' }).notNull(),
+    status: text('status', { enum: ['open', 'closed'] }).notNull(),
+    dispatch_state: text('dispatch_state', { enum: ['prepared', 'issued'] }).notNull(),
+    opened_at: integer('opened_at').notNull(),
+    issued_at: integer('issued_at'),
+    closed_at: integer('closed_at'),
+    outcome_kind: text('outcome_kind', { enum: ['accepted', 'synthetic', 'ack_only'] }),
+    outcome_cause: text('outcome_cause'),
+    result_seq: integer('result_seq'),
+    result_digest: text('result_digest'),
+    late_note_seq: integer('late_note_seq'),
+    late_digest: text('late_digest'),
+    late_run_id: text('late_run_id'),
+  },
+  (t) => [
+    uniqueIndex('tool_calls_position_unique').on(t.assistant_seq, t.tool_index),
+    index('tool_calls_run_status_idx').on(t.run_id, t.status),
+    index('tool_calls_result_seq_idx').on(t.result_seq),
+    index('tool_calls_task_status_idx').on(t.task_id, t.status),
+  ],
+);
+
+// Node 07 spec 4.3: one row for each client submission ID that the Worker admitted.
+export const toolResultReceipts = sqliteTable(
+  'tool_result_receipts',
+  {
+    submission_id: text('submission_id').primaryKey(),
+    tool_use_id: text('tool_use_id').notNull(),
+    digest: text('digest').notNull(),
+    disposition: text('disposition', { enum: ['accepted', 'duplicate', 'late_recorded', 'rejected'] }).notNull(),
+    result_seq: integer('result_seq'),
+    created_at: integer('created_at').notNull(),
+  },
+  (t) => [index('tool_result_receipts_call_idx').on(t.tool_use_id)],
+);
+
+// Node 07 spec 12: the latest UserDO chat-index update that still has to land. Singleton (id = 1).
+export const chatIndexSync = sqliteTable('chat_index_sync', {
+  id: integer('id').primaryKey(),
+  last_msg_at: integer('last_msg_at').notNull(),
+  title: text('title'),
+  version: integer('version').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  next_attempt_at: integer('next_attempt_at').notNull(),
+});
 
 export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;
@@ -66,3 +140,6 @@ export type ChatMeta = typeof chatMeta.$inferSelect;
 export type NewChatMeta = typeof chatMeta.$inferInsert;
 export type TurnRun = typeof turnRuns.$inferSelect;
 export type NewTurnRun = typeof turnRuns.$inferInsert;
+export type ToolCallRow = typeof toolCalls.$inferSelect;
+export type ReceiptRow = typeof toolResultReceipts.$inferSelect;
+export type ChatIndexSyncRow = typeof chatIndexSync.$inferSelect;

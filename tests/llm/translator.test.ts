@@ -1,25 +1,15 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
-  fromOpenAI,
+  DISPLAY_ACK,
+  MISSING_RESULT,
   toOpenAI,
   toOpenAITools,
   stringifyToolResultContent,
   type ContentBlock,
   type OpenAIMessage,
-  type OpenAIResponse,
 } from '../../src/llm/translator';
 import type { Message } from '../../src/database/schemas/chat';
 import { TOOL_SPECS } from '../../src/llm/tool_specs';
-import mixedFixture from '../fixtures/kimi/mixed_text_tool.json';
-import multiToolFixture from '../fixtures/kimi/multi_tool.json';
-import reasoningOnlyFixture from '../fixtures/kimi/reasoning_only.json';
-// Real Kimi K2.6 captures (deployed-model wire shapes; see scripts/capture-kimi-fixtures.ts).
-import textOnlyFixture from '../fixtures/kimi/text_only.json';
-import toolCallFixture from '../fixtures/kimi/tool_call.json';
-
-function asOpenAIMessage(message: unknown): OpenAIResponse['message'] {
-  return message as OpenAIResponse['message'];
-}
 
 function persistedMessage(
   seq: number,
@@ -146,147 +136,6 @@ describe('stringifyToolResultContent', () => {
   });
 });
 
-describe('fromOpenAI', () => {
-  it('emits thinking + text blocks in order', () => {
-    const blocks = fromOpenAI({
-      message: {
-        role: 'assistant',
-        content: 'hello world',
-        reasoning_content: 'The user asked for an exact hello world phrase.',
-        tool_calls: null,
-      },
-    });
-
-    expect(blocks).toEqual([
-      { type: 'thinking', thinking: 'The user asked for an exact hello world phrase.' },
-      { type: 'text', text: 'hello world' },
-    ]);
-  });
-
-  it('emits tool_use block with parsed input', () => {
-    const blocks = fromOpenAI({
-      message: {
-        role: 'assistant',
-        content: null,
-        reasoning_content: null,
-        tool_calls: [{
-          id: 'functions.search_products:0',
-          type: 'function',
-          function: {
-            name: 'search_products',
-            arguments: '{"category":"creatine","max_price":30,"limit":5}',
-          },
-        }],
-      },
-    });
-
-    expect(blocks).toEqual([{
-      type: 'tool_use',
-      id: 'functions.search_products:0',
-      name: 'search_products',
-      input: { category: 'creatine', max_price: 30, limit: 5 },
-    }]);
-  });
-
-  it('mixed fixture: emits thinking + text + tool_use blocks in that order', () => {
-    const blocks = fromOpenAI({
-      message: asOpenAIMessage(mixedFixture.result.choices[0]!.message),
-    });
-    expect(blocks.map((block) => block.type)).toEqual(['thinking', 'text', 'tool_use']);
-  });
-
-  it('multi_tool fixture: emits 2 tool_use blocks with index-preserved order', () => {
-    const blocks = fromOpenAI({
-      message: asOpenAIMessage(multiToolFixture.result.choices[0]!.message),
-    });
-    const tools = blocks.filter((block) => block.type === 'tool_use');
-
-    expect(tools).toHaveLength(2);
-    expect(tools[0]).toMatchObject({ type: 'tool_use', name: 'get_chat_state' });
-    expect(tools[1]).toMatchObject({ type: 'tool_use', name: 'get_user_profile' });
-  });
-
-  it('reasoning_only fixture: emits only thinking block, no text/tool_use', () => {
-    const blocks = fromOpenAI({
-      message: asOpenAIMessage(reasoningOnlyFixture.result.choices[0]!.message),
-    });
-
-    expect(blocks).toEqual([{
-      type: 'thinking',
-      thinking: "I'm thinking about the user's question but have nothing to say yet.",
-    }]);
-  });
-
-  it('text_only real Kimi capture: emits thinking + text blocks', () => {
-    const blocks = fromOpenAI({
-      message: asOpenAIMessage(textOnlyFixture.result.choices[0]!.message),
-    });
-    // Real Kimi response was "hello world" preceded by a long reasoning_content.
-    const types = blocks.map((b) => b.type);
-    expect(types).toEqual(['thinking', 'text']);
-    const text = blocks.find((b) => b.type === 'text');
-    expect(text).toMatchObject({ type: 'text', text: 'hello world' });
-    const thinking = blocks.find((b) => b.type === 'thinking');
-    expect(thinking).toBeDefined();
-    // Real captures have substantive reasoning text — guard against silent regression.
-    expect((thinking as { thinking: string }).thinking.length).toBeGreaterThan(50);
-  });
-
-  it('tool_call real Kimi capture: emits thinking + tool_use with parsed input', () => {
-    const blocks = fromOpenAI({
-      message: asOpenAIMessage(toolCallFixture.result.choices[0]!.message),
-    });
-    // Real Kimi K2.6 emits reasoning_content even on tool calls — order is thinking → tool_use.
-    expect(blocks.map((b) => b.type)).toEqual(['thinking', 'tool_use']);
-    expect(blocks[1]).toEqual({
-      type: 'tool_use',
-      id: 'functions.search_products:0',
-      name: 'search_products',
-      input: { category: 'creatine', max_price: 30, limit: 5 },
-    });
-  });
-
-  it('handles invalid JSON in tool_call arguments by emitting empty input + warning', () => {
-    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const response: OpenAIResponse = {
-      message: {
-        role: 'assistant',
-        content: null,
-        reasoning_content: null,
-        tool_calls: [{
-          id: 'functions.bad:0',
-          type: 'function',
-          function: { name: 'bad', arguments: '{"unclosed' },
-        }],
-      },
-    };
-
-    const blocks = fromOpenAI(response);
-
-    expect(blocks).toEqual([{
-      type: 'tool_use',
-      id: 'functions.bad:0',
-      name: 'bad',
-      input: {},
-    }]);
-    expect(consoleSpy).toHaveBeenCalled();
-    consoleSpy.mockRestore();
-  });
-
-  it('empty assistant message emits empty array', () => {
-    const blocks = fromOpenAI({
-      message: {
-        role: 'assistant',
-        content: null,
-        reasoning_content: null,
-        tool_calls: null,
-      },
-    });
-
-    expect(blocks).toEqual([]);
-  });
-});
-
 describe('toOpenAI', () => {
   it('places system prompt first', () => {
     const out = toOpenAI({
@@ -336,7 +185,7 @@ describe('toOpenAI', () => {
     // Thinking blocks from history are no longer re-injected (ThinkingStrategy removed).
     expect(assistant.reasoning_content).toBeUndefined();
     expect(assistant.tool_calls).toHaveLength(1);
-    expect(assistant.tool_calls![0]!.id).toBe('tu_1');
+    expect(assistant.tool_calls![0]!.id).toBe('functions.search_products:0');
     expect(assistant.tool_calls![0]!.function.name).toBe('search_products');
     expect(assistant.tool_calls![0]!.function.arguments).toBe(JSON.stringify({ category: 'creatine' }));
   });
@@ -387,7 +236,7 @@ describe('toOpenAI', () => {
     });
 
     const tool = out.find((message) => message.role === 'tool');
-    expect(tool).toEqual({ role: 'tool', tool_call_id: 'tu_1', content: 'OK' });
+    expect(tool).toEqual({ role: 'tool', tool_call_id: 'functions.get_chat_state:0', content: 'OK' });
   });
 
   it('drops thinking blocks from history (never re-injected into model input)', () => {
@@ -440,5 +289,87 @@ describe('toOpenAI', () => {
     expect(out[1]!.role).toBe('user');
     const parts = out[1]!.content as Array<{ type: 'text'; text: string }>;
     expect(parts[0]!.text).toMatch(/<context>/);
+  });
+});
+
+function row(seq: number, role: 'user' | 'assistant', blocks: unknown[]): Message {
+  return persistedMessage(seq, role, blocks as ContentBlock[]);
+}
+
+describe('toOpenAI: one outcome for each provider call (spec 5.3)', () => {
+  const base = { systemPrompt: 'S', state: {}, profile: {} };
+
+  it('maps stored call IDs to provider IDs and puts each result after its call, in call order', () => {
+    const history = [
+      row(1, 'user', [{ type: 'text', text: 'hi' }]),
+      row(2, 'assistant', [
+        { type: 'tool_use', id: 'tu_2_0', name: 'search_products', input: {} },
+        { type: 'tool_use', id: 'tu_2_1', name: 'get_chat_state', input: {} },
+      ]),
+      row(3, 'user', [{ type: 'tool_result', tool_use_id: 'tu_2_1', content: [{ type: 'text', text: 'state' }] }]),
+      row(4, 'user', [{ type: 'tool_result', tool_use_id: 'tu_2_0', content: [{ type: 'text', text: 'products' }] }]),
+    ];
+    const out = toOpenAI({ ...base, history });
+    expect(out.slice(2)).toEqual([
+      { role: 'assistant', content: null, tool_calls: [
+        { id: 'functions.search_products:0', type: 'function', function: { name: 'search_products', arguments: '{}' } },
+        { id: 'functions.get_chat_state:1', type: 'function', function: { name: 'get_chat_state', arguments: '{}' } },
+      ] },
+      { role: 'tool', tool_call_id: 'functions.search_products:0', content: 'products' },
+      { role: 'tool', tool_call_id: 'functions.get_chat_state:1', content: expect.stringContaining('state') },
+    ]);
+  });
+
+  it('attaches each result to its own call when old rows repeat a provider ID', () => {
+    const history = [
+      row(1, 'assistant', [{ type: 'tool_use', id: 'functions.search_products:0', name: 'search_products', input: { q: 1 } }]),
+      row(2, 'user', [{ type: 'tool_result', tool_use_id: 'functions.search_products:0', content: [{ type: 'text', text: 'first' }] }]),
+      row(3, 'assistant', [{ type: 'tool_use', id: 'functions.search_products:0', name: 'search_products', input: { q: 2 } }]),
+      row(4, 'user', [{ type: 'tool_result', tool_use_id: 'functions.search_products:0', content: [{ type: 'text', text: 'second' }] }]),
+    ];
+    const tools = toOpenAI({ ...base, history }).filter((m) => m.role === 'tool');
+    expect(tools).toEqual([
+      { role: 'tool', tool_call_id: 'functions.search_products:0', content: 'first' },
+      { role: 'tool', tool_call_id: 'functions.search_products:1', content: expect.stringContaining('second') },
+    ]);
+  });
+
+  it('acknowledges a display call for the provider only, and fills a call with no saved result', () => {
+    const history = [
+      row(1, 'assistant', [
+        { type: 'tool_use', id: 'tu_1_0', name: 'render_products', input: {} },
+        { type: 'tool_use', id: 'old_lost', name: 'search_products', input: {} },
+      ]),
+    ];
+    const calls = [{ tool_use_id: 'tu_1_0', tool_name: 'render_products', capability_kind: 'display' as const, outcome_kind: 'ack_only' as const }];
+    const tools = toOpenAI({ ...base, history, calls }).filter((m) => m.role === 'tool');
+    expect(tools.map((m) => (m as { content: string }).content)).toEqual([DISPLAY_ACK, MISSING_RESULT]);
+  });
+
+  it('renders a synthetic outcome as its note', () => {
+    const synthetic = { source: 'server', tool_use_id: 'tu_1_0', cause: 'dropped_parallel', note: 'Not run. Another call in the same response ran first. Call it again if you still need it.', created_at: '2026-10-04T09:00:00Z' };
+    const history = [
+      row(1, 'assistant', [{ type: 'tool_use', id: 'tu_1_0', name: 'render_products', input: {} }]),
+      row(2, 'user', [{ type: 'tool_result', tool_use_id: 'tu_1_0', is_error: true, content: [{ type: 'json', json: synthetic }] }]),
+    ];
+    const tool = toOpenAI({ ...base, history }).find((m) => m.role === 'tool');
+    expect(tool).toMatchObject({ content: synthetic.note });
+  });
+
+  it('places a late note as a user message at its row, with its stored wrapper', () => {
+    const note = { type: 'note', kind: 'late_tool_result', tool_use_id: 'tu_1_0', text: 'A late result arrived.\n<page-data nonce="0123456789abcdef">\n{}\n</page-data>' };
+    const history = [
+      row(1, 'assistant', [{ type: 'tool_use', id: 'tu_1_0', name: 'show_multiple_choice_questions', input: {} }]),
+      row(2, 'user', [{ type: 'tool_result', tool_use_id: 'tu_1_0', is_error: true, content: [{ type: 'json', json: { source: 'server', tool_use_id: 'tu_1_0', cause: 'no_response', note: 'No answer arrived before the deadline.', created_at: '2026-10-04T09:00:00Z' } }] }]),
+      row(3, 'user', [note]),
+    ];
+    const out = toOpenAI({ ...base, history });
+    expect(out.at(-1)).toMatchObject({ role: 'user' });
+    expect(JSON.stringify(out.at(-1))).toContain('<page-data nonce=\\"0123456789abcdef\\">');
+  });
+
+  it('drops a result that has no call', () => {
+    const history = [row(1, 'user', [{ type: 'tool_result', tool_use_id: 'ghost', content: [{ type: 'text', text: 'x' }] }])];
+    expect(toOpenAI({ ...base, history }).some((m) => m.role === 'tool')).toBe(false);
   });
 });

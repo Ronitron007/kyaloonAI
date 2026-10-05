@@ -1,4 +1,5 @@
 // Spec 1 sections 6 to 10: the direct socket inside ChatDO.
+import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import {
   MAX_FRAMES_PER_WINDOW,
@@ -17,12 +18,17 @@ import {
   CLOSE_TOO_MUCH,
   directError,
   parseDirectClientFrame,
+  type OutboundFrame,
   sessionReadyFrame,
   type DirectClientFrame,
 } from '../direct/frames';
 import { directErrorResponse } from '../direct/http';
 import { isDirectChatId } from '../direct/request';
 import { directTurnStatus, replayFrames, stableResumeSeq } from '../direct/resume';
+import { admitToolResult } from '../direct/results';
+import { agentContract, bindingFor, heartbeat, redispatchPending } from '../direct/agent';
+import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
+import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { scheduleNextAlarm } from '../direct/scheduler';
 import { isHumanInputTool } from '../llm/tool_specs';
 import { titleFromContentBlocks } from '../wire/chat-title';
@@ -108,7 +114,7 @@ function openDirectSockets(ctx: DurableObjectState, userId: string, now: number)
   return open;
 }
 
-export function acceptDirectSocket(ctx: DurableObjectState, request: Request): Response {
+export function acceptDirectSocket(ctx: DurableObjectState, request: Request, gate = false): Response {
   const chatId = new URL(request.url).searchParams.get('chat_id') ?? '';
   const principal = readPrincipal(request.headers.get(DIRECT_PRINCIPAL_HEADER));
   if (!isDirectChatId(chatId) || principal === null) {
@@ -132,7 +138,9 @@ export function acceptDirectSocket(ctx: DurableObjectState, request: Request): R
   ctx.acceptWebSocket(server);
   const att = newDirectAttachment(principal, chatId, crypto.randomUUID(), now);
   server.serializeAttachment(att);
-  sendTo(server, att, sessionReadyFrame(att), 'control', owner, now);
+  // Node 06 section 9.1: the advertisement goes out only behind the gate.
+  const ready = gate ? { ...sessionReadyFrame(att), agent: { protocol: 1, contracts: agentContract() } } : sessionReadyFrame(att);
+  sendTo(server, att, ready, 'control', owner, now);
   const announce = readAnnounce(request.headers.get(DIRECT_ANNOUNCE_HEADER));
   if (announce !== null) {
     sendTo(server, att, { type: 'chat_meta', chat_id: chatId, version: store.maxReplayableSeq(), title: announce.title }, 'control', owner, now);
@@ -147,6 +155,8 @@ export async function onDirectMessage(
   ws: WebSocket,
   stored: DirectAttachment,
   raw: string | ArrayBuffer,
+  hooks: BuyingHooks = NO_BUYING,
+  gate = false,
 ): Promise<void> {
   const now = Date.now();
   // Spec 1 section 7: check the token expiry before the frame is parsed.
@@ -164,7 +174,7 @@ export async function onDirectMessage(
     safeClose(ws, CLOSE_TOO_MUCH, 'too_many_frames');
     return;
   }
-  const parsed = parseDirectClientFrame(raw);
+  const parsed = parseDirectClientFrame(raw, { gate, ready: att.agent?.ready === true });
   if (!parsed.ok) {
     if (parsed.close === CLOSE_INVALID_FRAME) sendTo(ws, att, directError('invalid_frame', parsed.message), 'control', undefined, now);
     safeClose(ws, parsed.close, parsed.close === CLOSE_TOO_MUCH ? 'frame_too_large' : 'invalid_frame');
@@ -172,7 +182,14 @@ export async function onDirectMessage(
   }
   const frame = parsed.frame;
   if (frame.type === 'resume') {
-    handleDirectResume(ctx, ws, att, frame);
+    handleDirectResume(ctx, ws, att, frame, gate, hooks);
+    return;
+  }
+  if (frame.type === 'heartbeat') {
+    // The parser takes a heartbeat only on a ready socket, so the resume barrier is behind it.
+    const result = heartbeat(ctx, att, frame.task_id, hooks, Date.now());
+    if (result.error !== null) sendTo(ws, att, { type: 'error', code: result.error.code, message: result.error.message }, 'control', undefined, Date.now());
+    if (result.renewed) await scheduleNextAlarm(ctx, hooks);
     return;
   }
   if (att.resume_pending) {
@@ -181,17 +198,17 @@ export async function onDirectMessage(
     return;
   }
   if (frame.type === 'user_msg') {
-    await handleDirectUserMsg(ctx, env, ws, att, frame);
+    await handleDirectUserMsg(ctx, env, ws, att, frame, hooks);
     return;
   }
-  await handleDirectToolResult(ctx, ws, att, frame);
+  await handleDirectToolResult(ctx, ws, att, frame, hooks);
 }
 
 /**
  * Spec 1 section 8. One synchronous segment from the snapshot to the barrier, with no await,
  * so no live frame can pass the replay.
  */
-function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectAttachment, frame: ResumeFrame): void {
+function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectAttachment, frame: ResumeFrame, gate: boolean, hooks: BuyingHooks): void {
   const store = new ChatStore(ctx.storage);
   const now = Date.now();
   const owner = store.getMeta()?.owner_user_id;
@@ -210,12 +227,19 @@ function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectA
   }
   const resumeSeq = stableResumeSeq(store);
   const afterSeq = Math.min(frame.last_seq, resumeSeq);
-  const replay = replayFrames(store, afterSeq);
+  const replay = replayFrames(store, new CallLedger(ctx.storage), afterSeq);
   sendTo(ws, att, { type: 'resume_begin', after_seq: afterSeq }, 'control', owner, now);
   for (const replayed of replay.frames) sendTo(ws, att, replayed, 'replay', owner, now);
-  const turn = frame.turn_id === undefined ? null : { turn_id: frame.turn_id, status: directTurnStatus(store, frame.turn_id) };
-  sendTo(ws, att, { type: 'resume_complete', replayed_through: replay.replayedThrough, resume_seq: resumeSeq, turn }, 'control', owner, now);
-  ws.serializeAttachment({ ...att, resume_pending: false });
+  const turn = frame.turn_id === undefined ? null : { turn_id: frame.turn_id, status: directTurnStatus(store, new CallLedger(ctx.storage), frame.turn_id) };
+  // Node 06 section 9.1: a hello gets the agreement. A resume with no hello keeps the v1 frame.
+  const negotiated = frame.agent === undefined ? null : bindingFor(gate, frame.agent);
+  const done = { type: 'resume_complete' as const, replayed_through: replay.replayedThrough, resume_seq: resumeSeq, turn };
+  if (negotiated?.agreement) sendTo(ws, att, { ...done, agent: negotiated.agreement, task: null }, 'control', owner, now);
+  else sendTo(ws, att, done, 'control', owner, now);
+  const saved: DirectAttachment = { ...att, resume_pending: false, ...(negotiated?.binding ? { agent: negotiated.binding } : {}) };
+  ws.serializeAttachment(saved);
+  // Spec 10: after the barrier, an open device call goes again to its own executor.
+  const redispatched = redispatchPending(ctx, saved, hooks, now);
   console.log(JSON.stringify({
     event: 'direct_ws_resume',
     chat_id: att.chat_id,
@@ -224,6 +248,8 @@ function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectA
     resume_seq: resumeSeq,
     frames: replay.frames.length,
     turn_status: turn?.status ?? null,
+    agent: negotiated?.agreement?.status ?? null,
+    redispatched,
   }));
 }
 
@@ -232,6 +258,7 @@ function answerRepeatedTurn(
   ws: WebSocket,
   att: DirectAttachment,
   store: ChatStore,
+  ledger: CallLedger,
   turnId: string,
   prior: { role: 'user' | 'assistant'; content_json: string },
   contentJson: string,
@@ -242,7 +269,7 @@ function answerRepeatedTurn(
     sendTo(ws, att, directError('turn_conflict', 'this turn id holds other content', turnId), 'control', owner, now);
     return;
   }
-  const status = directTurnStatus(store, turnId);
+  const status = directTurnStatus(store, ledger, turnId);
   if (status === 'completed' || status === 'failed' || status === 'waiting_input') {
     sendTo(ws, att, { type: 'turn_end', turn_id: turnId, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, 'live', owner, now);
   }
@@ -265,6 +292,7 @@ async function handleDirectUserMsg(
   ws: WebSocket,
   att: DirectAttachment,
   frame: UserMsgFrame,
+  hooks: BuyingHooks,
 ): Promise<void> {
   const store = new ChatStore(ctx.storage);
   const contentJson = JSON.stringify(frame.content);
@@ -275,10 +303,10 @@ async function handleDirectUserMsg(
   }
   const prior = store.getTriggerRow(frame.turn_id);
   if (prior !== undefined) {
-    answerRepeatedTurn(ws, att, store, frame.turn_id, prior, contentJson);
+    answerRepeatedTurn(ws, att, store, new CallLedger(ctx.storage), frame.turn_id, prior, contentJson);
     return;
   }
-  if (store.hasBlockingToolWait(isHumanInputTool)) {
+  if (store.blockingWaitRun(new CallLedger(ctx.storage)) !== undefined) {
     sendTo(ws, att, directError('tool_pending', 'answer the open question first', frame.turn_id), 'control', owner, Date.now());
     return;
   }
@@ -295,6 +323,7 @@ async function handleDirectUserMsg(
     safeClose(ws, CLOSE_AUTH_EXPIRED, 'auth_expired');
     return;
   }
+  const title = titleFromContentBlocks(frame.content);
   const write = ctx.storage.transactionSync((): UserMsgWrite => {
     const meta = store.getMeta();
     if (meta !== undefined && meta.owner_user_id !== att.user_id) return { kind: 'owner_lost' };
@@ -304,6 +333,8 @@ async function handleDirectUserMsg(
     if (seq === undefined) throw new Error('the user message insert returned no row');
     store.createPendingTurnRun({ turn_id: frame.turn_id, user_id: att.user_id, chat_id: att.chat_id, now });
     store.updateLastMessageAt(now);
+    // Node 07 spec 12: the index update is a durable intent in the same transaction.
+    recordIndexIntent(store, { last_msg_at: now, title }, now);
     return { kind: 'accepted', seq, claimed: meta === undefined };
   });
   if (write.kind === 'owner_lost') {
@@ -312,60 +343,35 @@ async function handleDirectUserMsg(
   }
   if (write.kind === 'repeated') {
     const again = store.getTriggerRow(frame.turn_id);
-    if (again !== undefined) answerRepeatedTurn(ws, att, store, frame.turn_id, again, contentJson);
+    if (again !== undefined) answerRepeatedTurn(ws, att, store, new CallLedger(ctx.storage), frame.turn_id, again, contentJson);
     return;
   }
   if (write.claimed) evictOtherUsers(ctx, att.user_id);
-  const title = titleFromContentBlocks(frame.content);
-  await env.USER_DO.get(env.USER_DO.idFromName(att.user_id)).addChat(att.chat_id, {
-    last_msg_at: now,
-    ...(title !== undefined ? { title } : {}),
-  });
   for (const block of frame.content) broadcastFrame(ctx, { type: 'block_end', seq: write.seq, block });
-  await scheduleNextAlarm(ctx);
+  // Spec 12: arm the committed run before the index call. A slow addChat never holds it back.
+  await scheduleNextAlarm(ctx, hooks);
+  await syncChatIndex(ctx, env, Date.now());
 }
 
-async function handleDirectToolResult(
-  ctx: DurableObjectState,
-  ws: WebSocket,
-  att: DirectAttachment,
-  frame: ToolResultFrame,
-): Promise<void> {
+async function handleDirectToolResult(ctx: DurableObjectState, ws: WebSocket, att: DirectAttachment, frame: ToolResultFrame, hooks: BuyingHooks): Promise<void> {
   const store = new ChatStore(ctx.storage);
-  const now = Date.now();
   const meta = store.getMeta();
   if (meta === undefined) {
-    sendTo(ws, att, directError('unknown_chat', 'chat not found', frame.turn_id), 'control', undefined, now);
+    sendTo(ws, att, directError('unknown_chat', 'chat not found', frame.turn_id), 'control', undefined, Date.now());
     return;
   }
   if (meta.owner_user_id !== att.user_id) {
     safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
     return;
   }
-  const contentJson = JSON.stringify(frame.content);
-  const prior = store.getTriggerRow(frame.turn_id);
-  if (prior !== undefined) {
-    answerRepeatedTurn(ws, att, store, frame.turn_id, prior, contentJson);
-    return;
+  const reply = await admitToolResult(ctx, att, frame as unknown as Record<string, unknown>, Date.now(), hooks);
+  const now = Date.now();
+  // Spec 7: the ACK is a control reply to the submitting socket. It does not move the resume cursor.
+  if (reply.ack !== null) sendTo(ws, att, reply.ack, 'control', meta.owner_user_id, now);
+  if (reply.error !== null) sendTo(ws, att, { type: 'error', code: reply.error.code, message: reply.error.message, turn_id: frame.turn_id } as OutboundFrame, 'control', meta.owner_user_id, now);
+  if (reply.turnEnd) {
+    sendTo(ws, att, { type: 'turn_end', turn_id: frame.turn_id, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, 'live', meta.owner_user_id, now);
   }
-  const waiting = store.getWaitingFrontendToolRun();
-  if (waiting?.pending_tool_use_id !== frame.tool_use_id) {
-    sendTo(ws, att, directError('tool_pending', 'no open question has this id', frame.turn_id), 'control', meta.owner_user_id, now);
-    return;
-  }
-  const toolName = store.findToolUseName(frame.tool_use_id);
-  if (toolName === undefined || !isHumanInputTool(toolName)) {
-    // Spec 1 section 10: a native client never sends the result of a data tool.
-    sendTo(ws, att, directError('invalid_frame', 'this tool takes no client answer', frame.turn_id), 'control', meta.owner_user_id, now);
-    safeClose(ws, CLOSE_INVALID_FRAME, 'invalid_frame');
-    return;
-  }
-  const accepted = ctx.storage.transactionSync((): boolean => {
-    if (store.getTriggerRow(frame.turn_id) !== undefined) return false;
-    if (store.insertToolResultMessage({ turn_id: frame.turn_id, content_json: contentJson, created_at: now }).length === 0) return false;
-    store.completeWaitingFrontendToolRun(frame.tool_use_id, now);
-    store.createPendingTurnRun({ turn_id: frame.turn_id, user_id: att.user_id, chat_id: att.chat_id, now });
-    return true;
-  });
-  if (accepted) await scheduleNextAlarm(ctx);
+  if (reply.close !== null) safeClose(ws, reply.close, 'invalid_frame');
+  if (reply.arm) await scheduleNextAlarm(ctx, hooks);
 }

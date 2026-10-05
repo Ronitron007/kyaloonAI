@@ -45,3 +45,14 @@ describe('countFrame', () => {
     expect({ count: att.frame_count, start: att.frame_window_started_at }).toEqual({ count: 1, start: NOW + 61_000 });
   });
 });
+
+describe('the agent binding (node 06 section 9.1)', () => {
+  it('reads an optional agent binding and fails closed on a broken one', () => {
+    const base = newDirectAttachment({ user_id: 'u', session_id: 's', expires_at: 2_000_000_000 }, 'c', 'conn', 1);
+    const agent = { executor_id: '0f8fad5b-d9cb-469f-a165-70867728950e', contracts_hash: 'sha256:' + 'a'.repeat(64), ready: true };
+    expect(readAttachment({ ...base, agent })).toEqual({ ...base, agent });
+    expect(readAttachment(base)).toEqual(base);
+    expect(readAttachment({ ...base, agent: { executor_id: '', contracts_hash: 'x', ready: true } })).toBeNull();
+    expect(readAttachment({ ...base, agent: { executor_id: 'e', contracts_hash: 'x', ready: 'yes' } })).toBeNull();
+  });
+});

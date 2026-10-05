@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { env, runInDurableObject } from 'cloudflare:test';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { abortAllDurableObjects, env, runInDurableObject } from 'cloudflare:test';
 import type { ServerFrame } from '../../src/wire/frames';
 
 function fakeKimiStream(text: string): ReadableStream<Uint8Array> {
@@ -41,7 +41,7 @@ function fakeFrontendToolStream(toolUseId: string): ReadableStream<Uint8Array> {
                 id: null,
                 type: 'function',
                 index: 0,
-                function: { name: null, arguments: '{"questions":[]}' },
+                function: { name: null, arguments: JSON.stringify({ title: 'Pick one', questions: [{ question_text: 'What is your goal?', options: ['Sleep', 'Energy'] }] }) },
               }],
             },
             finish_reason: 'tool_calls',
@@ -65,6 +65,27 @@ function captureSend(server: WebSocket, out: ServerFrame[]): void {
     return orig(msg);
   }) as typeof server.send;
 }
+
+/**
+ * Node 07 spec 12: a message handler arms the run before its chat-index call, so the run can
+ * start while the handler waits. Drive the alarm until no run is pending or running.
+ */
+async function drainRuns(instance: { alarm(): Promise<void> }, ctx: DurableObjectState, timeoutMs = 4000): Promise<void> {
+  const start = Date.now();
+  for (;;) {
+    const rows = ctx.storage.sql.exec("SELECT status FROM turn_runs WHERE status IN ('pending', 'running')").toArray();
+    if (rows.length === 0) return;
+    if (Date.now() - start > timeoutMs) throw new Error('runs did not drain');
+    if (rows.every((row) => row['status'] === 'pending')) await instance.alarm();
+    else await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+// env.AI is one object for every Durable Object here. A run left in flight by a failed test
+// would call the AI spy of the next test, so a failed test stops every instance.
+afterEach(async ({ task }) => {
+  if (task.result?.state === 'fail') await abortAllDurableObjects();
+});
 
 describe('ChatDO idempotency', () => {
   it('handleToolResult dedup: second insert with same turn_id is no-op', async () => {
@@ -134,7 +155,7 @@ describe('ChatDO idempotency', () => {
 
       const stored = JSON.parse(String(rowsAfterSecond[0]!['content_json'])) as Array<{ text?: string }>;
       expect(stored[0]!.text).toBe('first');
-      await instance.alarm();
+      await drainRuns(instance, ctx);
       expect(aiSpy).toHaveBeenCalledTimes(1);
       aiSpy.mockRestore();
     });
@@ -168,13 +189,8 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         content: [{ type: 'text', text: 'ping' }],
       }));
 
-      expect(aiSpy).not.toHaveBeenCalled();
-      expect(await ctx.storage.getAlarm()).not.toBeNull();
-      expect(ctx.storage.sql.exec(
-        "SELECT status FROM turn_runs WHERE turn_id = 'alarm-turn-1'",
-      ).one()['status']).toBe('pending');
-
-      await instance.alarm();
+      // The run is armed. It can start while the handler waits on the chat index.
+      await drainRuns(instance, ctx);
 
       expect(aiSpy).toHaveBeenCalledTimes(1);
       expect(ctx.storage.sql.exec(
@@ -214,13 +230,13 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         turn_id: 'tool-wait-turn',
         content: [{ type: 'text', text: 'show options' }],
       }));
-      await instance.alarm();
+      await drainRuns(instance, ctx);
 
       expect(ctx.storage.sql.exec(
         "SELECT status, pending_tool_use_id FROM turn_runs WHERE turn_id = 'tool-wait-turn'",
       ).one()).toMatchObject({
         status: 'waiting_frontend_tool',
-        pending_tool_use_id: 'tool-wait-1',
+        pending_tool_use_id: 'tu_2_0',
       });
 
       await instance.webSocketMessage(server, JSON.stringify({
@@ -263,9 +279,8 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         turn_id: 'tw1',
         content: [{ type: 'text', text: 'ping' }],
       }));
-      // Fire the scheduled turn-run alarm deterministically instead of racing
-      // a fixed setTimeout (flaky under full-suite load — see 76b808f).
-      await instance.alarm();
+      // The run is armed before the chat-index call, so it can start while the handler waits.
+      await drainRuns(instance, ctx);
 
       expect(aiSpy).toHaveBeenCalled();
       const rows = ctx.storage.sql.exec(
@@ -361,10 +376,8 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
           content: [{ type: 'text', text: 'second' }],
         })),
       ]);
-      // Drain both scheduled turn-runs deterministically (one per alarm) instead
-      // of racing a fixed setTimeout under load.
-      await instance.alarm();
-      await instance.alarm();
+      // Drain both scheduled turn-runs. A run can start while a handler waits on the chat index.
+      await drainRuns(instance, ctx);
 
       expect(aiSpy).toHaveBeenCalledTimes(2);
       const assistantRows = ctx.storage.sql.exec(
@@ -438,7 +451,7 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
         tool_use_id: 'tu1',
         content: [{ type: 'text', text: 'user picked option A' }],
       }));
-      await instance.alarm();
+      await drainRuns(instance, ctx);
 
       expect(aiSpy).toHaveBeenCalled();
       expect(frames.some((frame) => frame.type === 'turn_end')).toBe(true);
@@ -491,9 +504,8 @@ describe('Resume replay matches persisted turn frames', () => {
         content: [{ type: 'text', text: 'ping' }],
       }));
 
-      // Deterministic: fire the scheduled turn-run alarm. A fixed setTimeout here
-      // raced under slow CI ("SQLite alarm overdue, running despite AlarmManager mismatch").
-      await instance.alarm();
+      // The run can start while the handler waits on the chat index. Wait until it ends.
+      await drainRuns(instance, ctx);
 
       const asstRow = ctx.storage.sql.exec(
         "SELECT seq, content_json FROM messages WHERE role='assistant' ORDER BY seq DESC LIMIT 1",
@@ -744,10 +756,10 @@ describe('ChatDO mutation owner-guard (ensureOwnerForMutation)', () => {
       ).one()['c']).toBe(1);
       expect(ctx.storage.sql.exec('SELECT COUNT(*) AS c FROM turn_runs').one()['c']).toBe(1);
 
-      // Drain the scheduled turn-run alarm while the AI spy is still installed.
-      // Without this the turn runs after mockRestore() and calls the real,
-      // remote-only AI binding (uncaught "Binding AI needs to be run remotely").
-      await instance.alarm();
+      // Drain every attempt while the AI spy is still installed. A failed attempt goes back to
+      // the queue (spec 9.4), and a later attempt would call the real, remote-only AI binding.
+      await drainRuns(instance, ctx);
+      expect(ctx.storage.sql.exec('SELECT status FROM turn_runs').one()['status']).toBe('failed');
       aiSpy.mockRestore();
     });
   });

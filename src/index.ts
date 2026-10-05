@@ -18,6 +18,7 @@ import { handleRagQuery, handleRagUpload } from './rag/http';
 import { DIRECT_WS_PATH } from './direct/request';
 import { handleDirectChatWs } from './direct/route';
 import { isTempUser } from './sharing';
+import { logEvent } from './llm/log';
 
 export { ChatDO } from './durable-objects/chat';
 export { UserDO } from './durable-objects/user';
@@ -227,7 +228,7 @@ async function routeChatWebSocket(c: AppContext, userId: string, chatId: string)
 // Translate AuthError to 400 globally.
 app.onError((err, c) => {
   if (err instanceof AuthError) return c.text(err.message, 400);
-  console.error('unhandled error', err);
+  logEvent('unhandled_error', { code: err instanceof Error ? err.name : 'unknown' });
   return c.text('internal error', 500);
 });
 

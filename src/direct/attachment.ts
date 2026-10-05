@@ -7,6 +7,13 @@ export interface LegacyAttachment {
   chat_id: string;
 }
 
+/** Node 06 section 9.1: the executor that negotiated on this socket. `ready` means the hashes matched. */
+export interface AgentBinding {
+  executor_id: string;
+  contracts_hash: string;
+  ready: boolean;
+}
+
 export interface DirectAttachment {
   v: 2;
   mode: 'direct';
@@ -22,6 +29,8 @@ export interface DirectAttachment {
   resume_deadline_at: number;
   frame_window_started_at: number;
   frame_count: number;
+  /** Present after a negotiated resume (node 06 section 9.1). */
+  agent?: AgentBinding;
 }
 
 export type SocketAttachment = LegacyAttachment | DirectAttachment;
@@ -96,6 +105,16 @@ export function readAttachment(raw: unknown): SocketAttachment | null {
   if (!isText(connectionId) || !isText(userId) || !isText(sessionId) || !isText(chatId)) return null;
   if (!isWhole(expiresAt) || typeof resumePending !== 'boolean' || !isWhole(resumeDeadlineAt)) return null;
   if (!isWhole(windowStartedAt) || !isWhole(frameCount)) return null;
+  const rawAgent = raw['agent'];
+  let agent: AgentBinding | undefined;
+  if (rawAgent !== undefined) {
+    if (!isRecord(rawAgent)) return null;
+    const executorId = rawAgent['executor_id'];
+    const hash = rawAgent['contracts_hash'];
+    const ready = rawAgent['ready'];
+    if (!isText(executorId) || !isText(hash) || typeof ready !== 'boolean') return null;
+    agent = { executor_id: executorId, contracts_hash: hash, ready };
+  }
   return {
     v: 2,
     mode: 'direct',
@@ -109,6 +128,7 @@ export function readAttachment(raw: unknown): SocketAttachment | null {
     resume_deadline_at: resumeDeadlineAt,
     frame_window_started_at: windowStartedAt,
     frame_count: frameCount,
+    ...(agent === undefined ? {} : { agent }),
   };
 }
 

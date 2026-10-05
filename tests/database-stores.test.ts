@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { ChatStore } from '../src/database/chat-store';
+import { ChatStore, RUN_LEASE_MS } from '../src/database/chat-store';
 import { UserStore } from '../src/database/user-store';
 
 describe('ChatStore', () => {
@@ -119,18 +119,21 @@ describe('ChatStore', () => {
         now: 300,
       })).toBe(false);
 
-      const claimed = store.claimNextPendingTurnRun(400);
+      const claimed = store.claimNextRunnable(400);
 
       expect(claimed?.turn_id).toBe('run-a');
       expect(claimed?.status).toBe('running');
       expect(claimed?.attempt_count).toBe(1);
+      expect(claimed?.lease_generation).toBe(1);
       expect(store.getTurnRun('run-a')?.status).toBe('running');
       expect(store.hasPendingTurnRuns()).toBe(true);
+      // Node 07: one run executes at a time.
+      expect(store.claimNextRunnable(450)).toBeUndefined();
 
-      store.completeTurnRun('run-a', 500);
+      expect(store.finishRun('run-a', claimed!.lease_generation, 'completed', null, 500)).toBe(true);
 
       expect(store.getTurnRun('run-a')?.status).toBe('completed');
-      expect(store.claimNextPendingTurnRun(600)?.turn_id).toBe('run-b');
+      expect(store.claimNextRunnable(600)?.turn_id).toBe('run-b');
     });
   });
 
@@ -146,24 +149,24 @@ describe('ChatStore', () => {
         chat_id: 'c',
         now: 100,
       });
-      store.claimNextPendingTurnRun(150);
-      store.markTurnRunWaitingForFrontendTool('run-wait', 'tool-1', 200);
+      const run = store.claimNextRunnable(150);
+      store.enterWait('run-wait', run!.lease_generation, 'tool-1', 10_000, 200);
 
-      const waiting = store.getWaitingFrontendToolRun();
+      const waiting = store.listWaitingRuns()[0];
 
       expect(waiting?.turn_id).toBe('run-wait');
       expect(waiting?.pending_tool_use_id).toBe('tool-1');
-      expect(store.hasWaitingFrontendToolRun()).toBe(true);
+      expect(waiting?.expires_at).toBe(10_000);
+      expect(store.hasActiveOrWaitingRun()).toBe(true);
 
-      const resolved = store.completeWaitingFrontendToolRun('tool-1', 250);
+      expect(store.leaveWait('run-wait', 'tool-1', 'completed', null, 250)).toBe(true);
 
-      expect(resolved?.turn_id).toBe('run-wait');
       expect(store.getTurnRun('run-wait')?.status).toBe('completed');
-      expect(store.hasWaitingFrontendToolRun()).toBe(false);
+      expect(store.listWaitingRuns()).toEqual([]);
     });
   });
 
-  it('recovers stale running turn runs and fails rows over retry budget', async () => {
+  it('lists running rows whose lease ended, also a row from before migration 6', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('store-chat-runs-stale'));
 
     await runInDurableObject(stub, async (_, ctx) => {
@@ -175,7 +178,7 @@ describe('ChatStore', () => {
         chat_id: 'c',
         now: 100,
       });
-      store.claimNextPendingTurnRun(200);
+      store.claimNextRunnable(200);
 
       ctx.storage.sql.exec(
         `INSERT INTO turn_runs (
@@ -196,12 +199,9 @@ describe('ChatStore', () => {
         100,
       );
 
-      store.recoverStaleRunningTurnRuns(10 * 60 * 1000);
-
-      expect(store.getTurnRun('retry-me')?.status).toBe('pending');
-      expect(store.getTurnRun('fail-budget')?.status).toBe('failed');
-      expect(store.getTurnRun('fail-budget')?.last_error)
-        .toBe('stale running turn exceeded retry budget');
+      // Node 07 spec 9.2: the lease end decides, not attempt_count. Task 13 recovery counts one failure each.
+      expect(store.listExpiredLeases(200 + RUN_LEASE_MS - 1).map((run) => run.turn_id)).toEqual(['fail-budget']);
+      expect(store.listExpiredLeases(10 * 60 * 1000).map((run) => run.turn_id)).toEqual(['fail-budget', 'retry-me']);
     });
   });
 });

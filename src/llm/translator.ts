@@ -3,9 +3,11 @@
 
 import type { Message } from '../database/schemas/chat';
 import type { ContentBlock, ToolUseBlock } from '../wire/frames';
-import { parseToolArguments } from './tool_args';
 import { buildStateBlock } from './state_block';
 import type { ToolSpec } from './tool_specs';
+import type { CapabilityKind, OutcomeKind } from '../database/call-ledger';
+import { isServerToolResultJson, renderSyntheticForModel } from './server-outcomes';
+import { isDisplayEffectTool } from './tool_specs';
 
 export type { ContentBlock, ToolUseBlock };
 
@@ -36,37 +38,14 @@ export type OpenAITool = {
   function: { name: string; description: string; parameters: object };
 };
 
-export type OpenAIResponse = {
-  message: {
-    role: 'assistant';
-    content: string | null;
-    reasoning_content?: string | null;
-    tool_calls?: OpenAIToolCall[] | null;
-  };
-};
-
 // --- Translator API ---
 
-export interface ToOpenAIInput {
-  history: Message[];
-  systemPrompt: string;
-  state: Record<string, unknown>;
-  profile: Record<string, unknown>;
-}
 
 type TextBlock = Extract<ContentBlock, { type: 'text' }>;
 type ToolResultBlock = Extract<ContentBlock, { type: 'tool_result' }>;
 
 function isTextBlock(block: ContentBlock): block is TextBlock {
   return block.type === 'text';
-}
-
-function isToolUseBlock(block: ContentBlock): block is ToolUseBlock {
-  return block.type === 'tool_use';
-}
-
-function isToolResultBlock(block: ContentBlock): block is ToolResultBlock {
-  return block.type === 'tool_result';
 }
 
 export function toOpenAITools(specs: ToolSpec[]): OpenAITool[] {
@@ -90,110 +69,119 @@ export function stringifyToolResultContent(content: ContentBlock[]): string {
     .join('\n');
 }
 
-/**
- * Convert one assistant message's OpenAI-shape response into our ContentBlock[].
- * Order: thinking -> text -> tool_use(s). Per spec §4.3.
- */
-export function fromOpenAI(response: OpenAIResponse): ContentBlock[] {
-  const out: ContentBlock[] = [];
-  const message = response.message;
-
-  if (message.reasoning_content != null && message.reasoning_content.length > 0) {
-    out.push({ type: 'thinking', thinking: message.reasoning_content });
-  }
-
-  if (message.content != null && message.content.length > 0) {
-    out.push({ type: 'text', text: message.content });
-  }
-
-  if (message.tool_calls != null) {
-    for (const toolCall of message.tool_calls) {
-      const input = parseToolArguments(toolCall.function.name, toolCall.function.arguments);
-      out.push({
-        type: 'tool_use',
-        id: toolCall.id,
-        name: toolCall.function.name,
-        input,
-      });
-    }
-  }
-
-  return out;
+export interface CallSummary {
+  tool_use_id: string;
+  tool_name: string;
+  capability_kind: CapabilityKind;
+  outcome_kind: OutcomeKind | null;
 }
 
-/**
- * Build the OpenAI messages array from persisted history. Per spec §4.2.
- */
+export interface ToOpenAIInput {
+  history: Message[];
+  /** The ledger. A row from before migration 6 has no entry. */
+  calls?: readonly CallSummary[];
+  systemPrompt: string;
+  state: Record<string, unknown>;
+  profile: Record<string, unknown>;
+}
+
+/** Spec 5.3: a provider-only acknowledgement of a display call. It is never a phone result. */
+export const DISPLAY_ACK = '{"displayed":true}';
+/** A call from an old failed batch with no saved outcome. The provider history still needs one. */
+export const MISSING_RESULT = 'No result was saved for this call.';
+
+export function providerCallId(name: string, position: number): string {
+  return `functions.${name}:${position}`;
+}
+
+type NoteBlock = Extract<ContentBlock, { type: 'note' }>;
+
+function isNoteBlock(block: ContentBlock): block is NoteBlock {
+  return block.type === 'note';
+}
+
+function parseBlocks(contentJson: string): ContentBlock[] {
+  const parsed: unknown = JSON.parse(contentJson);
+  return Array.isArray(parsed) ? (parsed as ContentBlock[]) : [];
+}
+
+function renderResult(result: ToolResultBlock, toolName: string): string {
+  return result.content
+    .map((block) => {
+      if (block.type === 'text') return block.text;
+      if (block.type === 'json') return isServerToolResultJson(block.json) ? renderSyntheticForModel(block.json, toolName) : JSON.stringify(block.json);
+      return JSON.stringify(block);
+    })
+    .join('\n');
+}
+
+function missingOutcome(use: ToolUseBlock, summary: CallSummary | undefined): string {
+  const display = summary !== undefined ? summary.outcome_kind === 'ack_only' : isDisplayEffectTool(use.name);
+  return display ? DISPLAY_ACK : MISSING_RESULT;
+}
+
 export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
-  const messages: OpenAIMessage[] = [
-    { role: 'system', content: input.systemPrompt },
-  ];
+  const rows = input.history.map((row) => ({ role: row.role, blocks: parseBlocks(row.content_json) }));
+  const ledger = new Map((input.calls ?? []).map((call) => [call.tool_use_id, call]));
 
-  for (const persisted of input.history) {
-    const blocks = JSON.parse(persisted.content_json) as ContentBlock[];
-
-    if (persisted.role === 'user') {
-      const textBlocks = blocks.filter(isTextBlock);
-      const toolResultBlocks = blocks.filter(isToolResultBlock);
-
-      if (textBlocks.length > 0) {
-        messages.push({
-          role: 'user',
-          content: textBlocks.map((block) => block.text).join('\n'),
-        });
+  // Attach each result to the latest earlier call with its ID that has no result yet.
+  // Old rows can repeat a provider ID, so the position decides, not the ID alone.
+  const unmatched = new Map<string, string[]>();
+  const results = new Map<string, ToolResultBlock>();
+  rows.forEach(({ role, blocks }, r) => {
+    blocks.forEach((block, b) => {
+      if (role === 'assistant' && block.type === 'tool_use') {
+        const keys = unmatched.get(block.id) ?? [];
+        keys.push(`${r}:${b}`);
+        unmatched.set(block.id, keys);
+      } else if (block.type === 'tool_result') {
+        const key = unmatched.get(block.tool_use_id)?.pop();
+        if (key !== undefined) results.set(key, block);
       }
+    });
+  });
 
-      for (const toolResult of toolResultBlocks) {
-        messages.push({
-          role: 'tool',
-          tool_call_id: toolResult.tool_use_id,
-          content: stringifyToolResultContent(toolResult.content),
-        });
-      }
-
-      continue;
+  const messages: OpenAIMessage[] = [{ role: 'system', content: input.systemPrompt }];
+  let position = 0;
+  rows.forEach(({ role, blocks }, r) => {
+    if (role === 'user') {
+      const text = blocks.filter(isTextBlock).map((block) => block.text);
+      if (text.length > 0) messages.push({ role: 'user', content: text.join('\n') });
+      // A late note is stored already wrapped as untrusted data (spec 8.3).
+      for (const note of blocks.filter(isNoteBlock)) messages.push({ role: 'user', content: note.text });
+      return;
     }
-
-    const textBlocks = blocks.filter(isTextBlock);
-    const toolUseBlocks = blocks.filter(isToolUseBlock);
-
-    const assistant: Extract<OpenAIMessage, { role: 'assistant' }> = {
-      role: 'assistant',
-      content: textBlocks.length > 0 ? textBlocks.map((block) => block.text).join('') : null,
-    };
-
-    if (toolUseBlocks.length > 0) {
-      assistant.tool_calls = toolUseBlocks.map((toolUse) => ({
-        id: toolUse.id,
+    const uses = blocks.flatMap((block, b) => (block.type === 'tool_use' ? [{ block, key: `${r}:${b}` }] : []));
+    const text = blocks.filter(isTextBlock).map((block) => block.text).join('');
+    const assistant: Extract<OpenAIMessage, { role: 'assistant' }> = { role: 'assistant', content: text.length > 0 ? text : null };
+    const ids = uses.map(({ block }) => providerCallId(block.name, position++));
+    if (uses.length > 0) {
+      assistant.tool_calls = uses.map(({ block }, i) => ({
+        id: ids[i] ?? providerCallId(block.name, position),
         type: 'function',
-        function: {
-          name: toolUse.name,
-          arguments: JSON.stringify(toolUse.input),
-        },
+        function: { name: block.name, arguments: JSON.stringify(block.input) },
       }));
     }
-
     messages.push(assistant);
-  }
+    uses.forEach(({ block, key }, i) => {
+      const result = results.get(key);
+      messages.push({
+        role: 'tool',
+        tool_call_id: ids[i] ?? providerCallId(block.name, position),
+        content: result !== undefined ? renderResult(result, block.name) : missingOutcome(block, ledger.get(block.id)),
+      });
+    });
+  });
 
   const stateBlock = buildStateBlock(input.state, input.profile);
-
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]!;
     if (message.role !== 'user') continue;
-
-    const existingContent = message.content;
-    const parts: OpenAITextPart[] = typeof existingContent === 'string'
-      ? [{ type: 'text', text: existingContent }]
-      : existingContent;
+    const existing = message.content;
+    const parts: OpenAITextPart[] = typeof existing === 'string' ? [{ type: 'text', text: existing }] : existing;
     message.content = [...parts, { type: 'text', text: stateBlock }];
     return messages;
   }
-
-  messages.push({
-    role: 'user',
-    content: [{ type: 'text', text: stateBlock }],
-  });
-
+  messages.push({ role: 'user', content: [{ type: 'text', text: stateBlock }] });
   return messages;
 }

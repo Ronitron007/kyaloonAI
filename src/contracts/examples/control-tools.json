@@ -1,0 +1,1748 @@
+[
+  {
+    "fixture_id": "ctl-start-input-empty",
+    "schema": "StartPurchaseTaskInput",
+    "valid": true,
+    "input": {}
+  },
+  {
+    "fixture_id": "ctl-start-input-spec",
+    "schema": "StartPurchaseTaskInput",
+    "valid": false,
+    "input": {
+      "spec": {}
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.StartPurchaseTaskInput.$"
+    }
+  },
+  {
+    "fixture_id": "ctl-start-cancelled",
+    "schema": "StartPurchaseTaskResult",
+    "valid": true,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "status": "cancelled",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-start-mismatch-other-major",
+    "schema": "StartPurchaseTaskResult",
+    "valid": true,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "status": "contract_mismatch",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 2,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-start-started-shape",
+    "schema": "StartPurchaseTaskResult",
+    "valid": true,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "status": "started",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      },
+      "target_id": "t1",
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 1,
+          "price_inr": 2499,
+          "out_of_stock": false
+        },
+        "observation_meta": {
+          "format": 1,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-start-started-no-grant",
+    "schema": "StartPurchaseTaskResult",
+    "valid": false,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "status": "started",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      },
+      "target_id": "t1",
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 1,
+          "price_inr": 2499,
+          "out_of_stock": false
+        },
+        "observation_meta": {
+          "format": 1,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      }
+    },
+    "context": {
+      "call_input": {}
+    },
+    "error": {
+      "path": "/status",
+      "rule": "I10"
+    }
+  },
+  {
+    "fixture_id": "ctl-start-started-no-page",
+    "schema": "StartPurchaseTaskResult",
+    "valid": false,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "status": "started",
+      "contracts": {
+        "name": "agent-contracts",
+        "major": 1,
+        "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "settings": {
+        "max_total_inr": 3000,
+        "auto_pick_address": false,
+        "auto_apply_coupon": false
+      },
+      "target_id": "t1"
+    },
+    "error": {
+      "path": "/page",
+      "rule": "shape.StartPurchaseTaskResult.page"
+    }
+  },
+  {
+    "fixture_id": "ctl-listing-input",
+    "schema": "ConfirmListingInput",
+    "valid": true,
+    "input": {
+      "status_line": "Checking the pack",
+      "verdict": "different_pack",
+      "evidence": "The title says 1 lb",
+      "observed": {
+        "title": "Example Whey 1 lb",
+        "pack": "1 lb"
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-listing-input-empty-seller",
+    "schema": "ConfirmListingInput",
+    "valid": false,
+    "input": {
+      "status_line": "Checking the pack",
+      "verdict": "different_pack",
+      "evidence": "The title says 1 lb",
+      "observed": {
+        "seller": ""
+      }
+    },
+    "error": {
+      "path": "/observed/seller",
+      "rule": "shape.ConfirmListingInput.observed.seller"
+    }
+  },
+  {
+    "fixture_id": "ctl-listing-user-accepted",
+    "schema": "ConfirmListingResult",
+    "valid": true,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "decision": "user_accepted"
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Checking the pack",
+        "verdict": "different_pack",
+        "evidence": "The title says 1 lb",
+        "observed": {
+          "title": "Example Whey 1 lb",
+          "pack": "1 lb"
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-listing-auto-accept-different-pack",
+    "schema": "ConfirmListingResult",
+    "valid": false,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "decision": "auto_accepted"
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Checking the pack",
+        "verdict": "different_pack",
+        "evidence": "The title says 1 lb",
+        "observed": {
+          "title": "Example Whey 1 lb",
+          "pack": "1 lb"
+        }
+      }
+    },
+    "error": {
+      "path": "/decision",
+      "rule": "I10"
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-input",
+    "schema": "RequestHandoffInput",
+    "valid": true,
+    "input": {
+      "status_line": "Asking you to sign in",
+      "kind": "login",
+      "reason": "The store needs your account."
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-input-commit-method",
+    "schema": "RequestHandoffInput",
+    "valid": true,
+    "input": {
+      "status_line": "Asking you to sign in",
+      "kind": "approval",
+      "reason": "The store needs your account.",
+      "approval": "commit_method_selected",
+      "target_ref": 9
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-input-approval-missing",
+    "schema": "RequestHandoffInput",
+    "valid": false,
+    "input": {
+      "status_line": "Asking you to sign in",
+      "kind": "approval",
+      "reason": "The store needs your account."
+    },
+    "error": {
+      "path": "/approval",
+      "rule": "shape.RequestHandoffInput.approval"
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-input-host-missing",
+    "schema": "RequestHandoffInput",
+    "valid": false,
+    "input": {
+      "status_line": "Asking you to sign in",
+      "kind": "outside_host",
+      "reason": "The store needs your account."
+    },
+    "error": {
+      "path": "/host",
+      "rule": "shape.RequestHandoffInput.host"
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-input-ref-forbidden",
+    "schema": "RequestHandoffInput",
+    "valid": false,
+    "input": {
+      "status_line": "Asking you to sign in",
+      "kind": "login",
+      "reason": "The store needs your account.",
+      "target_ref": 3
+    },
+    "error": {
+      "path": "/target_ref",
+      "rule": "shape.RequestHandoffInput.target_ref"
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-approved-host",
+    "schema": "RequestHandoffResult",
+    "valid": true,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "approved",
+      "user_ms": 5,
+      "host_approved": "pay.example"
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Asking you to sign in",
+        "kind": "outside_host",
+        "reason": "The store needs your account.",
+        "host": "pay.example"
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-resolved-page",
+    "schema": "RequestHandoffResult",
+    "valid": true,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "resolved",
+      "user_ms": 4000,
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 1,
+          "price_inr": 2499,
+          "out_of_stock": false
+        },
+        "observation_meta": {
+          "format": 1,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Asking you to sign in",
+        "kind": "login",
+        "reason": "The store needs your account."
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-impossible-host-approved",
+    "schema": "RequestHandoffResult",
+    "valid": false,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "declined",
+      "user_ms": 5,
+      "host_approved": "pay.example"
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Asking you to sign in",
+        "kind": "outside_host",
+        "reason": "The store needs your account.",
+        "host": "pay.example"
+      }
+    },
+    "error": {
+      "path": "/host_approved",
+      "rule": "I10"
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-other-host",
+    "schema": "RequestHandoffResult",
+    "valid": false,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "approved",
+      "user_ms": 5,
+      "host_approved": "evil.example"
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Asking you to sign in",
+        "kind": "outside_host",
+        "reason": "The store needs your account.",
+        "host": "pay.example"
+      }
+    },
+    "error": {
+      "path": "/host_approved",
+      "rule": "I10"
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-login-approved",
+    "schema": "RequestHandoffResult",
+    "valid": false,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "approved",
+      "user_ms": 5
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Asking you to sign in",
+        "kind": "login",
+        "reason": "The store needs your account."
+      }
+    },
+    "error": {
+      "path": "/outcome",
+      "rule": "I10"
+    }
+  },
+  {
+    "fixture_id": "ctl-handoff-resolved-no-page",
+    "schema": "RequestHandoffResult",
+    "valid": false,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "resolved",
+      "user_ms": 5
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Asking you to sign in",
+        "kind": "login",
+        "reason": "The store needs your account."
+      }
+    },
+    "error": {
+      "path": "/page",
+      "rule": "I10"
+    }
+  },
+  {
+    "fixture_id": "ctl-payment-line",
+    "schema": "PaymentLine",
+    "valid": true,
+    "input": {
+      "title": "Example Whey 2 lb",
+      "quantity": 1,
+      "unit_price_inr": 2499,
+      "line_total_inr": 2499
+    }
+  },
+  {
+    "fixture_id": "ctl-payment-line-qty",
+    "schema": "PaymentLine",
+    "valid": false,
+    "input": {
+      "title": "Example Whey 2 lb",
+      "quantity": 6,
+      "unit_price_inr": 2499,
+      "line_total_inr": 2499
+    },
+    "error": {
+      "path": "/quantity",
+      "rule": "shape.PaymentLine.quantity"
+    }
+  },
+  {
+    "fixture_id": "ctl-payment-input",
+    "schema": "StopAtPaymentInput",
+    "valid": true,
+    "input": {
+      "summary_line": "Ready for you to pay",
+      "lines": [
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        }
+      ],
+      "fees_inr": 49,
+      "total_inr": 2548,
+      "address_label": "Home"
+    }
+  },
+  {
+    "fixture_id": "ctl-payment-input-eleven-lines",
+    "schema": "StopAtPaymentInput",
+    "valid": false,
+    "input": {
+      "summary_line": "Ready for you to pay",
+      "lines": [
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        },
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        },
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        },
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        },
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        },
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        },
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        },
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        },
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        },
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        },
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        }
+      ],
+      "fees_inr": 49,
+      "total_inr": 2548,
+      "address_label": "Home"
+    },
+    "error": {
+      "path": "/lines",
+      "rule": "shape.StopAtPaymentInput.lines"
+    }
+  },
+  {
+    "fixture_id": "ctl-payment-input-money",
+    "schema": "StopAtPaymentInput",
+    "valid": false,
+    "input": {
+      "summary_line": "Ready for you to pay",
+      "lines": [
+        {
+          "title": "Example Whey 2 lb",
+          "quantity": 1,
+          "unit_price_inr": 2499,
+          "line_total_inr": 2499
+        }
+      ],
+      "fees_inr": 49,
+      "total_inr": 2548.555,
+      "address_label": "Home"
+    },
+    "error": {
+      "path": "/total_inr",
+      "rule": "shape.StopAtPaymentInput.total_inr"
+    }
+  },
+  {
+    "fixture_id": "ctl-payment-confirmation-seen",
+    "schema": "StopAtPaymentResult",
+    "valid": true,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "confirmation_seen",
+      "confirmation": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/order/done\" stage=confirmation tab=0 tabs=1 title=\"Order placed\"\n[content] items=1\n  text \"Order 123-456 placed for Test Buyer\"\n[signals] cart_count=0\n<</PAGE>>",
+        "stage": "confirmation",
+        "url": "https://shop.example/order/done",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 0
+        },
+        "observation_meta": {
+          "format": 1,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      }
+    },
+    "context": {
+      "call_input": {
+        "summary_line": "Ready for you to pay",
+        "lines": [
+          {
+            "title": "Example Whey 2 lb",
+            "quantity": 1,
+            "unit_price_inr": 2499,
+            "line_total_inr": 2499
+          }
+        ],
+        "fees_inr": 49,
+        "total_inr": 2548,
+        "address_label": "Home"
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-payment-user-says-ordered",
+    "schema": "StopAtPaymentResult",
+    "valid": true,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "user_says_ordered"
+    },
+    "context": {
+      "call_input": {
+        "summary_line": "Ready for you to pay",
+        "lines": [
+          {
+            "title": "Example Whey 2 lb",
+            "quantity": 1,
+            "unit_price_inr": 2499,
+            "line_total_inr": 2499
+          }
+        ],
+        "fees_inr": 49,
+        "total_inr": 2548,
+        "address_label": "Home"
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-payment-seen-no-page",
+    "schema": "StopAtPaymentResult",
+    "valid": false,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "confirmation_seen"
+    },
+    "context": {
+      "call_input": {
+        "summary_line": "Ready for you to pay",
+        "lines": [
+          {
+            "title": "Example Whey 2 lb",
+            "quantity": 1,
+            "unit_price_inr": 2499,
+            "line_total_inr": 2499
+          }
+        ],
+        "fees_inr": 49,
+        "total_inr": 2548,
+        "address_label": "Home"
+      }
+    },
+    "error": {
+      "path": "/confirmation",
+      "rule": "I10"
+    }
+  },
+  {
+    "fixture_id": "ctl-payment-seen-cart-stage",
+    "schema": "StopAtPaymentResult",
+    "valid": false,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "confirmation_seen",
+      "confirmation": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 1,
+          "price_inr": 2499,
+          "out_of_stock": false
+        },
+        "observation_meta": {
+          "format": 1,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      }
+    },
+    "context": {
+      "call_input": {
+        "summary_line": "Ready for you to pay",
+        "lines": [
+          {
+            "title": "Example Whey 2 lb",
+            "quantity": 1,
+            "unit_price_inr": 2499,
+            "line_total_inr": 2499
+          }
+        ],
+        "fees_inr": 49,
+        "total_inr": 2548,
+        "address_label": "Home"
+      }
+    },
+    "error": {
+      "path": "/confirmation/stage",
+      "rule": "I10"
+    }
+  },
+  {
+    "fixture_id": "ctl-payment-report-with-page",
+    "schema": "StopAtPaymentResult",
+    "valid": false,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "outcome": "user_says_ordered",
+      "confirmation": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/order/done\" stage=confirmation tab=0 tabs=1 title=\"Order placed\"\n[content] items=1\n  text \"Order 123-456 placed for Test Buyer\"\n[signals] cart_count=0\n<</PAGE>>",
+        "stage": "confirmation",
+        "url": "https://shop.example/order/done",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 0
+        },
+        "observation_meta": {
+          "format": 1,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      }
+    },
+    "context": {
+      "call_input": {
+        "summary_line": "Ready for you to pay",
+        "lines": [
+          {
+            "title": "Example Whey 2 lb",
+            "quantity": 1,
+            "unit_price_inr": 2499,
+            "line_total_inr": 2499
+          }
+        ],
+        "fees_inr": 49,
+        "total_inr": 2548,
+        "address_label": "Home"
+      }
+    },
+    "error": {
+      "path": "/confirmation",
+      "rule": "I10"
+    }
+  },
+  {
+    "fixture_id": "ctl-abort-code",
+    "schema": "AbortTaskCode",
+    "valid": true,
+    "input": "site_blocked"
+  },
+  {
+    "fixture_id": "ctl-abort-code-internal",
+    "schema": "AbortTaskCode",
+    "valid": false,
+    "input": "internal_error",
+    "error": {
+      "path": "",
+      "rule": "shape.AbortTaskCode.$"
+    }
+  },
+  {
+    "fixture_id": "ctl-abort-input",
+    "schema": "AbortTaskInput",
+    "valid": true,
+    "input": {
+      "code": "price_over_cap",
+      "reason": "Every store is above the cap."
+    }
+  },
+  {
+    "fixture_id": "ctl-abort-input-long",
+    "schema": "AbortTaskInput",
+    "valid": false,
+    "input": {
+      "code": "price_over_cap",
+      "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "error": {
+      "path": "/reason",
+      "rule": "shape.AbortTaskInput.reason"
+    }
+  },
+  {
+    "fixture_id": "ctl-abort-result",
+    "schema": "AbortTaskResult",
+    "valid": true,
+    "input": {
+      "task_status": "failed",
+      "code": "price_over_cap"
+    },
+    "context": {
+      "call_input": {
+        "code": "price_over_cap",
+        "reason": "Too high."
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-abort-result-other-code",
+    "schema": "AbortTaskResult",
+    "valid": false,
+    "input": {
+      "task_status": "failed",
+      "code": "site_blocked"
+    },
+    "context": {
+      "call_input": {
+        "code": "price_over_cap",
+        "reason": "Too high."
+      }
+    },
+    "error": {
+      "path": "/code",
+      "rule": "I10"
+    }
+  },
+  {
+    "fixture_id": "ctl-phone-result-listing",
+    "schema": "BuyingPhoneResult",
+    "valid": true,
+    "input": {
+      "source": "phone",
+      "tool_use_id": "toolu_1",
+      "decision": "cancelled"
+    }
+  },
+  {
+    "fixture_id": "ctl-phone-result-server-source",
+    "schema": "BuyingPhoneResult",
+    "valid": false,
+    "input": {
+      "source": "server",
+      "tool_use_id": "toolu_a",
+      "cause": "no_response",
+      "note": "Outcome unknown. Observe before any action.",
+      "created_at": "2026-10-04T09:00:00Z"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.BuyingPhoneResult.$"
+    }
+  },
+  {
+    "fixture_id": "ctl-frame-step-result",
+    "schema": "BuyingToolResultFrame",
+    "valid": true,
+    "input": {
+      "type": "tool_result",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+      },
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_a",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+                "stage": "product",
+                "url": "https://shop.example/p/whey",
+                "tab": {
+                  "index": 0,
+                  "count": 1
+                },
+                "signals": {
+                  "cart_count": 1,
+                  "price_inr": 2499,
+                  "out_of_stock": false
+                },
+                "observation_meta": {
+                  "format": 1,
+                  "truncated": false,
+                  "omitted_items": 0
+                },
+                "source": "phone",
+                "tool_use_id": "toolu_a",
+                "results": [
+                  {
+                    "index": 0,
+                    "type": "click",
+                    "ref": 4102,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 1,
+                    "type": "click",
+                    "ref": 4120,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 2,
+                    "type": "click",
+                    "ref": 4125,
+                    "status": "not_run",
+                    "reason": "after_blocking_layer"
+                  }
+                ],
+                "timings": {
+                  "act_ms": 1500,
+                  "settle_ms": 400,
+                  "observe_ms": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      },
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "ctl-frame-forged-executor",
+    "schema": "BuyingToolResultFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_result",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "0f8fad5b-d9cb-469f-a165-70867728950e"
+      },
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_a",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+                "stage": "product",
+                "url": "https://shop.example/p/whey",
+                "tab": {
+                  "index": 0,
+                  "count": 1
+                },
+                "signals": {
+                  "cart_count": 1,
+                  "price_inr": 2499,
+                  "out_of_stock": false
+                },
+                "observation_meta": {
+                  "format": 1,
+                  "truncated": false,
+                  "omitted_items": 0
+                },
+                "source": "phone",
+                "tool_use_id": "toolu_a",
+                "results": [
+                  {
+                    "index": 0,
+                    "type": "click",
+                    "ref": 4102,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 1,
+                    "type": "click",
+                    "ref": 4120,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 2,
+                    "type": "click",
+                    "ref": 4125,
+                    "status": "not_run",
+                    "reason": "after_blocking_layer"
+                  }
+                ],
+                "timings": {
+                  "act_ms": 1500,
+                  "settle_ms": 400,
+                  "observe_ms": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      },
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    },
+    "error": {
+      "path": "/agent/executor_id",
+      "rule": "I12"
+    }
+  },
+  {
+    "fixture_id": "ctl-frame-other-task",
+    "schema": "BuyingToolResultFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_result",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2G",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+      },
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_a",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+                "stage": "product",
+                "url": "https://shop.example/p/whey",
+                "tab": {
+                  "index": 0,
+                  "count": 1
+                },
+                "signals": {
+                  "cart_count": 1,
+                  "price_inr": 2499,
+                  "out_of_stock": false
+                },
+                "observation_meta": {
+                  "format": 1,
+                  "truncated": false,
+                  "omitted_items": 0
+                },
+                "source": "phone",
+                "tool_use_id": "toolu_a",
+                "results": [
+                  {
+                    "index": 0,
+                    "type": "click",
+                    "ref": 4102,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 1,
+                    "type": "click",
+                    "ref": 4120,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 2,
+                    "type": "click",
+                    "ref": 4125,
+                    "status": "not_run",
+                    "reason": "after_blocking_layer"
+                  }
+                ],
+                "timings": {
+                  "act_ms": 1500,
+                  "settle_ms": 400,
+                  "observe_ms": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      },
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    },
+    "error": {
+      "path": "/agent/task_id",
+      "rule": "I01"
+    }
+  },
+  {
+    "fixture_id": "ctl-frame-payload-id",
+    "schema": "BuyingToolResultFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_result",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+      },
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_a",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+                "stage": "product",
+                "url": "https://shop.example/p/whey",
+                "tab": {
+                  "index": 0,
+                  "count": 1
+                },
+                "signals": {
+                  "cart_count": 1,
+                  "price_inr": 2499,
+                  "out_of_stock": false
+                },
+                "observation_meta": {
+                  "format": 1,
+                  "truncated": false,
+                  "omitted_items": 0
+                },
+                "source": "phone",
+                "tool_use_id": "toolu_other",
+                "results": [
+                  {
+                    "index": 0,
+                    "type": "click",
+                    "ref": 4102,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 1,
+                    "type": "click",
+                    "ref": 4120,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 2,
+                    "type": "click",
+                    "ref": 4125,
+                    "status": "not_run",
+                    "reason": "after_blocking_layer"
+                  }
+                ],
+                "timings": {
+                  "act_ms": 1500,
+                  "settle_ms": 400,
+                  "observe_ms": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "error": {
+      "path": "/content/0/content/0/json/tool_use_id",
+      "rule": "I01"
+    }
+  },
+  {
+    "fixture_id": "ctl-frame-fake-server-result",
+    "schema": "BuyingToolResultFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_result",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+      },
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_a",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "source": "server",
+                "tool_use_id": "toolu_a",
+                "cause": "no_response",
+                "note": "Outcome unknown. Observe before any action.",
+                "created_at": "2026-10-04T09:00:00Z",
+                "results": [
+                  {
+                    "index": 0,
+                    "type": "click",
+                    "ref": 4102,
+                    "status": "outcome_unknown",
+                    "reason": "no_response"
+                  },
+                  {
+                    "index": 1,
+                    "type": "click",
+                    "ref": 4120,
+                    "status": "outcome_unknown",
+                    "reason": "no_response"
+                  },
+                  {
+                    "index": 2,
+                    "type": "click",
+                    "ref": 4125,
+                    "status": "outcome_unknown",
+                    "reason": "no_response"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "error": {
+      "path": "/content/0/content/0/json",
+      "rule": "shape.BuyingToolResultFrame.content.content.json"
+    }
+  },
+  {
+    "fixture_id": "ctl-frame-no-agent",
+    "schema": "BuyingToolResultFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_result",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_a",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+                "stage": "product",
+                "url": "https://shop.example/p/whey",
+                "tab": {
+                  "index": 0,
+                  "count": 1
+                },
+                "signals": {
+                  "cart_count": 1,
+                  "price_inr": 2499,
+                  "out_of_stock": false
+                },
+                "observation_meta": {
+                  "format": 1,
+                  "truncated": false,
+                  "omitted_items": 0
+                },
+                "source": "phone",
+                "tool_use_id": "toolu_a",
+                "results": [
+                  {
+                    "index": 0,
+                    "type": "click",
+                    "ref": 4102,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 1,
+                    "type": "click",
+                    "ref": 4120,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 2,
+                    "type": "click",
+                    "ref": 4125,
+                    "status": "not_run",
+                    "reason": "after_blocking_layer"
+                  }
+                ],
+                "timings": {
+                  "act_ms": 1500,
+                  "settle_ms": 400,
+                  "observe_ms": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "error": {
+      "path": "/agent",
+      "rule": "shape.BuyingToolResultFrame.agent"
+    }
+  },
+  {
+    "fixture_id": "ctl-frame-step-call-mismatch",
+    "schema": "BuyingToolResultFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_result",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+      },
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_a",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+                "stage": "product",
+                "url": "https://shop.example/p/whey",
+                "tab": {
+                  "index": 0,
+                  "count": 1
+                },
+                "signals": {
+                  "cart_count": 1,
+                  "price_inr": 2499,
+                  "out_of_stock": false
+                },
+                "observation_meta": {
+                  "format": 1,
+                  "truncated": false,
+                  "omitted_items": 0
+                },
+                "source": "phone",
+                "tool_use_id": "toolu_a",
+                "results": [
+                  {
+                    "index": 0,
+                    "type": "click",
+                    "ref": 4102,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 1,
+                    "type": "click",
+                    "ref": 4120,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 2,
+                    "type": "click",
+                    "ref": 4125,
+                    "status": "not_run",
+                    "reason": "after_blocking_layer"
+                  }
+                ],
+                "timings": {
+                  "act_ms": 1500,
+                  "settle_ms": 400,
+                  "observe_ms": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          }
+        ]
+      },
+      "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    },
+    "error": {
+      "path": "/content/0/content/0/json/results",
+      "rule": "I04"
+    }
+  },
+  {
+    "fixture_id": "ctl-frame-device-call-no-binding",
+    "schema": "BuyingToolResultFrame",
+    "valid": false,
+    "input": {
+      "type": "tool_result",
+      "turn_id": "16fd2706-8baf-433b-82eb-8c7fada847da",
+      "tool_use_id": "toolu_a",
+      "agent": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+      },
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_a",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=1 screens=4 size=393x659 scrolled=0%\n[blocking] kind=bottom_sheet label=\"Added to cart\" covers=45%\n  *4131 button \"Go to cart\"\n[content] items=3\n  heading 1 \"Example Whey 2 lb\"\n  4102 radio \"2 lb\" checked\n  4104 spinbutton \"Quantity\" value=\"1\" field=quantity\n[offscreen] above=0 below=12 landmarks_below=[\"Product details\"]\n[signals] cart_count=1 price_inr=2499 out_of_stock=false\n<</PAGE>>\n[last] actions=3 took_ms=2140\n  0 click ref=4102 ok\n  1 click ref=4120 ok\n  2 click ref=4125 not_run reason=after_blocking_layer",
+                "stage": "product",
+                "url": "https://shop.example/p/whey",
+                "tab": {
+                  "index": 0,
+                  "count": 1
+                },
+                "signals": {
+                  "cart_count": 1,
+                  "price_inr": 2499,
+                  "out_of_stock": false
+                },
+                "observation_meta": {
+                  "format": 1,
+                  "truncated": false,
+                  "omitted_items": 0
+                },
+                "source": "phone",
+                "tool_use_id": "toolu_a",
+                "results": [
+                  {
+                    "index": 0,
+                    "type": "click",
+                    "ref": 4102,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 1,
+                    "type": "click",
+                    "ref": 4120,
+                    "status": "ok"
+                  },
+                  {
+                    "index": 2,
+                    "type": "click",
+                    "ref": 4125,
+                    "status": "not_run",
+                    "reason": "after_blocking_layer"
+                  }
+                ],
+                "timings": {
+                  "act_ms": 1500,
+                  "settle_ms": 400,
+                  "observe_ms": 240
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "context": {
+      "tool_name": "browser_step",
+      "call_input": {
+        "status_line": "Adding the 2 lb pack to the cart",
+        "actions": [
+          {
+            "type": "click",
+            "ref": 4102
+          },
+          {
+            "type": "click",
+            "ref": 4120
+          },
+          {
+            "type": "click",
+            "ref": 4125
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/agent/executor_id",
+      "rule": "I12"
+    }
+  }
+]

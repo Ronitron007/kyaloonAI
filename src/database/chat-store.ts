@@ -1,17 +1,32 @@
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
+  chatIndexSync,
   chatMeta,
   messages,
   turnRuns,
+  type ChatIndexSyncRow,
   type ChatMeta,
   type Message,
   type TurnRun,
 } from './schemas/chat';
 import type { ContentBlock } from '../wire/frames';
+import type { CallLedger } from './call-ledger';
+import { isHumanInputTool } from '../llm/tool_specs';
 
 type DurableDb = ReturnType<typeof drizzle>;
-export const STALE_RUNNING_MS = 5 * 60 * 1000;
+export const RUN_LEASE_MS = 5 * 60 * 1000;
+/** A row from before migration 6 has no lease. Its lease ends this long after updated_at. */
+export const STALE_RUNNING_MS = RUN_LEASE_MS;
+export const MAX_CONSECUTIVE_FAILURES = 3;
+
+export type FailureVerdict = 'retry' | 'failed' | 'stale';
+export type WaitKind = 'human' | 'device' | 'legacy_human' | 'legacy_data' | 'legacy_unknown';
+
+const RUN_COLUMNS = `turn_id, user_id, chat_id, status, thinking_strategy, pending_tool_use_id, attempt_count, last_error,
+  created_at, started_at, updated_at, expires_at, last_heartbeat_at, failure_count, lease_generation, lease_expires_at,
+  failure_recorded_generation, model_steps`;
+const LEASE_END = `COALESCE(lease_expires_at, updated_at + ${STALE_RUNNING_MS})`;
 
 export type TurnRunStatus = TurnRun['status'];
 
@@ -258,31 +273,6 @@ export class ChatStore {
     this.updateMessageContentBySeq(seq, content_json);
   }
 
-  insertSyntheticUserMessage(content_json: string, created_at: number): void {
-    this.insertUserRoleMessageAtNextSeq({ content_json, created_at });
-  }
-
-  insertToolResultMessage(input: InsertUserMessageInput): Array<Pick<Message, 'seq'>> {
-    return this.insertUserRoleMessageAtNextSeq(input);
-  }
-
-  private insertUserRoleMessageAtNextSeq(
-    input: { content_json: string; created_at: number; turn_id?: string },
-  ): Array<Pick<Message, 'seq'>> {
-    return this.db
-      .insert(messages)
-      .values({
-        seq: this.nextSeqExpression(),
-        role: 'user',
-        content_json: input.content_json,
-        created_at: input.created_at,
-        turn_id: input.turn_id ?? null,
-      })
-      .onConflictDoNothing({ target: messages.turn_id })
-      .returning({ seq: messages.seq })
-      .all();
-  }
-
   updateMessageContentBySeq(seq: number, content_json: string): void {
     this.db
       .update(messages)
@@ -368,29 +358,6 @@ export class ChatStore {
       .all()[0];
   }
 
-  claimNextPendingTurnRun(now: number): TurnRun | undefined {
-    return this.storage.sql.exec<TurnRun>(
-      `UPDATE turn_runs
-       SET status = 'running',
-           started_at = ?,
-           updated_at = ?,
-           attempt_count = attempt_count + 1,
-           last_error = NULL
-       WHERE turn_id = (
-         SELECT turn_id FROM turn_runs
-         WHERE status = 'pending'
-         ORDER BY created_at ASC, turn_id ASC
-         LIMIT 1
-       )
-       AND status = 'pending'
-       RETURNING turn_id, user_id, chat_id, status, thinking_strategy,
-         pending_tool_use_id, attempt_count, last_error, created_at,
-         started_at, updated_at`,
-      now,
-      now,
-    ).toArray()[0];
-  }
-
   hasPendingTurnRuns(): boolean {
     return this.db
       .select({ turn_id: turnRuns.turn_id })
@@ -398,102 +365,6 @@ export class ChatStore {
       .where(eq(turnRuns.status, 'pending'))
       .limit(1)
       .all().length > 0;
-  }
-
-  hasRunnableTurnRuns(now: number): boolean {
-    const staleCutoff = now - STALE_RUNNING_MS;
-    const row = this.storage.sql.exec<{ turn_id: string }>(
-      `SELECT turn_id FROM turn_runs
-       WHERE status = 'pending'
-          OR (status = 'running' AND updated_at < ?)
-       LIMIT 1`,
-      staleCutoff,
-    ).toArray()[0];
-    return row !== undefined;
-  }
-
-  markTurnRunWaitingForFrontendTool(turn_id: string, tool_use_id: string, now: number): void {
-    this.db
-      .update(turnRuns)
-      .set({
-        status: 'waiting_frontend_tool',
-        pending_tool_use_id: tool_use_id,
-        updated_at: now,
-      })
-      .where(eq(turnRuns.turn_id, turn_id))
-      .run();
-  }
-
-  getWaitingFrontendToolRun(): TurnRun | undefined {
-    return this.db
-      .select()
-      .from(turnRuns)
-      .where(eq(turnRuns.status, 'waiting_frontend_tool'))
-      .limit(1)
-      .all()[0];
-  }
-
-  hasWaitingFrontendToolRun(): boolean {
-    return this.getWaitingFrontendToolRun() !== undefined;
-  }
-
-  completeWaitingFrontendToolRun(tool_use_id: string, now: number): TurnRun | undefined {
-    return this.storage.sql.exec<TurnRun>(
-      `UPDATE turn_runs
-       SET status = 'completed',
-           pending_tool_use_id = NULL,
-           updated_at = ?
-       WHERE status = 'waiting_frontend_tool'
-         AND pending_tool_use_id = ?
-       RETURNING turn_id, user_id, chat_id, status, thinking_strategy,
-         pending_tool_use_id, attempt_count, last_error, created_at,
-         started_at, updated_at`,
-      now,
-      tool_use_id,
-    ).toArray()[0];
-  }
-
-  // Self-heal for runs the WebSocket relay left waiting before Phase 1 (spec
-  // 2026-10-03 §11.3): the pending tool is a data tool, and its tool_result
-  // never arrives. A wait on a human-input tool, or on a tool_use this chat
-  // cannot find, is left alone, as handleUserMsg treats it.
-  failLegacyToolWaits(now: number, isHumanInput: (name: string) => boolean): number {
-    const waiting = this.db
-      .select({ turn_id: turnRuns.turn_id, pending_tool_use_id: turnRuns.pending_tool_use_id })
-      .from(turnRuns)
-      .where(eq(turnRuns.status, 'waiting_frontend_tool'))
-      .all();
-
-    let failed = 0;
-    for (const run of waiting) {
-      if (run.pending_tool_use_id === null) continue;
-      const name = this.findToolUseName(run.pending_tool_use_id);
-      if (name === undefined || isHumanInput(name)) continue;
-      this.db
-        .update(turnRuns)
-        .set({ status: 'failed', last_error: 'legacy proxy tool wait', pending_tool_use_id: null, updated_at: now })
-        .where(eq(turnRuns.turn_id, run.turn_id))
-        .run();
-      failed += 1;
-    }
-    return failed;
-  }
-
-  /**
-   * Spec 1 section 7: a wait that blocks new turns. It is a human-input question, or a wait
-   * that failLegacyToolWaits leaves alone. Every other wait fails on the next alarm.
-   */
-  hasBlockingToolWait(isHumanInput: (name: string) => boolean): boolean {
-    const waiting = this.db
-      .select({ pending_tool_use_id: turnRuns.pending_tool_use_id })
-      .from(turnRuns)
-      .where(eq(turnRuns.status, 'waiting_frontend_tool'))
-      .all();
-    return waiting.some((run) => {
-      if (run.pending_tool_use_id === null) return true;
-      const name = this.findToolUseName(run.pending_tool_use_id);
-      return name === undefined || isHumanInput(name);
-    });
   }
 
   findToolUseName(tool_use_id: string): string | undefined {
@@ -515,63 +386,281 @@ export class ChatStore {
     return undefined;
   }
 
-  completeTurnRun(turn_id: string, now: number): void {
-    this.db
-      .update(turnRuns)
-      .set({
-        status: 'completed',
-        pending_tool_use_id: null,
-        updated_at: now,
-      })
-      .where(eq(turnRuns.turn_id, turn_id))
-      .run();
-  }
-
-  failTurnRun(turn_id: string, err: unknown, now: number): void {
-    const message = err instanceof Error ? err.message : String(err);
-    this.db
-      .update(turnRuns)
-      .set({
-        status: 'failed',
-        last_error: message,
-        pending_tool_use_id: null,
-        updated_at: now,
-      })
-      .where(eq(turnRuns.turn_id, turn_id))
-      .run();
-  }
-
-  /** The first time that recoverStaleRunningTurnRuns can take back a running run. */
-  nextStaleRecoveryAt(): number | undefined {
-    const row = this.storage.sql.exec<{ updated_at: number | null }>(
-      `SELECT MIN(updated_at) AS updated_at FROM turn_runs WHERE status = 'running'`,
+  /**
+   * Spec 4.2 and 9.2: the claim is one statement. It takes the oldest pending run only when no
+   * run executes or waits, adds one to the generation and starts a new lease.
+   */
+  claimNextRunnable(now: number): TurnRun | undefined {
+    return this.storage.sql.exec<TurnRun>(
+      `UPDATE turn_runs
+       SET status = 'running', started_at = ?, updated_at = ?, attempt_count = attempt_count + 1, last_error = NULL,
+           lease_generation = lease_generation + 1, lease_expires_at = ?
+       WHERE turn_id = (SELECT turn_id FROM turn_runs WHERE status = 'pending' ORDER BY created_at ASC, turn_id ASC LIMIT 1)
+         AND status = 'pending'
+         AND NOT EXISTS (SELECT 1 FROM turn_runs WHERE status IN ('running', 'waiting_frontend_tool'))
+       RETURNING ${RUN_COLUMNS}`,
+      now, now, now + RUN_LEASE_MS,
     ).toArray()[0];
-    return row === undefined || row.updated_at === null ? undefined : Number(row.updated_at) + STALE_RUNNING_MS + 1;
   }
 
-  recoverStaleRunningTurnRuns(now: number): void {
-    const cutoff = now - STALE_RUNNING_MS;
+  isLeaseCurrent(turn_id: string, generation: number): boolean {
+    return this.storage.sql.exec(
+      `SELECT 1 FROM turn_runs WHERE turn_id = ? AND status = 'running' AND lease_generation = ?`, turn_id, generation,
+    ).toArray().length === 1;
+  }
+
+  /** Renew at a durable phase boundary, before external work. */
+  renewLease(turn_id: string, generation: number, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs SET lease_expires_at = ?, updated_at = ?
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ? RETURNING turn_id`,
+      now + RUN_LEASE_MS, now, turn_id, generation,
+    ).toArray().length === 1;
+  }
+
+  /** Persist the step before the model call, so a restart cannot reset the budget. */
+  bumpModelSteps(turn_id: string, generation: number): number | undefined {
+    const row = this.storage.sql.exec<{ model_steps: number }>(
+      `UPDATE turn_runs SET model_steps = model_steps + 1
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ? RETURNING model_steps`,
+      turn_id, generation,
+    ).toArray()[0];
+    return row === undefined ? undefined : Number(row.model_steps);
+  }
+
+  finishRun(turn_id: string, generation: number, status: 'completed' | 'failed', error: string | null, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs
+       SET status = ?, last_error = ?, pending_tool_use_id = NULL, expires_at = NULL, lease_expires_at = NULL,
+           failure_count = CASE WHEN ? = 'completed' THEN 0 ELSE failure_count END, updated_at = ?
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ? RETURNING turn_id`,
+      status, error, status, now, turn_id, generation,
+    ).toArray().length === 1;
+  }
+
+  /** Spec 9.4: a valid wait is a successful segment, so the failure count resets. */
+  enterWait(turn_id: string, generation: number, tool_use_id: string, expires_at: number, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs
+       SET status = 'waiting_frontend_tool', pending_tool_use_id = ?, expires_at = ?, last_heartbeat_at = NULL,
+           lease_expires_at = NULL, failure_count = 0, updated_at = ?
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ? RETURNING turn_id`,
+      tool_use_id, expires_at, now, turn_id, generation,
+    ).toArray().length === 1;
+  }
+
+  /** The waiting run of one call goes back to the queue (device), completes, or fails. */
+  leaveWait(turn_id: string, tool_use_id: string, next: 'pending' | 'completed' | 'failed', error: string | null, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs
+       SET status = ?, pending_tool_use_id = NULL, expires_at = NULL, last_heartbeat_at = NULL, last_error = ?,
+           failure_count = CASE WHEN ? = 'pending' THEN 0 ELSE failure_count END,
+           started_at = CASE WHEN ? = 'pending' THEN NULL ELSE started_at END, updated_at = ?
+       WHERE turn_id = ? AND status = 'waiting_frontend_tool' AND pending_tool_use_id = ? RETURNING turn_id`,
+      next, error, next, next, now, turn_id, tool_use_id,
+    ).toArray().length === 1;
+  }
+
+  /** A waiting run that recovery cannot keep (spec 14). */
+  failWaitingRun(turn_id: string, error: string, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs SET status = 'failed', last_error = ?, pending_tool_use_id = NULL, expires_at = NULL, updated_at = ?
+       WHERE turn_id = ? AND status = 'waiting_frontend_tool' RETURNING turn_id`,
+      error, now, turn_id,
+    ).toArray().length === 1;
+  }
+
+  /**
+   * Spec 9.4: one failed generation counts once. Under the limit the run goes back to the queue.
+   * Call inside the transaction that also repairs the open calls of the run.
+   */
+  recordFailure(turn_id: string, generation: number, code: string, now: number): FailureVerdict {
+    const run = this.getTurnRun(turn_id);
+    if (run === undefined || run.status !== 'running' || run.lease_generation !== generation) return 'stale';
+    // A row from before migration 6 has generation 0. The status check above stops a second count for it.
+    if (generation > 0 && run.failure_recorded_generation >= generation) return 'stale';
+    const count = run.failure_count + 1;
+    const failed = count >= MAX_CONSECUTIVE_FAILURES;
     this.storage.sql.exec(
       `UPDATE turn_runs
-       SET status = 'failed',
-           last_error = 'stale running turn exceeded retry budget',
-           updated_at = ?
-       WHERE status = 'running'
-         AND updated_at < ?
-         AND attempt_count >= 3`,
-      now,
-      cutoff,
+       SET status = ?, failure_count = ?, failure_recorded_generation = ?, last_error = ?, lease_expires_at = NULL,
+           started_at = CASE WHEN ? = 'pending' THEN NULL ELSE started_at END, updated_at = ?
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ?`,
+      failed ? 'failed' : 'pending', count, generation, code, failed ? 'failed' : 'pending', now, turn_id, generation,
     );
+    return failed ? 'failed' : 'retry';
+  }
+
+  /** Spec 10: max(existing, now + extendMs), at most one persisted renewal in minGapMs. */
+  renewWait(turn_id: string, tool_use_id: string, now: number, extendMs: number, minGapMs: number): 'renewed' | 'throttled' | 'not_waiting' {
+    const run = this.getTurnRun(turn_id);
+    if (run === undefined || run.status !== 'waiting_frontend_tool' || run.pending_tool_use_id !== tool_use_id) return 'not_waiting';
+    if (run.last_heartbeat_at !== null && now - run.last_heartbeat_at < minGapMs) return 'throttled';
+    const expires = Math.max(run.expires_at ?? 0, now + extendMs);
     this.storage.sql.exec(
-      `UPDATE turn_runs
-       SET status = 'pending',
-           started_at = NULL,
-           updated_at = ?
-       WHERE status = 'running'
-         AND updated_at < ?
-         AND attempt_count < 3`,
-      now,
-      cutoff,
+      `UPDATE turn_runs SET expires_at = ?, last_heartbeat_at = ?
+       WHERE turn_id = ? AND status = 'waiting_frontend_tool' AND pending_tool_use_id = ?`,
+      expires, now, turn_id, tool_use_id,
     );
+    return 'renewed';
+  }
+
+  listExpiredLeases(now: number): TurnRun[] {
+    return this.storage.sql.exec<TurnRun>(
+      `SELECT ${RUN_COLUMNS} FROM turn_runs WHERE status = 'running' AND ${LEASE_END} <= ? ORDER BY created_at, turn_id`, now,
+    ).toArray();
+  }
+
+  listExpiredWaits(now: number): TurnRun[] {
+    return this.storage.sql.exec<TurnRun>(
+      `SELECT ${RUN_COLUMNS} FROM turn_runs
+       WHERE status = 'waiting_frontend_tool' AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at, turn_id`, now,
+    ).toArray();
+  }
+
+  listWaitingRuns(): TurnRun[] {
+    return this.storage.sql.exec<TurnRun>(
+      `SELECT ${RUN_COLUMNS} FROM turn_runs WHERE status = 'waiting_frontend_tool' ORDER BY created_at, turn_id`,
+    ).toArray();
+  }
+
+  nextLeaseExpiry(): number | undefined {
+    const row = this.storage.sql.exec<{ at: number | null }>(`SELECT MIN(${LEASE_END}) AS at FROM turn_runs WHERE status = 'running'`).toArray()[0];
+    return row === undefined || row.at === null ? undefined : Number(row.at);
+  }
+
+  nextWaitExpiry(): number | undefined {
+    const row = this.storage.sql.exec<{ at: number | null }>(
+      `SELECT MIN(expires_at) AS at FROM turn_runs WHERE status = 'waiting_frontend_tool'`,
+    ).toArray()[0];
+    return row === undefined || row.at === null ? undefined : Number(row.at);
+  }
+
+  hasPendingRun(): boolean {
+    return this.storage.sql.exec(`SELECT 1 FROM turn_runs WHERE status = 'pending' LIMIT 1`).toArray().length === 1;
+  }
+
+  hasActiveOrWaitingRun(): boolean {
+    return this.storage.sql.exec(
+      `SELECT 1 FROM turn_runs WHERE status IN ('running', 'waiting_frontend_tool') LIMIT 1`,
+    ).toArray().length === 1;
+  }
+
+  /**
+   * Spec 6: one capability-aware wait predicate. The ledger decides. A wait from before migration 6
+   * has no ledger row, so its tool name decides, as before.
+   */
+  waitKind(run: TurnRun, ledger: CallLedger): WaitKind | null {
+    if (run.status !== 'waiting_frontend_tool') return null;
+    if (run.pending_tool_use_id === null) return 'legacy_unknown';
+    const call = ledger.get(run.pending_tool_use_id);
+    if (call !== undefined) {
+      if (call.capability_kind === 'human' || call.capability_kind === 'device') return call.capability_kind;
+      return 'legacy_data';
+    }
+    const name = this.findToolUseName(run.pending_tool_use_id);
+    if (name === undefined) return 'legacy_unknown';
+    return isHumanInputTool(name) ? 'legacy_human' : 'legacy_data';
+  }
+
+  /** A wait that blocks a new message and a claim. A leftover data-tool wait does not block: recovery fails it. */
+  blockingWaitRun(ledger: CallLedger): TurnRun | undefined {
+    return this.listWaitingRuns().find((run) => this.waitKind(run, ledger) !== 'legacy_data');
+  }
+
+  /** A user-role row for a tool result or a late note. A clash on turn_id throws, so the transaction rolls back. */
+  insertResultRow(input: { content_json: string; turn_id: string | null; created_at: number }): number {
+    const row = this.db
+      .insert(messages)
+      .values({ seq: this.nextSeqExpression(), role: 'user', content_json: input.content_json, created_at: input.created_at, turn_id: input.turn_id })
+      .returning({ seq: messages.seq })
+      .all()[0];
+    if (row === undefined) throw new Error('the result row insert returned no row');
+    return row.seq;
+  }
+
+  /** The stored input of one call, read from its assistant row. Undefined when the row has no such block. */
+  findToolUseInput(assistant_seq: number, tool_use_id: string): unknown {
+    const row = this.db.select({ content_json: messages.content_json }).from(messages).where(eq(messages.seq, assistant_seq)).limit(1).all()[0];
+    if (row === undefined) return undefined;
+    const blocks = JSON.parse(row.content_json) as ContentBlock[];
+    const block = blocks.find((b) => b.type === 'tool_use' && b.id === tool_use_id);
+    return block?.type === 'tool_use' ? block.input : undefined;
+  }
+
+  /** Adds activity blocks to a saved assistant row. Call inside the transaction that also checks the fence. */
+  appendBlocks(seq: number, blocks: ContentBlock[]): void {
+    const row = this.db.select({ content_json: messages.content_json }).from(messages).where(eq(messages.seq, seq)).limit(1).all()[0];
+    if (row === undefined) return;
+    const current = JSON.parse(row.content_json) as ContentBlock[];
+    this.updateMessageContentBySeq(seq, JSON.stringify([...current, ...blocks]));
+  }
+
+  /** Every stored tool_use block with this ID, with its row and its position among the calls of that row. */
+  findToolUses(tool_use_id: string): Array<{ seq: number; tool_index: number; name: string; input: unknown }> {
+    const out: Array<{ seq: number; tool_index: number; name: string; input: unknown }> = [];
+    for (const row of this.listMessages()) {
+      if (row.role !== 'assistant') continue;
+      const blocks = JSON.parse(row.content_json) as ContentBlock[];
+      let index = 0;
+      for (const block of blocks) {
+        if (block.type !== 'tool_use') continue;
+        if (block.id === tool_use_id) out.push({ seq: row.seq, tool_index: index, name: block.name, input: block.input });
+        index += 1;
+      }
+    }
+    return out;
+  }
+
+  hasToolResultFor(tool_use_id: string): boolean {
+    return this.listMessages().some((row) => (JSON.parse(row.content_json) as ContentBlock[])
+      .some((block) => block.type === 'tool_result' && block.tool_use_id === tool_use_id));
+  }
+
+  /** Sets the deadline of an adopted legacy wait once. */
+  setWaitDeadline(turn_id: string, tool_use_id: string, expires_at: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs SET expires_at = ?
+       WHERE turn_id = ? AND status = 'waiting_frontend_tool' AND pending_tool_use_id = ? AND expires_at IS NULL RETURNING turn_id`,
+      expires_at, turn_id, tool_use_id,
+    ).toArray().length === 1;
+  }
+
+  getIndexIntent(): ChatIndexSyncRow | undefined {
+    return this.db.select().from(chatIndexSync).where(eq(chatIndexSync.id, 1)).limit(1).all()[0];
+  }
+
+  /** Keeps only the latest update. A title stays when the new message has none. */
+  upsertIndexIntent(input: { last_msg_at: number; title: string | null }, now: number): void {
+    const current = this.getIndexIntent();
+    const values = {
+      id: 1,
+      last_msg_at: input.last_msg_at,
+      title: input.title ?? current?.title ?? null,
+      version: (current?.version ?? 0) + 1,
+      attempts: 0,
+      next_attempt_at: now,
+    };
+    this.db.insert(chatIndexSync).values(values).onConflictDoUpdate({ target: chatIndexSync.id, set: values }).run();
+  }
+
+  clearIndexIntent(version: number): boolean {
+    return this.db.delete(chatIndexSync).where(and(eq(chatIndexSync.id, 1), eq(chatIndexSync.version, version)))
+      .returning({ id: chatIndexSync.id }).all().length === 1;
+  }
+
+  /** Moves the next attempt of this intent version. The attempt count does not change. */
+  scheduleIndexRetry(version: number, next_attempt_at: number): boolean {
+    return this.db.update(chatIndexSync)
+      .set({ next_attempt_at })
+      .where(and(eq(chatIndexSync.id, 1), eq(chatIndexSync.version, version)))
+      .returning({ id: chatIndexSync.id }).all().length === 1;
+  }
+
+  deferIndexIntent(version: number, next_attempt_at: number): boolean {
+    return this.db.update(chatIndexSync)
+      .set({ attempts: sql`${chatIndexSync.attempts} + 1`, next_attempt_at })
+      .where(and(eq(chatIndexSync.id, 1), eq(chatIndexSync.version, version)))
+      .returning({ id: chatIndexSync.id }).all().length === 1;
   }
 }

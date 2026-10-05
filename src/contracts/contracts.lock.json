@@ -1,0 +1,26 @@
+{
+  "name": "agent-contracts",
+  "major": 1,
+  "hash": "sha256:97d0563381f7d851291d82266f25c3a8ef77e3c6d756ccfdc9a50b56dcc6332e",
+  "files": {
+    "agent-contracts.schema.json": "dc561c151baab352e20513fe189e914f5e7e854f5707dda71760db5853640e84",
+    "agent-contracts.ts": "ebb69c44596caa7e7fa15c4b9c2a993891f57ebb3547dad855321659f4ce63da",
+    "examples/browser-actions.json": "4a4ade1b0e29cda673f25c2d5b7a3a439c6015610d5b8fa747e629d29daebec0",
+    "examples/browser-results.json": "4b31441e997168fef8455887f6e22b3341ea2376966abc6edd723fb7a043a08c",
+    "examples/buying-data.json": "1bfaf85aca71b2a547657645dd74337158be558e542532fe8ec7162cec791da4",
+    "examples/chat-v1.json": "4ddad924eec1b29b9176a72f9eca45ab6bfcc18f6d87fc511a6d2ab4cef1a8af",
+    "examples/control-tools.json": "f76e893973755df2cff3a889c96a153844044e26e3e23a3c4fc908efcad234f1",
+    "examples/fixtures.json": "0e80c77fd623c8c626fdfce751c851b399f9b32458c5e481a2d0b9cf0580924c",
+    "examples/legacy.json": "61f6f62b637167f4524971b50298660e4b168f316620df7d95f87bff55b929a7",
+    "examples/native.json": "86c418657b464da764abe69e2b5a4fd60d26308b03b7b2bba7737c84cdbe4aae",
+    "examples/negotiation.json": "12651287a21438e35476e7e8ee64ffaaa32a0e18452db045a9cd2aabce745554",
+    "examples/observation.json": "94e4a41cf15d47225491ba10c46c7bcfe87bcbd75df3cefc378a70970956f69f",
+    "examples/primitives.json": "1a4f9e3375e625b33ac0e674af98bc4629077c9c57d17d75bf8b7322041ebc71",
+    "examples/tool-inputs.json": "d1cfda8e0b7876cfd0ff12f71e963d03d4ba2fe7440a7644c7e9797f61d2ee41",
+    "invariants.json": "99a130a44d6eeddd3d2f3a86b5a0c24ad158a81e3c122f620c801d32a92f161e",
+    "observation-v1.ebnf": "fea86e051a530df87286225aebb9b8fb362f743caa4a87bbf6ac6f20e18af425"
+  },
+  "zod": "3.25.76",
+  "schema_draft": "2020-12",
+  "source_commit": "0046fddc3deaded50f7e7c43323f8aed9a407508"
+}

@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import {
+  MAX_SCREENSHOT_BYTES,
+  decideScreenshotReference,
+  decideScreenshotUpload,
+  decodeBase64,
+  inspectJpeg,
+  parseContract,
+  validateNativeRequest,
+  validateNativeRequestCase,
+  validateScreenshotUploadCase,
+  type NativeRequestFacts,
+  type NativeTaskContext,
+  type ScreenshotUploadFacts,
+  type SchemaName,
+} from '../../src/agent-contracts';
+import { CONTRACTS, SETTINGS, SPEC, TASK_ID, UUID_A, UUID_B } from './samples';
+
+function errorsOf(name: SchemaName, value: unknown) {
+  const result = parseContract(name, value);
+  return result.ok ? [] : result.errors;
+}
+
+const JPEG_393 = '/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAKTAYkDAREAAhEAAxEA/9k=';
+const PNG_393 = 'iVBORw0KGgoAAAANSUhEUgAAAYkAAAKTCAIAAAA=';
+const CONTEXT: NativeTaskContext = { task_id: TASK_ID, contracts: CONTRACTS, executor_id: UUID_B, spec: SPEC, settings: SETTINGS };
+const SHA_1 = `sha256:${'1'.repeat(64)}`;
+const SHA_2 = `sha256:${'2'.repeat(64)}`;
+
+describe('native requests (spec 12.1, I15)', () => {
+  const step = (actions: unknown[], extra: Record<string, unknown> = {}) => ({ op: 'step', task_id: TASK_ID, tool_use_id: 'toolu_a', actions, deadline_ms: 10_000, ...extra });
+  const facts = (request: unknown, extra: Partial<NativeRequestFacts> = {}): NativeRequestFacts =>
+    ({ context: CONTEXT, mode: 'agent', page_stage: 'product', request, ...extra }) as NativeRequestFacts;
+
+  it('a native navigate carries the resolved URL', () => {
+    expect(parseContract('NativeAction', { type: 'navigate', target_id: 't1', url: 'https://shop.example/p/whey' }).ok).toBe(true);
+    expect(parseContract('NativeAction', { type: 'navigate', target_id: 't1' }).ok).toBe(false);
+    expect(parseContract('NativeAction', { type: 'click', ref: 4 }).ok).toBe(true);
+  });
+
+  it('a step request has 1..4 actions, the I03 order and a 1,000..30,000 ms deadline', () => {
+    const { op: _op, ...request } = step([{ type: 'click', ref: 4 }]);
+    expect(parseContract('StepRequest', request).ok).toBe(true);
+    expect(parseContract('StepRequest', { ...request, deadline_ms: 999 }).ok).toBe(false);
+    expect(errorsOf('StepRequest', { ...request, actions: [{ type: 'go_back' }, { type: 'click', ref: 1 }] })).toContainEqual(
+      { code: 'invalid_format', path: '/actions/0', rule: 'I03' },
+    );
+  });
+
+  it('navigate in a native step must name a pinned target and its exact URL', () => {
+    expect(validateNativeRequest(facts(step([{ type: 'navigate', target_id: 't1', url: 'https://shop.example/p/whey' }])))).toEqual([]);
+    expect(validateNativeRequest(facts(step([{ type: 'navigate', target_id: 't9', url: 'https://shop.example/p/whey' }])))).toEqual([
+      { code: 'context_mismatch', path: '/request/actions/0/target_id', rule: 'I15' },
+    ]);
+    expect(validateNativeRequest(facts(step([{ type: 'navigate', target_id: 't1', url: 'https://shop.example/p/other' }])))).toEqual([
+      { code: 'context_mismatch', path: '/request/actions/0/url', rule: 'I15' },
+    ]);
+  });
+
+  it('a native step runs only in agent mode, for the configured task', () => {
+    expect(validateNativeRequest(facts(step([{ type: 'click', ref: 4 }]), { mode: 'user' }))).toEqual([{ code: 'context_mismatch', path: '/mode', rule: 'I15' }]);
+    expect(validateNativeRequest(facts(step([{ type: 'click', ref: 4 }]), { context: null }))).toEqual([{ code: 'context_mismatch', path: '/context', rule: 'I15' }]);
+    expect(validateNativeRequest(facts(step([{ type: 'click', ref: 4 }], { task_id: 'task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2G' })))).toEqual([
+      { code: 'context_mismatch', path: '/request/task_id', rule: 'I15' },
+    ]);
+  });
+
+  it('load_url takes only a pinned target URL', () => {
+    const load = { op: 'load_url', task_id: TASK_ID, request_id: UUID_A, url: 'https://shop.example/p/whey', deadline_ms: 15_000 };
+    expect(validateNativeRequest(facts(load))).toEqual([]);
+    expect(validateNativeRequest(facts({ ...load, url: 'https://shop.example/search?q=whey' }))).toEqual([{ code: 'context_mismatch', path: '/request/url', rule: 'I15' }]);
+  });
+
+  it('a snapshot is refused on login and payment pages and in user mode', () => {
+    const snap = { op: 'snapshot', task_id: TASK_ID, tool_use_id: 'toolu_a', width_px: 393, purpose: 'step' };
+    expect(validateNativeRequest(facts(snap))).toEqual([]);
+    expect(validateNativeRequest(facts(snap, { page_stage: 'payment' }))).toEqual([{ code: 'context_mismatch', path: '/page_stage', rule: 'I15' }]);
+    expect(validateNativeRequest(facts(snap, { page_stage: 'login' }))).toEqual([{ code: 'context_mismatch', path: '/page_stage', rule: 'I15' }]);
+    expect(validateNativeRequest(facts(snap, { mode: 'user' }))).toEqual([{ code: 'context_mismatch', path: '/mode', rule: 'I15' }]);
+  });
+
+  it('a request case with the wrong decision fails I15', () => {
+    const value = { ...facts(step([{ type: 'click', ref: 4 }]), { mode: 'user' }), decision: 'allow' };
+    expect(errorsOf('NativeRequestCase', value)).toEqual([{ code: 'context_mismatch', path: '/decision', rule: 'I15' }]);
+    expect(validateNativeRequestCase({ ...value, decision: 'refuse' } as never)).toEqual([]);
+  });
+
+  it('the replies follow spec 12.1', () => {
+    expect(parseContract('CancelReply', { state: 'stopping_after_current' }).ok).toBe(true);
+    expect(parseContract('SnapshotReply', { ok: false, error: 'stage_not_allowed' }).ok).toBe(true);
+    expect(parseContract('SnapshotReply', { ok: true, screenshot_id: 'scr_abcdefgh' }).ok).toBe(true);
+    expect(parseContract('ConfigureTaskReply', { ok: false, error: 'contract_mismatch' }).ok).toBe(true);
+    expect(parseContract('ClearTaskReply', { ok: true }).ok).toBe(true);
+    expect(parseContract('ObserveRequest', { task_id: TASK_ID, max_chars: 999, deadline_ms: 500 }).ok).toBe(false);
+  });
+});
+
+describe('JPEG inspection', () => {
+  it('a PNG that claims to be a JPEG fails, and a JPEG gives its size', () => {
+    const jpeg = decodeBase64(JPEG_393);
+    const png = decodeBase64(PNG_393);
+    if (jpeg === null || png === null) throw new Error('samples must decode');
+    expect(inspectJpeg(jpeg)).toEqual({ ok: true, width: 393, height: 659 });
+    expect(inspectJpeg(png)).toEqual({ ok: false });
+    expect(inspectJpeg(jpeg.slice(0, 10))).toEqual({ ok: false });
+  });
+
+  it('decodeBase64 refuses malformed text', () => {
+    expect(decodeBase64('abc')).toBeNull();
+    expect(decodeBase64('ab$=')).toBeNull();
+    expect(Array.from(decodeBase64('AQID') ?? [])).toEqual([1, 2, 3]);
+  });
+});
+
+describe('screenshot upload (spec 12.2, I16)', () => {
+  const headers = {
+    'content-type': 'image/jpeg',
+    'x-chat-id': UUID_A,
+    'x-task-id': TASK_ID,
+    'x-tool-use-id': 'toolu_a',
+    'x-executor-id': UUID_B,
+    'x-agent-contracts': CONTRACTS.hash,
+    'x-capture-purpose': 'step',
+  };
+  const base: ScreenshotUploadFacts = {
+    headers,
+    body_base64: JPEG_393,
+    body_bytes: 41,
+    body_sha256: SHA_1,
+    authenticated: true,
+    owner: true,
+    rate_limited: false,
+    storage_available: true,
+    pending_call: {
+      chat_id: UUID_A,
+      task_id: TASK_ID,
+      tool_use_id: 'toolu_a',
+      name: 'browser_step',
+      input: { status_line: 'Taking a picture', actions: [{ type: 'screenshot' }] },
+      executor_id: UUID_B,
+      contracts_hash: CONTRACTS.hash,
+    },
+    order_capture_authorized: false,
+    existing: null,
+  };
+
+  it('a pending browser_step with a screenshot action gets 201', () => {
+    expect(decideScreenshotUpload(base)).toBe(201);
+  });
+
+  it('auth, size, rate and storage gates give their statuses', () => {
+    expect(decideScreenshotUpload({ ...base, authenticated: false })).toBe(401);
+    expect(decideScreenshotUpload({ ...base, body_bytes: MAX_SCREENSHOT_BYTES + 1 })).toBe(413);
+    expect(decideScreenshotUpload({ ...base, rate_limited: true })).toBe(429);
+    expect(decideScreenshotUpload({ ...base, storage_available: false })).toBe(503);
+  });
+
+  it('a call the user cannot use gives a non-disclosing 404', () => {
+    expect(decideScreenshotUpload({ ...base, pending_call: null })).toBe(404);
+    expect(decideScreenshotUpload({ ...base, owner: false })).toBe(404);
+    const noShot = { ...base.pending_call!, input: { status_line: 'Clicking', actions: [{ type: 'click', ref: 3 }] } };
+    expect(decideScreenshotUpload({ ...base, pending_call: noShot })).toBe(404);
+    expect(decideScreenshotUpload({ ...base, headers: { ...headers, 'x-executor-id': UUID_A } })).toBe(404);
+    const confirm = { ...headers, 'x-capture-purpose': 'order_confirmation' };
+    const payment = { ...base.pending_call!, name: 'stop_at_payment', input: {} };
+    expect(decideScreenshotUpload({ ...base, headers: confirm, pending_call: payment })).toBe(404);
+    expect(decideScreenshotUpload({ ...base, headers: confirm, pending_call: payment, order_capture_authorized: true })).toBe(201);
+  });
+
+  it('a PNG body, bad headers or a narrow image give 400', () => {
+    expect(decideScreenshotUpload({ ...base, body_base64: PNG_393, body_bytes: 29 })).toBe(400);
+    expect(decideScreenshotUpload({ ...base, headers: { ...headers, 'content-type': 'image/png' } })).toBe(400);
+    expect(decideScreenshotUpload({ ...base, body_bytes: 44 })).toBe(400);
+    const narrow = decodeBase64(JPEG_393)!;
+    // Bytes 27 and 28 hold the SOF0 width: 0x012c is 300 px, below the 320 px floor.
+    narrow[28] = 0x2c;
+    const text = btoaBytes(narrow);
+    expect(decideScreenshotUpload({ ...base, body_base64: text })).toBe(400);
+  });
+
+  it('identical bytes give the original id, other bytes give 409', () => {
+    const existing = { body_sha256: SHA_1, screenshot_id: 'scr_abcdefgh', expires_at: '2026-10-05T09:00:00Z' };
+    expect(decideScreenshotUpload({ ...base, existing })).toBe(200);
+    expect(decideScreenshotUpload({ ...base, existing: { ...existing, body_sha256: SHA_2 } })).toBe(409);
+  });
+
+  it('an upload case with the wrong status fails I16', () => {
+    expect(validateScreenshotUploadCase({ ...base, decision: 201, pending_call: null } as never)).toEqual([
+      { code: 'context_mismatch', path: '/decision', rule: 'I16' },
+    ]);
+    expect(parseContract('ScreenshotUploadCase', { ...base, decision: 201 }).ok).toBe(true);
+  });
+
+  it('a screenshot id must belong to the same chat and call', () => {
+    const owned = [{ screenshot_id: 'scr_abcdefgh', chat_id: UUID_A, tool_use_id: 'toolu_a' }];
+    expect(decideScreenshotReference({ screenshot_id: 'scr_abcdefgh', chat_id: UUID_A, tool_use_id: 'toolu_a', owned })).toBe('accept');
+    expect(decideScreenshotReference({ screenshot_id: 'scr_abcdefgh', chat_id: UUID_B, tool_use_id: 'toolu_a', owned })).toBe('reject');
+    expect(errorsOf('ScreenshotReferenceCase', { screenshot_id: 'scr_abcdefgh', chat_id: UUID_B, tool_use_id: 'toolu_a', owned, decision: 'accept' })).toEqual([
+      { code: 'context_mismatch', path: '/decision', rule: 'I16' },
+    ]);
+  });
+});
+
+function btoaBytes(bytes: Uint8Array): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = ((bytes[i] ?? 0) << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += alphabet[(n >> 18) & 63]! + alphabet[(n >> 12) & 63]!;
+    out += i + 1 < bytes.length ? alphabet[(n >> 6) & 63]! : '=';
+    out += i + 2 < bytes.length ? alphabet[n & 63]! : '=';
+  }
+  return out;
+}
