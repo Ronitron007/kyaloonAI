@@ -1,21 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
+  Action,
+  ActionStatus,
   ActionType,
   BROWSER_ACTION_CONTRACTS,
+  BrowserStep,
   SERVER_UNKNOWN_NOTE,
   STATUS_REASONS,
+  actionEcho,
   getBrowserActionContract,
   getCapabilityContract,
   parseContract,
+  renderLastSection,
+  toObservationResultLine,
   validateBrowserStepForTask,
   validateResultOrder,
   validateServerToolResult,
   validateStepResultForCall,
   type ActionResult,
-  type BrowserStep,
   type SchemaName,
+  type ServerToolResult,
+  type StepResult,
 } from '../../src/agent-contracts';
-import { CALL_A, CALL_B, NOW, RESULT_A, RESULT_B, SPEC } from './samples';
+import { CALL_A, CALL_B, EXAMPLE_B, NOW, RESULT_A, RESULT_B, SPEC } from './samples';
 
 function errorsOf(name: SchemaName, value: unknown) {
   const result = parseContract(name, value);
@@ -674,6 +681,43 @@ describe('action results (spec 7.3)', () => {
     expect(STATUS_REASONS.not_run).not.toContain('recovery_without_receipt');
   });
 
+  // Release 4 spec 6.1. Each row is [the action that produces it, the status, the new reason].
+  const NEW_REASONS = [
+    ['click', 'not_run', 'selector_none'],
+    ['click', 'not_run', 'selector_many'],
+    ['click', 'not_run', 'point_outside'],
+    ['press_key', 'not_run', 'key_unsupported'],
+    ['new_tab', 'not_run', 'tab_limit'],
+    ['set_cookies', 'not_run', 'cookie_scope'],
+    ['set_user_agent', 'not_run', 'session_lock'],
+    ['fetch', 'not_run', 'fetch_cross_site'],
+    ['get_location', 'not_run', 'location_denied'],
+    ['execute_js', 'outcome_unknown', 'script_error'],
+  ] as const;
+
+  it('release 4 adds nine not_run reasons and the outcome_unknown reason script_error', () => {
+    expect(NEW_REASONS.filter(([, status]) => status === 'not_run')).toHaveLength(9);
+    for (const [type, status, reason] of NEW_REASONS) {
+      expect(parseContract('ActionResult', { index: 0, type, status, reason }), `${status} ${reason}`).toMatchObject({ ok: true });
+      expect(STATUS_REASONS[status], `${status} ${reason}`).toContain(reason);
+    }
+  });
+
+  it('a new reason belongs to its own status and to no other', () => {
+    for (const [type, owner, reason] of NEW_REASONS) {
+      for (const status of ActionStatus.options.filter((candidate) => candidate !== owner)) {
+        expect(errorsOf('ActionResult', { index: 0, type, status, reason }), `${status} ${reason}`).toContainEqual({ code: 'invalid_format', path: '/reason', rule: 'I04' });
+      }
+    }
+  });
+
+  it('the release 3 reasons stay', () => {
+    expect(STATUS_REASONS.not_run).toEqual(expect.arrayContaining(['after_failure', 'ref_stale', 'covered', 'option_missing', 'tab_missing', 'capture_failed', 'not_sent']));
+    expect(STATUS_REASONS.outcome_unknown).toEqual(expect.arrayContaining(['deadline', 'no_response', 'recovery_without_receipt']));
+    expect(parseContract('ActionResult', { index: 0, type: 'click', ref: 3, status: 'not_run', reason: 'ref_stale' }).ok).toBe(true);
+    expect(parseContract('ActionResult', { index: 0, type: 'click', ref: 3, status: 'outcome_unknown', reason: 'deadline' }).ok).toBe(true);
+  });
+
   it('a reason must belong to its status, and only ok may omit it', () => {
     expect(parseContract('ActionResult', result({})).ok).toBe(true);
     expect(errorsOf('ActionResult', result({ status: 'not_run' }))).toContainEqual({ code: 'invalid_type', path: '/reason', rule: 'I04' });
@@ -734,6 +778,15 @@ describe('execution order (I05)', () => {
   });
 });
 
+const PAGE_BLOCK = EXAMPLE_B.slice(0, EXAMPLE_B.indexOf('<</PAGE>>') + '<</PAGE>>'.length);
+
+/** A phone result for `results`, with a [last] section that agrees with them. I06 then passes, and only the comparison with the call is left. */
+const phoneResult = (results: ActionResult[]): StepResult => ({
+  ...RESULT_B,
+  observation: `${PAGE_BLOCK}\n${renderLastSection({ kind: 'actions', actions: results.length, took_ms: 240, results: results.map((result) => toObservationResultLine(result)) })}`,
+  results,
+});
+
 describe('step results (spec 7.3)', () => {
   it('the spec example A passes against its call', () => {
     expect(parseContract('StepResult', RESULT_A).ok).toBe(true);
@@ -749,6 +802,19 @@ describe('step results (spec 7.3)', () => {
     expect(validateStepResultForCall(otherRef, RESULT_A)).toContainEqual({ code: 'context_mismatch', path: '/results/1/ref', rule: 'I04' });
     const otherType: BrowserStep = { ...CALL_A, actions: [{ type: 'click', ref: 4102 }, { type: 'scroll', ref: 4120 }, { type: 'click', ref: 4125 }] };
     expect(validateStepResultForCall(otherType, RESULT_A)).toContainEqual({ code: 'context_mismatch', path: '/results/1/type', rule: 'I04' });
+  });
+
+  it('results with a release 4 reason pass for their call, with the matching [last] lines (I05, I06)', () => {
+    const unresolved = BrowserStep.parse(step({ type: 'click', selector: 'a.add' }, { type: 'get_text' }));
+    expect(validateStepResultForCall(unresolved, phoneResult([
+      { index: 0, type: 'click', status: 'not_run', reason: 'selector_none' },
+      { index: 1, type: 'get_text', status: 'not_run', reason: 'after_failure' },
+    ]))).toEqual([]);
+    const thrown = BrowserStep.parse(step({ type: 'click', ref: 3 }, { type: 'execute_js', script: 'throw new Error()' }));
+    expect(validateStepResultForCall(thrown, phoneResult([
+      { index: 0, type: 'click', ref: 3, status: 'ok' },
+      { index: 1, type: 'execute_js', status: 'outcome_unknown', reason: 'script_error' },
+    ]))).toEqual([]);
   });
 
   it('a result index must equal its position (I04)', () => {
@@ -772,6 +838,120 @@ describe('step results (spec 7.3)', () => {
     expect(parseContract('PageSnapshot', { ...snapshot, observation: '' , withheld: 'user_control', signals: {} }).ok).toBe(true);
     expect(errorsOf('PageSnapshot', { ...snapshot, observation: '', withheld: 'user_control', signals: {}, tab: { index: 1, count: 1 } }))
       .toContainEqual({ code: 'context_mismatch', path: '/tab/index', rule: 'I06' });
+  });
+});
+
+// Release 4 spec 6.2 and R13: a result echoes `ref` when its action used the ref form, and `target_id` when
+// `navigate` or `new_tab` named a target ID. A selector, a point or a URL form echoes neither field.
+type Echo = { ref?: number; target_id?: string };
+
+// [what, the action, what its result echoes]. A ref inside another field (Expect, ref_gone) is not the ref form.
+const ECHOES: ReadonlyArray<readonly [string, ActionInput, Echo]> = [
+  ['click by ref', { type: 'click', ref: 4 }, { ref: 4 }],
+  ['click by selector', { type: 'click', selector: 'a' }, {}],
+  ['click by selector and match', { type: 'click', selector: 'a', match: 'ADD' }, {}],
+  ['click by point', { type: 'click', x: 120, y: 640 }, {}],
+  ['click by selector with an expect that names a ref', { type: 'click', selector: 'a', expect: { kind: 'gone', ref: 8 } }, {}],
+  ['input_text by ref', { type: 'input_text', ref: 9, text: '560034' }, { ref: 9 }],
+  ['input_text by selector', { type: 'input_text', selector: 'input.pin', text: '560034' }, {}],
+  ['select_option by ref', { type: 'select_option', ref: 3, option_text: '2 lb' }, { ref: 3 }],
+  ['select_option by point', { type: 'select_option', x: 1, y: 2, option_text: '2 lb' }, {}],
+  ['hover by ref', { type: 'hover', ref: 6 }, { ref: 6 }],
+  ['hover by selector', { type: 'hover', selector: 'nav a' }, {}],
+  ['press_key at a ref', { type: 'press_key', key: 'Enter', ref: 7 }, { ref: 7 }],
+  ['press_key at a selector', { type: 'press_key', key: 'Enter', selector: 'input.pin' }, {}],
+  ['press_key at no target', { type: 'press_key', key: 'Tab' }, {}],
+  ['get_text of a ref', { type: 'get_text', ref: 5 }, { ref: 5 }],
+  ['get_text of a selector', { type: 'get_text', selector: 'main' }, {}],
+  ['get_text of the page', { type: 'get_text' }, {}],
+  ['scroll to a ref', { type: 'scroll', ref: 5 }, { ref: 5 }],
+  ['scroll to a selector', { type: 'scroll', selector: 'footer' }, {}],
+  ['scroll to a point', { type: 'scroll', x: 0, y: 900 }, {}],
+  ['scroll by direction', { type: 'scroll', direction: 'down' }, {}],
+  ['wait_for a ref to go', { type: 'wait_for', ref_gone: 7, timeout_ms: 500 }, {}],
+  ['navigate by target_id', { type: 'navigate', target_id: 't1' }, { target_id: 't1' }],
+  ['navigate by url', { type: 'navigate', url: URL_OK }, {}],
+  ['new_tab by target_id', { type: 'new_tab', target_id: 't1' }, { target_id: 't1' }],
+  ['new_tab by url', { type: 'new_tab', url: URL_OK }, {}],
+  ['new_tab with no target', { type: 'new_tab' }, {}],
+  ['go_back', { type: 'go_back' }, {}],
+];
+
+describe('echo rule (I04, release 4 spec 6.2)', () => {
+  const at = (index: number, field: 'ref' | 'target_id') => [{ code: 'context_mismatch', path: `/results/${index}/${field}`, rule: 'I04' }];
+  /**
+   * The echoes that differ from the right one, each with the field that the error names: a field that the
+   * action never carried (or another value of it), and the right field left out.
+   */
+  const wrongEchoes = (echo: Echo): Array<readonly [Echo, 'ref' | 'target_id']> => {
+    const { ref: _ref, ...withoutRef } = echo;
+    const { target_id: _targetId, ...withoutTargetId } = echo;
+    const wrong: Array<readonly [Echo, 'ref' | 'target_id']> = [
+      [{ ...echo, ref: (echo.ref ?? 0) + 1 }, 'ref'],
+      [{ ...echo, target_id: `${echo.target_id ?? ''}x` }, 'target_id'],
+    ];
+    if (echo.ref !== undefined) wrong.push([withoutRef, 'ref']);
+    if (echo.target_id !== undefined) wrong.push([withoutTargetId, 'target_id']);
+    return wrong;
+  };
+
+  it.each(ECHOES)('actionEcho: %s', (_what, input, echo) => {
+    // toStrictEqual: a field that is not echoed is absent, not undefined.
+    expect(actionEcho(Action.parse(input))).toStrictEqual(echo);
+  });
+
+  // The rows 'click by selector' and 'new_tab by target_id' hold the two basic failures: a ref in the result of a
+  // selector call (ref 1 is the first wrong echo), and no target_id in the result of a new_tab by target_id.
+  it.each(ECHOES)('validateStepResultForCall: %s', (_what, input, echo) => {
+    const call = BrowserStep.parse(step(input));
+    const result = (fields: Echo) => phoneResult([{ index: 0, type: input.type, ...fields, status: 'ok' }]);
+    expect(validateStepResultForCall(call, result(echo))).toEqual([]);
+    for (const [wrong, field] of wrongEchoes(echo)) {
+      expect(validateStepResultForCall(call, result(wrong)), JSON.stringify(wrong)).toEqual(at(0, field));
+    }
+  });
+
+  it.each(ECHOES)('validateServerToolResult: %s', (_what, input, echo) => {
+    const call = { name: 'browser_step', input: step(input) };
+    const server = (fields: Echo): ServerToolResult => ({
+      source: 'server',
+      tool_use_id: 'toolu_a',
+      cause: 'no_response',
+      results: [{ index: 0, type: input.type, ...fields, status: 'outcome_unknown', reason: 'no_response' }],
+      note: SERVER_UNKNOWN_NOTE,
+      created_at: NOW,
+    });
+    expect(validateServerToolResult(call, server(echo))).toEqual([]);
+    for (const [wrong, field] of wrongEchoes(echo)) {
+      expect(validateServerToolResult(call, server(wrong)), JSON.stringify(wrong)).toEqual(at(0, field));
+    }
+  });
+
+  it('reports each mismatch at the index of its action', () => {
+    const call = BrowserStep.parse(step({ type: 'click', ref: 3 }, { type: 'click', selector: 'a' }, { type: 'new_tab', target_id: 't1' }));
+    const results: ActionResult[] = [
+      { index: 0, type: 'click', ref: 3, status: 'ok' },
+      { index: 1, type: 'click', ref: 3, status: 'ok' },
+      { index: 2, type: 'new_tab', status: 'ok' },
+    ];
+    expect(validateStepResultForCall(call, phoneResult(results))).toEqual([...at(1, 'ref'), ...at(2, 'target_id')]);
+  });
+
+  it('a golden fixture follows the same rule', () => {
+    const golden = (results: unknown[]) => ({
+      fixture_id: 'golden-echo',
+      contract: 'agent-contracts@1',
+      kind: 'step',
+      page: { html_path: 'pages/cart.html', source: 'authored', url: 'https://shop.example/cart', viewport: { width: 393, height: 659 }, ref_seed: 6100 },
+      observation: PAGE_BLOCK,
+      expected_actions: [{ type: 'click', selector: 'a.cart' }, { type: 'navigate', url: 'https://shop.example/cart' }],
+      expected_results: results,
+    });
+    const clicked = { index: 0, type: 'click', status: 'ok' };
+    const navigated = { index: 1, type: 'navigate', status: 'ok' };
+    expect(parseContract('GoldenFixture', golden([clicked, navigated])).ok).toBe(true);
+    expect(errorsOf('GoldenFixture', golden([{ ...clicked, ref: 1 }, navigated]))).toEqual([{ code: 'context_mismatch', path: '/expected_results/0', rule: 'I04' }]);
+    expect(errorsOf('GoldenFixture', golden([clicked, { ...navigated, target_id: 't1' }]))).toEqual([{ code: 'context_mismatch', path: '/expected_results/1', rule: 'I04' }]);
   });
 });
 

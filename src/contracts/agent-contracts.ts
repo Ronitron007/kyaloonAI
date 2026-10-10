@@ -1463,7 +1463,7 @@ export const SECRET_FIELD_CLASSES: readonly FieldClass[] = Object.freeze(['passw
 export const ActionStatus = z.enum(['ok', 'no_effect', 'refused_user_control', 'not_run', 'commit_blocked', 'scope_blocked', 'timeout', 'outcome_unknown', 'aborted']);
 export type ActionStatus = z.infer<typeof ActionStatus>;
 
-/** The permitted reasons of each status (spec 7.3). */
+/** The permitted reasons of each status (spec 7.3). The release 4 reasons (release 4 spec 6.1) come last in their lists. */
 export const STATUS_REASONS = Object.freeze({
   ok: ['re_resolved'],
   no_effect: ['expect_failed', 'no_change'],
@@ -1478,6 +1478,8 @@ export const STATUS_REASONS = Object.freeze({
     'orphan_recovered',
     'invalid_result',
     'recovery_without_receipt',
+    // Release 4: a script threw after it started, so part of it may have run.
+    'script_error',
   ],
   not_run: [
     'after_failure',
@@ -1507,6 +1509,16 @@ export const STATUS_REASONS = Object.freeze({
     'capture_failed',
     'invalid_action',
     'not_sent',
+    // Release 4: a selector, point or key that did not resolve, and the session, tab and device refusals.
+    'selector_none',
+    'selector_many',
+    'point_outside',
+    'key_unsupported',
+    'tab_limit',
+    'cookie_scope',
+    'session_lock',
+    'fetch_cross_site',
+    'location_denied',
   ],
   commit_blocked: ['payment_stage', 'commit_method_selected', 'commit_label', 'cart_cta', 'submit_control', 'risky_toggle', 'account_stage', 'order_dialog'],
   scope_blocked: ['host_outside_scope', 'external_scheme'],
@@ -2067,7 +2079,19 @@ function pointerSegments(pointer: string): PathSegment[] {
 }
 
 /**
- * I04 `result_matches_call` against the call, plus the call-free checks of the result.
+ * The echo rule of I04 (release 4 spec 6.2, R13). A result of an action has `ref` when the action used the
+ * `ref` form, and `target_id` when `navigate` or `new_tab` named a target ID. A selector, a point or a URL is
+ * never echoed: a result for those forms has neither field. A field that is not echoed is absent, not `undefined`.
+ */
+export function actionEcho(action: Action): { ref?: number; target_id?: string } {
+  const echo: { ref?: number; target_id?: string } = {};
+  if ('ref' in action && action.ref !== undefined) echo.ref = action.ref;
+  if ((action.type === 'navigate' || action.type === 'new_tab') && 'target_id' in action && action.target_id !== undefined) echo.target_id = action.target_id;
+  return echo;
+}
+
+/**
+ * I04 `result_matches_call` against the call, plus the call-free checks of the result. Echoes follow `actionEcho`.
  * The persisted call input is the authority, never a client-supplied tool name.
  */
 export function validateStepResultForCall(call: BrowserStep, result: StepResult): ContractError[] {
@@ -2078,10 +2102,9 @@ export function validateStepResultForCall(call: BrowserStep, result: StepResult)
       const action = call.actions[i];
       if (action === undefined) return;
       if (actionResult.type !== action.type) errors.push(contextError('I04', ['results', i, 'type']));
-      const ref = 'ref' in action ? action.ref : undefined;
-      if (actionResult.ref !== ref) errors.push(contextError('I04', ['results', i, 'ref']));
-      const targetId = action.type === 'navigate' && 'target_id' in action ? action.target_id : undefined;
-      if (actionResult.target_id !== targetId) errors.push(contextError('I04', ['results', i, 'target_id']));
+      const echo = actionEcho(action);
+      if (actionResult.ref !== echo.ref) errors.push(contextError('I04', ['results', i, 'ref']));
+      if (actionResult.target_id !== echo.target_id) errors.push(contextError('I04', ['results', i, 'target_id']));
     });
   }
   if (utf8ByteLength(JSON.stringify(result)) > MAX_DEVICE_RESULT_BYTES) errors.push({ code: 'out_of_bounds', path: '', rule: 'I07' });
@@ -2141,10 +2164,9 @@ export function validateServerToolResult(call: { name: string; input: unknown },
       const action = actions[i];
       if (action === undefined) return;
       if (actionResult.index !== i || actionResult.type !== action.type) mismatch(['results', i]);
-      const ref = 'ref' in action ? action.ref : undefined;
-      if (actionResult.ref !== ref) mismatch(['results', i, 'ref']);
-      const targetId = action.type === 'navigate' && 'target_id' in action ? action.target_id : undefined;
-      if (actionResult.target_id !== targetId) mismatch(['results', i, 'target_id']);
+      const echo = actionEcho(action);
+      if (actionResult.ref !== echo.ref) mismatch(['results', i, 'ref']);
+      if (actionResult.target_id !== echo.target_id) mismatch(['results', i, 'target_id']);
       const unknown = actionResult.status === 'outcome_unknown';
       const notSent = actionResult.status === 'not_run' && actionResult.reason === 'not_sent';
       if (UNKNOWN_CAUSES.has(result.cause) && !(unknown && actionResult.reason === result.cause)) mismatch(['results', i, 'reason']);
@@ -4235,8 +4257,10 @@ function checkGoldenFixture(fixture: GoldenFixtureShape, report: Report): void {
     results.forEach((result, i) => {
       const action = actions[i];
       if (action === undefined) return;
-      const ref = 'ref' in action ? action.ref : undefined;
-      if (result.index !== i || result.type !== action.type || result.ref !== ref) report('context_mismatch', ['expected_results', i], 'I04');
+      const echo = actionEcho(action);
+      if (result.index !== i || result.type !== action.type || result.ref !== echo.ref || result.target_id !== echo.target_id) {
+        report('context_mismatch', ['expected_results', i], 'I04');
+      }
     });
     for (const error of validateResultOrder(results)) report(error.code, ['expected_results', ...pointerSegments(error.path).slice(1)], error.rule);
   }
