@@ -396,6 +396,177 @@ describe('release 4 actions (release 4 spec 5)', () => {
   });
 });
 
+// Release 4 spec 4 (the six rules of I17) and spec 5 (field rules). The errors of a rule that spans
+// the whole action sit at the root, the empty JSON pointer. A rule about one field sits at that field.
+describe('I17 action_target_form', () => {
+  const I17 = (path: string) => [{ code: 'context_mismatch', path, rule: 'I17' }];
+  const FETCH = { type: 'fetch', url: URL_OK };
+
+  // [what is wrong, the action, the path of its one I17 error]
+  const REFUSED: ReadonlyArray<readonly [string, unknown, string]> = [
+    ['a click with ref and selector', { type: 'click', ref: 1, selector: 'a' }, ''],
+    ['a click with no target', { type: 'click' }, ''],
+    ['a click with ref and match', { type: 'click', ref: 1, match: 'x' }, '/match'],
+    ['get_text with a point', { type: 'get_text', x: 1, y: 1 }, ''],
+    ['press_key with a point', { type: 'press_key', key: 'Enter', x: 1, y: 1 }, ''],
+    ['settle on get_text', { type: 'get_text', settle: 'skip' }, '/settle'],
+    ['new_tab with a target_id and a url', { type: 'new_tab', target_id: 't1', url: 'https://a.in/' }, ''],
+    ['a fetch GET with a body', { ...FETCH, method: 'GET', body: 'x' }, '/body'],
+    ['a fetch with no method and a body', { ...FETCH, body: 'x' }, '/body'],
+    ['scroll with neither a direction nor a target (rule 3)', { type: 'scroll' }, ''],
+    ['settle on a scroll to an element (rule 5)', { type: 'scroll', ref: 1, settle: 'skip' }, '/settle'],
+  ];
+
+  it.each(REFUSED)('refuses %s', (_what, action, path) => {
+    expect(errorsOf('Action', action)).toEqual(I17(path));
+  });
+
+  it('a targetable action has exactly one complete form (rules 1 and 3)', () => {
+    const bases = [{ type: 'click' }, { type: 'input_text', text: '560034' }, { type: 'select_option', option_text: '2 lb' }, { type: 'hover' }, { type: 'scroll' }];
+    const wrong: Array<Record<string, unknown>> = [
+      {},
+      { ref: 1, selector: 'a' },
+      { ref: 1, x: 1, y: 1 },
+      { selector: 'a', x: 1, y: 1 },
+      { ref: 1, selector: 'a', x: 1, y: 1 },
+      { x: 1 },
+      { y: 1 },
+      { ref: 1, x: 1 },
+    ];
+    for (const base of bases) {
+      for (const form of wrong) {
+        const action = { ...base, ...form };
+        expect(errorsOf('Action', action), JSON.stringify(action)).toEqual(I17(''));
+      }
+    }
+  });
+
+  it('get_text and press_key take at most one form, ref or selector only (rule 2)', () => {
+    for (const base of [{ type: 'get_text' }, { type: 'press_key', key: 'Enter' }]) {
+      for (const form of [{ ref: 1, selector: 'a' }, { x: 1, y: 1 }, { ref: 1, x: 1, y: 1 }, { x: 1 }, { y: 1 }, { selector: 'a', x: 1 }]) {
+        const action = { ...base, ...form };
+        expect(errorsOf('Action', action), JSON.stringify(action)).toEqual(I17(''));
+      }
+      for (const form of [{}, { ref: 1 }, { selector: 'a' }, { selector: 'a', match: 'b' }]) {
+        expect(parseContract('Action', { ...base, ...form }).ok, JSON.stringify({ ...base, ...form })).toBe(true);
+      }
+    }
+  });
+
+  it('match occurs only with selector (rule 4)', () => {
+    expect(errorsOf('Action', { type: 'get_text', match: 'x' })).toEqual(I17('/match'));
+    expect(errorsOf('Action', { type: 'press_key', key: 'Enter', ref: 1, match: 'x' })).toEqual(I17('/match'));
+    expect(errorsOf('Action', { type: 'scroll', x: 1, y: 1, match: 'x' })).toEqual(I17('/match'));
+    // A click with no form and a match breaks rule 1 and rule 4 together.
+    expect(errorsOf('Action', { type: 'click', match: 'x' })).toEqual([...I17(''), ...I17('/match')]);
+    // find_elements has its own selector and match. They are not a target form.
+    expect(parseContract('Action', { type: 'find_elements', selector: 'a', match: 'b' }).ok).toBe(true);
+  });
+
+  it('settle occurs only where the registry row says auto (rule 5)', () => {
+    // The two branches that carry the field although their row says none.
+    const none = BROWSER_ACTION_CONTRACTS.filter((row) => row.settle === 'none').map((row) => row.type);
+    for (const type of ['get_text', 'scroll'] as const) expect(none).toContain(type);
+    expect(errorsOf('Action', { type: 'scroll', selector: 'a', settle: 'skip' })).toEqual(I17('/settle'));
+    expect(errorsOf('Action', { type: 'get_text', ref: 1, settle: 'skip' })).toEqual(I17('/settle'));
+    expect(parseContract('Action', { type: 'hover', ref: 1, settle: 'skip' }).ok).toBe(true);
+  });
+
+  it('new_tab names a target_id or a url, never both', () => {
+    expect(errorsOf('Action', { type: 'new_tab', target_id: 't1', url: 'https://a.in/', settle: 'skip' })).toEqual(I17(''));
+    for (const action of [{ type: 'new_tab' }, { type: 'new_tab', target_id: 't1' }, { type: 'new_tab', url: 'https://a.in/' }]) {
+      expect(parseContract('Action', action).ok, JSON.stringify(action)).toBe(true);
+    }
+  });
+
+  it('a fetch body occurs only with POST, PUT or PATCH', () => {
+    for (const method of ['POST', 'PUT', 'PATCH']) {
+      expect(parseContract('Action', { ...FETCH, method, body: 'x' }).ok, method).toBe(true);
+      expect(parseContract('Action', { ...FETCH, method, body: '' }).ok, method).toBe(true);
+    }
+    for (const method of ['GET', 'DELETE']) {
+      expect(errorsOf('Action', { ...FETCH, method, body: '' }), method).toEqual(I17('/body'));
+      expect(parseContract('Action', { ...FETCH, method }).ok, method).toBe(true);
+    }
+  });
+
+  it('reports the rule at the action inside a batch', () => {
+    expect(errorsOf('BrowserStep', step({ type: 'click', ref: 1, selector: 'a' }))).toEqual(I17('/actions/0'));
+    expect(errorsOf('BrowserStep', step({ type: 'click', ref: 1 }, { type: 'get_text', settle: 'skip' }))).toEqual(I17('/actions/1/settle'));
+  });
+});
+
+describe('fetch headers', () => {
+  const fetchWith = (headers: Record<string, string>) => ({ type: 'fetch', url: URL_OK, headers });
+  const refused = [{ code: 'invalid_format', path: '/headers', rule: 'shape.Action.headers' }];
+
+  it('refuses a Cookie header, and a header name that repeats after lower-casing', () => {
+    expect(errorsOf('Action', fetchWith({ Cookie: 'a=b' }))).toEqual(refused);
+    expect(errorsOf('Action', fetchWith({ 'Content-Type': 'a', 'content-type': 'b' }))).toEqual(refused);
+    expect(errorsOf('Action', fetchWith({ 'X-A': '1', 'x-a': '2', 'X-b': '3' }))).toEqual(refused);
+  });
+
+  it('refuses cookie, cookie2, host and content-length in any letter case', () => {
+    for (const name of ['cookie', 'COOKIE', 'cOoKiE', 'Cookie2', 'COOKIE2', 'host', 'Host', 'HOST', 'content-length', 'Content-Length', 'CONTENT-LENGTH']) {
+      expect(errorsOf('Action', fetchWith({ [name]: '1' })), name).toEqual(refused);
+    }
+  });
+
+  it('accepts other names, including names that only look like the refused ones', () => {
+    for (const name of ['Accept', 'Content-Type', 'X-Cookie', 'Cookies', 'Cookie-2', 'Hostname', 'X-Host', 'Content-Lengths', 'Content-Length-X']) {
+      expect(parseContract('Action', fetchWith({ [name]: '1' })).ok, name).toBe(true);
+    }
+    expect(parseContract('Action', fetchWith({ Accept: '1', 'X-Other': '2', 'Content-Type': 'a' })).ok).toBe(true);
+  });
+
+  it('21 headers fail out_of_bounds, 20 pass', () => {
+    const headers = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`X-H${i}`, 'v']));
+    expect(errorsOf('Action', fetchWith(headers(21)))).toEqual([{ code: 'out_of_bounds', path: '/headers', rule: 'shape.Action.headers' }]);
+    expect(parseContract('Action', fetchWith(headers(20))).ok).toBe(true);
+  });
+
+  it('reports the field inside a batch', () => {
+    expect(errorsOf('BrowserStep', step(fetchWith({ Cookie: 'a=b' })))).toEqual([{ code: 'invalid_format', path: '/actions/0/headers', rule: 'shape.BrowserStep.actions.headers' }]);
+  });
+});
+
+// Release 4 spec 5, field rules. These values reach the native header and cookie builders.
+describe('control characters in header values, user agents and cookie values', () => {
+  const CONTROL = ['\n', '\r', '\t', '\u0000', '\u001f', '\u007f', 'a\r\nX: y'];
+  const FINE = ['', 'a b', 'text/html; charset=utf-8', 'caf\u00e9', '~!@#$%^&*()_+{}|:"<>?', 'a=b'];
+
+  it('a header value refuses a control character', () => {
+    for (const value of CONTROL) {
+      expect(errorsOf('Action', { type: 'fetch', url: URL_OK, headers: { 'X-Test': value } }), JSON.stringify(value)).toEqual([
+        { code: 'invalid_format', path: '/headers', rule: 'shape.Action.headers' },
+      ]);
+    }
+    for (const value of FINE) expect(parseContract('Action', { type: 'fetch', url: URL_OK, headers: { 'X-Test': value } }).ok, JSON.stringify(value)).toBe(true);
+  });
+
+  it('a user agent refuses a control character', () => {
+    for (const value of CONTROL) {
+      expect(errorsOf('Action', { type: 'set_user_agent', user_agent: value }), JSON.stringify(value)).toEqual([
+        { code: 'invalid_format', path: '/user_agent', rule: 'shape.Action.user_agent' },
+      ]);
+    }
+    for (const value of FINE.filter((candidate) => candidate !== '')) expect(parseContract('Action', { type: 'set_user_agent', user_agent: value }).ok, JSON.stringify(value)).toBe(true);
+  });
+
+  it('a cookie value refuses a semicolon and a control character, and keeps = and spaces', () => {
+    const cookie = (value: string) => ({ type: 'set_cookies', cookies: [{ name: 'a', value }] });
+    for (const value of [';', 'a;b', ...CONTROL]) {
+      expect(errorsOf('Action', cookie(value)), JSON.stringify(value)).toEqual([{ code: 'invalid_format', path: '/cookies/0/value', rule: 'shape.Action.cookies.value' }]);
+    }
+    for (const value of ['', 'a b', 'a=b', 'a,b', '"q"', '28.45', 'caf\u00e9']) expect(parseContract('Action', cookie(value)).ok, JSON.stringify(value)).toBe(true);
+  });
+
+  it('only the bad cookie is reported', () => {
+    const value = { type: 'set_cookies', cookies: [{ name: 'a', value: 'b' }, { name: 'c', value: 'x;y' }] };
+    expect(errorsOf('Action', value)).toEqual([{ code: 'invalid_format', path: '/cookies/1/value', rule: 'shape.Action.cookies.value' }]);
+  });
+});
+
 describe('browser_step batches (I03)', () => {
   it('navigation sits last and answer_dialog sits first', () => {
     expect(errorsOf('BrowserStep', step({ type: 'go_back' }, { type: 'click', ref: 3 }))).toContainEqual(
@@ -407,15 +578,17 @@ describe('browser_step batches (I03)', () => {
     expect(parseContract('BrowserStep', step({ type: 'answer_dialog', accept: false }, { type: 'click', ref: 3 }, { type: 'navigate', target_id: 't1' })).ok).toBe(true);
   });
 
-  it('a batch has 1..4 actions with one screenshot and one extract at most', () => {
+  it('a batch has 1..4 actions with one screenshot and two reads at most', () => {
     expect(errorsOf('BrowserStep', step(...Array.from({ length: 5 }, () => ({ type: 'click', ref: 1 }))))).toContainEqual(
       { code: 'out_of_bounds', path: '/actions', rule: 'shape.BrowserStep.actions' },
     );
     expect(errorsOf('BrowserStep', step({ type: 'screenshot' }, { type: 'screenshot' }))).toContainEqual(
       { code: 'out_of_bounds', path: '/actions/1', rule: 'I03' },
     );
-    expect(errorsOf('BrowserStep', step({ type: 'extract', query: 'a' }, { type: 'extract', query: 'b' }))).toContainEqual(
-      { code: 'out_of_bounds', path: '/actions/1', rule: 'I03' },
+    // Release 3 allowed one extract. Release 4 counts every read, so two extracts pass and a third fails.
+    expect(parseContract('BrowserStep', step({ type: 'extract', query: 'a' }, { type: 'extract', query: 'b' })).ok).toBe(true);
+    expect(errorsOf('BrowserStep', step({ type: 'extract', query: 'a' }, { type: 'extract', query: 'b' }, { type: 'extract', query: 'c' }))).toContainEqual(
+      { code: 'out_of_bounds', path: '/actions/2', rule: 'I03' },
     );
     expect(parseContract('BrowserStep', { status_line: 'x'.repeat(61), actions: [{ type: 'go_back' }] }).ok).toBe(false);
   });
@@ -426,6 +599,68 @@ describe('browser_step batches (I03)', () => {
     expect(validateBrowserStepForTask({ ...navigate, actions: [{ type: 'navigate', target_id: 't1' }] }, SPEC)).toEqual([]);
     // A navigate by URL names no target. A URL inside the scope of the task passes.
     expect(validateBrowserStepForTask({ ...navigate, actions: [{ type: 'navigate', url: 'https://shop.example/p/whey' }] }, SPEC)).toEqual([]);
+  });
+});
+
+describe('I03 batch', () => {
+  const batch = (...actions: unknown[]) => errorsOf('BrowserStep', step(...actions));
+  const i03 = (code: 'invalid_format' | 'out_of_bounds', index: number) => ({ code, path: `/actions/${index}`, rule: 'I03' });
+  const CLICK = { type: 'click', ref: 1 };
+  /** The first valid input of an action type, from the two tables above. */
+  const sample = (type: ActionType): unknown => {
+    const found = [...RELEASE_4_ACTIONS, ...OTHER_FORMS].find((action) => action.type === type);
+    if (found === undefined) throw new Error(`no sample for ${type}`);
+    return found;
+  };
+
+  it('a navigation action before another action fails at the navigation', () => {
+    expect(batch({ type: 'reload' }, CLICK)).toEqual([i03('invalid_format', 0)]);
+    expect(parseContract('BrowserStep', step(CLICK, { type: 'reload' })).ok).toBe(true);
+  });
+
+  it('every navigation row of the registry sits last', () => {
+    const navigation = BROWSER_ACTION_CONTRACTS.filter((row) => row.navigation).map((row) => row.type);
+    expect(navigation).toHaveLength(9);
+    for (const type of navigation) {
+      expect(batch(sample(type), CLICK), type).toEqual([i03('invalid_format', 0)]);
+      expect(parseContract('BrowserStep', step(CLICK, sample(type))).ok, type).toBe(true);
+    }
+  });
+
+  it('answer_dialog sits first', () => {
+    expect(batch(CLICK, { type: 'answer_dialog', accept: false })).toEqual([i03('invalid_format', 1)]);
+    expect(parseContract('BrowserStep', step({ type: 'answer_dialog', accept: false }, CLICK)).ok).toBe(true);
+  });
+
+  it('three reads fail at the third', () => {
+    expect(batch({ type: 'get_text' }, { type: 'list_tabs' }, { type: 'get_cookies' })).toEqual([i03('out_of_bounds', 2)]);
+    expect(parseContract('BrowserStep', step({ type: 'get_text' }, { type: 'list_tabs' })).ok).toBe(true);
+  });
+
+  it('every registry row with a read kind counts as a read', () => {
+    for (const row of BROWSER_ACTION_CONTRACTS) {
+      const errors = batch({ type: 'get_text' }, { type: 'get_readable' }, sample(row.type));
+      if (row.read_kind !== null) expect(errors, row.type).toEqual([i03('out_of_bounds', 2)]);
+      // answer_dialog has no read kind and breaks the first-place rule here, so the loop skips it.
+      else if (row.type !== 'answer_dialog') expect(errors, row.type).toEqual([]);
+    }
+  });
+
+  it('a screenshot is not a read: it has no read kind', () => {
+    expect(parseContract('BrowserStep', step({ type: 'get_text' }, { type: 'screenshot' }, CLICK)).ok).toBe(true);
+    expect(parseContract('BrowserStep', step({ type: 'get_text' }, { type: 'get_page_info' }, { type: 'screenshot' })).ok).toBe(true);
+    expect(batch({ type: 'screenshot' }, { type: 'get_text' }, { type: 'screenshot' })).toEqual([i03('out_of_bounds', 2)]);
+  });
+
+  it('two execute_js fail at the second, and so do two fetch', () => {
+    expect(batch({ type: 'execute_js', script: 'return 1' }, { type: 'execute_js', script: 'return 2' })).toEqual([i03('out_of_bounds', 1)]);
+    expect(batch({ type: 'fetch', url: URL_OK }, { type: 'fetch', url: URL_OK })).toEqual([i03('out_of_bounds', 1)]);
+    // One of each is two reads, which passes.
+    expect(parseContract('BrowserStep', step({ type: 'execute_js', script: 'return 1' }, { type: 'fetch', url: URL_OK })).ok).toBe(true);
+  });
+
+  it('the order rules and the count rules report together', () => {
+    expect(batch({ type: 'go_back' }, { type: 'screenshot' }, { type: 'screenshot' })).toEqual([i03('invalid_format', 0), i03('out_of_bounds', 2)]);
   });
 });
 

@@ -51,7 +51,7 @@ export type ContractErrorCode =
 
 /**
  * One failure. `path` is a JSON pointer. `rule` is `shape.<Schema>.<field path>` for a
- * structural rule, or an invariant ID (`I01` to `I16`) for a contextual rule.
+ * structural rule, or an invariant ID (`I01` to `I17`) for a contextual rule.
  * An error never holds the rejected value.
  */
 export interface ContractError {
@@ -1561,7 +1561,9 @@ const CookieInput = obj({
   name: text(1, 128).superRefine((value, ctx) => {
     if (hasControlCharacter(value) || /[=;]/.test(value)) issue(ctx, 'invalid_format');
   }),
-  value: text(0, 4000),
+  value: text(0, 4000).superRefine((value, ctx) => {
+    if (hasControlCharacter(value) || value.includes(';')) issue(ctx, 'invalid_format');
+  }),
   domain: Hostname.optional(),
   path: text(1, 200)
     .superRefine((value, ctx) => {
@@ -1642,7 +1644,7 @@ const BASE_ACTION_BRANCHES = [
   obj({ type: z.literal('get_cookies') }),
   obj({ type: z.literal('set_cookies'), cookies: z.array(CookieInput).min(1).max(20) }),
   obj({ type: z.literal('set_user_agent'), preset: SESSION_PRESET, ...SETTLE_FIELD }),
-  obj({ type: z.literal('set_user_agent'), user_agent: text(1, 300), ...SETTLE_FIELD }),
+  obj({ type: z.literal('set_user_agent'), user_agent: text(1, 300).superRefine(noControlCheck), ...SETTLE_FIELD }),
   obj({ type: z.literal('set_viewport'), preset: SESSION_PRESET, ...SETTLE_FIELD }),
   obj({ type: z.literal('set_viewport'), width: int(320, 1920), height: int(480, 2400), ...SETTLE_FIELD }),
   // Power (at most one each per batch)
@@ -1651,7 +1653,7 @@ const BASE_ACTION_BRANCHES = [
     type: z.literal('fetch'),
     url: HttpsUrl,
     method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).optional(),
-    headers: guardedRecord(text(0, 500), 20, z.string().regex(FETCH_HEADER_NAME)).optional(),
+    headers: guardedRecord(text(0, 500).superRefine(noControlCheck), 20, z.string().regex(FETCH_HEADER_NAME)).optional(),
     body: text(0, 16_000).optional(),
   }),
   // Device
@@ -1660,13 +1662,16 @@ const BASE_ACTION_BRANCHES = [
 
 /**
  * The model action union of release 4 spec 5: 39 branches. Zod 3.25.76 cannot nest a plain union in a
- * discriminated one.
+ * discriminated one. The refinement holds the rules that structure cannot say: I17 and the `fetch`
+ * field rules (`checkModelActionFields`).
  */
-export const Action = z.union([
-  ...BASE_ACTION_BRANCHES,
-  obj({ type: z.literal('navigate'), target_id: shortId(), ...SETTLE_FIELD }),
-  obj({ type: z.literal('new_tab'), target_id: shortId().optional(), url: HttpsUrl.optional(), ...SETTLE_FIELD }),
-]);
+export const Action = z
+  .union([
+    ...BASE_ACTION_BRANCHES,
+    obj({ type: z.literal('navigate'), target_id: shortId(), ...SETTLE_FIELD }),
+    obj({ type: z.literal('new_tab'), target_id: shortId().optional(), url: HttpsUrl.optional(), ...SETTLE_FIELD }),
+  ])
+  .superRefine(refineWith(checkModelActionFields));
 export type Action = z.infer<typeof Action>;
 
 /** The 31 action types, in the order of the release 4 spec 5.1 table. */
@@ -1776,19 +1781,101 @@ export function getBrowserActionContract(type: ActionType): BrowserActionContrac
   return contract;
 }
 
-const NAVIGATION_ACTIONS: ReadonlySet<string> = new Set(['navigate', 'go_back', 'switch_tab']);
 /** Actions that can change merchant state. A timeout after one of them is an unknown outcome. */
 export const SIDE_EFFECT_ACTIONS: readonly ActionType[] = Object.freeze(BROWSER_ACTION_CONTRACTS.filter((contract) => contract.side_effect).map((contract) => contract.type));
 
-/** I03 `action_batch_order`. */
-function checkActionBatch(step: { actions: readonly { type: string }[] }, report: Report): void {
-  let screenshots = 0;
-  let extracts = 0;
+/**
+ * The fields of an action that the field rules read. Every branch of the model union and of the native
+ * union fits this shape, so one check serves both unions.
+ */
+interface ActionFields {
+  type: ActionType;
+  ref?: number | undefined;
+  selector?: string | undefined;
+  match?: string | undefined;
+  x?: number | undefined;
+  y?: number | undefined;
+  settle?: 'skip' | undefined;
+  direction?: 'up' | 'down' | undefined;
+  target_id?: string | undefined;
+  url?: string | undefined;
+  method?: string | undefined;
+  body?: string | undefined;
+  headers?: Readonly<Record<string, string>> | undefined;
+}
+
+/** I17 rule 1: these actions take exactly one target form. */
+const TARGET_REQUIRED_ACTIONS: ReadonlySet<ActionType> = new Set<ActionType>(['click', 'input_text', 'select_option', 'hover']);
+/** I17 rule 2: these actions take at most one target form, and only `ref` or `selector`. */
+const TARGET_OPTIONAL_ACTIONS: ReadonlySet<ActionType> = new Set<ActionType>(['get_text', 'press_key']);
+/** The methods that permit a `fetch` body. An absent method is GET. */
+const FETCH_BODY_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH']);
+/** Lower-cased `fetch` header names that the model may not set. The browser owns them. */
+const REFUSED_FETCH_HEADERS: ReadonlySet<string> = new Set(['cookie', 'cookie2', 'host', 'content-length']);
+
+/**
+ * I17 `action_target_form` and the `fetch` field rules (release 4 spec 4, 5). The target fields are optional
+ * on every branch that takes them, so structure accepts forms that these rules refuse. An I17 failure is
+ * `context_mismatch`: at the action when it concerns the whole target, at the field when it concerns one field.
+ * A header failure is `invalid_format` with the structural rule ID, as spec 9 says.
+ * Rule 6 of I17 (no other action has a target field or `settle`) needs no check: the branches are strict.
+ */
+function checkActionFields(action: ActionFields, report: Report): void {
+  const { type } = action;
+  const hasPoint = action.x !== undefined || action.y !== undefined;
+  const forms = [action.ref !== undefined, action.selector !== undefined, hasPoint].filter(Boolean).length;
+  if (TARGET_REQUIRED_ACTIONS.has(type) || (type === 'scroll' && action.direction === undefined)) {
+    // Rules 1 and 3. A lone x or y is not a point.
+    if (forms !== 1 || (action.x === undefined) !== (action.y === undefined)) report('context_mismatch', [], 'I17');
+  } else if (TARGET_OPTIONAL_ACTIONS.has(type)) {
+    // Rule 2.
+    if (forms > 1 || hasPoint) report('context_mismatch', [], 'I17');
+  }
+  // Rule 4. `find_elements` has its own selector, so its match always has one.
+  if (action.match !== undefined && action.selector === undefined) report('context_mismatch', ['match'], 'I17');
+  // Rule 5.
+  if (action.settle !== undefined && getBrowserActionContract(type).settle !== 'auto') report('context_mismatch', ['settle'], 'I17');
+  if (type !== 'fetch') return;
+  if (action.body !== undefined && !FETCH_BODY_METHODS.has(action.method ?? 'GET')) report('context_mismatch', ['body'], 'I17');
+  const names = new Set<string>();
+  for (const name of Object.keys(action.headers ?? {})) {
+    const lower = name.toLowerCase();
+    if (REFUSED_FETCH_HEADERS.has(lower) || names.has(lower)) report('invalid_format', ['headers']);
+    names.add(lower);
+  }
+}
+
+/**
+ * The refinement of the model `Action`: the shared field rules, and the model-only rule of I17 that a
+ * `new_tab` names a `target_id` or a `url`, not both. A native `new_tab` carries both (release 4 spec 8),
+ * so `NativeAction` uses `checkActionFields` alone.
+ */
+function checkModelActionFields(action: ActionFields, report: Report): void {
+  checkActionFields(action, report);
+  if (action.type === 'new_tab' && action.target_id !== undefined && action.url !== undefined) report('context_mismatch', [], 'I17');
+}
+
+/** The most actions with a read kind in one step (release 4 spec 5.2). */
+const MAX_READS_PER_STEP = 2;
+/** At most one of each in a step (release 4 spec 5.2). */
+const ONE_PER_STEP: ReadonlySet<ActionType> = new Set<ActionType>(['screenshot', 'execute_js', 'fetch']);
+
+/**
+ * I03 `action_batch_order` (release 4 spec 5.2). The registry says which actions are navigation actions
+ * and which have a read kind. A `screenshot` has no read kind: it counts against its own limit.
+ */
+function checkActionBatch(step: { actions: readonly { type: ActionType }[] }, report: Report): void {
+  const seen = new Set<ActionType>();
+  let reads = 0;
   step.actions.forEach((action, i) => {
-    if (NAVIGATION_ACTIONS.has(action.type) && i !== step.actions.length - 1) report('invalid_format', ['actions', i], 'I03');
+    const contract = getBrowserActionContract(action.type);
+    if (contract.navigation && i !== step.actions.length - 1) report('invalid_format', ['actions', i], 'I03');
     if (action.type === 'answer_dialog' && i !== 0) report('invalid_format', ['actions', i], 'I03');
-    if (action.type === 'screenshot' && ++screenshots > 1) report('out_of_bounds', ['actions', i], 'I03');
-    if (action.type === 'extract' && ++extracts > 1) report('out_of_bounds', ['actions', i], 'I03');
+    if (ONE_PER_STEP.has(action.type)) {
+      if (seen.has(action.type)) report('out_of_bounds', ['actions', i], 'I03');
+      seen.add(action.type);
+    }
+    if (contract.read_kind !== null && ++reads > MAX_READS_PER_STEP) report('out_of_bounds', ['actions', i], 'I03');
   });
 }
 
@@ -3660,8 +3747,11 @@ export function validateDeliveryCase(value: DeliveryCase): ContractError[] {
 /**
  * The executor resolves `navigate.target_id` against the pinned TaskSpec and passes the URL too.
  * A `navigate` may also carry a URL alone, as the model `navigate` may.
+ * The refinement is the shared field rules of the model `Action`, without its model-only `new_tab` rule.
  */
-export const NativeAction = z.union([...BASE_ACTION_BRANCHES, obj({ type: z.literal('navigate'), target_id: shortId(), url: HttpsUrl, ...SETTLE_FIELD })]);
+export const NativeAction = z
+  .union([...BASE_ACTION_BRANCHES, obj({ type: z.literal('navigate'), target_id: shortId(), url: HttpsUrl, ...SETTLE_FIELD })])
+  .superRefine(refineWith(checkActionFields));
 export type NativeAction = z.infer<typeof NativeAction>;
 
 /** Installed only from a validated server grant. It does not navigate. */
@@ -4013,6 +4103,7 @@ export const INVARIANTS = Object.freeze({
   I14: 'replay_non_executable',
   I15: 'native_request_scoped',
   I16: 'screenshot_owned',
+  I17: 'action_target_form',
 } as const);
 export type InvariantId = keyof typeof INVARIANTS;
 
@@ -4107,7 +4198,7 @@ export const FixtureJsonValue: z.ZodType<FixtureJson> = depthGuarded(
   ),
 );
 
-const RULE_PATTERN = /^(?:I(?:0[1-9]|1[0-6])|shape\.[A-Za-z][A-Za-z0-9]*\.(?:\$|[A-Za-z0-9_.-]+))$/;
+const RULE_PATTERN = /^(?:I(?:0[1-9]|1[0-7])|shape\.[A-Za-z][A-Za-z0-9]*\.(?:\$|[A-Za-z0-9_.-]+))$/;
 
 export const ContractFixture = obj({
   fixture_id: z.string().regex(/^[a-z0-9-]{3,64}$/),

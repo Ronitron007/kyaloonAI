@@ -389,6 +389,88 @@
     }
   },
   {
+    "fixture_id": "act-r4-i17-click-ref-and-selector",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "click",
+      "ref": 3,
+      "selector": "button.add"
+    },
+    "error": {
+      "path": "",
+      "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i17-click-no-target",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "click"
+    },
+    "error": {
+      "path": "",
+      "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i17-match-with-ref",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "click",
+      "ref": 3,
+      "match": "ADD"
+    },
+    "error": {
+      "path": "/match",
+      "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i17-settle-on-get-text",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "get_text",
+      "settle": "skip"
+    },
+    "error": {
+      "path": "/settle",
+      "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i17-new-tab-target-and-url",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "new_tab",
+      "target_id": "t1",
+      "url": "https://blinkit.com/"
+    },
+    "error": {
+      "path": "",
+      "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i17-fetch-get-body",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "fetch",
+      "url": "https://blinkit.com/v1/x",
+      "method": "GET",
+      "body": "{}"
+    },
+    "error": {
+      "path": "/body",
+      "rule": "I17"
+    }
+  },
+  {
     "fixture_id": "act-action-type",
     "schema": "ActionType",
     "valid": true,
@@ -568,7 +650,7 @@
     }
   },
   {
-    "fixture_id": "act-step-two-extracts",
+    "fixture_id": "act-step-three-extracts",
     "schema": "BrowserStep",
     "valid": false,
     "input": {
@@ -581,11 +663,15 @@
         {
           "type": "extract",
           "query": "b"
+        },
+        {
+          "type": "extract",
+          "query": "c"
         }
       ]
     },
     "error": {
-      "path": "/actions/1",
+      "path": "/actions/2",
       "rule": "I03"
     }
   },

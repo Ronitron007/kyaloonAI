@@ -56,6 +56,42 @@ describe('native requests (spec 12.1, I15)', () => {
     );
   });
 
+  it('a native action refuses the same bad forms as a model action (I17 and the fetch rules)', () => {
+    const fetchUrl = 'https://shop.example/v1/x';
+    expect(errorsOf('NativeAction', { type: 'click', ref: 1, selector: 'a' })).toEqual([{ code: 'context_mismatch', path: '', rule: 'I17' }]);
+    expect(errorsOf('NativeAction', { type: 'click' })).toEqual([{ code: 'context_mismatch', path: '', rule: 'I17' }]);
+    expect(errorsOf('NativeAction', { type: 'get_text', settle: 'skip' })).toEqual([{ code: 'context_mismatch', path: '/settle', rule: 'I17' }]);
+    expect(errorsOf('NativeAction', { type: 'fetch', url: fetchUrl, body: 'x' })).toEqual([{ code: 'context_mismatch', path: '/body', rule: 'I17' }]);
+    expect(errorsOf('NativeAction', { type: 'fetch', url: fetchUrl, headers: { Cookie: 'a=b' } })).toEqual([
+      { code: 'invalid_format', path: '/headers', rule: 'shape.NativeAction.headers' },
+    ]);
+    expect(errorsOf('NativeAction', { type: 'fetch', url: fetchUrl, headers: { 'X-Test': 'a\r\nX: y' } })).toEqual([
+      { code: 'invalid_format', path: '/headers', rule: 'shape.NativeAction.headers' },
+    ]);
+    expect(errorsOf('NativeAction', { type: 'set_user_agent', user_agent: 'a\nb' })).toEqual([{ code: 'invalid_format', path: '/user_agent', rule: 'shape.NativeAction.user_agent' }]);
+    expect(errorsOf('NativeAction', { type: 'set_cookies', cookies: [{ name: 'a', value: 'a;b' }] })).toEqual([
+      { code: 'invalid_format', path: '/cookies/0/value', rule: 'shape.NativeAction.cookies.value' },
+    ]);
+    // The native navigate that carries a target_id with its URL is not a second target form.
+    expect(parseContract('NativeAction', { type: 'navigate', target_id: 't1', url: 'https://shop.example/p/whey' }).ok).toBe(true);
+  });
+
+  it('a native step reports I17 at the action, and follows the release 4 batch rules (I03)', () => {
+    const { op: _op, ...request } = step([{ type: 'click', ref: 4 }]);
+    const withActions = (...actions: unknown[]) => ({ ...request, actions });
+    expect(errorsOf('StepRequest', withActions({ type: 'click', ref: 1, selector: 'a' }))).toEqual([{ code: 'context_mismatch', path: '/actions/0', rule: 'I17' }]);
+    expect(errorsOf('StepRequest', withActions({ type: 'reload' }, { type: 'click', ref: 1 }))).toEqual([{ code: 'invalid_format', path: '/actions/0', rule: 'I03' }]);
+    expect(errorsOf('StepRequest', withActions({ type: 'get_text' }, { type: 'list_tabs' }, { type: 'get_cookies' }))).toEqual([
+      { code: 'out_of_bounds', path: '/actions/2', rule: 'I03' },
+    ]);
+    // The tagged request has the same rules.
+    expect(errorsOf('NativeRequest', step([{ type: 'click', ref: 1, selector: 'a' }]))).toEqual([{ code: 'context_mismatch', path: '/actions/0', rule: 'I17' }]);
+    expect(errorsOf('NativeRequest', step([{ type: 'reload' }, { type: 'click', ref: 1 }]))).toEqual([{ code: 'invalid_format', path: '/actions/0', rule: 'I03' }]);
+    expect(errorsOf('NativeRequest', step([{ type: 'execute_js', script: 'return 1' }, { type: 'execute_js', script: 'return 2' }]))).toEqual([
+      { code: 'out_of_bounds', path: '/actions/1', rule: 'I03' },
+    ]);
+  });
+
   it('navigate in a native step must name a pinned target and its exact URL', () => {
     expect(validateNativeRequest(facts(step([{ type: 'navigate', target_id: 't1', url: 'https://shop.example/p/whey' }])))).toEqual([]);
     expect(validateNativeRequest(facts(step([{ type: 'navigate', target_id: 't9', url: 'https://shop.example/p/whey' }])))).toEqual([
