@@ -21,8 +21,10 @@ import {
   type SchemaName,
   type ServerToolResult,
   type StepResult,
+  type Target,
+  type TaskSpec,
 } from '../../src/agent-contracts';
-import { CALL_A, CALL_B, EXAMPLE_B, NOW, RESULT_A, RESULT_B, SPEC } from './samples';
+import { BLINKIT_SPEC, BLINKIT_TARGET, CALL_A, CALL_B, EXAMPLE_B, NOW, RESULT_A, RESULT_B, SPEC } from './samples';
 
 function errorsOf(name: SchemaName, value: unknown) {
   const result = parseContract(name, value);
@@ -621,6 +623,62 @@ describe('browser_step batches (I03)', () => {
     expect(validateBrowserStepForTask({ ...navigate, actions: [{ type: 'navigate', target_id: 't1' }] }, SPEC)).toEqual([]);
     // A navigate by URL names no target. A URL inside the scope of the task passes.
     expect(validateBrowserStepForTask({ ...navigate, actions: [{ type: 'navigate', url: 'https://shop.example/p/whey' }] }, SPEC)).toEqual([]);
+  });
+});
+
+describe('I08 scope of navigate and new_tab (release 4 spec 5.3)', () => {
+  const i08 = (path: string) => [{ code: 'context_mismatch', path, rule: 'I08' }];
+  const open = (...actions: BrowserStep['actions']): BrowserStep => ({ status_line: 'Opening a page', actions });
+  /** A step with one `navigate` or `new_tab` by URL. TypeScript checks each branch with its own literal `type`; it cannot check a union of the two against `Action`. */
+  const opening = (type: 'navigate' | 'new_tab', url: string): BrowserStep => open(type === 'navigate' ? { type, url } : { type, url });
+  /** Each row is [URL, inside the scope blinkit.com]. A subdomain passes. A lookalike host and another store fail. */
+  const URLS = [
+    ['https://blinkit.com/cart', true],
+    ['https://www.blinkit.com/', true],
+    ['https://blinkit.com.evil.in/', false],
+    ['https://zepto.com/', false],
+  ] as const;
+
+  it('the test task is a real task spec that is scoped to blinkit.com alone', () => {
+    expect(parseContract('TaskSpec', BLINKIT_SPEC).ok).toBe(true);
+    expect(BLINKIT_SPEC.targets.map((target) => target.scopeHosts)).toEqual([['blinkit.com']]);
+  });
+
+  it.each(['navigate', 'new_tab'] as const)('%s by URL passes inside the task scope and fails outside it', (type) => {
+    for (const [url, inScope] of URLS) {
+      const call = opening(type, url);
+      expect(errorsOf('BrowserStep', call), `${url} is a valid URL`).toEqual([]);
+      expect(validateBrowserStepForTask(call, BLINKIT_SPEC), `${type} ${url}`).toEqual(inScope ? [] : i08('/actions/0/url'));
+    }
+  });
+
+  it('the error names the action that is outside the scope', () => {
+    const call = open({ type: 'click', ref: 3 }, { type: 'new_tab', url: 'https://zepto.com/' });
+    expect(validateBrowserStepForTask(call, BLINKIT_SPEC)).toEqual(i08('/actions/1/url'));
+  });
+
+  it('the scope is the union of the scope hosts of every target of the task', () => {
+    const zepto: Target = { ...BLINKIT_TARGET, targetId: 't2', marketplace: 'zepto', domain: 'zepto.com', url: 'https://zepto.com/p/whey', scopeHosts: ['zepto.com'] };
+    const spec: TaskSpec = { ...BLINKIT_SPEC, targets: [BLINKIT_TARGET, zepto] };
+    for (const type of ['navigate', 'new_tab'] as const) {
+      expect(validateBrowserStepForTask(opening(type, 'https://zepto.com/'), spec), `${type} second target`).toEqual([]);
+      expect(validateBrowserStepForTask(opening(type, 'https://www.zepto.com/'), spec), `${type} subdomain of the second target`).toEqual([]);
+      expect(validateBrowserStepForTask(opening(type, 'https://swiggy.com/'), spec), `${type} other store`).toEqual(i08('/actions/0/url'));
+    }
+  });
+
+  it('new_tab by target_id needs a target of the pinned task, as navigate does', () => {
+    const tab = (target_id: string) => open({ type: 'new_tab', target_id });
+    expect(validateBrowserStepForTask(tab('t9'), BLINKIT_SPEC)).toEqual(i08('/actions/0/target_id'));
+    expect(validateBrowserStepForTask(tab('t1'), BLINKIT_SPEC)).toEqual([]);
+  });
+
+  it('a new_tab with no target and no URL has nothing to check', () => {
+    expect(validateBrowserStepForTask(open({ type: 'new_tab' }), BLINKIT_SPEC)).toEqual([]);
+  });
+
+  it('a fetch URL is not checked here: same-site is a native rule (spec 5.3)', () => {
+    expect(validateBrowserStepForTask(open({ type: 'fetch', url: 'https://zepto.com/v1/x' }), BLINKIT_SPEC)).toEqual([]);
   });
 });
 

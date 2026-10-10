@@ -13,9 +13,10 @@ import {
   type NativeTaskContext,
   type ScreenshotUploadFacts,
   type SchemaName,
+  type Target,
 } from '../../src/agent-contracts';
 import invariantsFile from '../../src/contracts/invariants.json';
-import { CONTRACTS, SETTINGS, SPEC, TASK_ID, UUID_A, UUID_B } from './samples';
+import { BLINKIT_SPEC, BLINKIT_TARGET, CONTRACTS, SETTINGS, SPEC, TASK_ID, UUID_A, UUID_B } from './samples';
 
 function errorsOf(name: SchemaName, value: unknown) {
   const result = parseContract(name, value);
@@ -169,6 +170,60 @@ describe('native requests (spec 12.1, I15)', () => {
     expect(validateNativeRequest(facts(step([{ type: 'navigate', target_id: 't1', url: 'https://shop.example/p/other' }])))).toEqual([
       { code: 'context_mismatch', path: '/request/actions/0/url', rule: 'I15' },
     ]);
+  });
+
+  it('new_tab in a native step must name a pinned target and its exact URL, as navigate does', () => {
+    const tab = (target_id: string, url: string) => facts(step([{ type: 'new_tab', target_id, url }]));
+    expect(validateNativeRequest(tab('t1', 'https://shop.example/p/whey'))).toEqual([]);
+    expect(validateNativeRequest(tab('t9', 'https://shop.example/p/whey'))).toEqual([
+      { code: 'context_mismatch', path: '/request/actions/0/target_id', rule: 'I15' },
+    ]);
+    // A pinned target with another URL fails, whether or not that URL is inside the scope.
+    expect(validateNativeRequest(tab('t1', 'https://shop.example/p/other'))).toEqual([
+      { code: 'context_mismatch', path: '/request/actions/0/url', rule: 'I15' },
+    ]);
+    expect(validateNativeRequest(tab('t1', 'https://zepto.com/'))).toEqual([
+      { code: 'context_mismatch', path: '/request/actions/0/url', rule: 'I15' },
+    ]);
+  });
+
+  describe('a navigate or new_tab by URL stays inside the task scope (release 4 spec 5.3, 8)', () => {
+    const blinkit = { context: { ...CONTEXT, spec: BLINKIT_SPEC } };
+    const i15 = (path: string) => [{ code: 'context_mismatch', path, rule: 'I15' }];
+    /** Each row is [URL, inside the scope blinkit.com]. A subdomain passes. A lookalike host and another store fail. */
+    const URLS = [
+      ['https://blinkit.com/cart', true],
+      ['https://www.blinkit.com/', true],
+      ['https://blinkit.com.evil.in/', false],
+      ['https://zepto.com/', false],
+    ] as const;
+
+    it.each(['navigate', 'new_tab'] as const)('%s by URL passes inside the task scope and fails outside it', (type) => {
+      for (const [url, inScope] of URLS) {
+        const request = step([{ type, url }]);
+        expect(parseContract('NativeRequest', request).ok, `${url} is a valid URL`).toBe(true);
+        expect(validateNativeRequest(facts(request, blinkit)), `${type} ${url}`).toEqual(inScope ? [] : i15('/request/actions/0/url'));
+      }
+    });
+
+    it('the error names the action that is outside the scope', () => {
+      const request = step([{ type: 'click', ref: 3 }, { type: 'new_tab', url: 'https://zepto.com/' }]);
+      expect(validateNativeRequest(facts(request, blinkit))).toEqual(i15('/request/actions/1/url'));
+    });
+
+    it('the scope is the union of the scope hosts of every target of the task', () => {
+      const zepto: Target = { ...BLINKIT_TARGET, targetId: 't2', marketplace: 'zepto', domain: 'zepto.com', url: 'https://zepto.com/p/whey', scopeHosts: ['zepto.com'] };
+      const both = { context: { ...CONTEXT, spec: { ...BLINKIT_SPEC, targets: [BLINKIT_TARGET, zepto] } } };
+      for (const type of ['navigate', 'new_tab'] as const) {
+        expect(validateNativeRequest(facts(step([{ type, url: 'https://zepto.com/' }]), both)), `${type} second target`).toEqual([]);
+        expect(validateNativeRequest(facts(step([{ type, url: 'https://www.zepto.com/' }]), both)), `${type} subdomain of the second target`).toEqual([]);
+        expect(validateNativeRequest(facts(step([{ type, url: 'https://swiggy.com/' }]), both)), `${type} other store`).toEqual(i15('/request/actions/0/url'));
+      }
+    });
+
+    it('a new_tab with no URL has nothing to check', () => {
+      expect(validateNativeRequest(facts(step([{ type: 'new_tab' }]), blinkit))).toEqual([]);
+    });
   });
 
   it('a native step runs only in agent mode, for the configured task', () => {

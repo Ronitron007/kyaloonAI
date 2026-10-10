@@ -1898,12 +1898,27 @@ function checkActionBatch(step: { actions: readonly { type: ActionType }[] }, re
 export const BrowserStep = obj({ status_line: StatusLine, actions: z.array(Action).min(1).max(4) }).superRefine(refineWith(checkActionBatch));
 export type BrowserStep = z.infer<typeof BrowserStep>;
 
-/** I08: a navigate target must be a target of the pinned TaskSpec. Native code rechecks the scope. */
+/**
+ * The task scope of release 4 spec 5.3: the host of the URL is inside the union of the `scopeHosts` of the
+ * targets of the TaskSpec (`isHostInScope`). A URL with no readable host is outside it.
+ */
+function isUrlInTaskScope(url: string, spec: TaskSpec): boolean {
+  const host = hostOfUrl(url);
+  return host !== null && isHostInScope(host, spec.targets.flatMap((target) => target.scopeHosts));
+}
+
+/**
+ * I08 for a browser step (release 4 spec 5.3). A `target_id` of `navigate` or `new_tab` must be a target of the
+ * pinned TaskSpec, and the host of a `navigate.url` or `new_tab.url` must be inside the task scope. It does not
+ * check `fetch.url`: same-site is a native rule that needs the current page. Native code checks them again (I15).
+ */
 export function validateBrowserStepForTask(step: BrowserStep, spec: TaskSpec): ContractError[] {
   const ids = new Set(spec.targets.map((target) => target.targetId));
   const errors: ContractError[] = [];
   step.actions.forEach((action, i) => {
-    if (action.type === 'navigate' && 'target_id' in action && !ids.has(action.target_id)) errors.push(contextError('I08', ['actions', i, 'target_id']));
+    if (action.type !== 'navigate' && action.type !== 'new_tab') return;
+    if ('target_id' in action && action.target_id !== undefined && !ids.has(action.target_id)) errors.push(contextError('I08', ['actions', i, 'target_id']));
+    if ('url' in action && action.url !== undefined && !isUrlInTaskScope(action.url, spec)) errors.push(contextError('I08', ['actions', i, 'url']));
   });
   return sortErrors(errors);
 }
@@ -3771,7 +3786,7 @@ export function validateDeliveryCase(value: DeliveryCase): ContractError[] {
 // ============================================================================
 
 /**
- * The executor resolves `navigate.target_id` and `new_tab.target_id` against the pinned TaskSpec and passes
+ * The Worker resolves `navigate.target_id` and `new_tab.target_id` against the pinned TaskSpec and passes
  * the URL too (release 4 spec 8). So a native target ID always comes with its URL, and a lone one is not a
  * native form. A `navigate` may also carry a URL alone, and a `new_tab` a URL or nothing, as the model forms may.
  * The refinement is the shared field rules of the model `Action`, without its model-only `new_tab` rule.
@@ -3890,7 +3905,12 @@ export interface NativeRequestFacts {
   request: NativeRequest;
 }
 
-/** I15 `native_request_scoped`: context, task, mode, the target and URL pair, and the capture stage. */
+/**
+ * I15 `native_request_scoped`: context, task, mode, the capture stage, and the pages that a step opens. A
+ * `navigate` or `new_tab` with a target ID needs a pinned target and its exact URL. One with a URL alone needs
+ * a host inside the task scope (release 4 spec 5.3, 8). `fetch.url` is not checked: same-site needs the
+ * URL of the current page, and these facts hold only its stage.
+ */
 export function validateNativeRequest(facts: NativeRequestFacts): ContractError[] {
   const errors: ContractError[] = [];
   const mismatch = (segments: PathSegment[]) => errors.push(contextError('I15', segments));
@@ -3901,10 +3921,14 @@ export function validateNativeRequest(facts: NativeRequestFacts): ContractError[
   if (request.op === 'load_url' && !context.spec.targets.some((target) => target.url === request.url)) mismatch(['request', 'url']);
   if (request.op === 'step') {
     request.actions.forEach((action, i) => {
-      if (action.type !== 'navigate' || !('target_id' in action)) return;
-      const target = context.spec.targets.find((candidate) => candidate.targetId === action.target_id);
-      if (target === undefined) mismatch(['request', 'actions', i, 'target_id']);
-      else if (target.url !== action.url) mismatch(['request', 'actions', i, 'url']);
+      if (action.type !== 'navigate' && action.type !== 'new_tab') return;
+      if ('target_id' in action) {
+        const target = context.spec.targets.find((candidate) => candidate.targetId === action.target_id);
+        if (target === undefined) mismatch(['request', 'actions', i, 'target_id']);
+        else if (target.url !== action.url) mismatch(['request', 'actions', i, 'url']);
+      } else if (action.url !== undefined && !isUrlInTaskScope(action.url, context.spec)) {
+        mismatch(['request', 'actions', i, 'url']);
+      }
     });
   }
   if (request.op === 'snapshot' && (facts.page_stage === 'login' || facts.page_stage === 'payment')) mismatch(['page_stage']);

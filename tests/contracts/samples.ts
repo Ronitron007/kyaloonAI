@@ -152,4 +152,15 @@ export const SPEC: TaskSpec = {
   caps: { quantity: 1, max_unit_price_inr: 2873.85, max_total_inr: 5000, max_steps: 40, max_active_minutes: 15, max_cost_usd: 0.6 },
 };
 
+/** One target scoped to blinkit.com alone. The URL scope tests of release 4 (spec 5.3) use it: `SPEC` is scoped to shop.example. */
+export const BLINKIT_TARGET: Target = {
+  ...TARGET,
+  marketplace: 'blinkit',
+  domain: 'blinkit.com',
+  url: 'https://blinkit.com/prn/whey/prid/1',
+  scopeHosts: ['blinkit.com'],
+};
+
+export const BLINKIT_SPEC: TaskSpec = { ...SPEC, targets: [BLINKIT_TARGET] };
+
 export const SETTINGS = { max_total_inr: 3000, auto_pick_address: false, auto_apply_coupon: false } as const;
