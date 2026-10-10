@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ActionType,
+  BROWSER_ACTION_CONTRACTS,
   SERVER_UNKNOWN_NOTE,
   STATUS_REASONS,
+  getBrowserActionContract,
   getCapabilityContract,
   parseContract,
   validateBrowserStepForTask,
@@ -78,10 +81,318 @@ describe('actions (spec 7.2)', () => {
     expect(parseContract('Action', { type: 'input_text', ref: 1, text: 'x'.repeat(201) }).ok).toBe(false);
     expect(parseContract('Action', { type: 'extract', query: 'x'.repeat(301) }).ok).toBe(false);
     expect(parseContract('Action', { type: 'switch_tab', index: 3 }).ok).toBe(false);
-    expect(parseContract('Action', { type: 'screenshot', full_page: true }).ok).toBe(false);
+    // Release 4 adds full_page, and only as the literal true.
+    expect(parseContract('Action', { type: 'screenshot', full_page: false }).ok).toBe(false);
     expect(parseContract('Expect', { kind: 'cart_count_delta', delta: 0 }).ok).toBe(false);
     expect(parseContract('Expect', { kind: 'cart_count_delta', delta: -5 }).ok).toBe(true);
     expect(parseContract('Expect', { kind: 'cart_count_delta', delta: 6 }).ok).toBe(false);
+  });
+});
+
+// Release 4 spec 5: 31 action types. One valid input for each, then the other forms of a branch
+// that the table shows once, then the limits of each field.
+type ActionInput = { type: ActionType } & Record<string, unknown>;
+
+const RELEASE_4_ACTIONS = [
+  { type: 'navigate', target_id: 't1' },
+  { type: 'navigate', url: 'https://blinkit.com/prn/x/prid/1' },
+  { type: 'go_back' },
+  { type: 'go_forward' },
+  { type: 'reload' },
+  { type: 'get_text' },
+  { type: 'get_text', selector: 'main', max_chars: 2000 },
+  { type: 'get_readable' },
+  { type: 'find_elements', selector: 'button', match: 'ADD', limit: 5 },
+  { type: 'get_page_info' },
+  { type: 'extract', query: 'price' },
+  { type: 'screenshot' },
+  { type: 'screenshot', full_page: true },
+  { type: 'click', ref: 4 },
+  { type: 'click', selector: 'div[role=button]', match: 'ADD' },
+  { type: 'click', x: 120, y: 640, settle: 'skip' },
+  { type: 'input_text', ref: 9, text: '560034' },
+  { type: 'select_option', ref: 3, option_text: '2 lb' },
+  { type: 'hover', selector: 'nav a' },
+  { type: 'press_key', key: 'Enter' },
+  { type: 'press_key', key: 'Tab', ref: 7 },
+  { type: 'answer_dialog', accept: false },
+  { type: 'scroll', direction: 'down', screens: 2 },
+  { type: 'scroll', ref: 5 },
+  { type: 'scroll_to_text', text: 'Reviews' },
+  { type: 'scroll_and_collect', direction: 'down', max_scrolls: 5 },
+  { type: 'wait_for', dom_stable: true, timeout_ms: 2000 },
+  { type: 'new_tab', url: 'https://blinkit.com/' },
+  { type: 'switch_tab', index: 1 },
+  { type: 'close_tab', index: 1 },
+  { type: 'list_tabs' },
+  { type: 'get_cookies' },
+  { type: 'set_cookies', cookies: [{ name: 'gr_1_lat', value: '28.45' }] },
+  { type: 'set_user_agent', preset: 'desktop' },
+  { type: 'set_viewport', width: 390, height: 844 },
+  { type: 'execute_js', script: 'return document.title' },
+  { type: 'execute_js', script: 'return 1', world: 'page' },
+  { type: 'fetch', url: 'https://blinkit.com/v1/x' },
+  { type: 'fetch', url: 'https://blinkit.com/v1/x', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' },
+  { type: 'get_location' },
+] as const satisfies readonly ActionInput[];
+
+// The branches that the table above does not reach.
+const OTHER_FORMS = [
+  { type: 'answer_dialog', accept: true, text: 'yes' },
+  { type: 'wait_for', text_visible: 'Added', timeout_ms: 2000 },
+  { type: 'wait_for', url_contains: '/cart', timeout_ms: 2000 },
+  { type: 'wait_for', ref_gone: 7, timeout_ms: 2000 },
+  { type: 'new_tab' },
+  { type: 'new_tab', target_id: 't1' },
+  { type: 'set_user_agent', user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' },
+  { type: 'set_viewport', preset: 'mobile' },
+] as const satisfies readonly ActionInput[];
+
+const URL_OK = 'https://blinkit.com/v1/x';
+const rep = (length: number, char = 'x') => char.repeat(length);
+
+/** Each case is [accepted, action]. A failure names the action. */
+function expectCases(cases: ReadonlyArray<readonly [boolean, unknown]>): void {
+  for (const [accepted, action] of cases) {
+    expect(parseContract('Action', action).ok, `${accepted ? 'accepts' : 'rejects'} ${JSON.stringify(action).slice(0, 120)}`).toBe(accepted);
+  }
+}
+
+describe('release 4 actions (release 4 spec 5)', () => {
+  it('accepts one valid input of every action type', () => {
+    for (const action of RELEASE_4_ACTIONS) {
+      expect(parseContract('Action', action), JSON.stringify(action)).toMatchObject({ ok: true });
+    }
+  });
+
+  it('the table has an input for each of the 31 action types', () => {
+    expect([...new Set(RELEASE_4_ACTIONS.map((action) => action.type))].sort()).toEqual([...ActionType.options].sort());
+    expect(ActionType.options).toHaveLength(31);
+  });
+
+  it('accepts the other forms of the branches that the table shows once', () => {
+    for (const action of OTHER_FORMS) {
+      expect(parseContract('Action', action), JSON.stringify(action)).toMatchObject({ ok: true });
+    }
+  });
+
+  it('takes each of the target forms on the element actions', () => {
+    const forms = [{ ref: 4 }, { selector: 'a.add' }, { selector: 'a.add', match: 'ADD' }, { x: 0, y: 10000 }];
+    const bases = [{ type: 'click' }, { type: 'input_text', text: '560034' }, { type: 'select_option', option_text: '2 lb' }, { type: 'hover' }, { type: 'scroll' }];
+    expectCases(bases.flatMap((base) => forms.map((form) => [true, { ...base, ...form }] as const)));
+    // get_text and press_key take the ref and the selector forms.
+    expectCases([
+      [true, { type: 'get_text', ref: 4 }],
+      [true, { type: 'get_text', selector: 'main', match: 'Nutrition' }],
+      [true, { type: 'press_key', key: 'Enter', ref: 4 }],
+      [true, { type: 'press_key', key: 'Enter', selector: 'input.pin' }],
+    ]);
+  });
+
+  it('bounds the selector, the match filter and the point', () => {
+    expectCases([
+      [true, { type: 'click', selector: 'a' }],
+      [true, { type: 'click', selector: rep(300) }],
+      [false, { type: 'click', selector: '' }],
+      [false, { type: 'click', selector: rep(301) }],
+      [true, { type: 'click', selector: 'a', match: rep(120) }],
+      [false, { type: 'click', selector: 'a', match: '' }],
+      [false, { type: 'click', selector: 'a', match: rep(121) }],
+      [true, { type: 'click', x: 0, y: 0 }],
+      [true, { type: 'click', x: 10000, y: 10000 }],
+      [false, { type: 'click', x: -1, y: 0 }],
+      [false, { type: 'click', x: 0, y: 10001 }],
+      [false, { type: 'click', x: 10001, y: 0 }],
+      [false, { type: 'click', x: 1.5, y: 2 }],
+      [false, { type: 'click', ref: 0 }],
+      [false, { type: 'click', ref: 4, text: 'x' }],
+    ]);
+  });
+
+  it('bounds the read and scroll fields', () => {
+    expectCases([
+      [false, { type: 'get_text', max_chars: 99 }],
+      [true, { type: 'get_text', max_chars: 100 }],
+      [true, { type: 'get_text', max_chars: 6000 }],
+      [false, { type: 'get_text', max_chars: 6001 }],
+      [false, { type: 'find_elements' }],
+      [false, { type: 'find_elements', selector: '' }],
+      [false, { type: 'find_elements', selector: rep(301) }],
+      [false, { type: 'find_elements', selector: 'a', match: rep(121) }],
+      [true, { type: 'find_elements', selector: 'a', limit: 1 }],
+      [true, { type: 'find_elements', selector: 'a', limit: 50 }],
+      [false, { type: 'find_elements', selector: 'a', limit: 0 }],
+      [false, { type: 'find_elements', selector: 'a', limit: 51 }],
+      [false, { type: 'scroll_and_collect' }],
+      [true, { type: 'scroll_and_collect', direction: 'up' }],
+      [true, { type: 'scroll_and_collect', direction: 'down', max_scrolls: 1 }],
+      [true, { type: 'scroll_and_collect', direction: 'down', max_scrolls: 20 }],
+      [false, { type: 'scroll_and_collect', direction: 'down', max_scrolls: 0 }],
+      [false, { type: 'scroll_and_collect', direction: 'down', max_scrolls: 21 }],
+      [false, { type: 'scroll_and_collect', direction: 'left' }],
+      [false, { type: 'screenshot', full_page: false }],
+      [false, { type: 'get_readable', max_chars: 100 }],
+    ]);
+  });
+
+  it('press_key takes the 14 key names and no other key', () => {
+    const keys = ['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
+    expectCases(keys.map((key) => [true, { type: 'press_key', key }] as const));
+    expectCases(['enter', 'F13', 'Return', 'a', ' ', ''].map((key) => [false, { type: 'press_key', key }] as const));
+    expect(parseContract('Action', { type: 'press_key' }).ok).toBe(false);
+    expect(errorsOf('Action', { type: 'press_key', key: 'F13' })).toEqual([{ code: 'invalid_format', path: '/key', rule: 'shape.Action.key' }]);
+  });
+
+  it('navigate and new_tab take a target_id of 1..64 units or an https URL', () => {
+    expectCases([
+      [true, { type: 'navigate', target_id: rep(64) }],
+      [false, { type: 'navigate', target_id: '' }],
+      [false, { type: 'navigate', target_id: rep(65) }],
+      [false, { type: 'navigate' }],
+      [false, { type: 'navigate', url: 'http://blinkit.com/' }],
+      [false, { type: 'navigate', url: 'https://203.0.113.5/' }],
+      [false, { type: 'navigate', url: 'https://blinkit.com/', target_id: 't1' }],
+      [false, { type: 'new_tab', url: 'http://blinkit.com/' }],
+      [false, { type: 'new_tab', target_id: '' }],
+      [false, { type: 'new_tab', target_id: rep(65) }],
+      [false, { type: 'switch_tab', index: 3 }],
+      [false, { type: 'close_tab', index: 3 }],
+      [false, { type: 'close_tab', index: -1 }],
+      [false, { type: 'close_tab' }],
+      [false, { type: 'list_tabs', index: 0 }],
+    ]);
+  });
+
+  it('wait_for dom_stable is the literal true and the only condition', () => {
+    expectCases([
+      [false, { type: 'wait_for', dom_stable: false, timeout_ms: 500 }],
+      [false, { type: 'wait_for', dom_stable: true, text_visible: 'a', timeout_ms: 500 }],
+      [false, { type: 'wait_for', dom_stable: true }],
+      [false, { type: 'wait_for', dom_stable: true, timeout_ms: 99 }],
+      [false, { type: 'wait_for', dom_stable: true, timeout_ms: 5001 }],
+    ]);
+  });
+
+  it('bounds execute_js and its world', () => {
+    expectCases([
+      [false, { type: 'execute_js' }],
+      [false, { type: 'execute_js', script: '' }],
+      [true, { type: 'execute_js', script: rep(8000) }],
+      [false, { type: 'execute_js', script: rep(8001) }],
+      [true, { type: 'execute_js', script: 'return 1', world: 'isolated' }],
+      [false, { type: 'execute_js', script: 'return 1', world: 'main' }],
+    ]);
+  });
+
+  it('bounds fetch: method, headers and body', () => {
+    const headers = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`X-H${i}`, 'v']));
+    expectCases([
+      [false, { type: 'fetch' }],
+      [false, { type: 'fetch', url: 'http://blinkit.com/v1/x' }],
+      ...['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((method) => [true, { type: 'fetch', url: URL_OK, method }] as const),
+      [false, { type: 'fetch', url: URL_OK, method: 'HEAD' }],
+      [false, { type: 'fetch', url: URL_OK, method: 'post' }],
+      [true, { type: 'fetch', url: URL_OK, method: 'POST', body: '' }],
+      [true, { type: 'fetch', url: URL_OK, method: 'POST', body: rep(16000) }],
+      [false, { type: 'fetch', url: URL_OK, method: 'POST', body: rep(16001) }],
+      [true, { type: 'fetch', url: URL_OK, headers: {} }],
+      [true, { type: 'fetch', url: URL_OK, headers: headers(20) }],
+      [false, { type: 'fetch', url: URL_OK, headers: headers(21) }],
+      [true, { type: 'fetch', url: URL_OK, headers: { [rep(64)]: 'v' } }],
+      [false, { type: 'fetch', url: URL_OK, headers: { [rep(65)]: 'v' } }],
+      [false, { type: 'fetch', url: URL_OK, headers: { '': 'v' } }],
+      [false, { type: 'fetch', url: URL_OK, headers: { 'X_Key': 'v' } }],
+      [false, { type: 'fetch', url: URL_OK, headers: { 'X Key': 'v' } }],
+      [true, { type: 'fetch', url: URL_OK, headers: { 'X-Key': '' } }],
+      [true, { type: 'fetch', url: URL_OK, headers: { 'X-Key': rep(500) } }],
+      [false, { type: 'fetch', url: URL_OK, headers: { 'X-Key': rep(501) } }],
+      [false, { type: 'fetch', url: URL_OK, headers: { 'X-Key': 1 } }],
+      [false, { type: 'fetch', url: URL_OK, headers: { constructor: 'v' } }],
+      [false, { type: 'fetch', url: URL_OK, credentials: 'include' }],
+    ]);
+  });
+
+  it('bounds set_cookies and its cookies', () => {
+    const cookie = (fields: Record<string, unknown>) => ({ type: 'set_cookies', cookies: [{ name: 'a', value: 'b', ...fields }] });
+    const cookies = (count: number) => ({ type: 'set_cookies', cookies: Array.from({ length: count }, (_, i) => ({ name: `c${i}`, value: '' })) });
+    expectCases([
+      [false, { type: 'set_cookies' }],
+      [false, cookies(0)],
+      [true, cookies(1)],
+      [true, cookies(20)],
+      [false, cookies(21)],
+      [true, cookie({ name: rep(128) })],
+      [false, cookie({ name: '' })],
+      [false, cookie({ name: rep(129) })],
+      [false, cookie({ name: 'a=b' })],
+      [false, cookie({ name: 'a;b' })],
+      [false, cookie({ name: 'a\nb' })],
+      [false, cookie({ name: 'a\u007fb' })],
+      [true, cookie({ value: '' })],
+      [true, cookie({ value: rep(4000) })],
+      [false, cookie({ value: rep(4001) })],
+      [true, cookie({ path: '/' })],
+      [true, cookie({ path: `/${rep(199)}` })],
+      [false, cookie({ path: `/${rep(200)}` })],
+      [false, cookie({ path: '' })],
+      [false, cookie({ path: 'cart' })],
+      [true, cookie({ domain: 'blinkit.com', path: '/', secure: true, http_only: false, expires_at: 1_790_000_000_000 })],
+      [false, cookie({ domain: 'Blinkit.com' })],
+      [false, cookie({ domain: 'localhost' })],
+      [false, cookie({ expires_at: -1 })],
+      [false, cookie({ expires_at: 1.5 })],
+      [false, cookie({ secure: 'yes' })],
+      [false, cookie({ same_site: 'Lax' })],
+      [false, { type: 'set_cookies', cookies: [{ value: 'b' }] }],
+      [false, { type: 'set_cookies', cookies: [{ name: 'a' }] }],
+    ]);
+  });
+
+  it('bounds set_user_agent and set_viewport, each with one form', () => {
+    expectCases([
+      [true, { type: 'set_user_agent', preset: 'mobile' }],
+      [true, { type: 'set_user_agent', user_agent: rep(300) }],
+      [false, { type: 'set_user_agent', user_agent: '' }],
+      [false, { type: 'set_user_agent', user_agent: rep(301) }],
+      [false, { type: 'set_user_agent', preset: 'tablet' }],
+      [false, { type: 'set_user_agent', preset: 'desktop', user_agent: 'x' }],
+      [false, { type: 'set_user_agent' }],
+      [true, { type: 'set_viewport', width: 320, height: 480 }],
+      [true, { type: 'set_viewport', width: 1920, height: 2400 }],
+      [false, { type: 'set_viewport', width: 319, height: 480 }],
+      [false, { type: 'set_viewport', width: 1921, height: 480 }],
+      [false, { type: 'set_viewport', width: 320, height: 479 }],
+      [false, { type: 'set_viewport', width: 320, height: 2401 }],
+      [false, { type: 'set_viewport', width: 390.5, height: 844 }],
+      [false, { type: 'set_viewport', preset: 'desktop', width: 390, height: 844 }],
+      [false, { type: 'set_viewport', preset: 'tablet' }],
+      [false, { type: 'set_viewport', width: 390 }],
+      [false, { type: 'set_viewport' }],
+    ]);
+  });
+
+  it('permits settle skip on every action whose registry row says auto, and no other value', () => {
+    const forms = [...RELEASE_4_ACTIONS, ...OTHER_FORMS];
+    const auto = forms.filter((action) => getBrowserActionContract(action.type).settle === 'auto');
+    const autoTypes = BROWSER_ACTION_CONTRACTS.filter((row) => row.settle === 'auto').map((row) => row.type);
+    expect([...new Set(auto.map((action) => action.type))].sort()).toEqual([...autoTypes].sort());
+    for (const action of auto) {
+      expect(parseContract('Action', { ...action, settle: 'skip' }).ok, JSON.stringify(action)).toBe(true);
+      expect(parseContract('Action', { ...action, settle: 'wait' }).ok, JSON.stringify(action)).toBe(false);
+    }
+  });
+
+  it('a branch that has no settle and no target field stays closed', () => {
+    expectCases([
+      [false, { type: 'screenshot', settle: 'skip' }],
+      [false, { type: 'wait_for', dom_stable: true, timeout_ms: 500, settle: 'skip' }],
+      [false, { type: 'fetch', url: URL_OK, settle: 'skip' }],
+      [false, { type: 'get_cookies', settle: 'skip' }],
+      [false, { type: 'list_tabs', ref: 1 }],
+      [false, { type: 'extract', query: 'a', selector: 'main' }],
+      [false, { type: 'scroll_to_text', text: 'a', ref: 1 }],
+      [false, { type: 'go_forward', x: 1, y: 1 }],
+    ]);
   });
 });
 
@@ -113,6 +424,8 @@ describe('browser_step batches (I03)', () => {
     const navigate: BrowserStep = { status_line: 'Opening the store', actions: [{ type: 'navigate', target_id: 't9' }] };
     expect(validateBrowserStepForTask(navigate, SPEC)).toEqual([{ code: 'context_mismatch', path: '/actions/0/target_id', rule: 'I08' }]);
     expect(validateBrowserStepForTask({ ...navigate, actions: [{ type: 'navigate', target_id: 't1' }] }, SPEC)).toEqual([]);
+    // A navigate by URL names no target. A URL inside the scope of the task passes.
+    expect(validateBrowserStepForTask({ ...navigate, actions: [{ type: 'navigate', url: 'https://shop.example/p/whey' }] }, SPEC)).toEqual([]);
   });
 });
 

@@ -1546,48 +1546,239 @@ export type Expect = z.infer<typeof Expect>;
 
 const waitTimeout = () => int(100, MAX_MODEL_WAIT_MS);
 
-/** Every action branch except navigate. Native code reuses them (spec 12.1). */
+// KeyName, ReadKind and CookieInput are schemas of the release 4 action contract. They are not exported
+// and not in SCHEMA_TABLE yet: the release cut exports and registers them together with their fixtures.
+
+/** The keys that `press_key` may press. The names are `KeyboardEvent.key` values (release 4 spec 4). */
+const KeyName = z.enum(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+
+/** What a read action puts into a `[read]` block of the observation (release 4 spec 4, 7.2). */
+const ReadKind = z.enum(['extract', 'text', 'readable', 'elements', 'page_info', 'collect', 'script', 'fetch', 'cookies', 'tabs', 'location']);
+type ReadKind = z.infer<typeof ReadKind>;
+
+/** One cookie of `set_cookies` (release 4 spec 5). Native code checks `domain` against the scope. */
+const CookieInput = obj({
+  name: text(1, 128).superRefine((value, ctx) => {
+    if (hasControlCharacter(value) || /[=;]/.test(value)) issue(ctx, 'invalid_format');
+  }),
+  value: text(0, 4000),
+  domain: Hostname.optional(),
+  path: text(1, 200)
+    .superRefine((value, ctx) => {
+      if (!value.startsWith('/')) issue(ctx, 'invalid_format');
+    })
+    .optional(),
+  secure: z.boolean().optional(),
+  http_only: z.boolean().optional(),
+  expires_at: EpochMs.optional(),
+});
+
+/** The only `settle` value. It skips the executor's settle after the action. Absent means the default (R11). */
+const Settle = z.literal('skip');
+/** An action whose registry row says `settle: 'auto'` permits this field (release 4 spec 5.1). */
+const SETTLE_FIELD = { settle: Settle.optional() };
+
+/**
+ * The element target of release 4 spec 4: `ref`, or `selector` with an optional `match`, or `x` and `y`
+ * in CSS pixels. The fields are optional and flat on the action object. I17 requires exactly one form.
+ */
+const TARGET_FIELDS = {
+  ref: Ref.optional(),
+  selector: text(1, 300).optional(),
+  match: text(1, 120).optional(),
+  x: int(0, 10_000).optional(),
+  y: int(0, 10_000).optional(),
+};
+
+const SCROLL_DIRECTION = z.enum(['up', 'down']);
+const SESSION_PRESET = z.enum(['mobile', 'desktop']);
+const FETCH_HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
+
+/**
+ * Every action branch that the model union and the native union share (release 4 spec 5, 8). Three forms
+ * differ and are added where each union is built: the model `navigate` and `new_tab` that name a
+ * `target_id`, and the native `navigate` that carries a `target_id` and its `url`. Native code reuses
+ * these branches (node 06 spec 12.1).
+ * The target fields and `settle` also sit on `get_text`, `press_key` and the element form of `scroll`,
+ * although spec 4 refuses some combinations on them (a point on `get_text` or `press_key`, `settle`
+ * where the registry says none). I17 reports those combinations with its own rule.
+ */
 const BASE_ACTION_BRANCHES = [
-  obj({ type: z.literal('click'), ref: Ref, expect: Expect.optional() }),
-  obj({ type: z.literal('input_text'), ref: Ref, text: text(1, 200), expect: Expect.optional() }),
-  obj({ type: z.literal('select_option'), ref: Ref, option_text: text(1, 120), expect: Expect.optional() }),
-  obj({ type: z.literal('scroll'), direction: z.enum(['up', 'down']), screens: z.number().gt(0).max(5).optional() }),
-  obj({ type: z.literal('scroll'), ref: Ref }),
+  // Navigate (only last in a batch)
+  obj({ type: z.literal('navigate'), url: HttpsUrl, ...SETTLE_FIELD }),
+  obj({ type: z.literal('go_back'), ...SETTLE_FIELD }),
+  obj({ type: z.literal('go_forward'), ...SETTLE_FIELD }),
+  obj({ type: z.literal('reload'), ...SETTLE_FIELD }),
+  // Read (at most two per batch)
+  obj({ type: z.literal('get_text'), ...TARGET_FIELDS, max_chars: int(100, 6000).optional(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('get_readable') }),
+  obj({ type: z.literal('find_elements'), selector: text(1, 300), match: text(1, 120).optional(), limit: int(1, 50).optional() }),
+  obj({ type: z.literal('get_page_info') }),
+  obj({ type: z.literal('extract'), query: text(1, 300) }),
+  obj({ type: z.literal('screenshot'), full_page: z.literal(true).optional() }),
+  // Act
+  obj({ type: z.literal('click'), ...TARGET_FIELDS, expect: Expect.optional(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('input_text'), ...TARGET_FIELDS, text: text(1, 200), expect: Expect.optional(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('select_option'), ...TARGET_FIELDS, option_text: text(1, 120), expect: Expect.optional(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('hover'), ...TARGET_FIELDS, ...SETTLE_FIELD }),
+  obj({ type: z.literal('press_key'), key: KeyName, ...TARGET_FIELDS, expect: Expect.optional(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('answer_dialog'), accept: z.literal(false) }),
+  obj({ type: z.literal('answer_dialog'), accept: z.literal(true), text: text(1, 200).optional() }),
+  // Scroll
+  obj({ type: z.literal('scroll'), direction: SCROLL_DIRECTION, screens: z.number().gt(0).max(5).optional() }),
+  obj({ type: z.literal('scroll'), ...TARGET_FIELDS, ...SETTLE_FIELD }),
   obj({ type: z.literal('scroll_to_text'), text: text(1, 120) }),
-  obj({ type: z.literal('go_back') }),
-  obj({ type: z.literal('switch_tab'), index: int(0, 2) }),
+  obj({ type: z.literal('scroll_and_collect'), direction: SCROLL_DIRECTION, max_scrolls: int(1, 20).optional() }),
+  // Wait (exactly one condition)
   obj({ type: z.literal('wait_for'), text_visible: text(1, 120), timeout_ms: waitTimeout() }),
   obj({ type: z.literal('wait_for'), url_contains: text(1, 200), timeout_ms: waitTimeout() }),
   obj({ type: z.literal('wait_for'), ref_gone: Ref, timeout_ms: waitTimeout() }),
-  obj({ type: z.literal('extract'), query: text(1, 300) }),
-  obj({ type: z.literal('screenshot') }),
-  obj({ type: z.literal('answer_dialog'), accept: z.literal(false) }),
-  obj({ type: z.literal('answer_dialog'), accept: z.literal(true), text: text(1, 200).optional() }),
+  obj({ type: z.literal('wait_for'), dom_stable: z.literal(true), timeout_ms: waitTimeout() }),
+  // Tabs (the model `new_tab` is added with the model union)
+  obj({ type: z.literal('switch_tab'), index: int(0, 2) }),
+  obj({ type: z.literal('close_tab'), index: int(0, 2) }),
+  obj({ type: z.literal('list_tabs') }),
+  // Session (set_user_agent and set_viewport only last)
+  obj({ type: z.literal('get_cookies') }),
+  obj({ type: z.literal('set_cookies'), cookies: z.array(CookieInput).min(1).max(20) }),
+  obj({ type: z.literal('set_user_agent'), preset: SESSION_PRESET, ...SETTLE_FIELD }),
+  obj({ type: z.literal('set_user_agent'), user_agent: text(1, 300), ...SETTLE_FIELD }),
+  obj({ type: z.literal('set_viewport'), preset: SESSION_PRESET, ...SETTLE_FIELD }),
+  obj({ type: z.literal('set_viewport'), width: int(320, 1920), height: int(480, 2400), ...SETTLE_FIELD }),
+  // Power (at most one each per batch)
+  obj({ type: z.literal('execute_js'), script: text(1, 8000), world: z.enum(['isolated', 'page']).optional(), ...SETTLE_FIELD }),
+  obj({
+    type: z.literal('fetch'),
+    url: HttpsUrl,
+    method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).optional(),
+    headers: guardedRecord(text(0, 500), 20, z.string().regex(FETCH_HEADER_NAME)).optional(),
+    body: text(0, 16_000).optional(),
+  }),
+  // Device
+  obj({ type: z.literal('get_location') }),
 ] as const;
 
-/** The exact action union of spec 7.2. Zod 3.25.76 cannot nest a plain union in a discriminated one. */
-export const Action = z.union([...BASE_ACTION_BRANCHES, obj({ type: z.literal('navigate'), target_id: shortId() })]);
+/**
+ * The model action union of release 4 spec 5: 39 branches. Zod 3.25.76 cannot nest a plain union in a
+ * discriminated one.
+ */
+export const Action = z.union([
+  ...BASE_ACTION_BRANCHES,
+  obj({ type: z.literal('navigate'), target_id: shortId(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('new_tab'), target_id: shortId().optional(), url: HttpsUrl.optional(), ...SETTLE_FIELD }),
+]);
 export type Action = z.infer<typeof Action>;
 
+/** The 31 action types, in the order of the release 4 spec 5.1 table. */
 export const ActionType = z.enum([
+  'navigate',
+  'go_back',
+  'go_forward',
+  'reload',
+  'get_text',
+  'get_readable',
+  'find_elements',
+  'get_page_info',
+  'extract',
+  'screenshot',
   'click',
   'input_text',
   'select_option',
+  'hover',
+  'press_key',
+  'answer_dialog',
   'scroll',
   'scroll_to_text',
-  'navigate',
-  'go_back',
-  'switch_tab',
+  'scroll_and_collect',
   'wait_for',
-  'extract',
-  'screenshot',
-  'answer_dialog',
+  'new_tab',
+  'switch_tab',
+  'close_tab',
+  'list_tabs',
+  'get_cookies',
+  'set_cookies',
+  'set_user_agent',
+  'set_viewport',
+  'execute_js',
+  'fetch',
+  'get_location',
 ]);
 export type ActionType = z.infer<typeof ActionType>;
 
+export type ActionGroup = 'navigate' | 'read' | 'act' | 'scroll' | 'wait' | 'tabs' | 'session' | 'power' | 'device';
+export type SafetyClass = 'scope' | 'order' | 'secret' | 'redact' | 'mask' | 'session_lock' | 'power' | 'consent' | 'none';
+
+/**
+ * One row per action type (release 4 spec 5.1): structural metadata that the prompt builder and the
+ * executors read. `safety` is a label for later guardrails. Nothing enforces it in the alpha.
+ */
+export interface BrowserActionContract {
+  readonly type: ActionType;
+  readonly group: ActionGroup;
+  /** Non-null for the 11 read actions that produce a `[read]` block. `screenshot` makes a screenshot_id instead. */
+  readonly read_kind: ReadKind | null;
+  /** A timeout after it is an unknown outcome. */
+  readonly side_effect: boolean;
+  /** Only last in a batch. */
+  readonly navigation: boolean;
+  /** `auto` permits the `settle` field. */
+  readonly settle: 'auto' | 'none';
+  /** The executor's default, capped by the step. */
+  readonly default_deadline_ms: number;
+  readonly safety: SafetyClass;
+}
+
+/** The table of release 4 spec 5.1, row by row. */
+export const BROWSER_ACTION_CONTRACTS: readonly BrowserActionContract[] = Object.freeze(
+  (
+    [
+      { type: 'navigate', group: 'navigate', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 30000, safety: 'scope' },
+      { type: 'go_back', group: 'navigate', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 15000, safety: 'scope' },
+      { type: 'go_forward', group: 'navigate', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 15000, safety: 'scope' },
+      { type: 'reload', group: 'navigate', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 15000, safety: 'scope' },
+      { type: 'get_text', group: 'read', read_kind: 'text', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'redact' },
+      { type: 'get_readable', group: 'read', read_kind: 'readable', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'redact' },
+      { type: 'find_elements', group: 'read', read_kind: 'elements', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'redact' },
+      { type: 'get_page_info', group: 'read', read_kind: 'page_info', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'none' },
+      { type: 'extract', group: 'read', read_kind: 'extract', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'redact' },
+      { type: 'screenshot', group: 'read', read_kind: null, side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'mask' },
+      { type: 'click', group: 'act', read_kind: null, side_effect: true, navigation: false, settle: 'auto', default_deadline_ms: 10000, safety: 'order' },
+      { type: 'input_text', group: 'act', read_kind: null, side_effect: true, navigation: false, settle: 'auto', default_deadline_ms: 10000, safety: 'secret' },
+      { type: 'select_option', group: 'act', read_kind: null, side_effect: true, navigation: false, settle: 'auto', default_deadline_ms: 10000, safety: 'order' },
+      { type: 'hover', group: 'act', read_kind: null, side_effect: false, navigation: false, settle: 'auto', default_deadline_ms: 10000, safety: 'none' },
+      { type: 'press_key', group: 'act', read_kind: null, side_effect: true, navigation: false, settle: 'auto', default_deadline_ms: 10000, safety: 'order' },
+      { type: 'answer_dialog', group: 'act', read_kind: null, side_effect: true, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'order' },
+      { type: 'scroll', group: 'scroll', read_kind: null, side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'none' },
+      { type: 'scroll_to_text', group: 'scroll', read_kind: null, side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'none' },
+      { type: 'scroll_and_collect', group: 'scroll', read_kind: 'collect', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 30000, safety: 'redact' },
+      { type: 'wait_for', group: 'wait', read_kind: null, side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'none' },
+      { type: 'new_tab', group: 'tabs', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 30000, safety: 'scope' },
+      { type: 'switch_tab', group: 'tabs', read_kind: null, side_effect: true, navigation: true, settle: 'none', default_deadline_ms: 5000, safety: 'scope' },
+      { type: 'close_tab', group: 'tabs', read_kind: null, side_effect: true, navigation: true, settle: 'none', default_deadline_ms: 5000, safety: 'scope' },
+      { type: 'list_tabs', group: 'tabs', read_kind: 'tabs', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'none' },
+      { type: 'get_cookies', group: 'session', read_kind: 'cookies', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'secret' },
+      { type: 'set_cookies', group: 'session', read_kind: null, side_effect: true, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'secret' },
+      { type: 'set_user_agent', group: 'session', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 30000, safety: 'session_lock' },
+      { type: 'set_viewport', group: 'session', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 30000, safety: 'session_lock' },
+      { type: 'execute_js', group: 'power', read_kind: 'script', side_effect: true, navigation: false, settle: 'auto', default_deadline_ms: 45000, safety: 'power' },
+      { type: 'fetch', group: 'power', read_kind: 'fetch', side_effect: true, navigation: false, settle: 'none', default_deadline_ms: 30000, safety: 'power' },
+      { type: 'get_location', group: 'device', read_kind: 'location', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'consent' },
+    ] satisfies BrowserActionContract[]
+  ).map((contract) => Object.freeze(contract)),
+);
+
+const BROWSER_ACTION_BY_TYPE: ReadonlyMap<ActionType, BrowserActionContract> = new Map(BROWSER_ACTION_CONTRACTS.map((contract) => [contract.type, contract]));
+
+/** The registry row of an action type. */
+export function getBrowserActionContract(type: ActionType): BrowserActionContract {
+  const contract = BROWSER_ACTION_BY_TYPE.get(type);
+  if (contract === undefined) throw new Error(`no browser action contract for ${type}`);
+  return contract;
+}
+
 const NAVIGATION_ACTIONS: ReadonlySet<string> = new Set(['navigate', 'go_back', 'switch_tab']);
 /** Actions that can change merchant state. A timeout after one of them is an unknown outcome. */
-export const SIDE_EFFECT_ACTIONS: readonly ActionType[] = Object.freeze(['click', 'input_text', 'select_option', 'navigate', 'go_back', 'switch_tab', 'answer_dialog'] as const);
+export const SIDE_EFFECT_ACTIONS: readonly ActionType[] = Object.freeze(BROWSER_ACTION_CONTRACTS.filter((contract) => contract.side_effect).map((contract) => contract.type));
 
 /** I03 `action_batch_order`. */
 function checkActionBatch(step: { actions: readonly { type: string }[] }, report: Report): void {
@@ -1609,7 +1800,7 @@ export function validateBrowserStepForTask(step: BrowserStep, spec: TaskSpec): C
   const ids = new Set(spec.targets.map((target) => target.targetId));
   const errors: ContractError[] = [];
   step.actions.forEach((action, i) => {
-    if (action.type === 'navigate' && !ids.has(action.target_id)) errors.push(contextError('I08', ['actions', i, 'target_id']));
+    if (action.type === 'navigate' && 'target_id' in action && !ids.has(action.target_id)) errors.push(contextError('I08', ['actions', i, 'target_id']));
   });
   return sortErrors(errors);
 }
@@ -1802,7 +1993,7 @@ export function validateStepResultForCall(call: BrowserStep, result: StepResult)
       if (actionResult.type !== action.type) errors.push(contextError('I04', ['results', i, 'type']));
       const ref = 'ref' in action ? action.ref : undefined;
       if (actionResult.ref !== ref) errors.push(contextError('I04', ['results', i, 'ref']));
-      const targetId = action.type === 'navigate' ? action.target_id : undefined;
+      const targetId = action.type === 'navigate' && 'target_id' in action ? action.target_id : undefined;
       if (actionResult.target_id !== targetId) errors.push(contextError('I04', ['results', i, 'target_id']));
     });
   }
@@ -1865,7 +2056,7 @@ export function validateServerToolResult(call: { name: string; input: unknown },
       if (actionResult.index !== i || actionResult.type !== action.type) mismatch(['results', i]);
       const ref = 'ref' in action ? action.ref : undefined;
       if (actionResult.ref !== ref) mismatch(['results', i, 'ref']);
-      const targetId = action.type === 'navigate' ? action.target_id : undefined;
+      const targetId = action.type === 'navigate' && 'target_id' in action ? action.target_id : undefined;
       if (actionResult.target_id !== targetId) mismatch(['results', i, 'target_id']);
       const unknown = actionResult.status === 'outcome_unknown';
       const notSent = actionResult.status === 'not_run' && actionResult.reason === 'not_sent';
@@ -3466,8 +3657,11 @@ export function validateDeliveryCase(value: DeliveryCase): ContractError[] {
 // 11. Native boundary and screenshots (spec 12)
 // ============================================================================
 
-/** The executor resolves `navigate.target_id` against the pinned TaskSpec and passes the URL too. */
-export const NativeAction = z.union([...BASE_ACTION_BRANCHES, obj({ type: z.literal('navigate'), target_id: shortId(), url: HttpsUrl })]);
+/**
+ * The executor resolves `navigate.target_id` against the pinned TaskSpec and passes the URL too.
+ * A `navigate` may also carry a URL alone, as the model `navigate` may.
+ */
+export const NativeAction = z.union([...BASE_ACTION_BRANCHES, obj({ type: z.literal('navigate'), target_id: shortId(), url: HttpsUrl, ...SETTLE_FIELD })]);
 export type NativeAction = z.infer<typeof NativeAction>;
 
 /** Installed only from a validated server grant. It does not navigate. */
@@ -3585,7 +3779,7 @@ export function validateNativeRequest(facts: NativeRequestFacts): ContractError[
   if (request.op === 'load_url' && !context.spec.targets.some((target) => target.url === request.url)) mismatch(['request', 'url']);
   if (request.op === 'step') {
     request.actions.forEach((action, i) => {
-      if (action.type !== 'navigate') return;
+      if (action.type !== 'navigate' || !('target_id' in action)) return;
       const target = context.spec.targets.find((candidate) => candidate.targetId === action.target_id);
       if (target === undefined) mismatch(['request', 'actions', i, 'target_id']);
       else if (target.url !== action.url) mismatch(['request', 'actions', i, 'url']);

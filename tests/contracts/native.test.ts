@@ -38,6 +38,15 @@ describe('native requests (spec 12.1, I15)', () => {
     expect(parseContract('NativeAction', { type: 'click', ref: 4 }).ok).toBe(true);
   });
 
+  it('a native navigate may carry a URL alone, as the model navigate may', () => {
+    expect(parseContract('NativeAction', { type: 'navigate', url: 'https://blinkit.com/' }).ok).toBe(true);
+    expect(parseContract('NativeAction', { type: 'navigate', url: 'http://blinkit.com/' }).ok).toBe(false);
+    expect(parseContract('NativeAction', { type: 'navigate', target_id: 't1', url: 'https://shop.example/p/whey', settle: 'skip' }).ok).toBe(true);
+    expect(parseContract('NativeAction', { type: 'navigate' }).ok).toBe(false);
+    // A URL inside the scope of the pinned target passes I15. It has no target_id to compare.
+    expect(validateNativeRequest(facts(step([{ type: 'navigate', url: 'https://shop.example/p/whey' }])))).toEqual([]);
+  });
+
   it('a step request has 1..4 actions, the I03 order and a 1,000..30,000 ms deadline', () => {
     const { op: _op, ...request } = step([{ type: 'click', ref: 4 }]);
     expect(parseContract('StepRequest', request).ok).toBe(true);

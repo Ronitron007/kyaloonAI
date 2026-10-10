@@ -78,7 +78,7 @@ function actionResults(input: SynthesizeInput): ActionResult[] | undefined {
       index,
       type: action.type,
       ...('ref' in action ? { ref: action.ref } : {}),
-      ...(action.type === 'navigate' ? { target_id: action.target_id } : {}),
+      ...(action.type === 'navigate' && 'target_id' in action ? { target_id: action.target_id } : {}),
     };
     return (unknown ? { ...base, status: 'outcome_unknown', reason } : { ...base, status: 'not_run', reason: 'not_sent' }) as ActionResult;
   });
