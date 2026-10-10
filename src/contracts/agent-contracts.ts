@@ -1568,19 +1568,23 @@ const KeyName = z.enum(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Space'
 const ReadKind = z.enum(['extract', 'text', 'readable', 'elements', 'page_info', 'collect', 'script', 'fetch', 'cookies', 'tabs', 'location']);
 type ReadKind = z.infer<typeof ReadKind>;
 
+/** A cookie value or path reaches the native cookie builder. It refuses control characters and `;`, which would end the cookie attribute. */
+function noControlOrSemicolonCheck(value: string, ctx: z.RefinementCtx): void {
+  if (hasControlCharacter(value) || value.includes(';')) issue(ctx, 'invalid_format');
+}
+
 /** One cookie of `set_cookies` (release 4 spec 5). Native code checks `domain` against the scope. */
 const CookieInput = obj({
   name: text(1, 128).superRefine((value, ctx) => {
     if (hasControlCharacter(value) || /[=;]/.test(value)) issue(ctx, 'invalid_format');
   }),
-  value: text(0, 4000).superRefine((value, ctx) => {
-    if (hasControlCharacter(value) || value.includes(';')) issue(ctx, 'invalid_format');
-  }),
+  value: text(0, 4000).superRefine(noControlOrSemicolonCheck),
   domain: Hostname.optional(),
   path: text(1, 200)
     .superRefine((value, ctx) => {
       if (!value.startsWith('/')) issue(ctx, 'invalid_format');
     })
+    .superRefine(noControlOrSemicolonCheck)
     .optional(),
   secure: z.boolean().optional(),
   http_only: z.boolean().optional(),
@@ -3767,12 +3771,18 @@ export function validateDeliveryCase(value: DeliveryCase): ContractError[] {
 // ============================================================================
 
 /**
- * The executor resolves `navigate.target_id` against the pinned TaskSpec and passes the URL too.
- * A `navigate` may also carry a URL alone, as the model `navigate` may.
+ * The executor resolves `navigate.target_id` and `new_tab.target_id` against the pinned TaskSpec and passes
+ * the URL too (release 4 spec 8). So a native target ID always comes with its URL, and a lone one is not a
+ * native form. A `navigate` may also carry a URL alone, and a `new_tab` a URL or nothing, as the model forms may.
  * The refinement is the shared field rules of the model `Action`, without its model-only `new_tab` rule.
  */
 export const NativeAction = z
-  .union([...BASE_ACTION_BRANCHES, obj({ type: z.literal('navigate'), target_id: shortId(), url: HttpsUrl, ...SETTLE_FIELD })])
+  .union([
+    ...BASE_ACTION_BRANCHES,
+    obj({ type: z.literal('navigate'), target_id: shortId(), url: HttpsUrl, ...SETTLE_FIELD }),
+    obj({ type: z.literal('new_tab'), url: HttpsUrl.optional(), ...SETTLE_FIELD }),
+    obj({ type: z.literal('new_tab'), target_id: shortId(), url: HttpsUrl, ...SETTLE_FIELD }),
+  ])
   .superRefine(refineWith(checkActionFields));
 export type NativeAction = z.infer<typeof NativeAction>;
 

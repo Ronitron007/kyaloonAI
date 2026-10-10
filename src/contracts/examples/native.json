@@ -23,6 +23,55 @@
     }
   },
   {
+    "fixture_id": "nat-action-navigate-url",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "navigate",
+      "url": "https://blinkit.com/"
+    }
+  },
+  {
+    "fixture_id": "nat-action-new-tab",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "new_tab"
+    }
+  },
+  {
+    "fixture_id": "nat-action-new-tab-url",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "new_tab",
+      "url": "https://blinkit.com/"
+    }
+  },
+  {
+    "fixture_id": "nat-action-new-tab-target",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "new_tab",
+      "target_id": "t1",
+      "url": "https://shop.example/p/whey"
+    }
+  },
+  {
+    "fixture_id": "nat-action-new-tab-no-url",
+    "schema": "NativeAction",
+    "valid": false,
+    "input": {
+      "type": "new_tab",
+      "target_id": "t1"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.NativeAction.$"
+    }
+  },
+  {
     "fixture_id": "nat-context",
     "schema": "NativeTaskContext",
     "valid": true,
@@ -321,6 +370,51 @@
     "error": {
       "path": "/actions/0",
       "rule": "I03"
+    }
+  },
+  {
+    "fixture_id": "nat-step-request-release-4",
+    "schema": "StepRequest",
+    "valid": true,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a",
+      "actions": [
+        {
+          "type": "press_key",
+          "key": "Enter"
+        },
+        {
+          "type": "execute_js",
+          "script": "return 1",
+          "world": "page"
+        },
+        {
+          "type": "navigate",
+          "url": "https://blinkit.com/"
+        }
+      ],
+      "deadline_ms": 10000
+    }
+  },
+  {
+    "fixture_id": "nat-step-request-navigate-target",
+    "schema": "StepRequest",
+    "valid": false,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a",
+      "actions": [
+        {
+          "type": "navigate",
+          "target_id": "t1"
+        }
+      ],
+      "deadline_ms": 10000
+    },
+    "error": {
+      "path": "/actions/0/url",
+      "rule": "shape.StepRequest.actions.url"
     }
   },
   {

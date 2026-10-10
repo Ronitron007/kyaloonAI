@@ -167,7 +167,7 @@ Field rules not shown in the types:
 - `navigate.url`, `new_tab.url` and `fetch.url` use the release 3 `HttpsUrl` rules.
 - `set_cookies.cookies[].domain`, when present, is a `Hostname`. Native code checks it against the scope.
 - `screenshot.full_page` is the literal `true` or absent.
-- A `fetch` header value, `set_user_agent.user_agent` and a `set_cookies` cookie value refuse control characters (`invalid_format`, as for IDs and cookie names: U+0000 to U+001F and U+007F to U+009F). A cookie value also refuses `;`. These values reach the native header and cookie builders.
+- A `fetch` header value, `set_user_agent.user_agent`, a `set_cookies` cookie value and a cookie `path` refuse control characters (`invalid_format`, as for IDs and cookie names: U+0000 to U+001F and U+007F to U+009F). A cookie value and a cookie `path` also refuse `;`. These values reach the native header and cookie builders.
 
 ### 5.1 Registry
 

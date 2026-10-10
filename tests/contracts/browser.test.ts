@@ -538,39 +538,54 @@ describe('fetch headers', () => {
 });
 
 // Release 4 spec 5, field rules. These values reach the native header and cookie builders.
-describe('control characters in header values, user agents and cookie values', () => {
-  const CONTROL = ['\n', '\r', '\t', '\u0000', '\u001f', '\u007f', 'a\r\nX: y'];
-  const FINE = ['', 'a b', 'text/html; charset=utf-8', 'caf\u00e9', '~!@#$%^&*()_+{}|:"<>?', 'a=b'];
+describe('control characters in header values, user agents, cookie values and cookie paths', () => {
+  // The refused range is U+0000 to U+001F and U+007F to U+009F. U+0080, U+0085 and U+009F pin the C1 part
+  // (the first, a middle one and the last). U+00A0, the no-break space, is the first character above it.
+  const CONTROL = ['\n', '\r', '\t', '\u0000', '\u001f', '\u007f', '\u0080', '\u0085', '\u009f', 'a\r\nX: y'];
+  const FINE = ['', 'a b', 'text/html; charset=utf-8', 'caf\u00e9', '~!@#$%^&*()_+{}|:"<>?', 'a=b', '\u00a0'];
+
+  /** JSON.stringify prints U+007F to U+00A0 as raw characters, which a failure message cannot show. */
+  const show = (value: string) => JSON.stringify(value).replace(/[\u007f-\u00a0]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
   it('a header value refuses a control character', () => {
     for (const value of CONTROL) {
-      expect(errorsOf('Action', { type: 'fetch', url: URL_OK, headers: { 'X-Test': value } }), JSON.stringify(value)).toEqual([
+      expect(errorsOf('Action', { type: 'fetch', url: URL_OK, headers: { 'X-Test': value } }), show(value)).toEqual([
         { code: 'invalid_format', path: '/headers', rule: 'shape.Action.headers' },
       ]);
     }
-    for (const value of FINE) expect(parseContract('Action', { type: 'fetch', url: URL_OK, headers: { 'X-Test': value } }).ok, JSON.stringify(value)).toBe(true);
+    for (const value of FINE) expect(parseContract('Action', { type: 'fetch', url: URL_OK, headers: { 'X-Test': value } }).ok, show(value)).toBe(true);
   });
 
   it('a user agent refuses a control character', () => {
     for (const value of CONTROL) {
-      expect(errorsOf('Action', { type: 'set_user_agent', user_agent: value }), JSON.stringify(value)).toEqual([
+      expect(errorsOf('Action', { type: 'set_user_agent', user_agent: value }), show(value)).toEqual([
         { code: 'invalid_format', path: '/user_agent', rule: 'shape.Action.user_agent' },
       ]);
     }
-    for (const value of FINE.filter((candidate) => candidate !== '')) expect(parseContract('Action', { type: 'set_user_agent', user_agent: value }).ok, JSON.stringify(value)).toBe(true);
+    for (const value of FINE.filter((candidate) => candidate !== '')) expect(parseContract('Action', { type: 'set_user_agent', user_agent: value }).ok, show(value)).toBe(true);
   });
 
   it('a cookie value refuses a semicolon and a control character, and keeps = and spaces', () => {
     const cookie = (value: string) => ({ type: 'set_cookies', cookies: [{ name: 'a', value }] });
     for (const value of [';', 'a;b', ...CONTROL]) {
-      expect(errorsOf('Action', cookie(value)), JSON.stringify(value)).toEqual([{ code: 'invalid_format', path: '/cookies/0/value', rule: 'shape.Action.cookies.value' }]);
+      expect(errorsOf('Action', cookie(value)), show(value)).toEqual([{ code: 'invalid_format', path: '/cookies/0/value', rule: 'shape.Action.cookies.value' }]);
     }
-    for (const value of ['', 'a b', 'a=b', 'a,b', '"q"', '28.45', 'caf\u00e9']) expect(parseContract('Action', cookie(value)).ok, JSON.stringify(value)).toBe(true);
+    for (const value of ['', 'a b', 'a=b', 'a,b', '"q"', '28.45', 'caf\u00e9', '\u00a0']) expect(parseContract('Action', cookie(value)).ok, show(value)).toBe(true);
+  });
+
+  it('a cookie path refuses a semicolon and a control character, and keeps = and spaces', () => {
+    const cookie = (path: string) => ({ type: 'set_cookies', cookies: [{ name: 'a', value: 'b', path }] });
+    for (const value of ['/;', '/a;b', '/a;Domain=evil.example', ...CONTROL.map((control) => `/${control}`)]) {
+      expect(errorsOf('Action', cookie(value)), show(value)).toEqual([{ code: 'invalid_format', path: '/cookies/0/path', rule: 'shape.Action.cookies.path' }]);
+    }
+    for (const value of ['/', '/cart', '/a b', '/a=b', '/a,b', '/caf\u00e9', '/\u00a0']) expect(parseContract('Action', cookie(value)).ok, show(value)).toBe(true);
   });
 
   it('only the bad cookie is reported', () => {
     const value = { type: 'set_cookies', cookies: [{ name: 'a', value: 'b' }, { name: 'c', value: 'x;y' }] };
     expect(errorsOf('Action', value)).toEqual([{ code: 'invalid_format', path: '/cookies/1/value', rule: 'shape.Action.cookies.value' }]);
+    const path = { type: 'set_cookies', cookies: [{ name: 'a', value: 'b', path: '/ok' }, { name: 'c', value: 'd', path: '/x;y' }] };
+    expect(errorsOf('Action', path)).toEqual([{ code: 'invalid_format', path: '/cookies/1/path', rule: 'shape.Action.cookies.path' }]);
   });
 });
 
