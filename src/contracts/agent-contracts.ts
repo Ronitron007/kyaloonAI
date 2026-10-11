@@ -2906,11 +2906,11 @@ export const READ_LINE_UNITS = 300;
 /**
  * A text line of a `cookies` read (release 4 spec 7.2): `<name> domain=<host> bytes=<int> http_only=<bool> secure=<bool>`.
  * The form has no field for a cookie value (R8). The name stops at the first `=`, which is the one of ` domain=`,
- * because a cookie name holds none.
+ * because a cookie name holds none. The host may start with one dot, which WebKit writes for a domain cookie (R-Q).
  */
-const COOKIE_READ_LINE = /^([^=]+) domain=(\S+) bytes=(?:0|[1-9][0-9]*) http_only=(?:true|false) secure=(?:true|false)$/;
+const COOKIE_READ_LINE = /^([^=]+) domain=\.?(\S+) bytes=(?:0|[1-9][0-9]*) http_only=(?:true|false) secure=(?:true|false)$/;
 
-/** The name follows the cookie name rule of `set_cookies`, and the host is a `Hostname`. */
+/** The name follows the cookie name rule of `set_cookies`, and the host after its optional first dot is a `Hostname`. */
 function isCookieReadLine(line: string): boolean {
   const [, name, host] = COOKIE_READ_LINE.exec(line) ?? [];
   return name !== undefined && host !== undefined && name.length <= COOKIE_NAME_UNITS && isCookieNameText(name) && isHostname(host);

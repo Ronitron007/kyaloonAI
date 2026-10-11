@@ -433,7 +433,19 @@ describe('cookies read blocks (I06, R8)', () => {
   it('the host is a Hostname', () => {
     const line = (host: string) => `session_id domain=${host} bytes=36 http_only=true secure=true`;
     for (const host of ['blinkit.com', 'www.blinkit.com', 'xn--80ak6aa92e.com']) expect(cookies(line(host)), host).toEqual([]);
-    for (const host of ['', 'Blinkit.com', 'blinkit', 'localhost', '203.0.113.5', 'blinkit.com:443', '.blinkit.com', 'https://blinkit.com', 'blinkit.com/', '*.blinkit.com', 'blinkit.com;']) {
+    for (const host of ['', 'Blinkit.com', 'blinkit', 'localhost', '203.0.113.5', 'blinkit.com:443', 'https://blinkit.com', 'blinkit.com/', '*.blinkit.com', 'blinkit.com;']) {
+      expect(cookies(line(host)), host).toEqual([MISMATCH]);
+    }
+  });
+
+  // Ruling R-Q: WebKit writes a domain cookie with a leading dot, and the dot means "a domain cookie, not a host-only cookie".
+  it('the host may start with one dot, which marks a domain cookie (R-Q)', () => {
+    const line = (host: string) => `session_id domain=${host} bytes=12 http_only=true secure=true`;
+    for (const host of ['.blinkit.com', '.www.blinkit.com', '.xn--80ak6aa92e.com']) expect(cookies(line(host)), host).toEqual([]);
+    // A domain cookie and a host-only cookie sit in one block.
+    expect(cookies(line('.blinkit.com'), COOKIE_LINE)).toEqual([]);
+    // A second dot, a dot alone and a dot before something that is not a Hostname still fail.
+    for (const host of ['..blinkit.com', '.', '..', '.com', '.localhost', '.Blinkit.com', '.203.0.113.5', '.blinkit.com.', '.blinkit.com:443', '. blinkit.com', '*.blinkit.com']) {
       expect(cookies(line(host)), host).toEqual([MISMATCH]);
     }
   });
