@@ -44,7 +44,7 @@ The app and the Worker must hold the exact same contract before the phone may ac
 | Source | License | What we take |
 |---|---|---|
 | Minis `browser_use` (OpenMinis 1.14) | GPL-3.0 | Behavior only: the 22 actions and their limits (15,000-character result cut with head and tail, 45 s script deadline). No code. |
-| Playwright MCP tools (`browser_click`, `browser_type`, `browser_press_key`, `browser_hover`, `browser_evaluate`, `browser_tabs`, `browser_navigate_back`, `browser_wait_for`) | Apache-2.0 | Names and argument shapes, as a cross-check. Key names follow `KeyboardEvent.key`, as Playwright `press` does. |
+| Playwright MCP tools (`browser_click`, `browser_type`, `browser_press_key`, `browser_hover`, `browser_evaluate`, `browser_tabs`, `browser_navigate_back`, `browser_wait_for`) | Apache-2.0 | Names and argument shapes, as a cross-check. Key names follow `KeyboardEvent.key`, as Playwright `press` does. The one exception is `Space`, a `KeyboardEvent.code` name: the executor maps it to key `" "` (code `Space`). |
 | browser-use actions (`send_keys`, `scroll`, `extract_content`) | MIT | A cross-check of the read actions. |
 | zod 4 `z.toJSONSchema` | MIT | Already adopted in release 1. No change. |
 
@@ -235,7 +235,7 @@ The release 3 export `SIDE_EFFECT_ACTIONS` stays. It now lists every row with `s
 
 ### 5.3 Scope rule (I08 `target_eligible`, extended)
 
-`validateBrowserStepForTask(step, spec)` also checks that the host of each `navigate.url` and `new_tab.url` is inside the union of `scopeHosts` of the task's targets (`isHostInScope`). It does not check `fetch.url`: same-site is a native rule that needs the current page.
+`validateBrowserStepForTask(step, spec)` also checks that the host of each `navigate.url` and `new_tab.url` is inside the scope hosts of the task's targets. The scope hosts are the union of the `scopeHosts` of those targets, matched with `isHostInScope`. It does not check `fetch.url`: same-site is a native rule that needs the current page.
 
 ## 6. Results
 
@@ -276,7 +276,7 @@ Every other rule of node 06 spec section 11 stays.
 
 ### 7.2 What each kind holds
 
-Each `text` line is one JSON string of at most 300 units. Producers split longer text at line breaks first, then at a valid Unicode boundary.
+Each `text` line is one JSON string of at most 300 units. Producers split longer text at line breaks first, then at a valid Unicode boundary. The string substitutions of node 06 spec 11.2 (`<` to `‹`, `{` to `｛`) apply to every read line. So JSON text from `script` or `fetch` shows `｛` in place of `{`.
 
 | kind | Lines |
 |---|---|
@@ -285,16 +285,19 @@ Each `text` line is one JSON string of at most 300 units. Producers split longer
 | page_info | `url=…`, `title=…`, `viewport=WxH`, `page=WxH`, `scroll=X,Y`, one per line. |
 | script | The normalized return value as JSON text (node 12 spec section 8), cut with head and tail when over the budget. |
 | fetch | First line `status=<n> type=<mime> bytes=<n>`, then a preview of the body text. |
-| cookies | One line per cookie: `<name> domain=<host> bytes=<n> http_only=<bool> secure=<bool>`. Never a value. The domain may start with one dot (section 7.3, bullet on `cookies`). |
+| cookies | One line per cookie: `<name> domain=<host> bytes=<n> http_only=<bool> secure=<bool>`. Never a value. The domain may start with one dot (see the cookies bullets in 7.3). |
 | tabs | One line per tab: `<index> host=<host> title=<title>`, with `*` before the active tab. |
 | location | One line: `lat=<3 decimals> lon=<3 decimals> accuracy_m=<int>`. |
 
 ### 7.3 Budgets and consistency
 
-- `chars` is the sum of the units of the block's text lines. `truncated` is the count of units that the producer cut.
+- `chars` is the sum of the units of the block's text lines. `truncated` is the count of units that the producer cut. A `truncated` field, when present, is at least 1.
 - One block holds at most 6,000 units. All blocks hold at most 8,000 units.
-- I06 for a step result: there is exactly one `[read]` block for each action result with status `ok` and a non-null `read_kind`. Its `index` matches the action, and its `kind` matches the action's `read_kind`. A snapshot that is not a step result has no `[read]` block.
-- I06 for a `cookies` block: each text line is `<name> domain=<host> bytes=<int> http_only=<true|false> secure=<true|false>` and nothing else. `<name>` follows the cookie name rule of section 5, `<host>` is a `Hostname` that may start with one dot, and `<int>` is a whole number with no leading zero. The dot marks a domain cookie, as WebKit writes it (`.blinkit.com`), and it stays in the line. A second dot, or a dot alone, fails. A line with a value, or with any other field, fails: the form has no field for a cookie value (R8). A producer drops a cookie that it cannot write in this form. It cuts a cookies block at a line boundary only.
+- I06 for a step result: there is exactly one `[read]` block for each action result with status `ok` and a non-null `read_kind`. Its `index` matches the action, and its `kind` matches the action's `read_kind`. There is no other `[read]` block.
+- I06 for a native `StepReply`: its page follows the same `[read]` rule against the `results` of the reply. The page has no `[last]` section, because the app executor (node 21) adds that section when it builds the step result. A withheld page has no `[read]` block.
+- I06 for a plain snapshot (`observe`, `load_url` and every other `PageSnapshot`): there is no `[read]` block and no `[last]` section.
+- I06 for a `cookies` block: each text line is `<name> domain=<host> bytes=<int> http_only=<true|false> secure=<true|false>` and nothing else. `<name>` follows the cookie name rule of section 5, and `<int>` is a whole number with no leading zero. `<host>` is a `Hostname` that may start with one dot. The dot marks a domain cookie, as WebKit writes it (`.blinkit.com`), and it stays in the line. A second dot, or a dot alone, fails. A line with a value, or with any other field, fails: the form has no field for a cookie value (R8).
+- A producer of a `cookies` block drops a cookie that it cannot write in this form. It cuts a cookies block at a line boundary only.
 - I07: the units of each block and of all blocks stay inside the budgets. Each line stays inside 300 units. Strings obey node 06 spec 11.2.
 - Pruning order: section 3, R5.
 
@@ -319,9 +322,10 @@ Each `text` line is one JSON string of at most 300 units. Producers split longer
 
 ## 8. Native boundary
 
-- `NativeAction` is the release 4 `Action` union, plus the release 3 rule that native `navigate` carries both `target_id` and `url`. The Worker resolves a target ID to its URL before the call leaves. Native `new_tab` with a target ID follows the same rule.
+- `NativeAction` is the release 4 `Action` union, plus the release 3 rule that native `navigate` carries both `target_id` and `url`. Native `new_tab` with a target ID follows the same rule. The Worker delivers the model's `BrowserStep` unchanged (I01, I13). The app executor resolves `navigate.target_id` and `new_tab.target_id` from `NativeTaskContext.spec`, and sends `{target_id, url}` (node 06 spec 12.1).
 - `StepRequest`, `StepReply` and the other native messages keep their fields.
-- I15 `native_request_scoped` applies to `navigate.url` and `new_tab.url`. Their host must be inside the scope hosts of the task. `fetch.url` is a same-site rule that native code checks (section 5.3).
+- The page observation of a `StepReply` carries the `[read]` blocks of its results, and it has no `[last]` section (section 7.3). Every other page snapshot has no `[read]` block.
+- I15 `native_request_scoped` applies to `navigate.url` and `new_tab.url`. With a `target_id`, the URL is the exact URL of that pinned target. Without a `target_id`, the host must be inside the scope hosts of the task's targets. `fetch.url` is a same-site rule that native code checks (section 5.3).
 
 ## 9. Fixtures
 
@@ -342,7 +346,7 @@ For each new branch: one valid fixture and at least one invalid fixture that nam
 | A `[read]` block whose kind differs from the action's | I06 |
 | A `[read]` block over 6,000 units | I07 |
 | `observation_meta.format` 1 | `shape.ObservationMeta.format` |
-| A `navigate.url` outside the task scope | I08 |
+| A `navigate.url` outside the scope hosts of the task's targets | I08 |
 
 `fetch` GET with a body uses I17 because body placement is a per-action field rule.
 
