@@ -291,6 +291,362 @@
     }
   },
   {
+    "fixture_id": "act-r4-navigate-url",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "navigate",
+      "url": "https://blinkit.com/prn/whey/prid/1"
+    }
+  },
+  {
+    "fixture_id": "act-r4-go-forward",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "go_forward"
+    }
+  },
+  {
+    "fixture_id": "act-r4-reload",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "reload"
+    }
+  },
+  {
+    "fixture_id": "act-r4-get-text",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "get_text"
+    }
+  },
+  {
+    "fixture_id": "act-r4-get-text-selector",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "get_text",
+      "selector": "main",
+      "match": "Nutrition",
+      "max_chars": 2000
+    }
+  },
+  {
+    "fixture_id": "act-r4-get-text-ref",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "get_text",
+      "ref": 12,
+      "max_chars": 100
+    }
+  },
+  {
+    "fixture_id": "act-r4-get-readable",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "get_readable"
+    }
+  },
+  {
+    "fixture_id": "act-r4-find-elements",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "find_elements",
+      "selector": "button",
+      "match": "ADD",
+      "limit": 5
+    }
+  },
+  {
+    "fixture_id": "act-r4-get-page-info",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "get_page_info"
+    }
+  },
+  {
+    "fixture_id": "act-r4-screenshot-full-page",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "screenshot",
+      "full_page": true
+    }
+  },
+  {
+    "fixture_id": "act-r4-click-selector",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "click",
+      "selector": "div[role=button]",
+      "match": "ADD"
+    }
+  },
+  {
+    "fixture_id": "act-r4-click-point",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "click",
+      "x": 120,
+      "y": 640,
+      "settle": "skip"
+    }
+  },
+  {
+    "fixture_id": "act-r4-input-text-selector",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "input_text",
+      "selector": "input[name=pincode]",
+      "text": "560034"
+    }
+  },
+  {
+    "fixture_id": "act-r4-select-option-selector",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "select_option",
+      "selector": "select#size",
+      "option_text": "2 lb"
+    }
+  },
+  {
+    "fixture_id": "act-r4-hover",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "hover",
+      "selector": "nav a"
+    }
+  },
+  {
+    "fixture_id": "act-r4-press-key",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "press_key",
+      "key": "Enter"
+    }
+  },
+  {
+    "fixture_id": "act-r4-press-key-ref",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "press_key",
+      "key": "Tab",
+      "ref": 7
+    }
+  },
+  {
+    "fixture_id": "act-r4-scroll-selector",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "scroll",
+      "selector": "div.product-list"
+    }
+  },
+  {
+    "fixture_id": "act-r4-scroll-point",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "scroll",
+      "x": 200,
+      "y": 400
+    }
+  },
+  {
+    "fixture_id": "act-r4-scroll-and-collect",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "scroll_and_collect",
+      "direction": "down",
+      "max_scrolls": 5
+    }
+  },
+  {
+    "fixture_id": "act-r4-wait-dom-stable",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "wait_for",
+      "dom_stable": true,
+      "timeout_ms": 2000
+    }
+  },
+  {
+    "fixture_id": "act-r4-new-tab",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "new_tab"
+    }
+  },
+  {
+    "fixture_id": "act-r4-new-tab-url",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "new_tab",
+      "url": "https://blinkit.com/"
+    }
+  },
+  {
+    "fixture_id": "act-r4-new-tab-target",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "new_tab",
+      "target_id": "t1"
+    }
+  },
+  {
+    "fixture_id": "act-r4-close-tab",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "close_tab",
+      "index": 1
+    }
+  },
+  {
+    "fixture_id": "act-r4-list-tabs",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "list_tabs"
+    }
+  },
+  {
+    "fixture_id": "act-r4-get-cookies",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "get_cookies"
+    }
+  },
+  {
+    "fixture_id": "act-r4-set-cookies",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "set_cookies",
+      "cookies": [
+        {
+          "name": "gr_1_lat",
+          "value": "28.45",
+          "domain": "blinkit.com",
+          "path": "/",
+          "secure": true,
+          "http_only": false,
+          "expires_at": 1790000000000
+        }
+      ]
+    }
+  },
+  {
+    "fixture_id": "act-r4-set-user-agent-preset",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "set_user_agent",
+      "preset": "desktop"
+    }
+  },
+  {
+    "fixture_id": "act-r4-set-user-agent",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "set_user_agent",
+      "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"
+    }
+  },
+  {
+    "fixture_id": "act-r4-set-viewport-preset",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "set_viewport",
+      "preset": "mobile"
+    }
+  },
+  {
+    "fixture_id": "act-r4-set-viewport",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "set_viewport",
+      "width": 390,
+      "height": 844
+    }
+  },
+  {
+    "fixture_id": "act-r4-execute-js",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "execute_js",
+      "script": "return document.title"
+    }
+  },
+  {
+    "fixture_id": "act-r4-execute-js-page",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "execute_js",
+      "script": "return window.location.pathname",
+      "world": "page"
+    }
+  },
+  {
+    "fixture_id": "act-r4-fetch",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "fetch",
+      "url": "https://blinkit.com/v1/x"
+    }
+  },
+  {
+    "fixture_id": "act-r4-fetch-post",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "fetch",
+      "url": "https://blinkit.com/v1/x",
+      "method": "POST",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      "body": "{\"qty\":1}"
+    }
+  },
+  {
+    "fixture_id": "act-r4-get-location",
+    "schema": "Action",
+    "valid": true,
+    "input": {
+      "type": "get_location"
+    }
+  },
+  {
     "fixture_id": "act-action-unknown-search",
     "schema": "Action",
     "valid": false,
@@ -468,6 +824,541 @@
     "error": {
       "path": "/body",
       "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-navigate-http-url",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "navigate",
+      "url": "http://blinkit.com/"
+    },
+    "error": {
+      "path": "/url",
+      "rule": "shape.Action.url"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-go-back-settle-value",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "go_back",
+      "settle": "wait"
+    },
+    "error": {
+      "path": "/settle",
+      "rule": "shape.Action.settle"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-go-forward-extra-field",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "go_forward",
+      "ref": 3
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-reload-settle-value",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "reload",
+      "settle": "wait"
+    },
+    "error": {
+      "path": "/settle",
+      "rule": "shape.Action.settle"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-get-text-max-chars-low",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "get_text",
+      "max_chars": 99
+    },
+    "error": {
+      "path": "/max_chars",
+      "rule": "shape.Action.max_chars"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-get-readable-extra-field",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "get_readable",
+      "max_chars": 100
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-find-elements-no-selector",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "find_elements"
+    },
+    "error": {
+      "path": "/selector",
+      "rule": "shape.Action.selector"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-get-page-info-extra-field",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "get_page_info",
+      "ref": 1
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-screenshot-full-page-false",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "screenshot",
+      "full_page": false
+    },
+    "error": {
+      "path": "/full_page",
+      "rule": "shape.Action.full_page"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-click-selector-empty",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "click",
+      "selector": ""
+    },
+    "error": {
+      "path": "/selector",
+      "rule": "shape.Action.selector"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-click-point-out-of-range",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "click",
+      "x": 10001,
+      "y": 0
+    },
+    "error": {
+      "path": "/x",
+      "rule": "shape.Action.x"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i17-hover-no-target",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "hover"
+    },
+    "error": {
+      "path": "",
+      "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i17-select-option-two-forms",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "select_option",
+      "ref": 5,
+      "selector": "select#size",
+      "option_text": "2 lb"
+    },
+    "error": {
+      "path": "",
+      "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-press-key-unknown-key",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "press_key",
+      "key": "F13"
+    },
+    "error": {
+      "path": "/key",
+      "rule": "shape.Action.key"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i17-get-text-point",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "get_text",
+      "x": 10,
+      "y": 20
+    },
+    "error": {
+      "path": "",
+      "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i17-scroll-no-target",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "scroll"
+    },
+    "error": {
+      "path": "",
+      "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-scroll-and-collect-no-direction",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "scroll_and_collect"
+    },
+    "error": {
+      "path": "/direction",
+      "rule": "shape.Action.direction"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-wait-dom-stable-false",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "wait_for",
+      "dom_stable": false,
+      "timeout_ms": 500
+    },
+    "error": {
+      "path": "/dom_stable",
+      "rule": "shape.Action.dom_stable"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-close-tab-index",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "close_tab",
+      "index": 3
+    },
+    "error": {
+      "path": "/index",
+      "rule": "shape.Action.index"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-list-tabs-extra-field",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "list_tabs",
+      "index": 0
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-get-cookies-extra-field",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "get_cookies",
+      "settle": "skip"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-set-cookies-empty",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "set_cookies",
+      "cookies": []
+    },
+    "error": {
+      "path": "/cookies",
+      "rule": "shape.Action.cookies"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-cookie-name-equals",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "set_cookies",
+      "cookies": [
+        {
+          "name": "a=b",
+          "value": "c"
+        }
+      ]
+    },
+    "error": {
+      "path": "/cookies/0/name",
+      "rule": "shape.Action.cookies.name"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-cookie-value-semicolon",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "set_cookies",
+      "cookies": [
+        {
+          "name": "a",
+          "value": "b; Domain=evil.example"
+        }
+      ]
+    },
+    "error": {
+      "path": "/cookies/0/value",
+      "rule": "shape.Action.cookies.value"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-cookie-path-semicolon",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "set_cookies",
+      "cookies": [
+        {
+          "name": "a",
+          "value": "b",
+          "path": "/a;Domain=evil.example"
+        }
+      ]
+    },
+    "error": {
+      "path": "/cookies/0/path",
+      "rule": "shape.Action.cookies.path"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-cookie-path-control-character",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "set_cookies",
+      "cookies": [
+        {
+          "name": "a",
+          "value": "b",
+          "path": "/a\nb"
+        }
+      ]
+    },
+    "error": {
+      "path": "/cookies/0/path",
+      "rule": "shape.Action.cookies.path"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-user-agent-preset-unknown",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "set_user_agent",
+      "preset": "tablet"
+    },
+    "error": {
+      "path": "/preset",
+      "rule": "shape.Action.preset"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-user-agent-line-feed",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "set_user_agent",
+      "user_agent": "Mozilla/5.0\nX-Injected: 1"
+    },
+    "error": {
+      "path": "/user_agent",
+      "rule": "shape.Action.user_agent"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-viewport-width-low",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "set_viewport",
+      "width": 319,
+      "height": 480
+    },
+    "error": {
+      "path": "/width",
+      "rule": "shape.Action.width"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-viewport-preset-and-size",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "set_viewport",
+      "preset": "desktop",
+      "width": 390,
+      "height": 844
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-execute-js-empty-script",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "execute_js",
+      "script": ""
+    },
+    "error": {
+      "path": "/script",
+      "rule": "shape.Action.script"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-execute-js-world",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "execute_js",
+      "script": "return 1",
+      "world": "main"
+    },
+    "error": {
+      "path": "/world",
+      "rule": "shape.Action.world"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-fetch-method-head",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "fetch",
+      "url": "https://blinkit.com/v1/x",
+      "method": "HEAD"
+    },
+    "error": {
+      "path": "/method",
+      "rule": "shape.Action.method"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-fetch-cookie-header",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "fetch",
+      "url": "https://blinkit.com/v1/x",
+      "headers": {
+        "Cookie": "a=b"
+      }
+    },
+    "error": {
+      "path": "/headers",
+      "rule": "shape.Action.headers"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-fetch-header-duplicate-name",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "fetch",
+      "url": "https://blinkit.com/v1/x",
+      "headers": {
+        "Content-Type": "a",
+        "content-type": "b"
+      }
+    },
+    "error": {
+      "path": "/headers",
+      "rule": "shape.Action.headers"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-fetch-header-cr-lf",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "fetch",
+      "url": "https://blinkit.com/v1/x",
+      "headers": {
+        "X-Test": "a\r\nX-Injected: 1"
+      }
+    },
+    "error": {
+      "path": "/headers",
+      "rule": "shape.Action.headers"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-fetch-header-c1-control",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "fetch",
+      "url": "https://blinkit.com/v1/x",
+      "headers": {
+        "X-Test": "a\u0085b"
+      }
+    },
+    "error": {
+      "path": "/headers",
+      "rule": "shape.Action.headers"
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-get-location-extra-field",
+    "schema": "Action",
+    "valid": false,
+    "input": {
+      "type": "get_location",
+      "accuracy": "high"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.Action.$"
     }
   },
   {
@@ -735,6 +1626,398 @@
       "actions": [
         {
           "type": "navigate",
+          "target_id": "t9"
+        }
+      ]
+    },
+    "context": {
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    },
+    "error": {
+      "path": "/actions/0/target_id",
+      "rule": "I08"
+    }
+  },
+  {
+    "fixture_id": "act-r4-step-reads-and-navigation",
+    "schema": "BrowserStep",
+    "valid": true,
+    "input": {
+      "status_line": "Reading the cart page",
+      "actions": [
+        {
+          "type": "press_key",
+          "key": "Enter"
+        },
+        {
+          "type": "get_text"
+        },
+        {
+          "type": "list_tabs"
+        },
+        {
+          "type": "set_viewport",
+          "preset": "mobile"
+        }
+      ]
+    }
+  },
+  {
+    "fixture_id": "act-r4-step-navigate-url-in-scope",
+    "schema": "BrowserStep",
+    "valid": true,
+    "input": {
+      "status_line": "Opening the cart",
+      "actions": [
+        {
+          "type": "navigate",
+          "url": "https://shop.example/cart"
+        }
+      ]
+    },
+    "context": {
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "act-r4-step-new-tab-url-in-scope",
+    "schema": "BrowserStep",
+    "valid": true,
+    "input": {
+      "status_line": "Opening a tab",
+      "actions": [
+        {
+          "type": "new_tab",
+          "url": "https://checkout.example/pay"
+        }
+      ]
+    },
+    "context": {
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    }
+  },
+  {
+    "fixture_id": "act-r4-i03-three-reads",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Reading the page",
+      "actions": [
+        {
+          "type": "get_text"
+        },
+        {
+          "type": "list_tabs"
+        },
+        {
+          "type": "get_cookies"
+        }
+      ]
+    },
+    "error": {
+      "path": "/actions/2",
+      "rule": "I03"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i03-two-execute-js",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Running scripts",
+      "actions": [
+        {
+          "type": "execute_js",
+          "script": "return 1"
+        },
+        {
+          "type": "execute_js",
+          "script": "return 2"
+        }
+      ]
+    },
+    "error": {
+      "path": "/actions/1",
+      "rule": "I03"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i03-new-tab-not-last",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Opening a tab",
+      "actions": [
+        {
+          "type": "new_tab",
+          "url": "https://blinkit.com/"
+        },
+        {
+          "type": "get_text"
+        }
+      ]
+    },
+    "error": {
+      "path": "/actions/0",
+      "rule": "I03"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i08-navigate-url-outside-scope",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Opening a page",
+      "actions": [
+        {
+          "type": "navigate",
+          "url": "https://other.example/cart"
+        }
+      ]
+    },
+    "context": {
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    },
+    "error": {
+      "path": "/actions/0/url",
+      "rule": "I08"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i08-new-tab-url-lookalike-host",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Opening a tab",
+      "actions": [
+        {
+          "type": "new_tab",
+          "url": "https://shop.example.evil.in/cart"
+        }
+      ]
+    },
+    "context": {
+      "task": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "created_at": "2026-10-04T08:05:00Z",
+        "identity": {
+          "brand": "Example",
+          "name": "Example Whey 2 lb",
+          "form": "powder",
+          "strengthPerServing": 24,
+          "strengthUnit": "g",
+          "packQuantity": 907,
+          "packUnit": "g",
+          "asin": "B0EXAMPLE1"
+        },
+        "targets": [
+          {
+            "targetId": "t1",
+            "marketplace": "example",
+            "domain": "shop.example",
+            "url": "https://shop.example/p/whey",
+            "entry": "pdp",
+            "expectedPriceInr": 2499,
+            "priceSource": "live",
+            "observedAt": "2026-10-04T08:00:00Z",
+            "packMatch": "same_pack",
+            "availability": "in_stock",
+            "affiliateDecorated": false,
+            "policyMode": "agent",
+            "scopeHosts": [
+              "shop.example",
+              "checkout.example"
+            ]
+          }
+        ],
+        "caps": {
+          "quantity": 1,
+          "max_unit_price_inr": 2873.85,
+          "max_total_inr": 5000,
+          "max_steps": 40,
+          "max_active_minutes": 15,
+          "max_cost_usd": 0.6
+        }
+      }
+    },
+    "error": {
+      "path": "/actions/0/url",
+      "rule": "I08"
+    }
+  },
+  {
+    "fixture_id": "act-r4-i08-new-tab-target-unknown",
+    "schema": "BrowserStep",
+    "valid": false,
+    "input": {
+      "status_line": "Opening a tab",
+      "actions": [
+        {
+          "type": "new_tab",
           "target_id": "t9"
         }
       ]

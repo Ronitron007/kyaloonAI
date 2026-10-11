@@ -1573,10 +1573,17 @@ function noControlOrSemicolonCheck(value: string, ctx: z.RefinementCtx): void {
   if (hasControlCharacter(value) || value.includes(';')) issue(ctx, 'invalid_format');
 }
 
+const COOKIE_NAME_UNITS = 128;
+
+/** The characters of a cookie name (release 4 spec 5): no control character, no `=` and no `;`. The length is separate. */
+function isCookieNameText(value: string): boolean {
+  return !hasControlCharacter(value) && !/[=;]/.test(value);
+}
+
 /** One cookie of `set_cookies` (release 4 spec 5). Native code checks `domain` against the scope. */
 const CookieInput = obj({
-  name: text(1, 128).superRefine((value, ctx) => {
-    if (hasControlCharacter(value) || /[=;]/.test(value)) issue(ctx, 'invalid_format');
+  name: text(1, COOKIE_NAME_UNITS).superRefine((value, ctx) => {
+    if (!isCookieNameText(value)) issue(ctx, 'invalid_format');
   }),
   value: text(0, 4000).superRefine(noControlOrSemicolonCheck),
   domain: Hostname.optional(),
@@ -2896,6 +2903,19 @@ export const READ_TOTAL_UNITS = 8000;
 /** One text line of a `[read]` block holds at most this many units. */
 export const READ_LINE_UNITS = 300;
 
+/**
+ * A text line of a `cookies` read (release 4 spec 7.2): `<name> domain=<host> bytes=<int> http_only=<bool> secure=<bool>`.
+ * The form has no field for a cookie value (R8). The name stops at the first `=`, which is the one of ` domain=`,
+ * because a cookie name holds none.
+ */
+const COOKIE_READ_LINE = /^([^=]+) domain=(\S+) bytes=(?:0|[1-9][0-9]*) http_only=(?:true|false) secure=(?:true|false)$/;
+
+/** The name follows the cookie name rule of `set_cookies`, and the host is a `Hostname`. */
+function isCookieReadLine(line: string): boolean {
+  const [, name, host] = COOKIE_READ_LINE.exec(line) ?? [];
+  return name !== undefined && host !== undefined && name.length <= COOKIE_NAME_UNITS && isCookieNameText(name) && isHostname(host);
+}
+
 /** Every decoded page string with its cap. */
 function pageStrings(doc: ObservationDoc): Array<[string, number]> {
   const strings: Array<[string, number]> = [[doc.page.title, LABEL_UNITS]];
@@ -2969,13 +2989,14 @@ function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | nu
   }
   if (doc.blocking.length > 8 || doc.blocking.some((layer) => layer.items.length > 30)) report('out_of_bounds', ['observation'], 'I07');
   if ((doc.frames?.length ?? 0) > 10 || (doc.offscreen?.landmarks_below?.length ?? 0) > 5) report('out_of_bounds', ['observation'], 'I07');
-  // I07: the read budgets. I06: chars is the sum of the units of the block's text lines.
+  // I07: the read budgets. I06: chars is the sum of the units of the block's text lines, and a cookies line has the fixed form.
   let readUnits = 0;
   for (const read of doc.reads) {
     const units = read.texts.reduce((sum, value) => sum + value.length, 0);
     readUnits += units;
     if (units > READ_BLOCK_UNITS) report('out_of_bounds', ['observation'], 'I07');
     if (units !== read.chars) mismatch(['observation']);
+    if (read.kind === 'cookies' && !read.texts.every(isCookieReadLine)) mismatch(['observation']);
   }
   if (readUnits > READ_TOTAL_UNITS) report('out_of_bounds', ['observation'], 'I07');
   const truncated = 'items' in doc.content ? (doc.content.truncated ?? 0) : 0;

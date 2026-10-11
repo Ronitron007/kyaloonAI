@@ -680,5 +680,1114 @@
       "path": "/results/1",
       "rule": "I06"
     }
+  },
+  {
+    "fixture_id": "obs-read-example-d",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=43\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "obs-read-two-blocks-truncated",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=0 kind=readable chars=103 truncated=1200\n  text \"Whey protein isolate, 24 g protein per serving.\"\n  text \"Contains milk. Made in a facility that also handles soy.\"\n[read] index=1 kind=page_info chars=95\n  text \"url=https://shop.example/p/whey\"\n  text \"title=Example Whey 2 lb\"\n  text \"viewport=393x659\"\n  text \"page=393x3120\"\n  text \"scroll=0,660\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 get_readable ok\n  1 get_page_info ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "get_readable",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_page_info",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the page twice",
+        "actions": [
+          {
+            "type": "get_readable"
+          },
+          {
+            "type": "get_page_info"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "obs-read-cookies",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=0 kind=cookies chars=133\n  text \"session_id domain=blinkit.com bytes=36 http_only=true secure=true\"\n  text \"gr_1_lat domain=www.blinkit.com bytes=6 http_only=false secure=false\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=1 took_ms=640\n  0 get_cookies ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "get_cookies",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the cookie names",
+        "actions": [
+          {
+            "type": "get_cookies"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "obs-read-withheld-user-control",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {},
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "withheld": "user_control",
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "obs-read-line-300",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=300\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "obs-read-block-6000",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=6000\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "obs-read-blocks-4000-4000",
+    "schema": "StepResult",
+    "valid": true,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=0 kind=text chars=4000\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n[read] index=1 kind=readable chars=4000\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 get_text ok\n  1 get_readable ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "get_text",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_readable",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the page twice",
+        "actions": [
+          {
+            "type": "get_text"
+          },
+          {
+            "type": "get_readable"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "fixture_id": "obs-read-no-block",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "obs-read-index-mismatch",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=0 kind=text chars=43\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "obs-read-kind-mismatch",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=readable chars=43\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "obs-read-block-without-action",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=0 kind=text chars=13\n  text \"Protein 24 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=1 took_ms=640\n  0 scroll ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Scrolling down",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "obs-read-after-timeout",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=43\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text timeout reason=deadline",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "timeout",
+          "reason": "deadline"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "obs-read-extract-block",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[extract] index=1 chars=43\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "obs-read-chars-mismatch",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=45\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "obs-read-cookies-value",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=0 kind=cookies chars=145\n  text \"session_id domain=blinkit.com bytes=36 http_only=true secure=true\"\n  text \"gr_1_lat domain=www.blinkit.com bytes=6 http_only=false secure=false value=28.45\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=1 took_ms=640\n  0 get_cookies ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "get_cookies",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the cookie names",
+        "actions": [
+          {
+            "type": "get_cookies"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "obs-read-on-plain-page",
+    "schema": "PageSnapshot",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=43\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "obs-read-line-301",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=301\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I07"
+    }
+  },
+  {
+    "fixture_id": "obs-read-block-6001",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=6001\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"x\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I07"
+    }
+  },
+  {
+    "fixture_id": "obs-read-blocks-4000-4001",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=0 kind=text chars=4000\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n[read] index=1 kind=readable chars=4001\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n  text \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 get_text ok\n  1 get_readable ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "get_text",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_readable",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the page twice",
+        "actions": [
+          {
+            "type": "get_text"
+          },
+          {
+            "type": "get_readable"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I07"
+    }
+  },
+  {
+    "fixture_id": "obs-read-raw-less-than",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=19\n  text \"<b>Protein</b> 24 g\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=2 took_ms=640\n  0 scroll ok\n  1 get_text ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the nutrition facts",
+        "actions": [
+          {
+            "type": "scroll",
+            "direction": "down"
+          },
+          {
+            "type": "get_text"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I07"
+    }
   }
 ]

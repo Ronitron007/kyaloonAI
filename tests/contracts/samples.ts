@@ -58,8 +58,6 @@ export const EXAMPLE_C = [
   '  0 answer_dialog commit_blocked reason=order_dialog',
 ].join('\n');
 
-// Release 4 spec 7.4: a read after a scroll. The spec text writes chars=45, but its line holds 43 units
-// and spec 7.3 says that chars is the sum of the units. This sample uses the sum.
 export const EXAMPLE_D = [
   '<<PAGE>>',
   '[page] host="shop.example" path="/p/whey" stage=product tab=0 tabs=1 title="Example Whey 2 lb"',

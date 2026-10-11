@@ -53,6 +53,17 @@ const READ_D: ObservationRead = { index: 1, kind: 'text', chars: 43, texts: ['Pr
 const SCROLL_OK: ActionResult = { index: 0, type: 'scroll', status: 'ok' };
 const TEXT_OK: ActionResult = { index: 1, type: 'get_text', status: 'ok' };
 
+/** A block whose chars equal the units of its lines. */
+const block = (index: number, kind: ObservationRead['kind'], texts: string[]): ObservationRead => ({
+  index,
+  kind,
+  chars: texts.reduce((sum, value) => sum + value.length, 0),
+  texts,
+});
+
+/** A text line of a cookies block in the form of spec 7.2. */
+const COOKIE_LINE = 'session_id domain=blinkit.com bytes=36 http_only=true secure=true';
+
 /** Example D with other results and read blocks. Its [last] section follows the results. */
 function stepOf(results: ActionResult[], reads: ObservationRead[]): StepResult {
   const last: ObservationLast = { kind: 'actions', actions: results.length, took_ms: 640, results: results.map((result) => toObservationResultLine(result)) };
@@ -131,6 +142,12 @@ describe('read blocks: parse and render (release 4 spec 7.1)', () => {
     const parsed = parseObservation(EXAMPLE_D);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) expect(renderObservation(parsed.value)).toBe(EXAMPLE_D);
+  });
+
+  it('example D is the text of the spec 7.4 example, byte for byte', async () => {
+    const spec = (await import('../../docs/superpowers/specs/2026-10-10-contract-release-4-design.md?raw')).default;
+    const start = spec.indexOf('```text\n', spec.indexOf('### 7.4')) + '```text\n'.length;
+    expect(spec.slice(start, spec.indexOf('```', start)).trimEnd()).toBe(EXAMPLE_D);
   });
 
   it('reads the block of the spec 7.4 example, and no block as an empty list', () => {
@@ -248,14 +265,15 @@ describe('read blocks against the step (I06)', () => {
   it('every action of the registry gets a block of its read kind, and screenshot and the other actions get none', () => {
     for (const { type, read_kind } of BROWSER_ACTION_CONTRACTS) {
       const results: ActionResult[] = [{ index: 0, type, status: 'ok' }];
-      const block = (kind: ObservationRead['kind']): ObservationRead => ({ index: 0, kind, chars: 2, texts: ['ok'] });
+      // A cookies block holds cookie lines only (R8). Any other kind holds free text.
+      const blockOf = (kind: ObservationRead['kind']): ObservationRead => block(0, kind, [kind === 'cookies' ? COOKIE_LINE : 'ok']);
       if (read_kind === null) {
         expect(check(stepOf(results, [])), type).toEqual([]);
-        expect(check(stepOf(results, [block('text')])), type).toEqual([MISMATCH]);
+        expect(check(stepOf(results, [blockOf('text')])), type).toEqual([MISMATCH]);
       } else {
-        expect(check(stepOf(results, [block(read_kind)])), type).toEqual([]);
+        expect(check(stepOf(results, [blockOf(read_kind)])), type).toEqual([]);
         expect(check(stepOf(results, [])), type).toEqual([MISMATCH]);
-        expect(check(stepOf(results, [block(read_kind === 'text' ? 'readable' : 'text')])), type).toEqual([MISMATCH]);
+        expect(check(stepOf(results, [blockOf(read_kind === 'text' ? 'readable' : 'text')])), type).toEqual([MISMATCH]);
       }
     }
   });
@@ -269,6 +287,18 @@ describe('read blocks against the step (I06)', () => {
     });
     expect(check(rejected([]))).toEqual([]);
     expect(check(rejected([READ_D]))).toEqual([MISMATCH]);
+  });
+
+  it('a withheld step result needs no block for an ok read: user control withholds all page data', () => {
+    // The phone ran the scroll and the get_text, then the user took control. The page and the read text are both withheld.
+    const withheld: StepResult = { ...RESULT_D, observation: '', withheld: 'user_control', signals: {} };
+    expect(withheld.results.map((result) => [result.type, result.status])).toEqual([['scroll', 'ok'], ['get_text', 'ok']]);
+    expect(check(withheld)).toEqual([]);
+    expect(parseContract('StepResult', withheld).ok).toBe(true);
+    expect(validateStepResultForCall(CALL_D, withheld)).toEqual([]);
+    // The withheld flag is what excuses the missing block: the same empty observation without it is not a page.
+    const { withheld: _withheld, ...unflagged } = withheld;
+    expect(check(unflagged)).toEqual([BAD_STRING]);
   });
 
   it('a snapshot that is not a step result has no block', () => {
@@ -291,13 +321,6 @@ describe('read budgets and strings (I07, release 4 spec 7.3)', () => {
 
   /** The lines of one block: `units` units of text, in lines of at most 300 units. */
   const lines = (units: number): string[] => Array.from({ length: Math.ceil(units / 300) }, (_, i) => 'x'.repeat(Math.min(300, units - i * 300)));
-  /** A block whose chars equal the units of its lines. */
-  const block = (index: number, kind: ObservationRead['kind'], texts: string[]): ObservationRead => ({
-    index,
-    kind,
-    chars: texts.reduce((sum, value) => sum + value.length, 0),
-    texts,
-  });
   /** The get_text of example D, holding `texts`. */
   const oneRead = (texts: string[]) => check(stepOf([SCROLL_OK, TEXT_OK], [block(1, 'text', texts)]));
   /** A get_text and a get_readable, holding `first` and `second` units. */
@@ -354,6 +377,84 @@ describe('read budgets and strings (I07, release 4 spec 7.3)', () => {
     expect(textOf('<b>bold</b>')).toEqual([BAD_STRING]);
     expect(textOf('{secret}')).toEqual([BAD_STRING]);
     expect(textOf('Whey \ud800')).toEqual([{ code: 'invalid_unicode', path: '/observation', rule: 'I07' }]);
+  });
+});
+
+// Release 4 spec 7.2, 7.3 and R8: a cookie value never reaches the model. A cookies line has one fixed form, and
+// the form has no field for a value.
+describe('cookies read blocks (I06, R8)', () => {
+  const GET_COOKIES: ActionResult = { index: 0, type: 'get_cookies', status: 'ok' };
+  /** A get_cookies step whose block holds `texts`. chars follows the lines, so only the line form can fail. */
+  const cookies = (...texts: string[]) => check(stepOf([GET_COOKIES], [block(0, 'cookies', texts)]));
+  const LAT = 'gr_1_lat domain=www.blinkit.com bytes=6 http_only=false secure=false';
+
+  it('lines in the form of spec 7.2 pass, and so does a block with no cookie', () => {
+    expect(cookies(COOKIE_LINE)).toEqual([]);
+    expect(cookies(COOKIE_LINE, LAT)).toEqual([]);
+    expect(cookies()).toEqual([]);
+    expect(parseContract('StepResult', stepOf([GET_COOKIES], [block(0, 'cookies', [COOKIE_LINE, LAT])])).ok).toBe(true);
+  });
+
+  it('a line with a value fails', () => {
+    expect(cookies(`${COOKIE_LINE} value=abc`)).toEqual([MISMATCH]);
+    expect(cookies('session_id domain=blinkit.com bytes=36 value=abc http_only=true secure=true')).toEqual([MISMATCH]);
+    expect(cookies('session_id=abc domain=blinkit.com bytes=36 http_only=true secure=true')).toEqual([MISMATCH]);
+    expect(cookies('session_id value=abc domain=blinkit.com bytes=36 http_only=true secure=true')).toEqual([MISMATCH]);
+    expect(cookies('abc')).toEqual([MISMATCH]);
+  });
+
+  it('a line with an extra field, a missing field or fields in another order fails', () => {
+    expect(cookies(`${COOKIE_LINE} path=/`)).toEqual([MISMATCH]);
+    expect(cookies(`${COOKIE_LINE} extra`)).toEqual([MISMATCH]);
+    expect(cookies('session_id domain=blinkit.com bytes=36 http_only=true')).toEqual([MISMATCH]);
+    expect(cookies('session_id bytes=36 http_only=true secure=true')).toEqual([MISMATCH]);
+    expect(cookies('session_id domain=blinkit.com bytes=36 secure=true http_only=true')).toEqual([MISMATCH]);
+    expect(cookies('session_id bytes=36 domain=blinkit.com http_only=true secure=true')).toEqual([MISMATCH]);
+    expect(cookies('domain=blinkit.com bytes=36 http_only=true secure=true')).toEqual([MISMATCH]);
+    expect(cookies(`${COOKIE_LINE} `)).toEqual([MISMATCH]);
+    expect(cookies('')).toEqual([MISMATCH]);
+  });
+
+  it('one bad line among good lines fails the block', () => {
+    expect(cookies(COOKIE_LINE, `${LAT} value=28.45`)).toEqual([MISMATCH]);
+    expect(cookies(`${COOKIE_LINE} value=abc`, LAT)).toEqual([MISMATCH]);
+  });
+
+  it('bytes is an integer without leading zeros, and each flag is true or false', () => {
+    const line = (bytes: string, httpOnly = 'true', secure = 'true') => `session_id domain=blinkit.com bytes=${bytes} http_only=${httpOnly} secure=${secure}`;
+    for (const bytes of ['0', '1', '4096']) expect(cookies(line(bytes)), bytes).toEqual([]);
+    for (const bytes of ['', '-1', '01', '3.5', 'abc', '1e3', '0x10', ' 3']) expect(cookies(line(bytes)), bytes).toEqual([MISMATCH]);
+    for (const flag of ['', 'yes', '1', 'True', 'TRUE', 'null']) {
+      expect(cookies(line('3', flag)), flag).toEqual([MISMATCH]);
+      expect(cookies(line('3', 'true', flag)), flag).toEqual([MISMATCH]);
+    }
+  });
+
+  it('the host is a Hostname', () => {
+    const line = (host: string) => `session_id domain=${host} bytes=36 http_only=true secure=true`;
+    for (const host of ['blinkit.com', 'www.blinkit.com', 'xn--80ak6aa92e.com']) expect(cookies(line(host)), host).toEqual([]);
+    for (const host of ['', 'Blinkit.com', 'blinkit', 'localhost', '203.0.113.5', 'blinkit.com:443', '.blinkit.com', 'https://blinkit.com', 'blinkit.com/', '*.blinkit.com', 'blinkit.com;']) {
+      expect(cookies(line(host)), host).toEqual([MISMATCH]);
+    }
+  });
+
+  it('the name follows the cookie name rule of set_cookies: 1..128 units, no control character, no = and no ;', () => {
+    const line = (name: string) => `${name} domain=blinkit.com bytes=36 http_only=true secure=true`;
+    for (const name of ['a', 'x'.repeat(128), 'gr_1_lat', 'café', 'a b', 'domain']) expect(cookies(line(name)), name).toEqual([]);
+    for (const name of ['', 'x'.repeat(129), 'a=b', 'a;b', 'a\nb', 'a\rb', 'a\tb', 'a\u0000b', 'a\u007fb', 'a\u0085b', 'a\u009fb']) {
+      expect(cookies(line(name)), JSON.stringify(name)).toEqual([MISMATCH]);
+    }
+    // The name of the set_cookies action and the name of a cookies line follow one rule.
+    for (const name of ['a', 'x'.repeat(128), 'a b', 'a=b', 'a;b', 'a\nb', 'a\u0085b', '', 'x'.repeat(129)]) {
+      const accepted = parseContract('Action', { type: 'set_cookies', cookies: [{ name, value: 'v' }] }).ok;
+      expect(cookies(line(name)).length === 0, JSON.stringify(name)).toBe(accepted);
+    }
+  });
+
+  it('only a cookies block has this form: another kind keeps free text', () => {
+    const results: ActionResult[] = [{ index: 0, type: 'extract', status: 'ok' }];
+    expect(check(stepOf(results, [block(0, 'extract', [`${COOKIE_LINE} value=abc`])]))).toEqual([]);
+    expect(check(stepOf(results, [block(0, 'extract', ['abc'])]))).toEqual([]);
   });
 });
 

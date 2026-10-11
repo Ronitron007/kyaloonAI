@@ -294,6 +294,7 @@ Each `text` line is one JSON string of at most 300 units. Producers split longer
 - `chars` is the sum of the units of the block's text lines. `truncated` is the count of units that the producer cut.
 - One block holds at most 6,000 units. All blocks hold at most 8,000 units.
 - I06 for a step result: there is exactly one `[read]` block for each action result with status `ok` and a non-null `read_kind`. Its `index` matches the action, and its `kind` matches the action's `read_kind`. A snapshot that is not a step result has no `[read]` block.
+- I06 for a `cookies` block: each text line is `<name> domain=<host> bytes=<int> http_only=<true|false> secure=<true|false>` and nothing else. `<name>` follows the cookie name rule of section 5, `<host>` is a `Hostname`, and `<int>` is a whole number with no leading zero. A line with a value, or with any other field, fails: the form has no field for a cookie value (R8).
 - I07: the units of each block and of all blocks stay inside the budgets. Each line stays inside 300 units. Strings obey node 06 spec 11.2.
 - Pruning order: section 3, R5.
 
@@ -307,7 +308,7 @@ Each `text` line is one JSON string of at most 300 units. Producers split longer
   heading 2 "Nutrition facts"
   text "Per serving 30 g"
 [offscreen] above=8 below=6
-[read] index=1 kind=text chars=45
+[read] index=1 kind=text chars=43
   text "Protein 24 g. Carbohydrates 3 g. Sugar 1 g."
 [signals] cart_count=0 price_inr=2499
 <</PAGE>>
