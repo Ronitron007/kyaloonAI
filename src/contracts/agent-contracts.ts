@@ -51,7 +51,7 @@ export type ContractErrorCode =
 
 /**
  * One failure. `path` is a JSON pointer. `rule` is `shape.<Schema>.<field path>` for a
- * structural rule, or an invariant ID (`I01` to `I16`) for a contextual rule.
+ * structural rule, or an invariant ID (`I01` to `I17`) for a contextual rule.
  * An error never holds the rejected value.
  */
 export interface ContractError {
@@ -1463,7 +1463,7 @@ export const SECRET_FIELD_CLASSES: readonly FieldClass[] = Object.freeze(['passw
 export const ActionStatus = z.enum(['ok', 'no_effect', 'refused_user_control', 'not_run', 'commit_blocked', 'scope_blocked', 'timeout', 'outcome_unknown', 'aborted']);
 export type ActionStatus = z.infer<typeof ActionStatus>;
 
-/** The permitted reasons of each status (spec 7.3). */
+/** The permitted reasons of each status (spec 7.3). The release 4 reasons (release 4 spec 6.1) come last in their lists. */
 export const STATUS_REASONS = Object.freeze({
   ok: ['re_resolved'],
   no_effect: ['expect_failed', 'no_change'],
@@ -1478,6 +1478,8 @@ export const STATUS_REASONS = Object.freeze({
     'orphan_recovered',
     'invalid_result',
     'recovery_without_receipt',
+    // Release 4: a script threw after it started, so part of it may have run.
+    'script_error',
   ],
   not_run: [
     'after_failure',
@@ -1507,6 +1509,16 @@ export const STATUS_REASONS = Object.freeze({
     'capture_failed',
     'invalid_action',
     'not_sent',
+    // Release 4: a selector, point or key that did not resolve, and the session, tab and device refusals.
+    'selector_none',
+    'selector_many',
+    'point_outside',
+    'key_unsupported',
+    'tab_limit',
+    'cookie_scope',
+    'session_lock',
+    'fetch_cross_site',
+    'location_denied',
   ],
   commit_blocked: ['payment_stage', 'commit_method_selected', 'commit_label', 'cart_cta', 'submit_control', 'risky_toggle', 'account_stage', 'order_dialog'],
   scope_blocked: ['host_outside_scope', 'external_scheme'],
@@ -1546,70 +1558,377 @@ export type Expect = z.infer<typeof Expect>;
 
 const waitTimeout = () => int(100, MAX_MODEL_WAIT_MS);
 
-/** Every action branch except navigate. Native code reuses them (spec 12.1). */
+/**
+ * The keys that `press_key` may press (release 4 spec 4). `Space` is a `KeyboardEvent.code` name: the executor maps it
+ * to key `" "` (code `Space`). The other names are `KeyboardEvent.key` values.
+ */
+export const KeyName = z.enum(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+export type KeyName = z.infer<typeof KeyName>;
+
+/** What a read action puts into a `[read]` block of the observation (release 4 spec 4, 7.2). */
+export const ReadKind = z.enum(['extract', 'text', 'readable', 'elements', 'page_info', 'collect', 'script', 'fetch', 'cookies', 'tabs', 'location']);
+export type ReadKind = z.infer<typeof ReadKind>;
+
+/** A cookie value or path reaches the native cookie builder. It refuses control characters and `;`, which would end the cookie attribute. */
+function noControlOrSemicolonCheck(value: string, ctx: z.RefinementCtx): void {
+  if (hasControlCharacter(value) || value.includes(';')) issue(ctx, 'invalid_format');
+}
+
+const COOKIE_NAME_UNITS = 128;
+
+/** The characters of a cookie name (release 4 spec 5): no control character, no `=` and no `;`. The length is separate. */
+function isCookieNameText(value: string): boolean {
+  return !hasControlCharacter(value) && !/[=;]/.test(value);
+}
+
+/** One cookie of `set_cookies` (release 4 spec 5). Native code checks `domain` against the scope. */
+export const CookieInput = obj({
+  name: text(1, COOKIE_NAME_UNITS).superRefine((value, ctx) => {
+    if (!isCookieNameText(value)) issue(ctx, 'invalid_format');
+  }),
+  value: text(0, 4000).superRefine(noControlOrSemicolonCheck),
+  domain: Hostname.optional(),
+  path: text(1, 200)
+    .superRefine((value, ctx) => {
+      if (!value.startsWith('/')) issue(ctx, 'invalid_format');
+    })
+    .superRefine(noControlOrSemicolonCheck)
+    .optional(),
+  secure: z.boolean().optional(),
+  http_only: z.boolean().optional(),
+  expires_at: EpochMs.optional(),
+});
+export type CookieInput = z.infer<typeof CookieInput>;
+
+/** The only `settle` value. It skips the executor's settle after the action. Absent means the default (R11). */
+const Settle = z.literal('skip');
+/** An action whose registry row says `settle: 'auto'` permits this field (release 4 spec 5.1). */
+const SETTLE_FIELD = { settle: Settle.optional() };
+
+/**
+ * The element target of release 4 spec 4: `ref`, or `selector` with an optional `match`, or `x` and `y`
+ * in CSS pixels. The fields are optional and flat on the action object. I17 requires exactly one form.
+ */
+const TARGET_FIELDS = {
+  ref: Ref.optional(),
+  selector: text(1, 300).optional(),
+  match: text(1, 120).optional(),
+  x: int(0, 10_000).optional(),
+  y: int(0, 10_000).optional(),
+};
+
+const SCROLL_DIRECTION = z.enum(['up', 'down']);
+const SESSION_PRESET = z.enum(['mobile', 'desktop']);
+const FETCH_HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
+
+/**
+ * Every action branch that the model union and the native union share (release 4 spec 5, 8). The `navigate`
+ * form that names a `target_id` and the `new_tab` forms differ, so each union adds its own: a model form names
+ * a `target_id` alone, and a native form carries it with its `url`. Native code reuses these branches
+ * (node 06 spec 12.1).
+ * The target fields and `settle` also sit on `get_text`, `press_key` and the element form of `scroll`,
+ * although spec 4 refuses some combinations on them (a point on `get_text` or `press_key`, `settle`
+ * where the registry says none). I17 reports those combinations with its own rule.
+ */
 const BASE_ACTION_BRANCHES = [
-  obj({ type: z.literal('click'), ref: Ref, expect: Expect.optional() }),
-  obj({ type: z.literal('input_text'), ref: Ref, text: text(1, 200), expect: Expect.optional() }),
-  obj({ type: z.literal('select_option'), ref: Ref, option_text: text(1, 120), expect: Expect.optional() }),
-  obj({ type: z.literal('scroll'), direction: z.enum(['up', 'down']), screens: z.number().gt(0).max(5).optional() }),
-  obj({ type: z.literal('scroll'), ref: Ref }),
+  // Navigate (only last in a batch)
+  obj({ type: z.literal('navigate'), url: HttpsUrl, ...SETTLE_FIELD }),
+  obj({ type: z.literal('go_back'), ...SETTLE_FIELD }),
+  obj({ type: z.literal('go_forward'), ...SETTLE_FIELD }),
+  obj({ type: z.literal('reload'), ...SETTLE_FIELD }),
+  // Read (at most two per batch)
+  obj({ type: z.literal('get_text'), ...TARGET_FIELDS, max_chars: int(100, 6000).optional(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('get_readable') }),
+  obj({ type: z.literal('find_elements'), selector: text(1, 300), match: text(1, 120).optional(), limit: int(1, 50).optional() }),
+  obj({ type: z.literal('get_page_info') }),
+  obj({ type: z.literal('extract'), query: text(1, 300) }),
+  obj({ type: z.literal('screenshot'), full_page: z.literal(true).optional() }),
+  // Act
+  obj({ type: z.literal('click'), ...TARGET_FIELDS, expect: Expect.optional(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('input_text'), ...TARGET_FIELDS, text: text(1, 200), expect: Expect.optional(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('select_option'), ...TARGET_FIELDS, option_text: text(1, 120), expect: Expect.optional(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('hover'), ...TARGET_FIELDS, ...SETTLE_FIELD }),
+  obj({ type: z.literal('press_key'), key: KeyName, ...TARGET_FIELDS, expect: Expect.optional(), ...SETTLE_FIELD }),
+  obj({ type: z.literal('answer_dialog'), accept: z.literal(false) }),
+  obj({ type: z.literal('answer_dialog'), accept: z.literal(true), text: text(1, 200).optional() }),
+  // Scroll
+  obj({ type: z.literal('scroll'), direction: SCROLL_DIRECTION, screens: z.number().gt(0).max(5).optional() }),
+  obj({ type: z.literal('scroll'), ...TARGET_FIELDS, ...SETTLE_FIELD }),
   obj({ type: z.literal('scroll_to_text'), text: text(1, 120) }),
-  obj({ type: z.literal('go_back') }),
-  obj({ type: z.literal('switch_tab'), index: int(0, 2) }),
+  obj({ type: z.literal('scroll_and_collect'), direction: SCROLL_DIRECTION, max_scrolls: int(1, 20).optional() }),
+  // Wait (exactly one condition)
   obj({ type: z.literal('wait_for'), text_visible: text(1, 120), timeout_ms: waitTimeout() }),
   obj({ type: z.literal('wait_for'), url_contains: text(1, 200), timeout_ms: waitTimeout() }),
   obj({ type: z.literal('wait_for'), ref_gone: Ref, timeout_ms: waitTimeout() }),
-  obj({ type: z.literal('extract'), query: text(1, 300) }),
-  obj({ type: z.literal('screenshot') }),
-  obj({ type: z.literal('answer_dialog'), accept: z.literal(false) }),
-  obj({ type: z.literal('answer_dialog'), accept: z.literal(true), text: text(1, 200).optional() }),
+  obj({ type: z.literal('wait_for'), dom_stable: z.literal(true), timeout_ms: waitTimeout() }),
+  // Tabs (the model `new_tab` is added with the model union)
+  obj({ type: z.literal('switch_tab'), index: int(0, 2) }),
+  obj({ type: z.literal('close_tab'), index: int(0, 2) }),
+  obj({ type: z.literal('list_tabs') }),
+  // Session (set_user_agent and set_viewport only last)
+  obj({ type: z.literal('get_cookies') }),
+  obj({ type: z.literal('set_cookies'), cookies: z.array(CookieInput).min(1).max(20) }),
+  obj({ type: z.literal('set_user_agent'), preset: SESSION_PRESET, ...SETTLE_FIELD }),
+  obj({ type: z.literal('set_user_agent'), user_agent: text(1, 300).superRefine(noControlCheck), ...SETTLE_FIELD }),
+  obj({ type: z.literal('set_viewport'), preset: SESSION_PRESET, ...SETTLE_FIELD }),
+  obj({ type: z.literal('set_viewport'), width: int(320, 1920), height: int(480, 2400), ...SETTLE_FIELD }),
+  // Power (at most one each per batch)
+  obj({ type: z.literal('execute_js'), script: text(1, 8000), world: z.enum(['isolated', 'page']).optional(), ...SETTLE_FIELD }),
+  obj({
+    type: z.literal('fetch'),
+    url: HttpsUrl,
+    method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).optional(),
+    headers: guardedRecord(text(0, 500).superRefine(noControlCheck), 20, z.string().regex(FETCH_HEADER_NAME)).optional(),
+    body: text(0, 16_000).optional(),
+  }),
+  // Device
+  obj({ type: z.literal('get_location') }),
 ] as const;
 
-/** The exact action union of spec 7.2. Zod 3.25.76 cannot nest a plain union in a discriminated one. */
-export const Action = z.union([...BASE_ACTION_BRANCHES, obj({ type: z.literal('navigate'), target_id: shortId() })]);
+/**
+ * The model action union of release 4 spec 5: 39 branches. Zod 3.25.76 cannot nest a plain union in a
+ * discriminated one. The refinement holds the rules that structure cannot say: I17 and the `fetch`
+ * field rules (`checkModelActionFields`).
+ */
+export const Action = z
+  .union([
+    ...BASE_ACTION_BRANCHES,
+    obj({ type: z.literal('navigate'), target_id: shortId(), ...SETTLE_FIELD }),
+    obj({ type: z.literal('new_tab'), target_id: shortId().optional(), url: HttpsUrl.optional(), ...SETTLE_FIELD }),
+  ])
+  .superRefine(refineWith(checkModelActionFields));
 export type Action = z.infer<typeof Action>;
 
+/** The 31 action types, in the order of the release 4 spec 5.1 table. */
 export const ActionType = z.enum([
+  'navigate',
+  'go_back',
+  'go_forward',
+  'reload',
+  'get_text',
+  'get_readable',
+  'find_elements',
+  'get_page_info',
+  'extract',
+  'screenshot',
   'click',
   'input_text',
   'select_option',
+  'hover',
+  'press_key',
+  'answer_dialog',
   'scroll',
   'scroll_to_text',
-  'navigate',
-  'go_back',
-  'switch_tab',
+  'scroll_and_collect',
   'wait_for',
-  'extract',
-  'screenshot',
-  'answer_dialog',
+  'new_tab',
+  'switch_tab',
+  'close_tab',
+  'list_tabs',
+  'get_cookies',
+  'set_cookies',
+  'set_user_agent',
+  'set_viewport',
+  'execute_js',
+  'fetch',
+  'get_location',
 ]);
 export type ActionType = z.infer<typeof ActionType>;
 
-const NAVIGATION_ACTIONS: ReadonlySet<string> = new Set(['navigate', 'go_back', 'switch_tab']);
-/** Actions that can change merchant state. A timeout after one of them is an unknown outcome. */
-export const SIDE_EFFECT_ACTIONS: readonly ActionType[] = Object.freeze(['click', 'input_text', 'select_option', 'navigate', 'go_back', 'switch_tab', 'answer_dialog'] as const);
+export type ActionGroup = 'navigate' | 'read' | 'act' | 'scroll' | 'wait' | 'tabs' | 'session' | 'power' | 'device';
+export type SafetyClass = 'scope' | 'order' | 'secret' | 'redact' | 'mask' | 'session_lock' | 'power' | 'consent' | 'none';
 
-/** I03 `action_batch_order`. */
-function checkActionBatch(step: { actions: readonly { type: string }[] }, report: Report): void {
-  let screenshots = 0;
-  let extracts = 0;
+/**
+ * One row per action type (release 4 spec 5.1): structural metadata that the prompt builder and the
+ * executors read. `safety` is a label for later guardrails. Nothing enforces it in the alpha.
+ */
+export interface BrowserActionContract {
+  readonly type: ActionType;
+  readonly group: ActionGroup;
+  /** Non-null for the 11 read actions that produce a `[read]` block. `screenshot` makes a screenshot_id instead. */
+  readonly read_kind: ReadKind | null;
+  /** A timeout after it is an unknown outcome. */
+  readonly side_effect: boolean;
+  /** Only last in a batch. */
+  readonly navigation: boolean;
+  /** `auto` permits the `settle` field. */
+  readonly settle: 'auto' | 'none';
+  /** The executor's default, capped by the step. */
+  readonly default_deadline_ms: number;
+  readonly safety: SafetyClass;
+}
+
+/** The table of release 4 spec 5.1, row by row. */
+export const BROWSER_ACTION_CONTRACTS: readonly BrowserActionContract[] = Object.freeze(
+  (
+    [
+      { type: 'navigate', group: 'navigate', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 30000, safety: 'scope' },
+      { type: 'go_back', group: 'navigate', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 15000, safety: 'scope' },
+      { type: 'go_forward', group: 'navigate', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 15000, safety: 'scope' },
+      { type: 'reload', group: 'navigate', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 15000, safety: 'scope' },
+      { type: 'get_text', group: 'read', read_kind: 'text', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'redact' },
+      { type: 'get_readable', group: 'read', read_kind: 'readable', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'redact' },
+      { type: 'find_elements', group: 'read', read_kind: 'elements', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'redact' },
+      { type: 'get_page_info', group: 'read', read_kind: 'page_info', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'none' },
+      { type: 'extract', group: 'read', read_kind: 'extract', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'redact' },
+      { type: 'screenshot', group: 'read', read_kind: null, side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'mask' },
+      { type: 'click', group: 'act', read_kind: null, side_effect: true, navigation: false, settle: 'auto', default_deadline_ms: 10000, safety: 'order' },
+      { type: 'input_text', group: 'act', read_kind: null, side_effect: true, navigation: false, settle: 'auto', default_deadline_ms: 10000, safety: 'secret' },
+      { type: 'select_option', group: 'act', read_kind: null, side_effect: true, navigation: false, settle: 'auto', default_deadline_ms: 10000, safety: 'order' },
+      { type: 'hover', group: 'act', read_kind: null, side_effect: false, navigation: false, settle: 'auto', default_deadline_ms: 10000, safety: 'none' },
+      { type: 'press_key', group: 'act', read_kind: null, side_effect: true, navigation: false, settle: 'auto', default_deadline_ms: 10000, safety: 'order' },
+      { type: 'answer_dialog', group: 'act', read_kind: null, side_effect: true, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'order' },
+      { type: 'scroll', group: 'scroll', read_kind: null, side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'none' },
+      { type: 'scroll_to_text', group: 'scroll', read_kind: null, side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'none' },
+      { type: 'scroll_and_collect', group: 'scroll', read_kind: 'collect', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 30000, safety: 'redact' },
+      { type: 'wait_for', group: 'wait', read_kind: null, side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'none' },
+      { type: 'new_tab', group: 'tabs', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 30000, safety: 'scope' },
+      { type: 'switch_tab', group: 'tabs', read_kind: null, side_effect: true, navigation: true, settle: 'none', default_deadline_ms: 5000, safety: 'scope' },
+      { type: 'close_tab', group: 'tabs', read_kind: null, side_effect: true, navigation: true, settle: 'none', default_deadline_ms: 5000, safety: 'scope' },
+      { type: 'list_tabs', group: 'tabs', read_kind: 'tabs', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'none' },
+      { type: 'get_cookies', group: 'session', read_kind: 'cookies', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'secret' },
+      { type: 'set_cookies', group: 'session', read_kind: null, side_effect: true, navigation: false, settle: 'none', default_deadline_ms: 5000, safety: 'secret' },
+      { type: 'set_user_agent', group: 'session', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 30000, safety: 'session_lock' },
+      { type: 'set_viewport', group: 'session', read_kind: null, side_effect: true, navigation: true, settle: 'auto', default_deadline_ms: 30000, safety: 'session_lock' },
+      { type: 'execute_js', group: 'power', read_kind: 'script', side_effect: true, navigation: false, settle: 'auto', default_deadline_ms: 45000, safety: 'power' },
+      { type: 'fetch', group: 'power', read_kind: 'fetch', side_effect: true, navigation: false, settle: 'none', default_deadline_ms: 30000, safety: 'power' },
+      { type: 'get_location', group: 'device', read_kind: 'location', side_effect: false, navigation: false, settle: 'none', default_deadline_ms: 10000, safety: 'consent' },
+    ] satisfies BrowserActionContract[]
+  ).map((contract) => Object.freeze(contract)),
+);
+
+const BROWSER_ACTION_BY_TYPE: ReadonlyMap<ActionType, BrowserActionContract> = new Map(BROWSER_ACTION_CONTRACTS.map((contract) => [contract.type, contract]));
+
+/** The registry row of an action type. */
+export function getBrowserActionContract(type: ActionType): BrowserActionContract {
+  const contract = BROWSER_ACTION_BY_TYPE.get(type);
+  if (contract === undefined) throw new Error(`no browser action contract for ${type}`);
+  return contract;
+}
+
+/** Actions that can change merchant state. A timeout after one of them is an unknown outcome. */
+export const SIDE_EFFECT_ACTIONS: readonly ActionType[] = Object.freeze(BROWSER_ACTION_CONTRACTS.filter((contract) => contract.side_effect).map((contract) => contract.type));
+
+/**
+ * The fields of an action that the field rules read. Every branch of the model union and of the native
+ * union fits this shape, so one check serves both unions.
+ */
+interface ActionFields {
+  type: ActionType;
+  ref?: number | undefined;
+  selector?: string | undefined;
+  match?: string | undefined;
+  x?: number | undefined;
+  y?: number | undefined;
+  settle?: 'skip' | undefined;
+  direction?: 'up' | 'down' | undefined;
+  target_id?: string | undefined;
+  url?: string | undefined;
+  method?: string | undefined;
+  body?: string | undefined;
+  headers?: Readonly<Record<string, string>> | undefined;
+}
+
+/** I17 rule 1: these actions take exactly one target form. */
+const TARGET_REQUIRED_ACTIONS: ReadonlySet<ActionType> = new Set<ActionType>(['click', 'input_text', 'select_option', 'hover']);
+/** I17 rule 2: these actions take at most one target form, and only `ref` or `selector`. */
+const TARGET_OPTIONAL_ACTIONS: ReadonlySet<ActionType> = new Set<ActionType>(['get_text', 'press_key']);
+/** The methods that permit a `fetch` body. An absent method is GET. */
+const FETCH_BODY_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH']);
+/** Lower-cased `fetch` header names that the model may not set. The browser owns them. */
+const REFUSED_FETCH_HEADERS: ReadonlySet<string> = new Set(['cookie', 'cookie2', 'host', 'content-length']);
+
+/**
+ * I17 `action_target_form` and the `fetch` field rules (release 4 spec 4, 5). The target fields are optional
+ * on every branch that takes them, so structure accepts forms that these rules refuse. An I17 failure is
+ * `context_mismatch`: at the action when it concerns the whole target, at the field when it concerns one field.
+ * A header failure is `invalid_format` with the structural rule ID, as spec 9 says.
+ * Rule 6 of I17 (no other action has a target field or `settle`) needs no check: the branches are strict.
+ */
+function checkActionFields(action: ActionFields, report: Report): void {
+  const { type } = action;
+  const hasPoint = action.x !== undefined || action.y !== undefined;
+  const forms = [action.ref !== undefined, action.selector !== undefined, hasPoint].filter(Boolean).length;
+  if (TARGET_REQUIRED_ACTIONS.has(type) || (type === 'scroll' && action.direction === undefined)) {
+    // Rules 1 and 3. A lone x or y is not a point.
+    if (forms !== 1 || (action.x === undefined) !== (action.y === undefined)) report('context_mismatch', [], 'I17');
+  } else if (TARGET_OPTIONAL_ACTIONS.has(type)) {
+    // Rule 2.
+    if (forms > 1 || hasPoint) report('context_mismatch', [], 'I17');
+  }
+  // Rule 4. `find_elements` has its own selector, so its match always has one.
+  if (action.match !== undefined && action.selector === undefined) report('context_mismatch', ['match'], 'I17');
+  // Rule 5.
+  if (action.settle !== undefined && getBrowserActionContract(type).settle !== 'auto') report('context_mismatch', ['settle'], 'I17');
+  if (type !== 'fetch') return;
+  if (action.body !== undefined && !FETCH_BODY_METHODS.has(action.method ?? 'GET')) report('context_mismatch', ['body'], 'I17');
+  const names = new Set<string>();
+  for (const name of Object.keys(action.headers ?? {})) {
+    const lower = name.toLowerCase();
+    if (REFUSED_FETCH_HEADERS.has(lower) || names.has(lower)) report('invalid_format', ['headers']);
+    names.add(lower);
+  }
+}
+
+/**
+ * The refinement of the model `Action`: the shared field rules, and the model-only rule of I17 that a
+ * `new_tab` names a `target_id` or a `url`, not both. A native `new_tab` carries both (release 4 spec 8),
+ * so `NativeAction` uses `checkActionFields` alone.
+ */
+function checkModelActionFields(action: ActionFields, report: Report): void {
+  checkActionFields(action, report);
+  if (action.type === 'new_tab' && action.target_id !== undefined && action.url !== undefined) report('context_mismatch', [], 'I17');
+}
+
+/** The most actions with a read kind in one step (release 4 spec 5.2). */
+const MAX_READS_PER_STEP = 2;
+/** At most one of each in a step (release 4 spec 5.2). */
+const ONE_PER_STEP: ReadonlySet<ActionType> = new Set<ActionType>(['screenshot', 'execute_js', 'fetch']);
+
+/**
+ * I03 `action_batch_order` (release 4 spec 5.2). The registry says which actions are navigation actions
+ * and which have a read kind. A `screenshot` has no read kind: it counts against its own limit.
+ */
+function checkActionBatch(step: { actions: readonly { type: ActionType }[] }, report: Report): void {
+  const seen = new Set<ActionType>();
+  let reads = 0;
   step.actions.forEach((action, i) => {
-    if (NAVIGATION_ACTIONS.has(action.type) && i !== step.actions.length - 1) report('invalid_format', ['actions', i], 'I03');
+    const contract = getBrowserActionContract(action.type);
+    if (contract.navigation && i !== step.actions.length - 1) report('invalid_format', ['actions', i], 'I03');
     if (action.type === 'answer_dialog' && i !== 0) report('invalid_format', ['actions', i], 'I03');
-    if (action.type === 'screenshot' && ++screenshots > 1) report('out_of_bounds', ['actions', i], 'I03');
-    if (action.type === 'extract' && ++extracts > 1) report('out_of_bounds', ['actions', i], 'I03');
+    if (ONE_PER_STEP.has(action.type)) {
+      if (seen.has(action.type)) report('out_of_bounds', ['actions', i], 'I03');
+      seen.add(action.type);
+    }
+    if (contract.read_kind !== null && ++reads > MAX_READS_PER_STEP) report('out_of_bounds', ['actions', i], 'I03');
   });
 }
 
 export const BrowserStep = obj({ status_line: StatusLine, actions: z.array(Action).min(1).max(4) }).superRefine(refineWith(checkActionBatch));
 export type BrowserStep = z.infer<typeof BrowserStep>;
 
-/** I08: a navigate target must be a target of the pinned TaskSpec. Native code rechecks the scope. */
+/**
+ * The scope rule of release 4 spec 5.3: the host of the URL is inside the scope hosts of the task's targets, the union of
+ * their `scopeHosts` (`isHostInScope`). A URL with no readable host is outside it.
+ */
+function isUrlInTaskScope(url: string, spec: TaskSpec): boolean {
+  const host = hostOfUrl(url);
+  return host !== null && isHostInScope(host, spec.targets.flatMap((target) => target.scopeHosts));
+}
+
+/**
+ * I08 for a browser step (release 4 spec 5.3). A `target_id` of `navigate` or `new_tab` must be a target of the
+ * pinned TaskSpec, and the host of a `navigate.url` or `new_tab.url` must be inside the scope hosts of the task's
+ * targets. Native code checks `navigate.url` and `new_tab.url` again (I15). This check does not read `fetch.url`:
+ * same-site is a native rule that needs the current page.
+ */
 export function validateBrowserStepForTask(step: BrowserStep, spec: TaskSpec): ContractError[] {
   const ids = new Set(spec.targets.map((target) => target.targetId));
   const errors: ContractError[] = [];
   step.actions.forEach((action, i) => {
-    if (action.type === 'navigate' && !ids.has(action.target_id)) errors.push(contextError('I08', ['actions', i, 'target_id']));
+    if (action.type !== 'navigate' && action.type !== 'new_tab') return;
+    if ('target_id' in action && action.target_id !== undefined && !ids.has(action.target_id)) errors.push(contextError('I08', ['actions', i, 'target_id']));
+    if ('url' in action && action.url !== undefined && !isUrlInTaskScope(action.url, spec)) errors.push(contextError('I08', ['actions', i, 'url']));
   });
   return sortErrors(errors);
 }
@@ -1683,7 +2002,7 @@ export const Signals = obj({
 export type Signals = z.infer<typeof Signals>;
 
 export const ObservationMeta = obj({
-  format: z.literal(1),
+  format: z.literal(2),
   truncated: z.boolean(),
   omitted_items: int(0),
   fallback: z.enum(['budget', 'loading', 'process_terminated']).optional(),
@@ -1705,14 +2024,18 @@ function checkSnapshotFields(snapshot: { tab: { index: number; count: number } }
   if (snapshot.tab.index >= snapshot.tab.count) report('context_mismatch', ['tab', 'index'], 'I06');
 }
 
+/** The unrefined page snapshot. A native step reply uses it with its own I06 rule (release 4 spec 7.3, 8). */
 const PageSnapshotShape = obj(PAGE_SNAPSHOT_FIELDS);
 type PageSnapshotShape = z.infer<typeof PageSnapshotShape>;
 
-/** A page observation and its structured fields. I06 and I07 tie the text to the fields. */
+/**
+ * A plain page observation and its structured fields: the page of `observe`, `load_url` and every other use.
+ * I06 and I07 tie the text to the fields. A plain snapshot has no `[read]` block and no `[last]` section.
+ */
 export const PageSnapshot = PageSnapshotShape.superRefine(
   refineWith((snapshot: PageSnapshotShape, report) => {
     checkSnapshotFields(snapshot, report);
-    checkObservation(snapshot, null, report);
+    checkObservation(snapshot, { kind: 'snapshot' }, report);
   }),
 );
 export type PageSnapshot = z.infer<typeof PageSnapshot>;
@@ -1760,7 +2083,7 @@ function checkStepResult(result: StepResultShape, report: Report): void {
   if (result.rejected === undefined) {
     for (const error of validateResultOrder(result.results)) report(error.code, pointerSegments(error.path), error.rule);
   }
-  checkObservation(result, result, report);
+  checkObservation(result, { kind: 'step_result', step: result }, report);
 }
 
 const StepResultShape = obj({
@@ -1789,7 +2112,19 @@ function pointerSegments(pointer: string): PathSegment[] {
 }
 
 /**
- * I04 `result_matches_call` against the call, plus the call-free checks of the result.
+ * The echo rule of I04 (release 4 spec 6.2, R13). A result of an action has `ref` when the action used the
+ * `ref` form, and `target_id` when `navigate` or `new_tab` named a target ID. A selector, a point or a URL is
+ * never echoed: a result for those forms has neither field. A field that is not echoed is absent, not `undefined`.
+ */
+export function actionEcho(action: Action): { ref?: number; target_id?: string } {
+  const echo: { ref?: number; target_id?: string } = {};
+  if ('ref' in action && action.ref !== undefined) echo.ref = action.ref;
+  if ((action.type === 'navigate' || action.type === 'new_tab') && 'target_id' in action && action.target_id !== undefined) echo.target_id = action.target_id;
+  return echo;
+}
+
+/**
+ * I04 `result_matches_call` against the call, plus the call-free checks of the result. Echoes follow `actionEcho`.
  * The persisted call input is the authority, never a client-supplied tool name.
  */
 export function validateStepResultForCall(call: BrowserStep, result: StepResult): ContractError[] {
@@ -1800,10 +2135,9 @@ export function validateStepResultForCall(call: BrowserStep, result: StepResult)
       const action = call.actions[i];
       if (action === undefined) return;
       if (actionResult.type !== action.type) errors.push(contextError('I04', ['results', i, 'type']));
-      const ref = 'ref' in action ? action.ref : undefined;
-      if (actionResult.ref !== ref) errors.push(contextError('I04', ['results', i, 'ref']));
-      const targetId = action.type === 'navigate' ? action.target_id : undefined;
-      if (actionResult.target_id !== targetId) errors.push(contextError('I04', ['results', i, 'target_id']));
+      const echo = actionEcho(action);
+      if (actionResult.ref !== echo.ref) errors.push(contextError('I04', ['results', i, 'ref']));
+      if (actionResult.target_id !== echo.target_id) errors.push(contextError('I04', ['results', i, 'target_id']));
     });
   }
   if (utf8ByteLength(JSON.stringify(result)) > MAX_DEVICE_RESULT_BYTES) errors.push({ code: 'out_of_bounds', path: '', rule: 'I07' });
@@ -1863,10 +2197,9 @@ export function validateServerToolResult(call: { name: string; input: unknown },
       const action = actions[i];
       if (action === undefined) return;
       if (actionResult.index !== i || actionResult.type !== action.type) mismatch(['results', i]);
-      const ref = 'ref' in action ? action.ref : undefined;
-      if (actionResult.ref !== ref) mismatch(['results', i, 'ref']);
-      const targetId = action.type === 'navigate' ? action.target_id : undefined;
-      if (actionResult.target_id !== targetId) mismatch(['results', i, 'target_id']);
+      const echo = actionEcho(action);
+      if (actionResult.ref !== echo.ref) mismatch(['results', i, 'ref']);
+      if (actionResult.target_id !== echo.target_id) mismatch(['results', i, 'target_id']);
       const unknown = actionResult.status === 'outcome_unknown';
       const notSent = actionResult.status === 'not_run' && actionResult.reason === 'not_sent';
       if (UNKNOWN_CAUSES.has(result.cause) && !(unknown && actionResult.reason === result.cause)) mismatch(['results', i, 'reason']);
@@ -1887,7 +2220,7 @@ export function validateServerToolResult(call: { name: string; input: unknown },
 }
 
 // ============================================================================
-// 8. Observation format v1 (spec 11)
+// 8. Observation format 2 (spec 11, release 4 spec 7)
 // ============================================================================
 
 export const OBSERVATION_OPEN = '<<PAGE>>';
@@ -1968,7 +2301,7 @@ export type ObservationLast =
   | { kind: 'rejected'; reason: StepRejectReason; results: ObservationResultLine[]; note?: string }
   | { kind: 'server'; cause: ServerCause; actions: number; results: ObservationResultLine[]; note?: string };
 
-/** The parsed form of a v1 observation. Strings are decoded JSON string values. */
+/** The parsed form of a format 2 observation. Strings are decoded JSON string values. */
 export interface ObservationDoc {
   page: { host: string; path: string; stage: Stage; tab: number; tabs: number; title: string };
   view?: { screen: number; screens: number; width: number; height: number; scrolled: number };
@@ -1977,7 +2310,8 @@ export interface ObservationDoc {
   content: { count: number; truncated?: number; items: ObservationItem[] } | { unavailable: UnavailableReason };
   offscreen?: { above: number; below: number; landmarks_below?: string[] };
   frames?: Array<{ origin: string; class: FrameClass; covers: number }>;
-  extract?: { index: number; chars: number; texts: string[] };
+  /** The `[read]` blocks, in strictly rising index order. Empty when there is none. */
+  reads: Array<{ index: number; kind: ReadKind; chars: number; truncated?: number; texts: string[] }>;
   signals: Signals;
   last?: ObservationLast;
 }
@@ -2249,7 +2583,7 @@ function readObservation(text: string): ObservationDoc {
   pageCursor.lit(' title=');
   const title = pageCursor.str();
   pageCursor.end();
-  const doc: ObservationDoc = { page: { host, path, stage, tab, tabs, title }, blocking: [], content: { unavailable: 'loading' }, signals: {} };
+  const doc: ObservationDoc = { page: { host, path, stage, tab, tabs, title }, blocking: [], content: { unavailable: 'loading' }, reads: [], signals: {} };
 
   if (peekLine()?.startsWith('[view] ') === true) {
     const cursor = new LineCursor(nextLine());
@@ -2345,12 +2679,24 @@ function readObservation(text: string): ObservationDoc {
     doc.frames = frames;
   }
 
-  if (peekLine()?.startsWith('[extract] ') === true) {
+  // Zero to four read blocks. The indexes rise strictly (release 4 spec 7.1).
+  let lastReadIndex = -1;
+  while (peekLine()?.startsWith('[read] ') === true) {
     const cursor = new LineCursor(nextLine());
-    cursor.lit('[extract] index=');
+    cursor.lit('[read] index=');
     const index = cursor.int(0, 3);
+    if (index <= lastReadIndex) grammarFail();
+    lastReadIndex = index;
+    cursor.lit(' kind=');
+    const kind = cursor.word(ReadKind.options);
     cursor.lit(' chars=');
     const chars = cursor.int();
+    // Like `[content] truncated`, a field that counts a cut is written only when something was cut.
+    let truncated: number | undefined;
+    if (cursor.peek(' truncated=')) {
+      cursor.lit(' truncated=');
+      truncated = cursor.int(1);
+    }
     cursor.end();
     const texts: string[] = [];
     while (peekLine()?.startsWith('  ') === true) {
@@ -2359,7 +2705,7 @@ function readObservation(text: string): ObservationDoc {
       texts.push(lineCursor.str());
       lineCursor.end();
     }
-    doc.extract = { index, chars, texts };
+    doc.reads.push(truncated === undefined ? { index, kind, chars, texts } : { index, kind, chars, truncated, texts });
   }
 
   doc.signals = readSignals(nextLine());
@@ -2407,7 +2753,7 @@ function readObservation(text: string): ObservationDoc {
 
 const GRAMMAR_ERROR: ContractError = { code: 'invalid_format', path: '/observation', rule: 'I06' };
 
-/** Parses a v1 observation (spec 11.1). A grammar failure is `{invalid_format, /observation, I06}`. */
+/** Parses a format 2 observation (release 4 spec 7.1). A grammar failure is `{invalid_format, /observation, I06}`. */
 export function parseObservation(text: string): ContractResult<ObservationDoc> {
   try {
     return { ok: true, value: readObservation(text) };
@@ -2503,9 +2849,9 @@ export function renderObservation(doc: ObservationDoc): string {
     lines.push('[frames]');
     for (const frame of doc.frames) lines.push(`  frame origin=${quote(frame.origin)} class=${frame.class} covers=${frame.covers}%`);
   }
-  if (doc.extract !== undefined) {
-    lines.push(`[extract] index=${doc.extract.index} chars=${doc.extract.chars}`);
-    for (const extracted of doc.extract.texts) lines.push(`  text ${quote(extracted)}`);
+  for (const read of doc.reads) {
+    lines.push(`[read] index=${read.index} kind=${read.kind} chars=${read.chars}${read.truncated === undefined ? '' : ` truncated=${read.truncated}`}`);
+    for (const value of read.texts) lines.push(`  text ${quote(value)}`);
   }
   const signalParts = ['[signals]'];
   for (const key of SIGNAL_KEYS) {
@@ -2556,8 +2902,26 @@ export function normalizeObservationForCompare(observation: string): string {
 const LABEL_UNITS = 120;
 const STATIC_TEXT_UNITS = 300;
 const DIALOG_TEXT_UNITS = 500;
-const EXTRACT_TOTAL_UNITS = 4000;
 const LANDMARK_UNITS = 40;
+/** One `[read]` block holds at most this many units (release 4 spec 7.3, R4). A unit is a UTF-16 code unit of the decoded text. */
+export const READ_BLOCK_UNITS = 6000;
+/** All `[read]` blocks of one observation hold at most this many units. */
+export const READ_TOTAL_UNITS = 8000;
+/** One text line of a `[read]` block holds at most this many units. */
+export const READ_LINE_UNITS = 300;
+
+/**
+ * A text line of a `cookies` read (release 4 spec 7.2): `<name> domain=<host> bytes=<int> http_only=<bool> secure=<bool>`.
+ * The form has no field for a cookie value (R8). The name stops at the first `=`, which is the one of ` domain=`,
+ * because a cookie name holds none. The host may start with one dot, which WebKit writes for a domain cookie (R-Q).
+ */
+const COOKIE_READ_LINE = /^([^=]+) domain=\.?(\S+) bytes=(?:0|[1-9][0-9]*) http_only=(?:true|false) secure=(?:true|false)$/;
+
+/** The name follows the cookie name rule of `set_cookies`, and the host after its optional first dot is a `Hostname`. */
+function isCookieReadLine(line: string): boolean {
+  const [, name, host] = COOKIE_READ_LINE.exec(line) ?? [];
+  return name !== undefined && host !== undefined && name.length <= COOKIE_NAME_UNITS && isCookieNameText(name) && isHostname(host);
+}
 
 /** Every decoded page string with its cap. */
 function pageStrings(doc: ObservationDoc): Array<[string, number]> {
@@ -2584,7 +2948,7 @@ function pageStrings(doc: ObservationDoc): Array<[string, number]> {
   if ('items' in doc.content) addItems(doc.content.items);
   for (const landmark of doc.offscreen?.landmarks_below ?? []) strings.push([landmark, LANDMARK_UNITS]);
   for (const frame of doc.frames ?? []) strings.push([frame.origin, LABEL_UNITS]);
-  for (const extracted of doc.extract?.texts ?? []) strings.push([extracted, EXTRACT_TOTAL_UNITS]);
+  for (const read of doc.reads) for (const value of read.texts) strings.push([value, READ_LINE_UNITS]);
   if (doc.last?.note !== undefined) strings.push([doc.last.note, DIALOG_TEXT_UNITS]);
   return strings;
 }
@@ -2597,10 +2961,21 @@ function sameResultLine(line: ObservationResultLine | undefined, result: ActionR
   return line !== undefined && canonicalJson(line as unknown as JsonValue) === canonicalJson(toObservationResultLine(result) as unknown as JsonValue);
 }
 
-/** I06 and I07 for one snapshot. `step` is the step result when the snapshot is one. */
-function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | null, report: Report): void {
+/**
+ * What an observation belongs to (I06, release 4 spec 7.3, ruling R-S). A plain snapshot has no `[read]` block and
+ * no `[last]` section. The page of a native step reply has one `[read]` block for each ok read of its results, and no
+ * `[last]` section: the app executor (node 21) appends that section when it builds the step result. A step result has
+ * both, and only a step result is a device result under the 64 KiB cap.
+ */
+type ObservationOwner =
+  | { kind: 'snapshot' }
+  | { kind: 'step_reply'; results: readonly ActionResult[] }
+  | { kind: 'step_result'; step: StepCheckFacts };
+
+/** I06 and I07 for one observation. `owner` says what the snapshot belongs to. */
+function checkObservation(snapshot: PageSnapshotShape, owner: ObservationOwner, report: Report): void {
   const meta = snapshot.observation_meta;
-  if (step !== null && utf8ByteLength(JSON.stringify(step)) > MAX_DEVICE_RESULT_BYTES) report('out_of_bounds', [], 'I07');
+  if (owner.kind === 'step_result' && utf8ByteLength(JSON.stringify(owner.step)) > MAX_DEVICE_RESULT_BYTES) report('out_of_bounds', [], 'I07');
   if (snapshot.withheld === 'user_control' || snapshot.observation === '') {
     if (snapshot.withheld !== 'user_control' || snapshot.observation !== '') report('invalid_format', ['observation'], 'I07');
     if (Object.keys(snapshot.signals).length > 0) report('context_mismatch', ['signals'], 'I07');
@@ -2632,11 +3007,16 @@ function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | nu
   }
   if (doc.blocking.length > 8 || doc.blocking.some((layer) => layer.items.length > 30)) report('out_of_bounds', ['observation'], 'I07');
   if ((doc.frames?.length ?? 0) > 10 || (doc.offscreen?.landmarks_below?.length ?? 0) > 5) report('out_of_bounds', ['observation'], 'I07');
-  if (doc.extract !== undefined) {
-    const total = doc.extract.texts.reduce((sum, value) => sum + value.length, 0);
-    if (total > EXTRACT_TOTAL_UNITS) report('out_of_bounds', ['observation'], 'I07');
-    if (total !== doc.extract.chars) mismatch(['observation']);
+  // I07: the read budgets. I06: chars is the sum of the units of the block's text lines, and a cookies line has the fixed form.
+  let readUnits = 0;
+  for (const read of doc.reads) {
+    const units = read.texts.reduce((sum, value) => sum + value.length, 0);
+    readUnits += units;
+    if (units > READ_BLOCK_UNITS) report('out_of_bounds', ['observation'], 'I07');
+    if (units !== read.chars) mismatch(['observation']);
+    if (read.kind === 'cookies' && !read.texts.every(isCookieReadLine)) mismatch(['observation']);
   }
+  if (readUnits > READ_TOTAL_UNITS) report('out_of_bounds', ['observation'], 'I07');
   const truncated = 'items' in doc.content ? (doc.content.truncated ?? 0) : 0;
   if (truncated > 0 && (!meta.truncated || meta.omitted_items < truncated)) report('context_mismatch', ['observation_meta'], 'I07');
   if (!meta.truncated && meta.omitted_items !== 0) report('context_mismatch', ['observation_meta'], 'I07');
@@ -2656,11 +3036,22 @@ function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | nu
   if (fallback !== meta.fallback) mismatch(['observation_meta']);
   if ('items' in doc.content && doc.content.count !== doc.content.items.length) mismatch(['observation']);
 
-  // I06: the [last] section and the extract block against the step.
-  if (step === null) {
-    if (doc.last !== undefined || doc.extract !== undefined) mismatch(['observation']);
+  // I06: the read blocks. Each ok result of an action with a read kind has one block, with its index and its kind,
+  // and there is no other block (release 4 spec 7.3). A plain snapshot has no results, so it has no block.
+  const results = owner.kind === 'snapshot' ? [] : owner.kind === 'step_reply' ? owner.results : owner.step.results;
+  const expectedReads = results.flatMap((result) => {
+    const kind = getBrowserActionContract(result.type).read_kind;
+    return result.status === 'ok' && kind !== null ? [{ index: result.index, kind }] : [];
+  });
+  const sameReads = doc.reads.length === expectedReads.length && doc.reads.every((read, i) => read.index === expectedReads[i]?.index && read.kind === expectedReads[i]?.kind);
+  if (!sameReads) mismatch(['observation']);
+
+  // I06: the [last] section. Only a step result has one, and it matches the results.
+  if (owner.kind !== 'step_result') {
+    if (doc.last !== undefined) mismatch(['observation']);
     return;
   }
+  const { step } = owner;
   const last = doc.last;
   if (last === undefined || last.kind === 'server') {
     mismatch(['observation']);
@@ -2677,10 +3068,6 @@ function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | nu
     });
     if (last.takeover_ms !== step.takeover_ms) mismatch(['takeover_ms']);
   }
-  const okExtract = step.results.find((result) => result.type === 'extract' && result.status === 'ok');
-  if ((okExtract === undefined) !== (doc.extract === undefined) || (okExtract !== undefined && doc.extract?.index !== okExtract.index)) {
-    mismatch(['observation']);
-  }
 }
 
 /** The fields of a step result that the observation check reads. */
@@ -2692,11 +3079,13 @@ interface StepCheckFacts {
 
 /**
  * I06 `snapshot_agrees` and I07 `snapshot_visibility_budget`. Pass the step result as `step`
- * when the snapshot belongs to one: then its `[last]` section must match the results.
+ * when the snapshot belongs to one: then its `[last]` section and its `[read]` blocks must match
+ * the results. Without `step`, the snapshot is a plain snapshot.
  */
 export function validateObservationConsistency(snapshot: PageSnapshot, step?: StepCheckFacts): ContractError[] {
   const errors: ContractError[] = [];
-  checkObservation(snapshot, step ?? null, (code, segments, rule) => errors.push({ code, path: jsonPointer(segments), rule: rule ?? 'I06' }));
+  const owner: ObservationOwner = step === undefined ? { kind: 'snapshot' } : { kind: 'step_result', step };
+  checkObservation(snapshot, owner, (code, segments, rule) => errors.push({ code, path: jsonPointer(segments), rule: rule ?? 'I06' }));
   return sortErrors(errors);
 }
 
@@ -3466,8 +3855,21 @@ export function validateDeliveryCase(value: DeliveryCase): ContractError[] {
 // 11. Native boundary and screenshots (spec 12)
 // ============================================================================
 
-/** The executor resolves `navigate.target_id` against the pinned TaskSpec and passes the URL too. */
-export const NativeAction = z.union([...BASE_ACTION_BRANCHES, obj({ type: z.literal('navigate'), target_id: shortId(), url: HttpsUrl })]);
+/**
+ * The Worker delivers the model's `BrowserStep` unchanged (I01, I13). The app executor resolves `navigate.target_id`
+ * and `new_tab.target_id` against the pinned TaskSpec in `NativeTaskContext.spec`, and sends `{target_id, url}`
+ * (node 06 spec 12.1, release 4 spec 8). So a native target ID always comes with its URL, and a lone one is not a
+ * native form. A `navigate` may also carry a URL alone, and a `new_tab` a URL or nothing, as the model forms may.
+ * The refinement is the shared field rules of the model `Action`, without its model-only `new_tab` rule.
+ */
+export const NativeAction = z
+  .union([
+    ...BASE_ACTION_BRANCHES,
+    obj({ type: z.literal('navigate'), target_id: shortId(), url: HttpsUrl, ...SETTLE_FIELD }),
+    obj({ type: z.literal('new_tab'), url: HttpsUrl.optional(), ...SETTLE_FIELD }),
+    obj({ type: z.literal('new_tab'), target_id: shortId(), url: HttpsUrl, ...SETTLE_FIELD }),
+  ])
+  .superRefine(refineWith(checkActionFields));
 export type NativeAction = z.infer<typeof NativeAction>;
 
 /** Installed only from a validated server grant. It does not navigate. */
@@ -3505,13 +3907,24 @@ export type ObserveRequest = z.infer<typeof ObserveRequest>;
 export const StepRequest = obj(STEP_FIELDS).superRefine(refineWith(checkActionBatch));
 export type StepRequest = z.infer<typeof StepRequest>;
 
+/** I06 and I07 for the page of a step reply (ruling R-S). The errors sit under `page`. */
+function checkStepReply(reply: { results: readonly ActionResult[]; page: PageSnapshotShape }, report: Report): void {
+  const pageReport: Report = (code, segments, rule) => report(code, ['page', ...segments], rule);
+  checkSnapshotFields(reply.page, pageReport);
+  checkObservation(reply.page, { kind: 'step_reply', results: reply.results }, pageReport);
+}
+
+/**
+ * The reply of `step` (spec 12.1). Its page is not a plain `PageSnapshot`: the observation carries one `[read]` block
+ * for each ok result with a read kind, as a step result does, and has no `[last]` section (release 4 spec 7.3, 8).
+ */
 export const StepReply = obj({
   results: z.array(ActionResult).max(4),
-  page: PageSnapshot,
+  page: PageSnapshotShape,
   timings: StepTimings,
   takeover_ms: DurationMs.optional(),
   screenshot_id: ScreenshotId.optional(),
-});
+}).superRefine(refineWith(checkStepReply));
 export type StepReply = z.infer<typeof StepReply>;
 
 export const CancelRequest = obj({ task_id: TaskId, tool_use_id: ToolUseId });
@@ -3574,7 +3987,12 @@ export interface NativeRequestFacts {
   request: NativeRequest;
 }
 
-/** I15 `native_request_scoped`: context, task, mode, the target and URL pair, and the capture stage. */
+/**
+ * I15 `native_request_scoped`: context, task, mode, the capture stage, and the pages that a step opens. A
+ * `navigate` or `new_tab` with a target ID needs a pinned target and its exact URL. One with a URL alone needs
+ * a host inside the scope hosts of the task's targets (release 4 spec 5.3, 8). `fetch.url` is not checked:
+ * same-site needs the URL of the current page, and these facts hold only its stage.
+ */
 export function validateNativeRequest(facts: NativeRequestFacts): ContractError[] {
   const errors: ContractError[] = [];
   const mismatch = (segments: PathSegment[]) => errors.push(contextError('I15', segments));
@@ -3585,10 +4003,14 @@ export function validateNativeRequest(facts: NativeRequestFacts): ContractError[
   if (request.op === 'load_url' && !context.spec.targets.some((target) => target.url === request.url)) mismatch(['request', 'url']);
   if (request.op === 'step') {
     request.actions.forEach((action, i) => {
-      if (action.type !== 'navigate') return;
-      const target = context.spec.targets.find((candidate) => candidate.targetId === action.target_id);
-      if (target === undefined) mismatch(['request', 'actions', i, 'target_id']);
-      else if (target.url !== action.url) mismatch(['request', 'actions', i, 'url']);
+      if (action.type !== 'navigate' && action.type !== 'new_tab') return;
+      if ('target_id' in action) {
+        const target = context.spec.targets.find((candidate) => candidate.targetId === action.target_id);
+        if (target === undefined) mismatch(['request', 'actions', i, 'target_id']);
+        else if (target.url !== action.url) mismatch(['request', 'actions', i, 'url']);
+      } else if (action.url !== undefined && !isUrlInTaskScope(action.url, context.spec)) {
+        mismatch(['request', 'actions', i, 'url']);
+      }
     });
   }
   if (request.op === 'snapshot' && (facts.page_stage === 'login' || facts.page_stage === 'payment')) mismatch(['page_stage']);
@@ -3819,6 +4241,7 @@ export const INVARIANTS = Object.freeze({
   I14: 'replay_non_executable',
   I15: 'native_request_scoped',
   I16: 'screenshot_owned',
+  I17: 'action_target_form',
 } as const);
 export type InvariantId = keyof typeof INVARIANTS;
 
@@ -3913,7 +4336,7 @@ export const FixtureJsonValue: z.ZodType<FixtureJson> = depthGuarded(
   ),
 );
 
-const RULE_PATTERN = /^(?:I(?:0[1-9]|1[0-6])|shape\.[A-Za-z][A-Za-z0-9]*\.(?:\$|[A-Za-z0-9_.-]+))$/;
+const RULE_PATTERN = /^(?:I(?:0[1-9]|1[0-7])|shape\.[A-Za-z][A-Za-z0-9]*\.(?:\$|[A-Za-z0-9_.-]+))$/;
 
 export const ContractFixture = obj({
   fixture_id: z.string().regex(/^[a-z0-9-]{3,64}$/),
@@ -3931,6 +4354,7 @@ export const ContractFixture = obj({
 });
 export type ContractFixture = z.infer<typeof ContractFixture>;
 
+/** A one-page golden fixture has no TaskSpec, so it takes the shared branches with no `target_id` form. `checkGoldenFixture` runs I17. */
 const GoldenAction = z.union([...BASE_ACTION_BRANCHES]);
 
 function checkGoldenFixture(fixture: GoldenFixtureShape, report: Report): void {
@@ -3945,13 +4369,18 @@ function checkGoldenFixture(fixture: GoldenFixtureShape, report: Report): void {
   }
   const actions = fixture.expected_actions;
   const results = fixture.expected_results;
+  // I17 and the fetch field rules, as in `Action`. They run here and not on GoldenAction: zod drops an optional field
+  // whose value has an issue, so a refinement on the action would hide `expected_actions` from the checks below.
+  actions?.forEach((action, i) => checkActionFields(action, (code, segments, rule) => report(code, ['expected_actions', i, ...segments], rule)));
   if (actions !== undefined && results !== undefined) {
     if (actions.length !== results.length) report('context_mismatch', ['expected_results'], 'I04');
     results.forEach((result, i) => {
       const action = actions[i];
       if (action === undefined) return;
-      const ref = 'ref' in action ? action.ref : undefined;
-      if (result.index !== i || result.type !== action.type || result.ref !== ref) report('context_mismatch', ['expected_results', i], 'I04');
+      const echo = actionEcho(action);
+      if (result.index !== i || result.type !== action.type || result.ref !== echo.ref || result.target_id !== echo.target_id) {
+        report('context_mismatch', ['expected_results', i], 'I04');
+      }
     });
     for (const error of validateResultOrder(results)) report(error.code, ['expected_results', ...pointerSegments(error.path).slice(1)], error.rule);
   }
@@ -4168,6 +4597,9 @@ const SCHEMA_TABLE = {
   HandoffKind,
   ApprovalKind,
   Expect,
+  KeyName,
+  ReadKind,
+  CookieInput,
   Action,
   ActionType,
   BrowserStep,

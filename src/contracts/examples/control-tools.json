@@ -80,7 +80,7 @@
           "out_of_stock": false
         },
         "observation_meta": {
-          "format": 1,
+          "format": 2,
           "truncated": false,
           "omitted_items": 0
         }
@@ -120,7 +120,7 @@
           "out_of_stock": false
         },
         "observation_meta": {
-          "format": 1,
+          "format": 2,
           "truncated": false,
           "omitted_items": 0
         }
@@ -344,7 +344,7 @@
           "out_of_stock": false
         },
         "observation_meta": {
-          "format": 1,
+          "format": 2,
           "truncated": false,
           "omitted_items": 0
         }
@@ -621,7 +621,7 @@
           "cart_count": 0
         },
         "observation_meta": {
-          "format": 1,
+          "format": 2,
           "truncated": false,
           "omitted_items": 0
         }
@@ -722,7 +722,7 @@
           "out_of_stock": false
         },
         "observation_meta": {
-          "format": 1,
+          "format": 2,
           "truncated": false,
           "omitted_items": 0
         }
@@ -769,7 +769,7 @@
           "cart_count": 0
         },
         "observation_meta": {
-          "format": 1,
+          "format": 2,
           "truncated": false,
           "omitted_items": 0
         }
@@ -927,7 +927,7 @@
                   "out_of_stock": false
                 },
                 "observation_meta": {
-                  "format": 1,
+                  "format": 2,
                   "truncated": false,
                   "omitted_items": 0
                 },
@@ -1062,7 +1062,7 @@
                   "out_of_stock": false
                 },
                 "observation_meta": {
-                  "format": 1,
+                  "format": 2,
                   "truncated": false,
                   "omitted_items": 0
                 },
@@ -1201,7 +1201,7 @@
                   "out_of_stock": false
                 },
                 "observation_meta": {
-                  "format": 1,
+                  "format": 2,
                   "truncated": false,
                   "omitted_items": 0
                 },
@@ -1340,7 +1340,7 @@
                   "out_of_stock": false
                 },
                 "observation_meta": {
-                  "format": 1,
+                  "format": 2,
                   "truncated": false,
                   "omitted_items": 0
                 },
@@ -1471,7 +1471,7 @@
                   "out_of_stock": false
                 },
                 "observation_meta": {
-                  "format": 1,
+                  "format": 2,
                   "truncated": false,
                   "omitted_items": 0
                 },
@@ -1547,7 +1547,7 @@
                   "out_of_stock": false
                 },
                 "observation_meta": {
-                  "format": 1,
+                  "format": 2,
                   "truncated": false,
                   "omitted_items": 0
                 },
@@ -1682,7 +1682,7 @@
                   "out_of_stock": false
                 },
                 "observation_meta": {
-                  "format": 1,
+                  "format": 2,
                   "truncated": false,
                   "omitted_items": 0
                 },

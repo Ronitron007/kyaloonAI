@@ -23,6 +23,107 @@
     }
   },
   {
+    "fixture_id": "nat-action-navigate-url",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "navigate",
+      "url": "https://blinkit.com/"
+    }
+  },
+  {
+    "fixture_id": "nat-action-new-tab",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "new_tab"
+    }
+  },
+  {
+    "fixture_id": "nat-action-new-tab-url",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "new_tab",
+      "url": "https://blinkit.com/"
+    }
+  },
+  {
+    "fixture_id": "nat-action-new-tab-target",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "new_tab",
+      "target_id": "t1",
+      "url": "https://shop.example/p/whey"
+    }
+  },
+  {
+    "fixture_id": "nat-action-new-tab-no-url",
+    "schema": "NativeAction",
+    "valid": false,
+    "input": {
+      "type": "new_tab",
+      "target_id": "t1"
+    },
+    "error": {
+      "path": "",
+      "rule": "shape.NativeAction.$"
+    }
+  },
+  {
+    "fixture_id": "nat-action-click-selector",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "click",
+      "selector": "button.add",
+      "match": "ADD"
+    }
+  },
+  {
+    "fixture_id": "nat-action-fetch",
+    "schema": "NativeAction",
+    "valid": true,
+    "input": {
+      "type": "fetch",
+      "url": "https://blinkit.com/v1/x",
+      "method": "POST",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": "{\"qty\":1}"
+    }
+  },
+  {
+    "fixture_id": "nat-action-click-no-target",
+    "schema": "NativeAction",
+    "valid": false,
+    "input": {
+      "type": "click"
+    },
+    "error": {
+      "path": "",
+      "rule": "I17"
+    }
+  },
+  {
+    "fixture_id": "nat-action-fetch-cookie-header",
+    "schema": "NativeAction",
+    "valid": false,
+    "input": {
+      "type": "fetch",
+      "url": "https://blinkit.com/v1/x",
+      "headers": {
+        "Cookie": "a=b"
+      }
+    },
+    "error": {
+      "path": "/headers",
+      "rule": "shape.NativeAction.headers"
+    }
+  },
+  {
     "fixture_id": "nat-context",
     "schema": "NativeTaskContext",
     "valid": true,
@@ -240,7 +341,7 @@
         },
         "signals": {},
         "observation_meta": {
-          "format": 1,
+          "format": 2,
           "truncated": false,
           "omitted_items": 0,
           "fallback": "loading"
@@ -324,6 +425,51 @@
     }
   },
   {
+    "fixture_id": "nat-step-request-release-4",
+    "schema": "StepRequest",
+    "valid": true,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a",
+      "actions": [
+        {
+          "type": "press_key",
+          "key": "Enter"
+        },
+        {
+          "type": "execute_js",
+          "script": "return 1",
+          "world": "page"
+        },
+        {
+          "type": "navigate",
+          "url": "https://blinkit.com/"
+        }
+      ],
+      "deadline_ms": 10000
+    }
+  },
+  {
+    "fixture_id": "nat-step-request-navigate-target",
+    "schema": "StepRequest",
+    "valid": false,
+    "input": {
+      "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+      "tool_use_id": "toolu_a",
+      "actions": [
+        {
+          "type": "navigate",
+          "target_id": "t1"
+        }
+      ],
+      "deadline_ms": 10000
+    },
+    "error": {
+      "path": "/actions/0/url",
+      "rule": "shape.StepRequest.actions.url"
+    }
+  },
+  {
     "fixture_id": "nat-step-reply",
     "schema": "StepReply",
     "valid": true,
@@ -363,7 +509,7 @@
           "out_of_stock": false
         },
         "observation_meta": {
-          "format": 1,
+          "format": 2,
           "truncated": false,
           "omitted_items": 0
         }
@@ -395,7 +541,7 @@
           "out_of_stock": false
         },
         "observation_meta": {
-          "format": 1,
+          "format": 2,
           "truncated": false,
           "omitted_items": 0
         }
@@ -404,6 +550,141 @@
     "error": {
       "path": "/timings",
       "rule": "shape.StepReply.timings"
+    }
+  },
+  {
+    "fixture_id": "nat-step-reply-read",
+    "schema": "StepReply",
+    "valid": true,
+    "input": {
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=43\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 0,
+          "price_inr": 2499
+        },
+        "observation_meta": {
+          "format": 2,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      },
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    }
+  },
+  {
+    "fixture_id": "nat-step-reply-read-no-block",
+    "schema": "StepReply",
+    "valid": false,
+    "input": {
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 0,
+          "price_inr": 2499
+        },
+        "observation_meta": {
+          "format": 2,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      },
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "error": {
+      "path": "/page/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "nat-step-reply-read-timeout",
+    "schema": "StepReply",
+    "valid": false,
+    "input": {
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "timeout",
+          "reason": "deadline"
+        }
+      ],
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=43\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 0,
+          "price_inr": 2499
+        },
+        "observation_meta": {
+          "format": 2,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      },
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "error": {
+      "path": "/page/observation",
+      "rule": "I06"
     }
   },
   {
@@ -980,6 +1261,487 @@
         "actions": [
           {
             "type": "navigate",
+            "target_id": "t1",
+            "url": "https://shop.example/p/other"
+          }
+        ],
+        "deadline_ms": 10000
+      },
+      "decision": "allow"
+    },
+    "error": {
+      "path": "/decision",
+      "rule": "I15"
+    }
+  },
+  {
+    "fixture_id": "nat-case-navigate-url-in-scope",
+    "schema": "NativeRequestCase",
+    "valid": true,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "agent",
+      "page_stage": "product",
+      "request": {
+        "op": "step",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "actions": [
+          {
+            "type": "navigate",
+            "url": "https://shop.example/cart"
+          }
+        ],
+        "deadline_ms": 10000
+      },
+      "decision": "allow"
+    }
+  },
+  {
+    "fixture_id": "nat-case-new-tab-url-in-scope",
+    "schema": "NativeRequestCase",
+    "valid": true,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "agent",
+      "page_stage": "product",
+      "request": {
+        "op": "step",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "actions": [
+          {
+            "type": "new_tab",
+            "url": "https://checkout.example/pay"
+          }
+        ],
+        "deadline_ms": 10000
+      },
+      "decision": "allow"
+    }
+  },
+  {
+    "fixture_id": "nat-case-navigate-url-outside-scope-refused",
+    "schema": "NativeRequestCase",
+    "valid": true,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "agent",
+      "page_stage": "product",
+      "request": {
+        "op": "step",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "actions": [
+          {
+            "type": "navigate",
+            "url": "https://other.example/cart"
+          }
+        ],
+        "deadline_ms": 10000
+      },
+      "decision": "refuse"
+    }
+  },
+  {
+    "fixture_id": "nat-case-navigate-url-outside-scope-allowed",
+    "schema": "NativeRequestCase",
+    "valid": false,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "agent",
+      "page_stage": "product",
+      "request": {
+        "op": "step",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "actions": [
+          {
+            "type": "navigate",
+            "url": "https://other.example/cart"
+          }
+        ],
+        "deadline_ms": 10000
+      },
+      "decision": "allow"
+    },
+    "error": {
+      "path": "/decision",
+      "rule": "I15"
+    }
+  },
+  {
+    "fixture_id": "nat-case-new-tab-url-lookalike-allowed",
+    "schema": "NativeRequestCase",
+    "valid": false,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "agent",
+      "page_stage": "product",
+      "request": {
+        "op": "step",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "actions": [
+          {
+            "type": "new_tab",
+            "url": "https://shop.example.evil.in/cart"
+          }
+        ],
+        "deadline_ms": 10000
+      },
+      "decision": "allow"
+    },
+    "error": {
+      "path": "/decision",
+      "rule": "I15"
+    }
+  },
+  {
+    "fixture_id": "nat-case-new-tab-pair-mismatch-allowed",
+    "schema": "NativeRequestCase",
+    "valid": false,
+    "input": {
+      "context": {
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "contracts": {
+          "name": "agent-contracts",
+          "major": 1,
+          "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "executor_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "spec": {
+          "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+          "created_at": "2026-10-04T08:05:00Z",
+          "identity": {
+            "brand": "Example",
+            "name": "Example Whey 2 lb",
+            "form": "powder",
+            "strengthPerServing": 24,
+            "strengthUnit": "g",
+            "packQuantity": 907,
+            "packUnit": "g",
+            "asin": "B0EXAMPLE1"
+          },
+          "targets": [
+            {
+              "targetId": "t1",
+              "marketplace": "example",
+              "domain": "shop.example",
+              "url": "https://shop.example/p/whey",
+              "entry": "pdp",
+              "expectedPriceInr": 2499,
+              "priceSource": "live",
+              "observedAt": "2026-10-04T08:00:00Z",
+              "packMatch": "same_pack",
+              "availability": "in_stock",
+              "affiliateDecorated": false,
+              "policyMode": "agent",
+              "scopeHosts": [
+                "shop.example",
+                "checkout.example"
+              ]
+            }
+          ],
+          "caps": {
+            "quantity": 1,
+            "max_unit_price_inr": 2873.85,
+            "max_total_inr": 5000,
+            "max_steps": 40,
+            "max_active_minutes": 15,
+            "max_cost_usd": 0.6
+          }
+        },
+        "settings": {
+          "max_total_inr": 3000,
+          "auto_pick_address": false,
+          "auto_apply_coupon": false
+        }
+      },
+      "mode": "agent",
+      "page_stage": "product",
+      "request": {
+        "op": "step",
+        "task_id": "task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2F",
+        "tool_use_id": "toolu_a",
+        "actions": [
+          {
+            "type": "new_tab",
             "target_id": "t1",
             "url": "https://shop.example/p/other"
           }

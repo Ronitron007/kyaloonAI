@@ -33,6 +33,44 @@ describe('synthetic outcomes follow node 06 section 7.4', () => {
     expect(result.results?.map((r) => [r.status, r.reason])).toEqual([['outcome_unknown', 'no_response'], ['outcome_unknown', 'no_response']]);
   });
 
+  it('a result echoes the target_id of a navigate by target, and nothing for a URL or selector form', () => {
+    const urlStep = { status_line: 'Opening the cart', actions: [{ type: 'click', selector: 'a.cart' }, { type: 'navigate', url: 'https://blinkit.com/cart' }] };
+    const byUrl = synthesizeResult({ tool_use_id: 'tu_4_0', tool_name: 'browser_step', call_input: urlStep, cause: 'no_response', issued: true, now: NOW });
+    expect(byUrl.results).toEqual([
+      { index: 0, type: 'click', status: 'outcome_unknown', reason: 'no_response' },
+      { index: 1, type: 'navigate', status: 'outcome_unknown', reason: 'no_response' },
+    ]);
+    expect(validateServerToolResult({ name: 'browser_step', input: urlStep }, byUrl)).toEqual([]);
+    const targetStep = { status_line: 'Opening the store', actions: [{ type: 'navigate', target_id: 't1' }] };
+    const byTarget = synthesizeResult({ tool_use_id: 'tu_4_1', tool_name: 'browser_step', call_input: targetStep, cause: 'no_response', issued: true, now: NOW });
+    expect(byTarget.results).toEqual([{ index: 0, type: 'navigate', target_id: 't1', status: 'outcome_unknown', reason: 'no_response' }]);
+    expect(validateServerToolResult({ name: 'browser_step', input: targetStep }, byTarget)).toEqual([]);
+  });
+
+  it('a result echoes ref for the ref form and target_id for navigate or new_tab by target, and nothing else (release 4 spec 6.2)', () => {
+    const forms = {
+      status_line: 'Opening the store',
+      actions: [
+        { type: 'hover', ref: 3 },
+        { type: 'click', x: 10, y: 20 },
+        { type: 'press_key', key: 'Enter', selector: 'input.pin' },
+        { type: 'new_tab', target_id: 't1' },
+      ],
+    };
+    const result = synthesizeResult({ tool_use_id: 'tu_4_2', tool_name: 'browser_step', call_input: forms, cause: 'no_response', issued: true, now: NOW });
+    expect(result.results).toStrictEqual([
+      { index: 0, type: 'hover', ref: 3, status: 'outcome_unknown', reason: 'no_response' },
+      { index: 1, type: 'click', status: 'outcome_unknown', reason: 'no_response' },
+      { index: 2, type: 'press_key', status: 'outcome_unknown', reason: 'no_response' },
+      { index: 3, type: 'new_tab', target_id: 't1', status: 'outcome_unknown', reason: 'no_response' },
+    ]);
+    expect(validateServerToolResult({ name: 'browser_step', input: forms }, result)).toEqual([]);
+    const byUrl = { status_line: 'Opening a tab', actions: [{ type: 'new_tab', url: 'https://blinkit.com/' }] };
+    const unsent = synthesizeResult({ tool_use_id: 'tu_4_3', tool_name: 'browser_step', call_input: byUrl, cause: 'dropped_parallel', issued: false, now: NOW });
+    expect(unsent.results).toStrictEqual([{ index: 0, type: 'new_tab', status: 'not_run', reason: 'not_sent' }]);
+    expect(validateServerToolResult({ name: 'browser_step', input: byUrl }, unsent)).toEqual([]);
+  });
+
   it('an expired human wait says that no answer arrived', () => {
     const result = synthesizeResult({ tool_use_id: 'tu_4_0', tool_name: 'show_multiple_choice_questions', call_input: {}, cause: 'no_response', issued: true, now: NOW });
     expect(result.note).toBe(NOTES.human_no_response);

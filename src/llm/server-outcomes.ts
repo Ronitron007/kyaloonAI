@@ -4,6 +4,7 @@ import {
   BrowserStep,
   INVALID_RESULT_NOTE_PREFIX,
   SERVER_UNKNOWN_NOTE,
+  actionEcho,
   getCapabilityContract,
   renderServerLastSection,
   type ActionResult,
@@ -74,12 +75,7 @@ function actionResults(input: SynthesizeInput): ActionResult[] | undefined {
   const unknown = UNKNOWN_CAUSES.has(input.cause) || (input.cause === 'executor_unavailable' && input.issued);
   const reason = UNKNOWN_CAUSES.has(input.cause) ? input.cause : 'no_response';
   return step.data.actions.map((action, index) => {
-    const base = {
-      index,
-      type: action.type,
-      ...('ref' in action ? { ref: action.ref } : {}),
-      ...(action.type === 'navigate' ? { target_id: action.target_id } : {}),
-    };
+    const base = { index, type: action.type, ...actionEcho(action) };
     return (unknown ? { ...base, status: 'outcome_unknown', reason } : { ...base, status: 'not_run', reason: 'not_sent' }) as ActionResult;
   });
 }

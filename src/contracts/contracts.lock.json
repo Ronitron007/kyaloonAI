@@ -1,26 +1,26 @@
 {
   "name": "agent-contracts",
   "major": 1,
-  "hash": "sha256:97d0563381f7d851291d82266f25c3a8ef77e3c6d756ccfdc9a50b56dcc6332e",
+  "hash": "sha256:09043be24cefc11bac563a8326a9bacbb8ed95f290881639bb44591127d17076",
   "files": {
-    "agent-contracts.schema.json": "dc561c151baab352e20513fe189e914f5e7e854f5707dda71760db5853640e84",
-    "agent-contracts.ts": "ebb69c44596caa7e7fa15c4b9c2a993891f57ebb3547dad855321659f4ce63da",
-    "examples/browser-actions.json": "4a4ade1b0e29cda673f25c2d5b7a3a439c6015610d5b8fa747e629d29daebec0",
-    "examples/browser-results.json": "4b31441e997168fef8455887f6e22b3341ea2376966abc6edd723fb7a043a08c",
+    "agent-contracts.schema.json": "4704859d04f6c16722d7c64af715256169289f5a76da8f98950482a86d968937",
+    "agent-contracts.ts": "7fe934b951ad1429a2a12d4289f5f80250e465fd590a0ef2764521a98fa92921",
+    "examples/browser-actions.json": "859862a1607c8966bae88fcb98c33f47deb4cbe310d9025b21141cf7f2126da0",
+    "examples/browser-results.json": "1b088ecdf634ebed4c6524e786d1f61b68cffc82ff511668a42c616119c35a4e",
     "examples/buying-data.json": "1bfaf85aca71b2a547657645dd74337158be558e542532fe8ec7162cec791da4",
-    "examples/chat-v1.json": "4ddad924eec1b29b9176a72f9eca45ab6bfcc18f6d87fc511a6d2ab4cef1a8af",
-    "examples/control-tools.json": "f76e893973755df2cff3a889c96a153844044e26e3e23a3c4fc908efcad234f1",
+    "examples/chat-v1.json": "464b79a5e1315e7d61ca0caa61ca6004ef7cb241106a618bbf55559df75ab2f8",
+    "examples/control-tools.json": "6bd52b520966cc3801991e33a44b1320a62572f88ccdfe5967e9a0b0a56293c7",
     "examples/fixtures.json": "0e80c77fd623c8c626fdfce751c851b399f9b32458c5e481a2d0b9cf0580924c",
     "examples/legacy.json": "61f6f62b637167f4524971b50298660e4b168f316620df7d95f87bff55b929a7",
-    "examples/native.json": "86c418657b464da764abe69e2b5a4fd60d26308b03b7b2bba7737c84cdbe4aae",
+    "examples/native.json": "8073e81d6035d309ebeb3ba2a45582993145f7fd26750e494dffd717ad776c46",
     "examples/negotiation.json": "12651287a21438e35476e7e8ee64ffaaa32a0e18452db045a9cd2aabce745554",
-    "examples/observation.json": "94e4a41cf15d47225491ba10c46c7bcfe87bcbd75df3cefc378a70970956f69f",
+    "examples/observation.json": "e2ab20639fb47883929c7b98a2baa05420023808e45c8bff0020f7ebc228b2d5",
     "examples/primitives.json": "1a4f9e3375e625b33ac0e674af98bc4629077c9c57d17d75bf8b7322041ebc71",
     "examples/tool-inputs.json": "d1cfda8e0b7876cfd0ff12f71e963d03d4ba2fe7440a7644c7e9797f61d2ee41",
-    "invariants.json": "99a130a44d6eeddd3d2f3a86b5a0c24ad158a81e3c122f620c801d32a92f161e",
-    "observation-v1.ebnf": "fea86e051a530df87286225aebb9b8fb362f743caa4a87bbf6ac6f20e18af425"
+    "invariants.json": "bb378638ecf8ec1f509a8f5229abbc74815d9c45692edf99a31830eb369a8bad",
+    "observation-v2.ebnf": "ef241996716c1efc140dc5c6c030ad3daac87d953f6e8a9fb202756f9b5db82e"
   },
   "zod": "3.25.76",
   "schema_draft": "2020-12",
-  "source_commit": "0046fddc3deaded50f7e7c43323f8aed9a407508"
+  "source_commit": "a5565f08b16d62e82db6527a9dfca84129861ee7"
 }

@@ -21,7 +21,7 @@ const PAGE: PageSnapshot = {
   url: 'https://shop.example/p/whey',
   tab: { index: 0, count: 1 },
   signals: { cart_count: 1, price_inr: 2499, out_of_stock: false },
-  observation_meta: { format: 1, truncated: false, omitted_items: 0 },
+  observation_meta: { format: 2, truncated: false, omitted_items: 0 },
 };
 
 const HANDOFF = { status_line: 'Asking you to sign in', kind: 'login', reason: 'The store needs your account.' } as const;

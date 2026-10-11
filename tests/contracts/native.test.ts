@@ -13,8 +13,10 @@ import {
   type NativeTaskContext,
   type ScreenshotUploadFacts,
   type SchemaName,
+  type Target,
 } from '../../src/agent-contracts';
-import { CONTRACTS, SETTINGS, SPEC, TASK_ID, UUID_A, UUID_B } from './samples';
+import invariantsFile from '../../src/contracts/invariants.json';
+import { BLINKIT_SPEC, BLINKIT_TARGET, CONTRACTS, EXAMPLE_D, SETTINGS, SPEC, TASK_ID, UUID_A, UUID_B } from './samples';
 
 function errorsOf(name: SchemaName, value: unknown) {
   const result = parseContract(name, value);
@@ -31,11 +33,85 @@ describe('native requests (spec 12.1, I15)', () => {
   const step = (actions: unknown[], extra: Record<string, unknown> = {}) => ({ op: 'step', task_id: TASK_ID, tool_use_id: 'toolu_a', actions, deadline_ms: 10_000, ...extra });
   const facts = (request: unknown, extra: Partial<NativeRequestFacts> = {}): NativeRequestFacts =>
     ({ context: CONTEXT, mode: 'agent', page_stage: 'product', request, ...extra }) as NativeRequestFacts;
+  /** Each case is [accepted, action]. The action goes alone into a plain and a tagged step request. A failure names the action. */
+  const expectStepCases = (cases: ReadonlyArray<readonly [boolean, unknown]>): void => {
+    const tagged = step([{ type: 'click', ref: 4 }]);
+    const { op: _op, ...plain } = tagged;
+    for (const [accepted, action] of cases) {
+      const label = `${accepted ? 'accepts' : 'rejects'} ${JSON.stringify(action)}`;
+      expect(parseContract('StepRequest', { ...plain, actions: [action] }).ok, `StepRequest ${label}`).toBe(accepted);
+      expect(parseContract('NativeRequest', { ...tagged, actions: [action] }).ok, `NativeRequest ${label}`).toBe(accepted);
+    }
+  };
 
   it('a native navigate carries the resolved URL', () => {
     expect(parseContract('NativeAction', { type: 'navigate', target_id: 't1', url: 'https://shop.example/p/whey' }).ok).toBe(true);
     expect(parseContract('NativeAction', { type: 'navigate', target_id: 't1' }).ok).toBe(false);
     expect(parseContract('NativeAction', { type: 'click', ref: 4 }).ok).toBe(true);
+  });
+
+  it('a native navigate may carry a URL alone, as the model navigate may', () => {
+    expect(parseContract('NativeAction', { type: 'navigate', url: 'https://blinkit.com/' }).ok).toBe(true);
+    expect(parseContract('NativeAction', { type: 'navigate', url: 'http://blinkit.com/' }).ok).toBe(false);
+    expect(parseContract('NativeAction', { type: 'navigate', target_id: 't1', url: 'https://shop.example/p/whey', settle: 'skip' }).ok).toBe(true);
+    expect(parseContract('NativeAction', { type: 'navigate' }).ok).toBe(false);
+    // A URL inside the scope of the pinned target passes I15. It has no target_id to compare.
+    expect(validateNativeRequest(facts(step([{ type: 'navigate', url: 'https://shop.example/p/whey' }])))).toEqual([]);
+  });
+
+  it('a step request takes the release 4 actions, and a navigate by target ID needs its URL', () => {
+    expectStepCases([
+      [true, { type: 'press_key', key: 'Enter' }],
+      [true, { type: 'execute_js', script: 'return 1', world: 'page' }],
+      [true, { type: 'navigate', url: 'https://blinkit.com/' }],
+      [false, { type: 'navigate', target_id: 't1' }],
+    ]);
+  });
+
+  it('a native new_tab is empty, or takes a URL, or takes a target_id with its URL', () => {
+    const url = 'https://blinkit.com/';
+    expectStepCases([
+      [true, { type: 'new_tab' }],
+      [true, { type: 'new_tab', url }],
+      [true, { type: 'new_tab', target_id: 't1', url }],
+      [true, { type: 'new_tab', settle: 'skip' }],
+      [true, { type: 'new_tab', target_id: 't1', url, settle: 'skip' }],
+      // A target ID alone is the model form. The app executor resolves the ID to its URL from NativeTaskContext.spec (node 06 spec 12.1).
+      [false, { type: 'new_tab', target_id: 't1' }],
+      [false, { type: 'new_tab', target_id: 't1', settle: 'skip' }],
+      [false, { type: 'new_tab', url: 'http://blinkit.com/' }],
+      [false, { type: 'new_tab', target_id: 't1', url: 'http://blinkit.com/' }],
+      [false, { type: 'new_tab', target_id: '', url }],
+      [false, { type: 'new_tab', url, settle: 'wait' }],
+      [false, { type: 'new_tab', ref: 1 }],
+    ]);
+  });
+
+  it('a target ID travels with its URL in the native navigate and new_tab, and alone in the model ones', () => {
+    const url = 'https://blinkit.com/';
+    // Each row is [action, accepted by Action, accepted by NativeAction].
+    const rows: ReadonlyArray<readonly [unknown, boolean, boolean]> = [
+      [{ type: 'navigate', url }, true, true],
+      [{ type: 'navigate', target_id: 't1' }, true, false],
+      [{ type: 'navigate', target_id: 't1', url }, false, true],
+      [{ type: 'new_tab' }, true, true],
+      [{ type: 'new_tab', url }, true, true],
+      [{ type: 'new_tab', target_id: 't1' }, true, false],
+      [{ type: 'new_tab', target_id: 't1', url }, false, true],
+    ];
+    for (const [action, model, native] of rows) {
+      expect(parseContract('Action', action).ok, `Action ${JSON.stringify(action)}`).toBe(model);
+      expect(parseContract('NativeAction', action).ok, `NativeAction ${JSON.stringify(action)}`).toBe(native);
+    }
+    // The "at most one of target_id and url" rule is the model's (I17). The native form carries both.
+    const both = { type: 'new_tab', target_id: 't1', url };
+    expect(errorsOf('Action', both)).toEqual([{ code: 'context_mismatch', path: '', rule: 'I17' }]);
+    expect(errorsOf('NativeAction', both)).toEqual([]);
+  });
+
+  it('the I17 text says that a model new_tab takes at most one of target_id and url', () => {
+    const i17 = invariantsFile.invariants.find((entry) => entry.id === 'I17');
+    expect(i17?.description).toContain('A model new_tab takes at most one of target_id and url.');
   });
 
   it('a step request has 1..4 actions, the I03 order and a 1,000..30,000 ms deadline', () => {
@@ -47,6 +123,45 @@ describe('native requests (spec 12.1, I15)', () => {
     );
   });
 
+  it('a native action refuses the same bad forms as a model action (I17 and the fetch rules)', () => {
+    const fetchUrl = 'https://shop.example/v1/x';
+    expect(errorsOf('NativeAction', { type: 'click', ref: 1, selector: 'a' })).toEqual([{ code: 'context_mismatch', path: '', rule: 'I17' }]);
+    expect(errorsOf('NativeAction', { type: 'click' })).toEqual([{ code: 'context_mismatch', path: '', rule: 'I17' }]);
+    expect(errorsOf('NativeAction', { type: 'get_text', settle: 'skip' })).toEqual([{ code: 'context_mismatch', path: '/settle', rule: 'I17' }]);
+    expect(errorsOf('NativeAction', { type: 'fetch', url: fetchUrl, body: 'x' })).toEqual([{ code: 'context_mismatch', path: '/body', rule: 'I17' }]);
+    expect(errorsOf('NativeAction', { type: 'fetch', url: fetchUrl, headers: { Cookie: 'a=b' } })).toEqual([
+      { code: 'invalid_format', path: '/headers', rule: 'shape.NativeAction.headers' },
+    ]);
+    expect(errorsOf('NativeAction', { type: 'fetch', url: fetchUrl, headers: { 'X-Test': 'a\r\nX: y' } })).toEqual([
+      { code: 'invalid_format', path: '/headers', rule: 'shape.NativeAction.headers' },
+    ]);
+    expect(errorsOf('NativeAction', { type: 'set_user_agent', user_agent: 'a\nb' })).toEqual([{ code: 'invalid_format', path: '/user_agent', rule: 'shape.NativeAction.user_agent' }]);
+    expect(errorsOf('NativeAction', { type: 'set_cookies', cookies: [{ name: 'a', value: 'a;b' }] })).toEqual([
+      { code: 'invalid_format', path: '/cookies/0/value', rule: 'shape.NativeAction.cookies.value' },
+    ]);
+    expect(errorsOf('NativeAction', { type: 'set_cookies', cookies: [{ name: 'a', value: 'b', path: '/a;b' }] })).toEqual([
+      { code: 'invalid_format', path: '/cookies/0/path', rule: 'shape.NativeAction.cookies.path' },
+    ]);
+    // The native navigate that carries a target_id with its URL is not a second target form.
+    expect(parseContract('NativeAction', { type: 'navigate', target_id: 't1', url: 'https://shop.example/p/whey' }).ok).toBe(true);
+  });
+
+  it('a native step reports I17 at the action, and follows the release 4 batch rules (I03)', () => {
+    const { op: _op, ...request } = step([{ type: 'click', ref: 4 }]);
+    const withActions = (...actions: unknown[]) => ({ ...request, actions });
+    expect(errorsOf('StepRequest', withActions({ type: 'click', ref: 1, selector: 'a' }))).toEqual([{ code: 'context_mismatch', path: '/actions/0', rule: 'I17' }]);
+    expect(errorsOf('StepRequest', withActions({ type: 'reload' }, { type: 'click', ref: 1 }))).toEqual([{ code: 'invalid_format', path: '/actions/0', rule: 'I03' }]);
+    expect(errorsOf('StepRequest', withActions({ type: 'get_text' }, { type: 'list_tabs' }, { type: 'get_cookies' }))).toEqual([
+      { code: 'out_of_bounds', path: '/actions/2', rule: 'I03' },
+    ]);
+    // The tagged request has the same rules.
+    expect(errorsOf('NativeRequest', step([{ type: 'click', ref: 1, selector: 'a' }]))).toEqual([{ code: 'context_mismatch', path: '/actions/0', rule: 'I17' }]);
+    expect(errorsOf('NativeRequest', step([{ type: 'reload' }, { type: 'click', ref: 1 }]))).toEqual([{ code: 'invalid_format', path: '/actions/0', rule: 'I03' }]);
+    expect(errorsOf('NativeRequest', step([{ type: 'execute_js', script: 'return 1' }, { type: 'execute_js', script: 'return 2' }]))).toEqual([
+      { code: 'out_of_bounds', path: '/actions/1', rule: 'I03' },
+    ]);
+  });
+
   it('navigate in a native step must name a pinned target and its exact URL', () => {
     expect(validateNativeRequest(facts(step([{ type: 'navigate', target_id: 't1', url: 'https://shop.example/p/whey' }])))).toEqual([]);
     expect(validateNativeRequest(facts(step([{ type: 'navigate', target_id: 't9', url: 'https://shop.example/p/whey' }])))).toEqual([
@@ -55,6 +170,60 @@ describe('native requests (spec 12.1, I15)', () => {
     expect(validateNativeRequest(facts(step([{ type: 'navigate', target_id: 't1', url: 'https://shop.example/p/other' }])))).toEqual([
       { code: 'context_mismatch', path: '/request/actions/0/url', rule: 'I15' },
     ]);
+  });
+
+  it('new_tab in a native step must name a pinned target and its exact URL, as navigate does', () => {
+    const tab = (target_id: string, url: string) => facts(step([{ type: 'new_tab', target_id, url }]));
+    expect(validateNativeRequest(tab('t1', 'https://shop.example/p/whey'))).toEqual([]);
+    expect(validateNativeRequest(tab('t9', 'https://shop.example/p/whey'))).toEqual([
+      { code: 'context_mismatch', path: '/request/actions/0/target_id', rule: 'I15' },
+    ]);
+    // A pinned target with another URL fails, whether or not that URL is inside the scope.
+    expect(validateNativeRequest(tab('t1', 'https://shop.example/p/other'))).toEqual([
+      { code: 'context_mismatch', path: '/request/actions/0/url', rule: 'I15' },
+    ]);
+    expect(validateNativeRequest(tab('t1', 'https://zepto.com/'))).toEqual([
+      { code: 'context_mismatch', path: '/request/actions/0/url', rule: 'I15' },
+    ]);
+  });
+
+  describe("a navigate or new_tab by URL stays inside the scope hosts of the task's targets (release 4 spec 5.3, 8)", () => {
+    const blinkit = { context: { ...CONTEXT, spec: BLINKIT_SPEC } };
+    const i15 = (path: string) => [{ code: 'context_mismatch', path, rule: 'I15' }];
+    /** Each row is [URL, inside the scope blinkit.com]. A subdomain passes. A lookalike host and another store fail. */
+    const URLS = [
+      ['https://blinkit.com/cart', true],
+      ['https://www.blinkit.com/', true],
+      ['https://blinkit.com.evil.in/', false],
+      ['https://zepto.com/', false],
+    ] as const;
+
+    it.each(['navigate', 'new_tab'] as const)("%s by URL passes inside the scope hosts of the task's targets and fails outside them", (type) => {
+      for (const [url, inScope] of URLS) {
+        const request = step([{ type, url }]);
+        expect(parseContract('NativeRequest', request).ok, `${url} is a valid URL`).toBe(true);
+        expect(validateNativeRequest(facts(request, blinkit)), `${type} ${url}`).toEqual(inScope ? [] : i15('/request/actions/0/url'));
+      }
+    });
+
+    it('the error names the action that is outside the scope', () => {
+      const request = step([{ type: 'click', ref: 3 }, { type: 'new_tab', url: 'https://zepto.com/' }]);
+      expect(validateNativeRequest(facts(request, blinkit))).toEqual(i15('/request/actions/1/url'));
+    });
+
+    it('the scope is the union of the scope hosts of every target of the task', () => {
+      const zepto: Target = { ...BLINKIT_TARGET, targetId: 't2', marketplace: 'zepto', domain: 'zepto.com', url: 'https://zepto.com/p/whey', scopeHosts: ['zepto.com'] };
+      const both = { context: { ...CONTEXT, spec: { ...BLINKIT_SPEC, targets: [BLINKIT_TARGET, zepto] } } };
+      for (const type of ['navigate', 'new_tab'] as const) {
+        expect(validateNativeRequest(facts(step([{ type, url: 'https://zepto.com/' }]), both)), `${type} second target`).toEqual([]);
+        expect(validateNativeRequest(facts(step([{ type, url: 'https://www.zepto.com/' }]), both)), `${type} subdomain of the second target`).toEqual([]);
+        expect(validateNativeRequest(facts(step([{ type, url: 'https://swiggy.com/' }]), both)), `${type} other store`).toEqual(i15('/request/actions/0/url'));
+      }
+    });
+
+    it('a new_tab with no URL has nothing to check', () => {
+      expect(validateNativeRequest(facts(step([{ type: 'new_tab' }]), blinkit))).toEqual([]);
+    });
   });
 
   it('a native step runs only in agent mode, for the configured task', () => {
@@ -85,6 +254,13 @@ describe('native requests (spec 12.1, I15)', () => {
     expect(validateNativeRequestCase({ ...value, decision: 'refuse' } as never)).toEqual([]);
   });
 
+  it('the I15 text limits the pinned pair to a call with a target_id, and names the scope in one phrase', () => {
+    const i15 = invariantsFile.invariants.find((entry) => entry.id === 'I15')?.description ?? '';
+    expect(i15).not.toContain('a pinned target and URL pair');
+    expect(i15).toContain('A native navigate or new_tab with a target_id needs a pinned target and its exact URL.');
+    expect(i15).toContain("a host inside the scope hosts of the task's targets");
+  });
+
   it('the replies follow spec 12.1', () => {
     expect(parseContract('CancelReply', { state: 'stopping_after_current' }).ok).toBe(true);
     expect(parseContract('SnapshotReply', { ok: false, error: 'stage_not_allowed' }).ok).toBe(true);
@@ -92,6 +268,86 @@ describe('native requests (spec 12.1, I15)', () => {
     expect(parseContract('ConfigureTaskReply', { ok: false, error: 'contract_mismatch' }).ok).toBe(true);
     expect(parseContract('ClearTaskReply', { ok: true }).ok).toBe(true);
     expect(parseContract('ObserveRequest', { task_id: TASK_ID, max_chars: 999, deadline_ms: 500 }).ok).toBe(false);
+  });
+});
+
+// Ruling R-S: the page of a native step reply carries the [read] blocks of its results (release 4 spec 7.3, 8).
+describe('a native step reply carries the read blocks of its results (I06)', () => {
+  /** Example D without its [last] section. The app executor (node 21) adds that section when it builds the step result. */
+  const PAGE_D = EXAMPLE_D.split('\n').slice(0, 11).join('\n');
+  const BLOCK = '[read] index=1 kind=text chars=43\n  text "Protein 24 g. Carbohydrates 3 g. Sugar 1 g."\n';
+  const NO_BLOCK = PAGE_D.replace(BLOCK, '');
+  const SCROLL_OK = { index: 0, type: 'scroll', status: 'ok' };
+  const TEXT_OK = { index: 1, type: 'get_text', status: 'ok' };
+  const TEXT_TIMEOUT = { index: 1, type: 'get_text', status: 'timeout', reason: 'deadline' };
+  /** A step reply for the scroll and the get_text of example D. `page` replaces fields of the page snapshot. */
+  const reply = (results: unknown[], observation: string, page: Record<string, unknown> = {}) => ({
+    results,
+    page: {
+      observation,
+      stage: 'product',
+      url: 'https://shop.example/p/whey',
+      tab: { index: 0, count: 1 },
+      signals: { cart_count: 0, price_inr: 2499 },
+      observation_meta: { format: 2, truncated: false, omitted_items: 0 },
+      ...page,
+    },
+    timings: { act_ms: 1500, settle_ms: 400, observe_ms: 240 },
+  });
+  const PAGE_MISMATCH = [{ code: 'context_mismatch', path: '/page/observation', rule: 'I06' }];
+
+  it('the page holds the block of example D and no [last] section', () => {
+    expect(PAGE_D).toContain(BLOCK);
+    expect(PAGE_D.endsWith('<</PAGE>>')).toBe(true);
+    expect(NO_BLOCK).not.toBe(PAGE_D);
+  });
+
+  it('an ok get_text with its block passes', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], PAGE_D))).toEqual([]);
+  });
+
+  it('an ok get_text without its block fails I06 at /page/observation', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], NO_BLOCK))).toEqual(PAGE_MISMATCH);
+  });
+
+  it('a read whose status is timeout has no block, and a block for it fails', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_TIMEOUT], NO_BLOCK))).toEqual([]);
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_TIMEOUT], PAGE_D))).toEqual(PAGE_MISMATCH);
+  });
+
+  it('a block with another index or kind, or a block for an action with no read kind, fails', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], PAGE_D.replace('[read] index=1 kind=text', '[read] index=0 kind=text')))).toEqual(PAGE_MISMATCH);
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], PAGE_D.replace('kind=text', 'kind=readable')))).toEqual(PAGE_MISMATCH);
+    const twoScrolls = [SCROLL_OK, { index: 1, type: 'scroll', status: 'ok' }];
+    expect(errorsOf('StepReply', reply(twoScrolls, PAGE_D))).toEqual(PAGE_MISMATCH);
+    expect(errorsOf('StepReply', reply(twoScrolls, NO_BLOCK))).toEqual([]);
+  });
+
+  it('the page of a step reply has no [last] section', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], EXAMPLE_D))).toEqual(PAGE_MISMATCH);
+  });
+
+  it('a withheld page has no block, even for an ok read', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], '', { withheld: 'user_control', signals: {} }))).toEqual([]);
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], PAGE_D, { withheld: 'user_control' }))).toContainEqual(
+      { code: 'invalid_format', path: '/page/observation', rule: 'I07' },
+    );
+  });
+
+  it('the snapshot field checks and the read budgets still apply to the page', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], PAGE_D, { tab: { index: 1, count: 1 } }))).toContainEqual(
+      { code: 'context_mismatch', path: '/page/tab/index', rule: 'I06' },
+    );
+    const raw = PAGE_D.replace('chars=43', 'chars=19').replace('"Protein 24 g. Carbohydrates 3 g. Sugar 1 g."', '"<b>Protein</b> 24 g"');
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], raw))).toEqual([{ code: 'invalid_format', path: '/page/observation', rule: 'I07' }]);
+  });
+
+  it('a plain snapshot keeps the rule: an observe or load_url page has no block', () => {
+    const { page } = reply([], PAGE_D);
+    expect(errorsOf('PageSnapshot', page)).toEqual([{ code: 'context_mismatch', path: '/observation', rule: 'I06' }]);
+    expect(errorsOf('PageSnapshot', { ...page, observation: NO_BLOCK })).toEqual([]);
+    expect(errorsOf('LoadUrlReply', { ok: true, page })).toEqual(PAGE_MISMATCH);
+    expect(errorsOf('LoadUrlReply', { ok: true, page: { ...page, observation: NO_BLOCK } })).toEqual([]);
   });
 });
 
