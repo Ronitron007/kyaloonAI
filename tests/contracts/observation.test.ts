@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BROWSER_ACTION_CONTRACTS,
   SECRET_MARKER,
   SERVER_UNKNOWN_NOTE,
   normalizeObservationForCompare,
@@ -10,12 +11,17 @@ import {
   renderServerLastSection,
   restorePageText,
   sanitizePageText,
+  toObservationResultLine,
   validateObservationConsistency,
+  validateStepResultForCall,
   wrapObservationForModel,
+  type ActionResult,
+  type ObservationDoc,
+  type ObservationLast,
   type PageSnapshot,
   type StepResult,
 } from '../../src/agent-contracts';
-import { EXAMPLE_A, EXAMPLE_B, EXAMPLE_C, NOW, RESULT_A, RESULT_B, RESULT_C } from './samples';
+import { CALL_D, EXAMPLE_A, EXAMPLE_B, EXAMPLE_C, EXAMPLE_D, NOW, RESULT_A, RESULT_B, RESULT_C, RESULT_D } from './samples';
 
 const GRAMMAR = { code: 'invalid_format', path: '/observation', rule: 'I06' };
 
@@ -24,9 +30,36 @@ function snapshotOf(result: StepResult): PageSnapshot {
   return snapshot;
 }
 
+function docOf(text: string): ObservationDoc {
+  const parsed = parseObservation(text);
+  if (!parsed.ok) throw new Error('the observation must parse');
+  return parsed.value;
+}
+
 /** Example A without its [last] section: a plain page snapshot. */
 const PAGE_A = EXAMPLE_A.split('\n').slice(0, 12).join('\n');
 const SNAPSHOT_A: PageSnapshot = { ...snapshotOf(RESULT_A), observation: PAGE_A };
+
+// Read blocks (release 4 spec 7): the block and the line of example D, the errors that the tests expect, and a step builder.
+const READ_HEADER = '[read] index=1 kind=text chars=43';
+const READ_LINE = '  text "Protein 24 g. Carbohydrates 3 g. Sugar 1 g."';
+
+const MISMATCH = { code: 'context_mismatch', path: '/observation', rule: 'I06' };
+const OVER_BUDGET = { code: 'out_of_bounds', path: '/observation', rule: 'I07' };
+const BAD_STRING = { code: 'invalid_format', path: '/observation', rule: 'I07' };
+
+type ObservationRead = ObservationDoc['reads'][number];
+const READ_D: ObservationRead = { index: 1, kind: 'text', chars: 43, texts: ['Protein 24 g. Carbohydrates 3 g. Sugar 1 g.'] };
+const SCROLL_OK: ActionResult = { index: 0, type: 'scroll', status: 'ok' };
+const TEXT_OK: ActionResult = { index: 1, type: 'get_text', status: 'ok' };
+
+/** Example D with other results and read blocks. Its [last] section follows the results. */
+function stepOf(results: ActionResult[], reads: ObservationRead[]): StepResult {
+  const last: ObservationLast = { kind: 'actions', actions: results.length, took_ms: 640, results: results.map((result) => toObservationResultLine(result)) };
+  return { ...RESULT_D, results, observation: renderObservation({ ...docOf(EXAMPLE_D), reads, last }) };
+}
+
+const check = (step: StepResult) => validateObservationConsistency(snapshotOf(step), step);
 
 describe('parse and render', () => {
   it('parses and renders the three spec examples byte for byte', () => {
@@ -48,7 +81,7 @@ describe('parse and render', () => {
     expect(doc.offscreen).toEqual({ above: 0, below: 12, landmarks_below: ['Product details'] });
   });
 
-  it('reads combobox options, lists, images and an extract block', () => {
+  it('reads combobox options, lists, images and a read block', () => {
     const text = [
       '<<PAGE>>',
       '[page] host="shop.example" path="/p/whey" stage=product tab=1 tabs=2 title="Whey"',
@@ -58,7 +91,7 @@ describe('parse and render', () => {
       '    option "2 lb" selected',
       '  list "Reviews" items=40 loaded=10',
       '  img "Front of the tub"',
-      '[extract] index=0 chars=11',
+      '[read] index=0 kind=extract chars=11',
       '  text "Ships today"',
       '[signals]',
       '<</PAGE>>',
@@ -90,6 +123,247 @@ describe('parse and render', () => {
       EXAMPLE_A.replace('  4102 radio "2 lb" checked', '  4102 radio "2 lb" checked\n    option "x"'),
     ];
     for (const text of bad) expect(parseObservation(text)).toEqual({ ok: false, errors: [GRAMMAR] });
+  });
+});
+
+describe('read blocks: parse and render (release 4 spec 7.1)', () => {
+  it('round-trips the spec 7.4 example', () => {
+    const parsed = parseObservation(EXAMPLE_D);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(renderObservation(parsed.value)).toBe(EXAMPLE_D);
+  });
+
+  it('reads the block of the spec 7.4 example, and no block as an empty list', () => {
+    expect(docOf(EXAMPLE_D).reads).toStrictEqual([{ index: 1, kind: 'text', chars: 43, texts: ['Protein 24 g. Carbohydrates 3 g. Sugar 1 g.'] }]);
+    expect(docOf(EXAMPLE_A).reads).toStrictEqual([]);
+  });
+
+  it('round-trips four blocks in index order, with escaped quotes, a cut count and an empty block', () => {
+    const text = [
+      '<<PAGE>>',
+      '[page] host="shop.example" path="/p/whey" stage=product tab=0 tabs=1 title="Whey"',
+      '[content] items=0',
+      '[read] index=0 kind=elements chars=18',
+      '  text "button \\"Add\\" ref=3"',
+      '[read] index=1 kind=script chars=0',
+      '[read] index=2 kind=fetch chars=34 truncated=1200',
+      '  text "status=200 type=text/html bytes=64"',
+      '[read] index=3 kind=location chars=35',
+      '  text "lat=12.972 lon=77.594 accuracy_m=65"',
+      '[signals]',
+      '<</PAGE>>',
+    ].join('\n');
+    const doc = docOf(text);
+    expect(doc.reads).toStrictEqual([
+      { index: 0, kind: 'elements', chars: 18, texts: ['button "Add" ref=3'] },
+      { index: 1, kind: 'script', chars: 0, texts: [] },
+      { index: 2, kind: 'fetch', chars: 34, truncated: 1200, texts: ['status=200 type=text/html bytes=64'] },
+      { index: 3, kind: 'location', chars: 35, texts: ['lat=12.972 lon=77.594 accuracy_m=65'] },
+    ]);
+    expect(renderObservation(doc)).toBe(text);
+  });
+
+  it('reads every kind of spec 7.2', () => {
+    const kinds = ['extract', 'text', 'readable', 'elements', 'page_info', 'collect', 'script', 'fetch', 'cookies', 'tabs', 'location'];
+    for (const kind of kinds) {
+      expect(docOf(EXAMPLE_D.replace(READ_HEADER, `[read] index=1 kind=${kind} chars=43`)).reads[0]?.kind).toBe(kind);
+    }
+  });
+
+  it('keeps the indexes of the blocks, so a block may skip an index', () => {
+    const doc = docOf(EXAMPLE_D.replace(READ_LINE, `${READ_LINE}\n[read] index=3 kind=readable chars=0`));
+    expect(doc.reads.map((read) => read.index)).toEqual([1, 3]);
+  });
+
+  it('refuses a read block out of grammar', () => {
+    const signals = '[signals] cart_count=0 price_inr=2499';
+    const bad = [
+      EXAMPLE_D.replace(READ_HEADER, '[read] index=1 kind=text'),
+      EXAMPLE_D.replace(READ_HEADER, '[read] index=1 chars=43 kind=text'),
+      EXAMPLE_D.replace(READ_HEADER, '[read] index=1 kind=html chars=43'),
+      EXAMPLE_D.replace(READ_HEADER, '[read] index=4 kind=text chars=43'),
+      EXAMPLE_D.replace(READ_HEADER, '[read] index=01 kind=text chars=43'),
+      EXAMPLE_D.replace(READ_HEADER, '[read]  index=1 kind=text chars=43'),
+      // No cut is written as no truncated field, as in [content].
+      EXAMPLE_D.replace(READ_HEADER, `${READ_HEADER} truncated=0`),
+      EXAMPLE_D.replace(READ_HEADER, `${READ_HEADER} truncated`),
+      EXAMPLE_D.replace(READ_LINE, '    text "x"'),
+      EXAMPLE_D.replace(READ_LINE, '  line "x"'),
+      EXAMPLE_D.replace(READ_LINE, '  text Protein'),
+      EXAMPLE_D.replace(READ_LINE, `${READ_LINE} x`),
+      // The indexes must rise strictly.
+      EXAMPLE_D.replace(READ_LINE, `${READ_LINE}\n[read] index=1 kind=readable chars=0`),
+      EXAMPLE_D.replace(READ_HEADER, `[read] index=2 kind=readable chars=0\n${READ_HEADER}`),
+      // The blocks sit between [frames] and [signals].
+      EXAMPLE_D.replace(`${READ_HEADER}\n${READ_LINE}\n${signals}`, `${signals}\n${READ_HEADER}\n${READ_LINE}`),
+      EXAMPLE_D.replace(`[offscreen] above=8 below=6\n${READ_HEADER}\n${READ_LINE}`, `${READ_HEADER}\n${READ_LINE}\n[offscreen] above=8 below=6`),
+    ];
+    for (const text of bad) {
+      expect(text).not.toBe(EXAMPLE_D);
+      expect(parseObservation(text), text).toEqual({ ok: false, errors: [GRAMMAR] });
+    }
+  });
+
+  it('rejects the old [extract] block', () => {
+    const old = EXAMPLE_D.replace(READ_HEADER, '[extract] index=0 chars=3').replace(READ_LINE, '  text "abc"');
+    expect(parseObservation(old)).toEqual({ ok: false, errors: [GRAMMAR] });
+    expect(validateObservationConsistency(snapshotOf({ ...RESULT_D, observation: old }), RESULT_D)).toEqual([GRAMMAR]);
+  });
+});
+
+describe('read blocks against the step (I06)', () => {
+  it('example D agrees with its call, its results and its block', () => {
+    expect(check(RESULT_D)).toEqual([]);
+    expect(parseContract('StepResult', RESULT_D).ok).toBe(true);
+    expect(validateStepResultForCall(CALL_D, RESULT_D)).toEqual([]);
+  });
+
+  it('an ok read needs its block', () => {
+    expect(check(stepOf([SCROLL_OK, TEXT_OK], []))).toEqual([MISMATCH]);
+  });
+
+  it('the block has the index of the read, not the index of another action', () => {
+    expect(check(stepOf([SCROLL_OK, TEXT_OK], [{ ...READ_D, index: 0 }]))).toEqual([MISMATCH]);
+  });
+
+  it('the block has the read kind of its action', () => {
+    expect(check(stepOf([SCROLL_OK, TEXT_OK], [{ ...READ_D, kind: 'readable' }]))).toEqual([MISMATCH]);
+  });
+
+  it('an action that makes no block gets none', () => {
+    const forScroll: ObservationRead = { index: 0, kind: 'text', chars: 0, texts: [] };
+    expect(check(stepOf([SCROLL_OK, TEXT_OK], [forScroll, READ_D]))).toEqual([MISMATCH]);
+  });
+
+  it.each([
+    ['timeout', { index: 1, type: 'get_text', status: 'timeout', reason: 'deadline' }],
+    ['not_run', { index: 1, type: 'get_text', status: 'not_run', reason: 'selector_none' }],
+  ] as const)('a read with status %s has no block, and any block fails', (_status, unfinished) => {
+    const results: ActionResult[] = [SCROLL_OK, unfinished];
+    expect(check(stepOf(results, []))).toEqual([]);
+    expect(check(stepOf(results, [READ_D]))).toEqual([MISMATCH]);
+    expect(check(stepOf(results, [{ ...READ_D, index: 0 }]))).toEqual([MISMATCH]);
+  });
+
+  it('every action of the registry gets a block of its read kind, and screenshot and the other actions get none', () => {
+    for (const { type, read_kind } of BROWSER_ACTION_CONTRACTS) {
+      const results: ActionResult[] = [{ index: 0, type, status: 'ok' }];
+      const block = (kind: ObservationRead['kind']): ObservationRead => ({ index: 0, kind, chars: 2, texts: ['ok'] });
+      if (read_kind === null) {
+        expect(check(stepOf(results, [])), type).toEqual([]);
+        expect(check(stepOf(results, [block('text')])), type).toEqual([MISMATCH]);
+      } else {
+        expect(check(stepOf(results, [block(read_kind)])), type).toEqual([]);
+        expect(check(stepOf(results, [])), type).toEqual([MISMATCH]);
+        expect(check(stepOf(results, [block(read_kind === 'text' ? 'readable' : 'text')])), type).toEqual([MISMATCH]);
+      }
+    }
+  });
+
+  it('a rejected step has no block', () => {
+    const rejected = (reads: ObservationRead[]): StepResult => ({
+      ...RESULT_D,
+      results: [],
+      rejected: { reason: 'invalid_call' },
+      observation: renderObservation({ ...docOf(EXAMPLE_D), reads, last: { kind: 'rejected', reason: 'invalid_call', results: [] } }),
+    });
+    expect(check(rejected([]))).toEqual([]);
+    expect(check(rejected([READ_D]))).toEqual([MISMATCH]);
+  });
+
+  it('a snapshot that is not a step result has no block', () => {
+    const page = EXAMPLE_D.split('\n').slice(0, 11).join('\n');
+    const withBlock: PageSnapshot = { ...snapshotOf(RESULT_D), observation: page };
+    expect(validateObservationConsistency(withBlock)).toEqual([MISMATCH]);
+    expect(parseContract('PageSnapshot', withBlock).ok).toBe(false);
+    const withoutBlock: PageSnapshot = { ...withBlock, observation: page.replace(`${READ_HEADER}\n${READ_LINE}\n`, '') };
+    expect(withoutBlock.observation).not.toBe(page);
+    expect(validateObservationConsistency(withoutBlock)).toEqual([]);
+    expect(parseContract('PageSnapshot', withoutBlock).ok).toBe(true);
+  });
+});
+
+describe('read budgets and strings (I07, release 4 spec 7.3)', () => {
+  const TEXT_AND_READABLE: ActionResult[] = [
+    { index: 0, type: 'get_text', status: 'ok' },
+    { index: 1, type: 'get_readable', status: 'ok' },
+  ];
+
+  /** The lines of one block: `units` units of text, in lines of at most 300 units. */
+  const lines = (units: number): string[] => Array.from({ length: Math.ceil(units / 300) }, (_, i) => 'x'.repeat(Math.min(300, units - i * 300)));
+  /** A block whose chars equal the units of its lines. */
+  const block = (index: number, kind: ObservationRead['kind'], texts: string[]): ObservationRead => ({
+    index,
+    kind,
+    chars: texts.reduce((sum, value) => sum + value.length, 0),
+    texts,
+  });
+  /** The get_text of example D, holding `texts`. */
+  const oneRead = (texts: string[]) => check(stepOf([SCROLL_OK, TEXT_OK], [block(1, 'text', texts)]));
+  /** A get_text and a get_readable, holding `first` and `second` units. */
+  const twoReads = (first: number, second: number) => check(stepOf(TEXT_AND_READABLE, [block(0, 'text', lines(first)), block(1, 'readable', lines(second))]));
+
+  it('a text line holds at most 300 units', () => {
+    expect(oneRead(['x'.repeat(300)])).toEqual([]);
+    expect(oneRead(['x'.repeat(301)])).toEqual([OVER_BUDGET]);
+  });
+
+  it('a block holds at most 6,000 units', () => {
+    expect(oneRead(lines(6000))).toEqual([]);
+    expect(oneRead(lines(6001))).toEqual([OVER_BUDGET]);
+  });
+
+  it('all blocks hold at most 8,000 units', () => {
+    expect(twoReads(4000, 4000)).toEqual([]);
+    expect(twoReads(4000, 4001)).toEqual([OVER_BUDGET]);
+  });
+
+  it('the budgets count the lines, not the chars field', () => {
+    // A block that writes a low chars still breaks I07. I06 reports its chars as well.
+    const liar = (index: number, kind: ObservationRead['kind'], units: number): ObservationRead => ({ ...block(index, kind, lines(units)), chars: 10 });
+    expect(check(stepOf([SCROLL_OK, TEXT_OK], [liar(1, 'text', 6001)]))).toEqual([MISMATCH, OVER_BUDGET]);
+    expect(check(stepOf(TEXT_AND_READABLE, [liar(0, 'text', 4000), liar(1, 'readable', 4001)]))).toEqual([MISMATCH, OVER_BUDGET]);
+  });
+
+  it('a unit is a UTF-16 code unit of the decoded text, not a character of the escaped line', () => {
+    expect(oneRead(['\u{1F600}'.repeat(150)])).toEqual([]);
+    expect(oneRead(['\u{1F600}'.repeat(151)])).toEqual([OVER_BUDGET]);
+    expect(oneRead(['"'.repeat(300)])).toEqual([]);
+  });
+
+  it('chars is the sum of the units of the text lines (I06)', () => {
+    const read = block(1, 'text', ['Protein 24 g.', 'Sugar 1 g.']);
+    expect(read.chars).toBe(23);
+    const withChars = (chars: number) => check(stepOf([SCROLL_OK, TEXT_OK], [{ ...read, chars }]));
+    expect(withChars(23)).toEqual([]);
+    expect(withChars(22)).toEqual([MISMATCH]);
+    expect(withChars(24)).toEqual([MISMATCH]);
+    expect(check(stepOf([SCROLL_OK, TEXT_OK], [block(1, 'text', [])]))).toEqual([]);
+    expect(check(stepOf([SCROLL_OK, TEXT_OK], [block(1, 'text', [''])]))).toEqual([]);
+    expect(check(stepOf([SCROLL_OK, TEXT_OK], [{ index: 1, kind: 'text', chars: 1, texts: [] }]))).toEqual([MISMATCH]);
+  });
+
+  it('a cut count does not change chars', () => {
+    const cut: ObservationRead = { ...block(1, 'text', ['Protein 24 g.']), truncated: 500 };
+    expect(check(stepOf([SCROLL_OK, TEXT_OK], [cut]))).toEqual([]);
+  });
+
+  it('read text follows the string rules of spec 11.2', () => {
+    const textOf = (value: string) => check(stepOf([SCROLL_OK, TEXT_OK], [block(1, 'text', [value])]));
+    expect(textOf(`Card ${SECRET_MARKER}`)).toEqual([]);
+    expect(textOf('<b>bold</b>')).toEqual([BAD_STRING]);
+    expect(textOf('{secret}')).toEqual([BAD_STRING]);
+    expect(textOf('Whey \ud800')).toEqual([{ code: 'invalid_unicode', path: '/observation', rule: 'I07' }]);
+  });
+});
+
+describe('observation_meta format (release 4 spec 7, R15)', () => {
+  it('is the literal 2', () => {
+    expect(parseContract('ObservationMeta', { format: 2, truncated: false, omitted_items: 0 }).ok).toBe(true);
+    expect(parseContract('ObservationMeta', { format: 1, truncated: false, omitted_items: 0 })).toEqual({
+      ok: false,
+      errors: [{ code: 'invalid_format', path: '/format', rule: 'shape.ObservationMeta.format' }],
+    });
   });
 });
 
@@ -194,10 +468,10 @@ describe('structured agreement (I06)', () => {
       url: 'https://invalid.local/unavailable',
       tab: { index: 0, count: 1 },
       signals: {},
-      observation_meta: { format: 1, truncated: false, omitted_items: 0, fallback: 'process_terminated' },
+      observation_meta: { format: 2, truncated: false, omitted_items: 0, fallback: 'process_terminated' },
     };
     expect(validateObservationConsistency(snapshot)).toEqual([]);
-    expect(validateObservationConsistency({ ...snapshot, observation_meta: { format: 1, truncated: false, omitted_items: 0 } }))
+    expect(validateObservationConsistency({ ...snapshot, observation_meta: { format: 2, truncated: false, omitted_items: 0 } }))
       .toContainEqual({ code: 'context_mismatch', path: '/observation_meta', rule: 'I06' });
     const productStage = { ...snapshot, stage: 'product' as const, observation: text.replace('stage=unknown', 'stage=product') };
     expect(validateObservationConsistency(productStage)).toContainEqual({ code: 'context_mismatch', path: '/stage', rule: 'I06' });
@@ -217,7 +491,7 @@ describe('structured agreement (I06)', () => {
       url: 'https://shop.example/p/whey',
       tab: { index: 0, count: 1 },
       signals: { commit_method_selected: 'cod' },
-      observation_meta: { format: 1, truncated: true, omitted_items: 41, fallback: 'budget' },
+      observation_meta: { format: 2, truncated: true, omitted_items: 41, fallback: 'budget' },
     };
     expect(validateObservationConsistency(snapshot)).toEqual([]);
     expect(validateObservationConsistency({ ...snapshot, observation_meta: { ...snapshot.observation_meta, truncated: false } }))
@@ -233,7 +507,7 @@ describe('structured agreement (I06)', () => {
     expect(validateObservationConsistency({ ...SNAPSHOT_A, observation: truncated })).toContainEqual(
       { code: 'context_mismatch', path: '/observation_meta', rule: 'I07' },
     );
-    expect(validateObservationConsistency({ ...SNAPSHOT_A, observation: truncated, observation_meta: { format: 1, truncated: true, omitted_items: 5 } })).toEqual([]);
+    expect(validateObservationConsistency({ ...SNAPSHOT_A, observation: truncated, observation_meta: { format: 2, truncated: true, omitted_items: 5 } })).toEqual([]);
   });
 });
 
@@ -291,11 +565,33 @@ describe('helpers', () => {
 });
 
 describe('grammar file', () => {
-  it('holds the spec 11.1 rules byte for byte', async () => {
-    const ebnf = (await import('../../src/contracts/observation-v1.ebnf?raw')).default;
-    const spec = (await import('../../docs/superpowers/specs/2026-10-04-node-06-shared-contracts-design.md?raw')).default;
-    const start = spec.indexOf('```text\nobservation = page-block') + '```text\n'.length;
-    const rules = spec.slice(start, spec.indexOf('```', start)).trimEnd();
-    expect(ebnf.slice(ebnf.indexOf('observation = page-block')).trimEnd()).toBe(rules);
+  /** The rules of the code block that starts with `first`. */
+  const rulesOf = (spec: string, first: string): string => {
+    const start = spec.indexOf(`\`\`\`text\n${first}`) + '```text\n'.length;
+    return spec.slice(start, spec.indexOf('```', start)).trimEnd();
+  };
+  /** One rule, from its name to its end mark. */
+  const ruleOf = (rules: string, name: string): string => {
+    const rule = new RegExp(`^${name} = [^;]*;`, 'm').exec(rules)?.[0];
+    if (rule === undefined) throw new Error(`no rule ${name}`);
+    return rule;
+  };
+
+  it('holds the spec 11.1 rules with the three rules of release 4 spec 7.1, byte for byte', async () => {
+    const ebnf = (await import('../../src/contracts/observation-v2.ebnf?raw')).default;
+    const node06 = rulesOf((await import('../../docs/superpowers/specs/2026-10-04-node-06-shared-contracts-design.md?raw')).default, 'observation = page-block');
+    const release4 = rulesOf((await import('../../docs/superpowers/specs/2026-10-10-contract-release-4-design.md?raw')).default, 'page-block = ');
+    // Format 2 changes page-block, and the extract-block gives way to the read-block and the READKIND that it names.
+    const expected = node06
+      .replace(ruleOf(node06, 'page-block'), () => ruleOf(release4, 'page-block'))
+      .replace(ruleOf(node06, 'extract-block'), () => `${ruleOf(release4, 'read-block')}\n${ruleOf(release4, 'READKIND')}`);
+    expect(ebnf.slice(ebnf.indexOf('observation = page-block')).trimEnd()).toBe(expected);
+  });
+
+  it('lists the read kinds of the registry in READKIND', async () => {
+    const ebnf = (await import('../../src/contracts/observation-v2.ebnf?raw')).default;
+    const listed = [...ruleOf(ebnf, 'READKIND').matchAll(/"([a-z_]+)"/g)].map((match) => match[1]);
+    const registry = BROWSER_ACTION_CONTRACTS.flatMap((contract) => (contract.read_kind === null ? [] : [contract.read_kind]));
+    expect(listed.sort()).toEqual([...registry].sort());
   });
 });

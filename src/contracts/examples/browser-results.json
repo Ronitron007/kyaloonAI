@@ -794,18 +794,18 @@
     "schema": "ObservationMeta",
     "valid": true,
     "input": {
-      "format": 1,
+      "format": 2,
       "truncated": true,
       "omitted_items": 41,
       "fallback": "budget"
     }
   },
   {
-    "fixture_id": "res-observation-meta-format-two",
+    "fixture_id": "res-observation-meta-format-one",
     "schema": "ObservationMeta",
     "valid": false,
     "input": {
-      "format": 2,
+      "format": 1,
       "truncated": false,
       "omitted_items": 0
     },
@@ -873,7 +873,7 @@
         "out_of_stock": false
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -944,7 +944,7 @@
         "commit_method_selected": "none"
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -993,7 +993,7 @@
         "dialog_open": true
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -1043,7 +1043,7 @@
         "out_of_stock": false
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -1114,7 +1114,7 @@
         "out_of_stock": false
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -1189,7 +1189,7 @@
         "out_of_stock": false
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -1264,7 +1264,7 @@
         "out_of_stock": false
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -1320,7 +1320,7 @@
         "out_of_stock": false
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -1356,7 +1356,7 @@
         "commit_method_selected": "none"
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -1400,7 +1400,7 @@
         "out_of_stock": false
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -1472,7 +1472,7 @@
         "out_of_stock": false
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -1529,7 +1529,7 @@
         "out_of_stock": false
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },
@@ -1585,7 +1585,7 @@
         "out_of_stock": false
       },
       "observation_meta": {
-        "format": 1,
+        "format": 2,
         "truncated": false,
         "omitted_items": 0
       },

@@ -1,5 +1,5 @@
-// Shared test samples: the three observation examples of spec 11.4 with their structured
-// snapshots, and one task. All names and contact values are synthetic.
+// Shared test samples: the three observation examples of spec 11.4 and the read example of release 4
+// spec 7.4, each with its structured snapshot, and one task. All names and contact values are synthetic.
 import type { BrowserStep, StepResult, Target, TaskSpec } from '../../src/agent-contracts';
 
 export const UUID_A = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -58,7 +58,26 @@ export const EXAMPLE_C = [
   '  0 answer_dialog commit_blocked reason=order_dialog',
 ].join('\n');
 
-const META = { format: 1, truncated: false, omitted_items: 0 } as const;
+// Release 4 spec 7.4: a read after a scroll. The spec text writes chars=45, but its line holds 43 units
+// and spec 7.3 says that chars is the sum of the units. This sample uses the sum.
+export const EXAMPLE_D = [
+  '<<PAGE>>',
+  '[page] host="shop.example" path="/p/whey" stage=product tab=0 tabs=1 title="Example Whey 2 lb"',
+  '[view] screen=2 screens=4 size=393x659 scrolled=33%',
+  '[content] items=2',
+  '  heading 2 "Nutrition facts"',
+  '  text "Per serving 30 g"',
+  '[offscreen] above=8 below=6',
+  '[read] index=1 kind=text chars=43',
+  '  text "Protein 24 g. Carbohydrates 3 g. Sugar 1 g."',
+  '[signals] cart_count=0 price_inr=2499',
+  '<</PAGE>>',
+  '[last] actions=2 took_ms=640',
+  '  0 scroll ok',
+  '  1 get_text ok',
+].join('\n');
+
+const META = { format: 2, truncated: false, omitted_items: 0 } as const;
 const TIMINGS = { act_ms: 1500, settle_ms: 400, observe_ms: 240 } as const;
 
 export const CALL_A: BrowserStep = {
@@ -114,6 +133,27 @@ export const RESULT_C: StepResult = {
   source: 'phone',
   tool_use_id: 'toolu_c',
   results: [{ index: 0, type: 'answer_dialog', status: 'commit_blocked', reason: 'order_dialog' }],
+  timings: TIMINGS,
+};
+
+export const CALL_D: BrowserStep = {
+  status_line: 'Reading the nutrition facts',
+  actions: [{ type: 'scroll', direction: 'down' }, { type: 'get_text' }],
+};
+
+export const RESULT_D: StepResult = {
+  observation: EXAMPLE_D,
+  stage: 'product',
+  url: 'https://shop.example/p/whey',
+  tab: { index: 0, count: 1 },
+  signals: { cart_count: 0, price_inr: 2499 },
+  observation_meta: META,
+  source: 'phone',
+  tool_use_id: 'toolu_d',
+  results: [
+    { index: 0, type: 'scroll', status: 'ok' },
+    { index: 1, type: 'get_text', status: 'ok' },
+  ],
   timings: TIMINGS,
 };
 

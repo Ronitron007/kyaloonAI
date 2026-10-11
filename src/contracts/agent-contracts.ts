@@ -1992,7 +1992,7 @@ export const Signals = obj({
 export type Signals = z.infer<typeof Signals>;
 
 export const ObservationMeta = obj({
-  format: z.literal(1),
+  format: z.literal(2),
   truncated: z.boolean(),
   omitted_items: int(0),
   fallback: z.enum(['budget', 'loading', 'process_terminated']).optional(),
@@ -2206,7 +2206,7 @@ export function validateServerToolResult(call: { name: string; input: unknown },
 }
 
 // ============================================================================
-// 8. Observation format v1 (spec 11)
+// 8. Observation format 2 (spec 11, release 4 spec 7)
 // ============================================================================
 
 export const OBSERVATION_OPEN = '<<PAGE>>';
@@ -2287,7 +2287,7 @@ export type ObservationLast =
   | { kind: 'rejected'; reason: StepRejectReason; results: ObservationResultLine[]; note?: string }
   | { kind: 'server'; cause: ServerCause; actions: number; results: ObservationResultLine[]; note?: string };
 
-/** The parsed form of a v1 observation. Strings are decoded JSON string values. */
+/** The parsed form of a format 2 observation. Strings are decoded JSON string values. */
 export interface ObservationDoc {
   page: { host: string; path: string; stage: Stage; tab: number; tabs: number; title: string };
   view?: { screen: number; screens: number; width: number; height: number; scrolled: number };
@@ -2296,7 +2296,8 @@ export interface ObservationDoc {
   content: { count: number; truncated?: number; items: ObservationItem[] } | { unavailable: UnavailableReason };
   offscreen?: { above: number; below: number; landmarks_below?: string[] };
   frames?: Array<{ origin: string; class: FrameClass; covers: number }>;
-  extract?: { index: number; chars: number; texts: string[] };
+  /** The `[read]` blocks, in strictly rising index order. Empty when there is none. */
+  reads: Array<{ index: number; kind: ReadKind; chars: number; truncated?: number; texts: string[] }>;
   signals: Signals;
   last?: ObservationLast;
 }
@@ -2568,7 +2569,7 @@ function readObservation(text: string): ObservationDoc {
   pageCursor.lit(' title=');
   const title = pageCursor.str();
   pageCursor.end();
-  const doc: ObservationDoc = { page: { host, path, stage, tab, tabs, title }, blocking: [], content: { unavailable: 'loading' }, signals: {} };
+  const doc: ObservationDoc = { page: { host, path, stage, tab, tabs, title }, blocking: [], content: { unavailable: 'loading' }, reads: [], signals: {} };
 
   if (peekLine()?.startsWith('[view] ') === true) {
     const cursor = new LineCursor(nextLine());
@@ -2664,12 +2665,24 @@ function readObservation(text: string): ObservationDoc {
     doc.frames = frames;
   }
 
-  if (peekLine()?.startsWith('[extract] ') === true) {
+  // Zero to four read blocks. The indexes rise strictly (release 4 spec 7.1).
+  let lastReadIndex = -1;
+  while (peekLine()?.startsWith('[read] ') === true) {
     const cursor = new LineCursor(nextLine());
-    cursor.lit('[extract] index=');
+    cursor.lit('[read] index=');
     const index = cursor.int(0, 3);
+    if (index <= lastReadIndex) grammarFail();
+    lastReadIndex = index;
+    cursor.lit(' kind=');
+    const kind = cursor.word(ReadKind.options);
     cursor.lit(' chars=');
     const chars = cursor.int();
+    // Like `[content] truncated`, a field that counts a cut is written only when something was cut.
+    let truncated: number | undefined;
+    if (cursor.peek(' truncated=')) {
+      cursor.lit(' truncated=');
+      truncated = cursor.int(1);
+    }
     cursor.end();
     const texts: string[] = [];
     while (peekLine()?.startsWith('  ') === true) {
@@ -2678,7 +2691,7 @@ function readObservation(text: string): ObservationDoc {
       texts.push(lineCursor.str());
       lineCursor.end();
     }
-    doc.extract = { index, chars, texts };
+    doc.reads.push(truncated === undefined ? { index, kind, chars, texts } : { index, kind, chars, truncated, texts });
   }
 
   doc.signals = readSignals(nextLine());
@@ -2726,7 +2739,7 @@ function readObservation(text: string): ObservationDoc {
 
 const GRAMMAR_ERROR: ContractError = { code: 'invalid_format', path: '/observation', rule: 'I06' };
 
-/** Parses a v1 observation (spec 11.1). A grammar failure is `{invalid_format, /observation, I06}`. */
+/** Parses a format 2 observation (release 4 spec 7.1). A grammar failure is `{invalid_format, /observation, I06}`. */
 export function parseObservation(text: string): ContractResult<ObservationDoc> {
   try {
     return { ok: true, value: readObservation(text) };
@@ -2822,9 +2835,9 @@ export function renderObservation(doc: ObservationDoc): string {
     lines.push('[frames]');
     for (const frame of doc.frames) lines.push(`  frame origin=${quote(frame.origin)} class=${frame.class} covers=${frame.covers}%`);
   }
-  if (doc.extract !== undefined) {
-    lines.push(`[extract] index=${doc.extract.index} chars=${doc.extract.chars}`);
-    for (const extracted of doc.extract.texts) lines.push(`  text ${quote(extracted)}`);
+  for (const read of doc.reads) {
+    lines.push(`[read] index=${read.index} kind=${read.kind} chars=${read.chars}${read.truncated === undefined ? '' : ` truncated=${read.truncated}`}`);
+    for (const value of read.texts) lines.push(`  text ${quote(value)}`);
   }
   const signalParts = ['[signals]'];
   for (const key of SIGNAL_KEYS) {
@@ -2875,8 +2888,13 @@ export function normalizeObservationForCompare(observation: string): string {
 const LABEL_UNITS = 120;
 const STATIC_TEXT_UNITS = 300;
 const DIALOG_TEXT_UNITS = 500;
-const EXTRACT_TOTAL_UNITS = 4000;
 const LANDMARK_UNITS = 40;
+/** One `[read]` block holds at most this many units (release 4 spec 7.3, R4). A unit is a UTF-16 code unit of the decoded text. */
+export const READ_BLOCK_UNITS = 6000;
+/** All `[read]` blocks of one observation hold at most this many units. */
+export const READ_TOTAL_UNITS = 8000;
+/** One text line of a `[read]` block holds at most this many units. */
+export const READ_LINE_UNITS = 300;
 
 /** Every decoded page string with its cap. */
 function pageStrings(doc: ObservationDoc): Array<[string, number]> {
@@ -2903,7 +2921,7 @@ function pageStrings(doc: ObservationDoc): Array<[string, number]> {
   if ('items' in doc.content) addItems(doc.content.items);
   for (const landmark of doc.offscreen?.landmarks_below ?? []) strings.push([landmark, LANDMARK_UNITS]);
   for (const frame of doc.frames ?? []) strings.push([frame.origin, LABEL_UNITS]);
-  for (const extracted of doc.extract?.texts ?? []) strings.push([extracted, EXTRACT_TOTAL_UNITS]);
+  for (const read of doc.reads) for (const value of read.texts) strings.push([value, READ_LINE_UNITS]);
   if (doc.last?.note !== undefined) strings.push([doc.last.note, DIALOG_TEXT_UNITS]);
   return strings;
 }
@@ -2951,11 +2969,15 @@ function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | nu
   }
   if (doc.blocking.length > 8 || doc.blocking.some((layer) => layer.items.length > 30)) report('out_of_bounds', ['observation'], 'I07');
   if ((doc.frames?.length ?? 0) > 10 || (doc.offscreen?.landmarks_below?.length ?? 0) > 5) report('out_of_bounds', ['observation'], 'I07');
-  if (doc.extract !== undefined) {
-    const total = doc.extract.texts.reduce((sum, value) => sum + value.length, 0);
-    if (total > EXTRACT_TOTAL_UNITS) report('out_of_bounds', ['observation'], 'I07');
-    if (total !== doc.extract.chars) mismatch(['observation']);
+  // I07: the read budgets. I06: chars is the sum of the units of the block's text lines.
+  let readUnits = 0;
+  for (const read of doc.reads) {
+    const units = read.texts.reduce((sum, value) => sum + value.length, 0);
+    readUnits += units;
+    if (units > READ_BLOCK_UNITS) report('out_of_bounds', ['observation'], 'I07');
+    if (units !== read.chars) mismatch(['observation']);
   }
+  if (readUnits > READ_TOTAL_UNITS) report('out_of_bounds', ['observation'], 'I07');
   const truncated = 'items' in doc.content ? (doc.content.truncated ?? 0) : 0;
   if (truncated > 0 && (!meta.truncated || meta.omitted_items < truncated)) report('context_mismatch', ['observation_meta'], 'I07');
   if (!meta.truncated && meta.omitted_items !== 0) report('context_mismatch', ['observation_meta'], 'I07');
@@ -2975,9 +2997,9 @@ function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | nu
   if (fallback !== meta.fallback) mismatch(['observation_meta']);
   if ('items' in doc.content && doc.content.count !== doc.content.items.length) mismatch(['observation']);
 
-  // I06: the [last] section and the extract block against the step.
+  // I06: the [last] section and the read blocks against the step.
   if (step === null) {
-    if (doc.last !== undefined || doc.extract !== undefined) mismatch(['observation']);
+    if (doc.last !== undefined || doc.reads.length > 0) mismatch(['observation']);
     return;
   }
   const last = doc.last;
@@ -2996,10 +3018,13 @@ function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | nu
     });
     if (last.takeover_ms !== step.takeover_ms) mismatch(['takeover_ms']);
   }
-  const okExtract = step.results.find((result) => result.type === 'extract' && result.status === 'ok');
-  if ((okExtract === undefined) !== (doc.extract === undefined) || (okExtract !== undefined && doc.extract?.index !== okExtract.index)) {
-    mismatch(['observation']);
-  }
+  // Each ok result of an action with a read kind has one block, with its index and its kind (release 4 spec 7.3).
+  const expectedReads = step.results.flatMap((result) => {
+    const kind = getBrowserActionContract(result.type).read_kind;
+    return result.status === 'ok' && kind !== null ? [{ index: result.index, kind }] : [];
+  });
+  const sameReads = doc.reads.length === expectedReads.length && doc.reads.every((read, i) => read.index === expectedReads[i]?.index && read.kind === expectedReads[i]?.kind);
+  if (!sameReads) mismatch(['observation']);
 }
 
 /** The fields of a step result that the observation check reads. */

@@ -11,13 +11,16 @@ import {
   getBrowserActionContract,
   getCapabilityContract,
   parseContract,
+  parseObservation,
   renderLastSection,
+  renderObservation,
   toObservationResultLine,
   validateBrowserStepForTask,
   validateResultOrder,
   validateServerToolResult,
   validateStepResultForCall,
   type ActionResult,
+  type ObservationDoc,
   type SchemaName,
   type ServerToolResult,
   type StepResult,
@@ -853,10 +856,23 @@ describe('execution order (I05)', () => {
 
 const PAGE_BLOCK = EXAMPLE_B.slice(0, EXAMPLE_B.indexOf('<</PAGE>>') + '<</PAGE>>'.length);
 
-/** A phone result for `results`, with a [last] section that agrees with them. I06 then passes, and only the comparison with the call is left. */
+const PAGE_DOC = ((): ObservationDoc => {
+  const parsed = parseObservation(PAGE_BLOCK);
+  if (!parsed.ok) throw new Error('the page of example B must parse');
+  return parsed.value;
+})();
+
+/** The [read] blocks that I06 asks for: one for each ok result of an action with a read kind (release 4 spec 7.3). */
+const readsOf = (results: ActionResult[]): ObservationDoc['reads'] =>
+  results.flatMap((result) => {
+    const kind = getBrowserActionContract(result.type).read_kind;
+    return result.status === 'ok' && kind !== null ? [{ index: result.index, kind, chars: 2, texts: ['ok'] }] : [];
+  });
+
+/** A phone result for `results`, with the [read] blocks and the [last] section that agree with them. I06 then passes, and only the comparison with the call is left. */
 const phoneResult = (results: ActionResult[]): StepResult => ({
   ...RESULT_B,
-  observation: `${PAGE_BLOCK}\n${renderLastSection({ kind: 'actions', actions: results.length, took_ms: 240, results: results.map((result) => toObservationResultLine(result)) })}`,
+  observation: `${renderObservation({ ...PAGE_DOC, reads: readsOf(results) })}\n${renderLastSection({ kind: 'actions', actions: results.length, took_ms: 240, results: results.map((result) => toObservationResultLine(result)) })}`,
   results,
 });
 
