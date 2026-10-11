@@ -1558,15 +1558,13 @@ export type Expect = z.infer<typeof Expect>;
 
 const waitTimeout = () => int(100, MAX_MODEL_WAIT_MS);
 
-// KeyName, ReadKind and CookieInput are schemas of the release 4 action contract. They are not exported
-// and not in SCHEMA_TABLE yet: the release cut exports and registers them together with their fixtures.
-
 /** The keys that `press_key` may press. The names are `KeyboardEvent.key` values (release 4 spec 4). */
-const KeyName = z.enum(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+export const KeyName = z.enum(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+export type KeyName = z.infer<typeof KeyName>;
 
 /** What a read action puts into a `[read]` block of the observation (release 4 spec 4, 7.2). */
-const ReadKind = z.enum(['extract', 'text', 'readable', 'elements', 'page_info', 'collect', 'script', 'fetch', 'cookies', 'tabs', 'location']);
-type ReadKind = z.infer<typeof ReadKind>;
+export const ReadKind = z.enum(['extract', 'text', 'readable', 'elements', 'page_info', 'collect', 'script', 'fetch', 'cookies', 'tabs', 'location']);
+export type ReadKind = z.infer<typeof ReadKind>;
 
 /** A cookie value or path reaches the native cookie builder. It refuses control characters and `;`, which would end the cookie attribute. */
 function noControlOrSemicolonCheck(value: string, ctx: z.RefinementCtx): void {
@@ -1581,7 +1579,7 @@ function isCookieNameText(value: string): boolean {
 }
 
 /** One cookie of `set_cookies` (release 4 spec 5). Native code checks `domain` against the scope. */
-const CookieInput = obj({
+export const CookieInput = obj({
   name: text(1, COOKIE_NAME_UNITS).superRefine((value, ctx) => {
     if (!isCookieNameText(value)) issue(ctx, 'invalid_format');
   }),
@@ -1597,6 +1595,7 @@ const CookieInput = obj({
   http_only: z.boolean().optional(),
   expires_at: EpochMs.optional(),
 });
+export type CookieInput = z.infer<typeof CookieInput>;
 
 /** The only `settle` value. It skips the executor's settle after the action. Absent means the default (R11). */
 const Settle = z.literal('skip');
@@ -4557,6 +4556,9 @@ const SCHEMA_TABLE = {
   HandoffKind,
   ApprovalKind,
   Expect,
+  KeyName,
+  ReadKind,
+  CookieInput,
   Action,
   ActionType,
   BrowserStep,

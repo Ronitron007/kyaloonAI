@@ -1572,6 +1572,108 @@
     }
   },
   {
+    "fixture_id": "obs-read-cookies-domain-two-dots",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=0 kind=cookies chars=135\n  text \"session_id domain=..blinkit.com bytes=12 http_only=true secure=true\"\n  text \"gr_1_lat domain=www.blinkit.com bytes=6 http_only=false secure=false\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=1 took_ms=640\n  0 get_cookies ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "get_cookies",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the cookie names",
+        "actions": [
+          {
+            "type": "get_cookies"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "obs-read-cookies-extra-field",
+    "schema": "StepResult",
+    "valid": false,
+    "input": {
+      "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=0 kind=cookies chars=140\n  text \"session_id domain=blinkit.com bytes=36 http_only=true secure=true\"\n  text \"gr_1_lat domain=www.blinkit.com bytes=6 http_only=false secure=false path=/\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>\n[last] actions=1 took_ms=640\n  0 get_cookies ok",
+      "stage": "product",
+      "url": "https://shop.example/p/whey",
+      "tab": {
+        "index": 0,
+        "count": 1
+      },
+      "signals": {
+        "cart_count": 0,
+        "price_inr": 2499
+      },
+      "observation_meta": {
+        "format": 2,
+        "truncated": false,
+        "omitted_items": 0
+      },
+      "source": "phone",
+      "tool_use_id": "toolu_d",
+      "results": [
+        {
+          "index": 0,
+          "type": "get_cookies",
+          "status": "ok"
+        }
+      ],
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "context": {
+      "call_input": {
+        "status_line": "Reading the cookie names",
+        "actions": [
+          {
+            "type": "get_cookies"
+          }
+        ]
+      }
+    },
+    "error": {
+      "path": "/observation",
+      "rule": "I06"
+    }
+  },
+  {
     "fixture_id": "obs-read-on-plain-page",
     "schema": "PageSnapshot",
     "valid": false,

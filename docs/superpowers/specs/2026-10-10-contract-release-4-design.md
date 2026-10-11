@@ -285,7 +285,7 @@ Each `text` line is one JSON string of at most 300 units. Producers split longer
 | page_info | `url=…`, `title=…`, `viewport=WxH`, `page=WxH`, `scroll=X,Y`, one per line. |
 | script | The normalized return value as JSON text (node 12 spec section 8), cut with head and tail when over the budget. |
 | fetch | First line `status=<n> type=<mime> bytes=<n>`, then a preview of the body text. |
-| cookies | One line per cookie: `<name> domain=<host> bytes=<n> http_only=<bool> secure=<bool>`. Never a value. |
+| cookies | One line per cookie: `<name> domain=<host> bytes=<n> http_only=<bool> secure=<bool>`. Never a value. The domain may start with one dot (section 7.3, bullet on `cookies`). |
 | tabs | One line per tab: `<index> host=<host> title=<title>`, with `*` before the active tab. |
 | location | One line: `lat=<3 decimals> lon=<3 decimals> accuracy_m=<int>`. |
 
@@ -294,7 +294,7 @@ Each `text` line is one JSON string of at most 300 units. Producers split longer
 - `chars` is the sum of the units of the block's text lines. `truncated` is the count of units that the producer cut.
 - One block holds at most 6,000 units. All blocks hold at most 8,000 units.
 - I06 for a step result: there is exactly one `[read]` block for each action result with status `ok` and a non-null `read_kind`. Its `index` matches the action, and its `kind` matches the action's `read_kind`. A snapshot that is not a step result has no `[read]` block.
-- I06 for a `cookies` block: each text line is `<name> domain=<host> bytes=<int> http_only=<true|false> secure=<true|false>` and nothing else. `<name>` follows the cookie name rule of section 5, `<host>` is a `Hostname` that may start with one dot, and `<int>` is a whole number with no leading zero. The dot marks a domain cookie, as WebKit writes it (`.blinkit.com`), and it stays in the line. A second dot, or a dot alone, fails. A line with a value, or with any other field, fails: the form has no field for a cookie value (R8).
+- I06 for a `cookies` block: each text line is `<name> domain=<host> bytes=<int> http_only=<true|false> secure=<true|false>` and nothing else. `<name>` follows the cookie name rule of section 5, `<host>` is a `Hostname` that may start with one dot, and `<int>` is a whole number with no leading zero. The dot marks a domain cookie, as WebKit writes it (`.blinkit.com`), and it stays in the line. A second dot, or a dot alone, fails. A line with a value, or with any other field, fails: the form has no field for a cookie value (R8). A producer drops a cookie that it cannot write in this form. It cuts a cookies block at a line boundary only.
 - I07: the units of each block and of all blocks stay inside the budgets. Each line stays inside 300 units. Strings obey node 06 spec 11.2.
 - Pruning order: section 3, R5.
 
@@ -321,7 +321,7 @@ Each `text` line is one JSON string of at most 300 units. Producers split longer
 
 - `NativeAction` is the release 4 `Action` union, plus the release 3 rule that native `navigate` carries both `target_id` and `url`. The Worker resolves a target ID to its URL before the call leaves. Native `new_tab` with a target ID follows the same rule.
 - `StepRequest`, `StepReply` and the other native messages keep their fields.
-- I15 `native_request_scoped` applies to every new action that takes a URL.
+- I15 `native_request_scoped` applies to `navigate.url` and `new_tab.url`. Their host must be inside the scope hosts of the task. `fetch.url` is a same-site rule that native code checks (section 5.3).
 
 ## 9. Fixtures
 

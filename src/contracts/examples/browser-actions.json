@@ -134,6 +134,66 @@
     }
   },
   {
+    "fixture_id": "act-r4-key-name",
+    "schema": "KeyName",
+    "valid": true,
+    "input": "PageDown"
+  },
+  {
+    "fixture_id": "act-r4-shape-key-name-lowercase",
+    "schema": "KeyName",
+    "valid": false,
+    "input": "enter",
+    "error": {
+      "path": "",
+      "rule": "shape.KeyName.$"
+    }
+  },
+  {
+    "fixture_id": "act-r4-read-kind",
+    "schema": "ReadKind",
+    "valid": true,
+    "input": "page_info"
+  },
+  {
+    "fixture_id": "act-r4-shape-read-kind-screenshot",
+    "schema": "ReadKind",
+    "valid": false,
+    "input": "screenshot",
+    "error": {
+      "path": "",
+      "rule": "shape.ReadKind.$"
+    }
+  },
+  {
+    "fixture_id": "act-r4-cookie-input",
+    "schema": "CookieInput",
+    "valid": true,
+    "input": {
+      "name": "gr_1_lat",
+      "value": "28.45",
+      "domain": "blinkit.com",
+      "path": "/",
+      "secure": true,
+      "http_only": false,
+      "expires_at": 1790000000000
+    }
+  },
+  {
+    "fixture_id": "act-r4-shape-cookie-input-path-no-slash",
+    "schema": "CookieInput",
+    "valid": false,
+    "input": {
+      "name": "gr_1_lat",
+      "value": "28.45",
+      "path": "cart"
+    },
+    "error": {
+      "path": "/path",
+      "rule": "shape.CookieInput.path"
+    }
+  },
+  {
     "fixture_id": "act-action-click",
     "schema": "Action",
     "valid": true,

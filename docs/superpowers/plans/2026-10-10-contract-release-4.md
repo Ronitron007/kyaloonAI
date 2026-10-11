@@ -100,7 +100,7 @@
 
 **Interfaces:**
 - Consumes: `BROWSER_ACTION_CONTRACTS`, `getBrowserActionContract` (Task 1).
-- Produces: `Action` with a refinement that reports `I17`; `checkActionBatch` (I03) with the spec 5.2 rules; the I17 entry `{ id: 'I17', name: 'action_target_form', description: 'An element action has exactly one target form: ref, selector with an optional match, or x and y. get_text and press_key take at most one form, and only ref or selector. match occurs only with selector. settle occurs only on actions whose registry row has settle auto. new_tab takes at most one of target_id and url. A fetch body occurs only with POST, PUT or PATCH.' }`.
+- Produces: `Action` with a refinement that reports `I17`; `checkActionBatch` (I03) with the spec 5.2 rules; the I17 entry `{ id: 'I17', name: 'action_target_form', description: 'An element action has exactly one target form: ref, selector with an optional match, or x and y. get_text and press_key take at most one form, and only ref or selector. match occurs only with selector. settle occurs only on actions whose registry row has settle auto. A model new_tab takes at most one of target_id and url. A fetch body occurs only with POST, PUT or PATCH.' }`.
 
 - [ ] **Step 1: Write the failing tests.** `describe('I17 action_target_form')` expects `{code:'context_mismatch', rule:'I17'}` at the named path for each case:
   - `{type:'click', ref:1, selector:'a'}` → `/`
