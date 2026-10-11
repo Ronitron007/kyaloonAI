@@ -7472,7 +7472,59 @@
           }
         },
         "page": {
-          "$ref": "#/$defs/PageSnapshot"
+          "type": "object",
+          "properties": {
+            "observation": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 16000
+            },
+            "stage": {
+              "$ref": "#/$defs/Stage"
+            },
+            "url": {
+              "$ref": "#/$defs/SnapshotUrl"
+            },
+            "tab": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                }
+              },
+              "required": [
+                "index",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "signals": {
+              "$ref": "#/$defs/Signals"
+            },
+            "observation_meta": {
+              "$ref": "#/$defs/ObservationMeta"
+            },
+            "withheld": {
+              "type": "string",
+              "const": "user_control"
+            }
+          },
+          "required": [
+            "observation",
+            "stage",
+            "url",
+            "tab",
+            "signals",
+            "observation_meta"
+          ],
+          "additionalProperties": false
         },
         "timings": {
           "$ref": "#/$defs/StepTimings"
