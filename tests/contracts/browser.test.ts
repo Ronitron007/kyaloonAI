@@ -647,7 +647,7 @@ describe('I08 scope of navigate and new_tab (release 4 spec 5.3)', () => {
     expect(BLINKIT_SPEC.targets.map((target) => target.scopeHosts)).toEqual([['blinkit.com']]);
   });
 
-  it.each(['navigate', 'new_tab'] as const)('%s by URL passes inside the task scope and fails outside it', (type) => {
+  it.each(['navigate', 'new_tab'] as const)("%s by URL passes inside the scope hosts of the task's targets and fails outside them", (type) => {
     for (const [url, inScope] of URLS) {
       const call = opening(type, url);
       expect(errorsOf('BrowserStep', call), `${url} is a valid URL`).toEqual([]);
@@ -1041,6 +1041,33 @@ describe('echo rule (I04, release 4 spec 6.2)', () => {
     expect(parseContract('GoldenFixture', golden([clicked, navigated])).ok).toBe(true);
     expect(errorsOf('GoldenFixture', golden([{ ...clicked, ref: 1 }, navigated]))).toEqual([{ code: 'context_mismatch', path: '/expected_results/0', rule: 'I04' }]);
     expect(errorsOf('GoldenFixture', golden([clicked, { ...navigated, target_id: 't1' }]))).toEqual([{ code: 'context_mismatch', path: '/expected_results/1', rule: 'I04' }]);
+  });
+
+  it('a golden action follows I17 and the fetch field rules, as a model action does', () => {
+    const golden = (action: unknown) => ({
+      fixture_id: 'golden-form',
+      contract: 'agent-contracts@1',
+      kind: 'step',
+      page: { html_path: 'pages/cart.html', source: 'authored', url: 'https://shop.example/cart', viewport: { width: 393, height: 659 }, ref_seed: 6100 },
+      observation: PAGE_BLOCK,
+      expected_actions: [action],
+      expected_results: [{ index: 0, type: (action as { type: string }).type, status: 'ok' }],
+    });
+    expect(errorsOf('GoldenFixture', golden({ type: 'click', selector: 'a.cart' }))).toEqual([]);
+    expect(errorsOf('GoldenFixture', golden({ type: 'click' }))).toEqual([{ code: 'context_mismatch', path: '/expected_actions/0', rule: 'I17' }]);
+    expect(errorsOf('GoldenFixture', golden({ type: 'click', x: 5 }))).toEqual([{ code: 'context_mismatch', path: '/expected_actions/0', rule: 'I17' }]);
+    expect(errorsOf('GoldenFixture', golden({ type: 'get_text', settle: 'skip' }))).toEqual([{ code: 'context_mismatch', path: '/expected_actions/0/settle', rule: 'I17' }]);
+    expect(errorsOf('GoldenFixture', golden({ type: 'fetch', url: 'https://shop.example/v1/cart', body: 'x' }))).toEqual([
+      { code: 'context_mismatch', path: '/expected_actions/0/body', rule: 'I17' },
+    ]);
+    expect(errorsOf('GoldenFixture', golden({ type: 'fetch', url: 'https://shop.example/v1/cart', headers: { Cookie: 'a=b' } }))).toEqual([
+      { code: 'invalid_format', path: '/expected_actions/0/headers', rule: 'shape.GoldenFixture.expected_actions.headers' },
+    ]);
+    // An I17 failure hides no other check: the result still has to echo the ref of its action (I04).
+    expect(errorsOf('GoldenFixture', golden({ type: 'click', ref: 1, selector: 'a' }))).toEqual([
+      { code: 'context_mismatch', path: '/expected_results/0', rule: 'I04' },
+      { code: 'context_mismatch', path: '/expected_actions/0', rule: 'I17' },
+    ]);
   });
 });
 

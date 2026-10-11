@@ -1558,7 +1558,10 @@ export type Expect = z.infer<typeof Expect>;
 
 const waitTimeout = () => int(100, MAX_MODEL_WAIT_MS);
 
-/** The keys that `press_key` may press. The names are `KeyboardEvent.key` values (release 4 spec 4). */
+/**
+ * The keys that `press_key` may press (release 4 spec 4). `Space` is a `KeyboardEvent.code` name: the executor maps it
+ * to key `" "` (code `Space`). The other names are `KeyboardEvent.key` values.
+ */
 export const KeyName = z.enum(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 export type KeyName = z.infer<typeof KeyName>;
 
@@ -1619,10 +1622,10 @@ const SESSION_PRESET = z.enum(['mobile', 'desktop']);
 const FETCH_HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
 
 /**
- * Every action branch that the model union and the native union share (release 4 spec 5, 8). Three forms
- * differ and are added where each union is built: the model `navigate` and `new_tab` that name a
- * `target_id`, and the native `navigate` that carries a `target_id` and its `url`. Native code reuses
- * these branches (node 06 spec 12.1).
+ * Every action branch that the model union and the native union share (release 4 spec 5, 8). The `navigate`
+ * form that names a `target_id` and the `new_tab` forms differ, so each union adds its own: a model form names
+ * a `target_id` alone, and a native form carries it with its `url`. Native code reuses these branches
+ * (node 06 spec 12.1).
  * The target fields and `settle` also sit on `get_text`, `press_key` and the element form of `scroll`,
  * although spec 4 refuses some combinations on them (a point on `get_text` or `press_key`, `settle`
  * where the registry says none). I17 reports those combinations with its own rule.
@@ -1905,8 +1908,8 @@ export const BrowserStep = obj({ status_line: StatusLine, actions: z.array(Actio
 export type BrowserStep = z.infer<typeof BrowserStep>;
 
 /**
- * The task scope of release 4 spec 5.3: the host of the URL is inside the union of the `scopeHosts` of the
- * targets of the TaskSpec (`isHostInScope`). A URL with no readable host is outside it.
+ * The scope rule of release 4 spec 5.3: the host of the URL is inside the scope hosts of the task's targets, the union of
+ * their `scopeHosts` (`isHostInScope`). A URL with no readable host is outside it.
  */
 function isUrlInTaskScope(url: string, spec: TaskSpec): boolean {
   const host = hostOfUrl(url);
@@ -1915,8 +1918,9 @@ function isUrlInTaskScope(url: string, spec: TaskSpec): boolean {
 
 /**
  * I08 for a browser step (release 4 spec 5.3). A `target_id` of `navigate` or `new_tab` must be a target of the
- * pinned TaskSpec, and the host of a `navigate.url` or `new_tab.url` must be inside the task scope. It does not
- * check `fetch.url`: same-site is a native rule that needs the current page. Native code checks them again (I15).
+ * pinned TaskSpec, and the host of a `navigate.url` or `new_tab.url` must be inside the scope hosts of the task's
+ * targets. Native code checks `navigate.url` and `new_tab.url` again (I15). This check does not read `fetch.url`:
+ * same-site is a native rule that needs the current page.
  */
 export function validateBrowserStepForTask(step: BrowserStep, spec: TaskSpec): ContractError[] {
   const ids = new Set(spec.targets.map((target) => target.targetId));
@@ -2020,14 +2024,18 @@ function checkSnapshotFields(snapshot: { tab: { index: number; count: number } }
   if (snapshot.tab.index >= snapshot.tab.count) report('context_mismatch', ['tab', 'index'], 'I06');
 }
 
+/** The unrefined page snapshot. A native step reply uses it with its own I06 rule (release 4 spec 7.3, 8). */
 const PageSnapshotShape = obj(PAGE_SNAPSHOT_FIELDS);
 type PageSnapshotShape = z.infer<typeof PageSnapshotShape>;
 
-/** A page observation and its structured fields. I06 and I07 tie the text to the fields. */
+/**
+ * A plain page observation and its structured fields: the page of `observe`, `load_url` and every other use.
+ * I06 and I07 tie the text to the fields. A plain snapshot has no `[read]` block and no `[last]` section.
+ */
 export const PageSnapshot = PageSnapshotShape.superRefine(
   refineWith((snapshot: PageSnapshotShape, report) => {
     checkSnapshotFields(snapshot, report);
-    checkObservation(snapshot, null, report);
+    checkObservation(snapshot, { kind: 'snapshot' }, report);
   }),
 );
 export type PageSnapshot = z.infer<typeof PageSnapshot>;
@@ -2075,7 +2083,7 @@ function checkStepResult(result: StepResultShape, report: Report): void {
   if (result.rejected === undefined) {
     for (const error of validateResultOrder(result.results)) report(error.code, pointerSegments(error.path), error.rule);
   }
-  checkObservation(result, result, report);
+  checkObservation(result, { kind: 'step_result', step: result }, report);
 }
 
 const StepResultShape = obj({
@@ -2953,10 +2961,21 @@ function sameResultLine(line: ObservationResultLine | undefined, result: ActionR
   return line !== undefined && canonicalJson(line as unknown as JsonValue) === canonicalJson(toObservationResultLine(result) as unknown as JsonValue);
 }
 
-/** I06 and I07 for one snapshot. `step` is the step result when the snapshot is one. */
-function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | null, report: Report): void {
+/**
+ * What an observation belongs to (I06, release 4 spec 7.3, ruling R-S). A plain snapshot has no `[read]` block and
+ * no `[last]` section. The page of a native step reply has one `[read]` block for each ok read of its results, and no
+ * `[last]` section: the app executor (node 21) appends that section when it builds the step result. A step result has
+ * both, and only a step result is a device result under the 64 KiB cap.
+ */
+type ObservationOwner =
+  | { kind: 'snapshot' }
+  | { kind: 'step_reply'; results: readonly ActionResult[] }
+  | { kind: 'step_result'; step: StepCheckFacts };
+
+/** I06 and I07 for one observation. `owner` says what the snapshot belongs to. */
+function checkObservation(snapshot: PageSnapshotShape, owner: ObservationOwner, report: Report): void {
   const meta = snapshot.observation_meta;
-  if (step !== null && utf8ByteLength(JSON.stringify(step)) > MAX_DEVICE_RESULT_BYTES) report('out_of_bounds', [], 'I07');
+  if (owner.kind === 'step_result' && utf8ByteLength(JSON.stringify(owner.step)) > MAX_DEVICE_RESULT_BYTES) report('out_of_bounds', [], 'I07');
   if (snapshot.withheld === 'user_control' || snapshot.observation === '') {
     if (snapshot.withheld !== 'user_control' || snapshot.observation !== '') report('invalid_format', ['observation'], 'I07');
     if (Object.keys(snapshot.signals).length > 0) report('context_mismatch', ['signals'], 'I07');
@@ -3017,11 +3036,22 @@ function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | nu
   if (fallback !== meta.fallback) mismatch(['observation_meta']);
   if ('items' in doc.content && doc.content.count !== doc.content.items.length) mismatch(['observation']);
 
-  // I06: the [last] section and the read blocks against the step.
-  if (step === null) {
-    if (doc.last !== undefined || doc.reads.length > 0) mismatch(['observation']);
+  // I06: the read blocks. Each ok result of an action with a read kind has one block, with its index and its kind,
+  // and there is no other block (release 4 spec 7.3). A plain snapshot has no results, so it has no block.
+  const results = owner.kind === 'snapshot' ? [] : owner.kind === 'step_reply' ? owner.results : owner.step.results;
+  const expectedReads = results.flatMap((result) => {
+    const kind = getBrowserActionContract(result.type).read_kind;
+    return result.status === 'ok' && kind !== null ? [{ index: result.index, kind }] : [];
+  });
+  const sameReads = doc.reads.length === expectedReads.length && doc.reads.every((read, i) => read.index === expectedReads[i]?.index && read.kind === expectedReads[i]?.kind);
+  if (!sameReads) mismatch(['observation']);
+
+  // I06: the [last] section. Only a step result has one, and it matches the results.
+  if (owner.kind !== 'step_result') {
+    if (doc.last !== undefined) mismatch(['observation']);
     return;
   }
+  const { step } = owner;
   const last = doc.last;
   if (last === undefined || last.kind === 'server') {
     mismatch(['observation']);
@@ -3038,13 +3068,6 @@ function checkObservation(snapshot: PageSnapshotShape, step: StepCheckFacts | nu
     });
     if (last.takeover_ms !== step.takeover_ms) mismatch(['takeover_ms']);
   }
-  // Each ok result of an action with a read kind has one block, with its index and its kind (release 4 spec 7.3).
-  const expectedReads = step.results.flatMap((result) => {
-    const kind = getBrowserActionContract(result.type).read_kind;
-    return result.status === 'ok' && kind !== null ? [{ index: result.index, kind }] : [];
-  });
-  const sameReads = doc.reads.length === expectedReads.length && doc.reads.every((read, i) => read.index === expectedReads[i]?.index && read.kind === expectedReads[i]?.kind);
-  if (!sameReads) mismatch(['observation']);
 }
 
 /** The fields of a step result that the observation check reads. */
@@ -3056,11 +3079,13 @@ interface StepCheckFacts {
 
 /**
  * I06 `snapshot_agrees` and I07 `snapshot_visibility_budget`. Pass the step result as `step`
- * when the snapshot belongs to one: then its `[last]` section must match the results.
+ * when the snapshot belongs to one: then its `[last]` section and its `[read]` blocks must match
+ * the results. Without `step`, the snapshot is a plain snapshot.
  */
 export function validateObservationConsistency(snapshot: PageSnapshot, step?: StepCheckFacts): ContractError[] {
   const errors: ContractError[] = [];
-  checkObservation(snapshot, step ?? null, (code, segments, rule) => errors.push({ code, path: jsonPointer(segments), rule: rule ?? 'I06' }));
+  const owner: ObservationOwner = step === undefined ? { kind: 'snapshot' } : { kind: 'step_result', step };
+  checkObservation(snapshot, owner, (code, segments, rule) => errors.push({ code, path: jsonPointer(segments), rule: rule ?? 'I06' }));
   return sortErrors(errors);
 }
 
@@ -3831,8 +3856,9 @@ export function validateDeliveryCase(value: DeliveryCase): ContractError[] {
 // ============================================================================
 
 /**
- * The Worker resolves `navigate.target_id` and `new_tab.target_id` against the pinned TaskSpec and passes
- * the URL too (release 4 spec 8). So a native target ID always comes with its URL, and a lone one is not a
+ * The Worker delivers the model's `BrowserStep` unchanged (I01, I13). The app executor resolves `navigate.target_id`
+ * and `new_tab.target_id` against the pinned TaskSpec in `NativeTaskContext.spec`, and sends `{target_id, url}`
+ * (node 06 spec 12.1, release 4 spec 8). So a native target ID always comes with its URL, and a lone one is not a
  * native form. A `navigate` may also carry a URL alone, and a `new_tab` a URL or nothing, as the model forms may.
  * The refinement is the shared field rules of the model `Action`, without its model-only `new_tab` rule.
  */
@@ -3881,13 +3907,24 @@ export type ObserveRequest = z.infer<typeof ObserveRequest>;
 export const StepRequest = obj(STEP_FIELDS).superRefine(refineWith(checkActionBatch));
 export type StepRequest = z.infer<typeof StepRequest>;
 
+/** I06 and I07 for the page of a step reply (ruling R-S). The errors sit under `page`. */
+function checkStepReply(reply: { results: readonly ActionResult[]; page: PageSnapshotShape }, report: Report): void {
+  const pageReport: Report = (code, segments, rule) => report(code, ['page', ...segments], rule);
+  checkSnapshotFields(reply.page, pageReport);
+  checkObservation(reply.page, { kind: 'step_reply', results: reply.results }, pageReport);
+}
+
+/**
+ * The reply of `step` (spec 12.1). Its page is not a plain `PageSnapshot`: the observation carries one `[read]` block
+ * for each ok result with a read kind, as a step result does, and has no `[last]` section (release 4 spec 7.3, 8).
+ */
 export const StepReply = obj({
   results: z.array(ActionResult).max(4),
-  page: PageSnapshot,
+  page: PageSnapshotShape,
   timings: StepTimings,
   takeover_ms: DurationMs.optional(),
   screenshot_id: ScreenshotId.optional(),
-});
+}).superRefine(refineWith(checkStepReply));
 export type StepReply = z.infer<typeof StepReply>;
 
 export const CancelRequest = obj({ task_id: TaskId, tool_use_id: ToolUseId });
@@ -3953,8 +3990,8 @@ export interface NativeRequestFacts {
 /**
  * I15 `native_request_scoped`: context, task, mode, the capture stage, and the pages that a step opens. A
  * `navigate` or `new_tab` with a target ID needs a pinned target and its exact URL. One with a URL alone needs
- * a host inside the task scope (release 4 spec 5.3, 8). `fetch.url` is not checked: same-site needs the
- * URL of the current page, and these facts hold only its stage.
+ * a host inside the scope hosts of the task's targets (release 4 spec 5.3, 8). `fetch.url` is not checked:
+ * same-site needs the URL of the current page, and these facts hold only its stage.
  */
 export function validateNativeRequest(facts: NativeRequestFacts): ContractError[] {
   const errors: ContractError[] = [];
@@ -4317,6 +4354,7 @@ export const ContractFixture = obj({
 });
 export type ContractFixture = z.infer<typeof ContractFixture>;
 
+/** A one-page golden fixture has no TaskSpec, so it takes the shared branches with no `target_id` form. `checkGoldenFixture` runs I17. */
 const GoldenAction = z.union([...BASE_ACTION_BRANCHES]);
 
 function checkGoldenFixture(fixture: GoldenFixtureShape, report: Report): void {
@@ -4331,6 +4369,9 @@ function checkGoldenFixture(fixture: GoldenFixtureShape, report: Report): void {
   }
   const actions = fixture.expected_actions;
   const results = fixture.expected_results;
+  // I17 and the fetch field rules, as in `Action`. They run here and not on GoldenAction: zod drops an optional field
+  // whose value has an issue, so a refinement on the action would hide `expected_actions` from the checks below.
+  actions?.forEach((action, i) => checkActionFields(action, (code, segments, rule) => report(code, ['expected_actions', i, ...segments], rule)));
   if (actions !== undefined && results !== undefined) {
     if (actions.length !== results.length) report('context_mismatch', ['expected_results'], 'I04');
     results.forEach((result, i) => {

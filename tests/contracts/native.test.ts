@@ -16,7 +16,7 @@ import {
   type Target,
 } from '../../src/agent-contracts';
 import invariantsFile from '../../src/contracts/invariants.json';
-import { BLINKIT_SPEC, BLINKIT_TARGET, CONTRACTS, SETTINGS, SPEC, TASK_ID, UUID_A, UUID_B } from './samples';
+import { BLINKIT_SPEC, BLINKIT_TARGET, CONTRACTS, EXAMPLE_D, SETTINGS, SPEC, TASK_ID, UUID_A, UUID_B } from './samples';
 
 function errorsOf(name: SchemaName, value: unknown) {
   const result = parseContract(name, value);
@@ -76,7 +76,7 @@ describe('native requests (spec 12.1, I15)', () => {
       [true, { type: 'new_tab', target_id: 't1', url }],
       [true, { type: 'new_tab', settle: 'skip' }],
       [true, { type: 'new_tab', target_id: 't1', url, settle: 'skip' }],
-      // A target ID alone is the model form. The Worker resolves the ID to its URL before the call leaves.
+      // A target ID alone is the model form. The app executor resolves the ID to its URL from NativeTaskContext.spec (node 06 spec 12.1).
       [false, { type: 'new_tab', target_id: 't1' }],
       [false, { type: 'new_tab', target_id: 't1', settle: 'skip' }],
       [false, { type: 'new_tab', url: 'http://blinkit.com/' }],
@@ -187,7 +187,7 @@ describe('native requests (spec 12.1, I15)', () => {
     ]);
   });
 
-  describe('a navigate or new_tab by URL stays inside the task scope (release 4 spec 5.3, 8)', () => {
+  describe("a navigate or new_tab by URL stays inside the scope hosts of the task's targets (release 4 spec 5.3, 8)", () => {
     const blinkit = { context: { ...CONTEXT, spec: BLINKIT_SPEC } };
     const i15 = (path: string) => [{ code: 'context_mismatch', path, rule: 'I15' }];
     /** Each row is [URL, inside the scope blinkit.com]. A subdomain passes. A lookalike host and another store fail. */
@@ -198,7 +198,7 @@ describe('native requests (spec 12.1, I15)', () => {
       ['https://zepto.com/', false],
     ] as const;
 
-    it.each(['navigate', 'new_tab'] as const)('%s by URL passes inside the task scope and fails outside it', (type) => {
+    it.each(['navigate', 'new_tab'] as const)("%s by URL passes inside the scope hosts of the task's targets and fails outside them", (type) => {
       for (const [url, inScope] of URLS) {
         const request = step([{ type, url }]);
         expect(parseContract('NativeRequest', request).ok, `${url} is a valid URL`).toBe(true);
@@ -254,6 +254,13 @@ describe('native requests (spec 12.1, I15)', () => {
     expect(validateNativeRequestCase({ ...value, decision: 'refuse' } as never)).toEqual([]);
   });
 
+  it('the I15 text limits the pinned pair to a call with a target_id, and names the scope in one phrase', () => {
+    const i15 = invariantsFile.invariants.find((entry) => entry.id === 'I15')?.description ?? '';
+    expect(i15).not.toContain('a pinned target and URL pair');
+    expect(i15).toContain('A native navigate or new_tab with a target_id needs a pinned target and its exact URL.');
+    expect(i15).toContain("a host inside the scope hosts of the task's targets");
+  });
+
   it('the replies follow spec 12.1', () => {
     expect(parseContract('CancelReply', { state: 'stopping_after_current' }).ok).toBe(true);
     expect(parseContract('SnapshotReply', { ok: false, error: 'stage_not_allowed' }).ok).toBe(true);
@@ -261,6 +268,86 @@ describe('native requests (spec 12.1, I15)', () => {
     expect(parseContract('ConfigureTaskReply', { ok: false, error: 'contract_mismatch' }).ok).toBe(true);
     expect(parseContract('ClearTaskReply', { ok: true }).ok).toBe(true);
     expect(parseContract('ObserveRequest', { task_id: TASK_ID, max_chars: 999, deadline_ms: 500 }).ok).toBe(false);
+  });
+});
+
+// Ruling R-S: the page of a native step reply carries the [read] blocks of its results (release 4 spec 7.3, 8).
+describe('a native step reply carries the read blocks of its results (I06)', () => {
+  /** Example D without its [last] section. The app executor (node 21) adds that section when it builds the step result. */
+  const PAGE_D = EXAMPLE_D.split('\n').slice(0, 11).join('\n');
+  const BLOCK = '[read] index=1 kind=text chars=43\n  text "Protein 24 g. Carbohydrates 3 g. Sugar 1 g."\n';
+  const NO_BLOCK = PAGE_D.replace(BLOCK, '');
+  const SCROLL_OK = { index: 0, type: 'scroll', status: 'ok' };
+  const TEXT_OK = { index: 1, type: 'get_text', status: 'ok' };
+  const TEXT_TIMEOUT = { index: 1, type: 'get_text', status: 'timeout', reason: 'deadline' };
+  /** A step reply for the scroll and the get_text of example D. `page` replaces fields of the page snapshot. */
+  const reply = (results: unknown[], observation: string, page: Record<string, unknown> = {}) => ({
+    results,
+    page: {
+      observation,
+      stage: 'product',
+      url: 'https://shop.example/p/whey',
+      tab: { index: 0, count: 1 },
+      signals: { cart_count: 0, price_inr: 2499 },
+      observation_meta: { format: 2, truncated: false, omitted_items: 0 },
+      ...page,
+    },
+    timings: { act_ms: 1500, settle_ms: 400, observe_ms: 240 },
+  });
+  const PAGE_MISMATCH = [{ code: 'context_mismatch', path: '/page/observation', rule: 'I06' }];
+
+  it('the page holds the block of example D and no [last] section', () => {
+    expect(PAGE_D).toContain(BLOCK);
+    expect(PAGE_D.endsWith('<</PAGE>>')).toBe(true);
+    expect(NO_BLOCK).not.toBe(PAGE_D);
+  });
+
+  it('an ok get_text with its block passes', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], PAGE_D))).toEqual([]);
+  });
+
+  it('an ok get_text without its block fails I06 at /page/observation', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], NO_BLOCK))).toEqual(PAGE_MISMATCH);
+  });
+
+  it('a read whose status is timeout has no block, and a block for it fails', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_TIMEOUT], NO_BLOCK))).toEqual([]);
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_TIMEOUT], PAGE_D))).toEqual(PAGE_MISMATCH);
+  });
+
+  it('a block with another index or kind, or a block for an action with no read kind, fails', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], PAGE_D.replace('[read] index=1 kind=text', '[read] index=0 kind=text')))).toEqual(PAGE_MISMATCH);
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], PAGE_D.replace('kind=text', 'kind=readable')))).toEqual(PAGE_MISMATCH);
+    const twoScrolls = [SCROLL_OK, { index: 1, type: 'scroll', status: 'ok' }];
+    expect(errorsOf('StepReply', reply(twoScrolls, PAGE_D))).toEqual(PAGE_MISMATCH);
+    expect(errorsOf('StepReply', reply(twoScrolls, NO_BLOCK))).toEqual([]);
+  });
+
+  it('the page of a step reply has no [last] section', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], EXAMPLE_D))).toEqual(PAGE_MISMATCH);
+  });
+
+  it('a withheld page has no block, even for an ok read', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], '', { withheld: 'user_control', signals: {} }))).toEqual([]);
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], PAGE_D, { withheld: 'user_control' }))).toContainEqual(
+      { code: 'invalid_format', path: '/page/observation', rule: 'I07' },
+    );
+  });
+
+  it('the snapshot field checks and the read budgets still apply to the page', () => {
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], PAGE_D, { tab: { index: 1, count: 1 } }))).toContainEqual(
+      { code: 'context_mismatch', path: '/page/tab/index', rule: 'I06' },
+    );
+    const raw = PAGE_D.replace('chars=43', 'chars=19').replace('"Protein 24 g. Carbohydrates 3 g. Sugar 1 g."', '"<b>Protein</b> 24 g"');
+    expect(errorsOf('StepReply', reply([SCROLL_OK, TEXT_OK], raw))).toEqual([{ code: 'invalid_format', path: '/page/observation', rule: 'I07' }]);
+  });
+
+  it('a plain snapshot keeps the rule: an observe or load_url page has no block', () => {
+    const { page } = reply([], PAGE_D);
+    expect(errorsOf('PageSnapshot', page)).toEqual([{ code: 'context_mismatch', path: '/observation', rule: 'I06' }]);
+    expect(errorsOf('PageSnapshot', { ...page, observation: NO_BLOCK })).toEqual([]);
+    expect(errorsOf('LoadUrlReply', { ok: true, page })).toEqual(PAGE_MISMATCH);
+    expect(errorsOf('LoadUrlReply', { ok: true, page: { ...page, observation: NO_BLOCK } })).toEqual([]);
   });
 });
 

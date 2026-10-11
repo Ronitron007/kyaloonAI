@@ -21,6 +21,7 @@ import {
   type PageSnapshot,
   type StepResult,
 } from '../../src/agent-contracts';
+import invariantsFile from '../../src/contracts/invariants.json';
 import { CALL_D, EXAMPLE_A, EXAMPLE_B, EXAMPLE_C, EXAMPLE_D, NOW, RESULT_A, RESULT_B, RESULT_C, RESULT_D } from './samples';
 
 const GRAMMAR = { code: 'invalid_format', path: '/observation', rule: 'I06' };
@@ -301,7 +302,7 @@ describe('read blocks against the step (I06)', () => {
     expect(check(unflagged)).toEqual([BAD_STRING]);
   });
 
-  it('a snapshot that is not a step result has no block', () => {
+  it('a plain snapshot has no block (a native step reply has its own rule, native.test.ts)', () => {
     const page = EXAMPLE_D.split('\n').slice(0, 11).join('\n');
     const withBlock: PageSnapshot = { ...snapshotOf(RESULT_D), observation: page };
     expect(validateObservationConsistency(withBlock)).toEqual([MISMATCH]);
@@ -310,6 +311,14 @@ describe('read blocks against the step (I06)', () => {
     expect(withoutBlock.observation).not.toBe(page);
     expect(validateObservationConsistency(withoutBlock)).toEqual([]);
     expect(parseContract('PageSnapshot', withoutBlock).ok).toBe(true);
+  });
+
+  it('the I06 text states the step reply rule, the plain snapshot rule and the floor of truncated (R-S, R-U)', () => {
+    const i06 = invariantsFile.invariants.find((entry) => entry.id === 'I06')?.description ?? '';
+    expect(i06).not.toContain('A snapshot that is not a step result has no [read] block.');
+    expect(i06).toContain('The page of a native StepReply follows the same [read] rule against the results of the reply, and has no [last] section.');
+    expect(i06).toContain('A plain snapshot (observe, load_url and every other PageSnapshot) has no [read] block and no [last] section.');
+    expect(i06).toContain('A truncated field, when present, is at least 1.');
   });
 });
 

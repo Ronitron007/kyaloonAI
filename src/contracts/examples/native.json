@@ -553,6 +553,141 @@
     }
   },
   {
+    "fixture_id": "nat-step-reply-read",
+    "schema": "StepReply",
+    "valid": true,
+    "input": {
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=43\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 0,
+          "price_inr": 2499
+        },
+        "observation_meta": {
+          "format": 2,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      },
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    }
+  },
+  {
+    "fixture_id": "nat-step-reply-read-no-block",
+    "schema": "StepReply",
+    "valid": false,
+    "input": {
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "ok"
+        }
+      ],
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 0,
+          "price_inr": 2499
+        },
+        "observation_meta": {
+          "format": 2,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      },
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "error": {
+      "path": "/page/observation",
+      "rule": "I06"
+    }
+  },
+  {
+    "fixture_id": "nat-step-reply-read-timeout",
+    "schema": "StepReply",
+    "valid": false,
+    "input": {
+      "results": [
+        {
+          "index": 0,
+          "type": "scroll",
+          "status": "ok"
+        },
+        {
+          "index": 1,
+          "type": "get_text",
+          "status": "timeout",
+          "reason": "deadline"
+        }
+      ],
+      "page": {
+        "observation": "<<PAGE>>\n[page] host=\"shop.example\" path=\"/p/whey\" stage=product tab=0 tabs=1 title=\"Example Whey 2 lb\"\n[view] screen=2 screens=4 size=393x659 scrolled=33%\n[content] items=2\n  heading 2 \"Nutrition facts\"\n  text \"Per serving 30 g\"\n[offscreen] above=8 below=6\n[read] index=1 kind=text chars=43\n  text \"Protein 24 g. Carbohydrates 3 g. Sugar 1 g.\"\n[signals] cart_count=0 price_inr=2499\n<</PAGE>>",
+        "stage": "product",
+        "url": "https://shop.example/p/whey",
+        "tab": {
+          "index": 0,
+          "count": 1
+        },
+        "signals": {
+          "cart_count": 0,
+          "price_inr": 2499
+        },
+        "observation_meta": {
+          "format": 2,
+          "truncated": false,
+          "omitted_items": 0
+        }
+      },
+      "timings": {
+        "act_ms": 1500,
+        "settle_ms": 400,
+        "observe_ms": 240
+      }
+    },
+    "error": {
+      "path": "/page/observation",
+      "rule": "I06"
+    }
+  },
+  {
     "fixture_id": "nat-cancel-request",
     "schema": "CancelRequest",
     "valid": true,
