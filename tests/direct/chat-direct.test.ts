@@ -3,6 +3,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { HUMAN_INPUT_TOOL_NAMES } from '../../src/llm/tool_specs';
 import { LEGACY_DATA_TOOL_NAMES } from '../../src/wire/public-content';
 import { T1, T2, A, B, chatId, principal, first, Client, connect, mustConnect, sql, seedOwned, settleTurns, aiOff, text, seedQuestion, answerFrame } from './kit';
+import { queueReplies, textReply } from '../llm/loop-kit';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -106,6 +107,27 @@ describe('direct user_msg', () => {
     expect(client.frames.find((frame) => frame['type'] === 'block_end')).toEqual({ type: 'block_end', seq: 1, block: text('best omega-3?') });
     const chats = await env.USER_DO.get(env.USER_DO.idFromName(A)).listChats();
     expect(chats.map((chat) => chat.chat_id)).toContain(id);
+  });
+
+  it('gives the model the ids of the mentioned products and categories', async () => {
+    const ai = queueReplies(() => textReply('ok'));
+    const id = chatId(24);
+    const client = await mustConnect(id, principal(A));
+    await client.resume();
+    const whey = { id: '3f2b8c1e-5d4a-4b7e-9c2f-1a2b3c4d5e6f', type: 'product', label: 'Example Whey' };
+    const creatine = { id: 'creatine', type: 'category', label: 'Creatine' };
+    client.send({ type: 'user_msg', turn_id: T1, content: [text('Is @Example Whey better than @Creatine?'), { type: 'mentions', v: 1, items: [whey, creatine, whey] }] });
+    await client.waitFor(() => client.frames.some((frame) => frame['type'] === 'block_end'));
+    await settleTurns(id);
+    const input = ai.mock.calls[0]?.[1] as { messages: Array<{ role: string; content: unknown }> };
+    const user = input.messages.find((message) => message.role === 'user')?.content as Array<{ type: 'text'; text: string }>;
+    expect(user.slice(0, 2)).toEqual([
+      { type: 'text', text: 'Is @Example Whey better than @Creatine?' },
+      {
+        type: 'text',
+        text: '<mentions>\n[{"type":"product","id":"3f2b8c1e-5d4a-4b7e-9c2f-1a2b3c4d5e6f","label":"Example Whey"},{"type":"category","id":"creatine","label":"Creatine"}]\n</mentions>',
+      },
+    ]);
   });
 
   it('evicts the sockets of other users when a message claims the chat', async () => {

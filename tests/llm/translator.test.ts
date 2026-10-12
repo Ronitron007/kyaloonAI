@@ -164,6 +164,29 @@ describe('toOpenAI', () => {
     expect(parts[parts.length - 1]!.text.startsWith('<context>')).toBe(true);
   });
 
+  it('keeps the mentions of a user row on that row, and the next row text-only', () => {
+    const out = toOpenAI({
+      history: [
+        row(1, 'user', [{ type: 'text', text: 'Is @Whey good?' }, { type: 'mentions', v: 1, items: [{ id: 'p1', type: 'product', label: 'Whey' }] }]),
+        persistedAssistant(2, [{ type: 'text', text: 'Yes.' }]),
+        persistedUserText(3, 'thanks'),
+      ],
+      systemPrompt: 's',
+      state: EMPTY_STATE,
+      profile: EMPTY_PROFILE,
+    });
+
+    expect(out[1]).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Is @Whey good?' },
+        { type: 'text', text: '<mentions>\n[{"type":"product","id":"p1","label":"Whey"}]\n</mentions>' },
+      ],
+    });
+    const last = out[3]!.content as Array<{ type: 'text'; text: string }>;
+    expect(last.map((part) => part.text.split('\n')[0])).toEqual(['thanks', '<context>']);
+  });
+
   it('assistant message becomes role:"assistant" with content + tool_calls', () => {
     const blocks: ContentBlock[] = [
       { type: 'thinking', thinking: 'r' },
