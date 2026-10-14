@@ -737,4 +737,10 @@ Each question has the default that the implementation applies.
 - U3: One task has one driving run in node 14. So the test `a task that spans two runs counts steps across both runs` seeds the task counter as an earlier run left it, and checks that the new run (model_steps 0) still stops at the task cap.
 - U3: `surface.compaction` reaches `toOpenAI` in U8, with the new translator input. U3 passes only `surface.systemSuffix`.
 - U3: `llm_usage` logs every step, with `task_id: null` for a chat step.
+- U4: The UserDO decision lives in `reserveFor(ctx, req, probe, timeoutMs)` in `src/buying/effects.ts`. `UserDO.reserveTask` calls it with the real ChatDO probe. A test gives it a probe that hangs or throws.
+- U4: `deadlines()` also returns `now` for a stranded task (a lock-holding task with a terminal run, or a `created` task with a closed Start call). So the alarm runs the sweep with no other wake.
+- U4: `announceTaskStates` sends only the newest snapshot, to the buying-ready direct sockets of the owner. It then marks every unsent revision as sent. A phone that is offline gets the snapshot at resume (U6).
+- U4: The alarm runs the sweep, the sends and the release drain also with the gate off, because a task can outlive a gate change. With no task, each pass is a few small reads.
+- U4: `TaskStateFrame` joins the local `AgentWireFrame` union in `src/direct/frames.ts`. The contract does not change.
+- U4: A failed release schedules the next try from the time that the attempt started, so the backoff does not include the RPC wait.
 

@@ -9,6 +9,7 @@ import {
   type BuyingErrorFrame,
   type CancelStepFrame,
   type DeviceDelivery,
+  type TaskStateFrame,
   type ToolResultAck,
 } from '../agent-contracts';
 import type { DirectAttachment } from './attachment';
@@ -93,7 +94,7 @@ export type DirectServerFrame =
   | { type: 'block_end'; seq: number; block: DirectUserBlock }
   | { type: 'error'; code: DirectErrorCode; message: string; turn_id?: string };
 
-export type AgentWireFrame = DeviceDelivery | ToolResultAck | BuyingErrorFrame | AgentTurnEndFrame | AgentResumeComplete | CancelStepFrame;
+export type AgentWireFrame = DeviceDelivery | ToolResultAck | BuyingErrorFrame | AgentTurnEndFrame | AgentResumeComplete | CancelStepFrame | TaskStateFrame;
 export type OutboundFrame = ServerFrame | DirectServerFrame | AgentWireFrame;
 
 export function sessionReadyFrame(att: DirectAttachment): DirectServerFrame {

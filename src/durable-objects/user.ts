@@ -4,6 +4,7 @@ import { migrations } from '../database/migrations-list';
 import type { Profile } from '../database/schemas/user';
 import type { UserChat } from '../database/schemas/user';
 import { UserStore } from '../database/user-store';
+import { reserveFor, type ReserveRequest, type ReserveResult } from '../buying/effects';
 
 export type GetProfileResult =
   | { ok: true; profile: Profile }
@@ -101,5 +102,16 @@ export class UserDO extends DurableObject<Env> {
       store.insertTurnCharge(key, now);
       return { ok: true, charged: true };
     });
+  }
+
+  /** Node 14 Q4: the grant takes the one lock-holding task slot of this user. */
+  async reserveTask(req: ReserveRequest): Promise<ReserveResult> {
+    return reserveFor(this.ctx, req, (holder) =>
+      this.env.CHAT_DO.get(this.env.CHAT_DO.idFromName(holder.chat_id)).taskHoldsReservation(holder.task_id));
+  }
+
+  /** Node 14 Q4: idempotent. It frees the slot only for the task that holds it. */
+  async releaseTask(task_id: string): Promise<void> {
+    new UserStore(this.ctx.storage).releaseReservation(task_id);
   }
 }

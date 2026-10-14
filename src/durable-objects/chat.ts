@@ -12,7 +12,10 @@ import { announceRunEnd, applyRunOutcome } from '../llm/run-outcome';
 import { adoptLegacyWaitFor, runRecovery } from '../llm/recovery';
 import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { closeCall } from '../llm/closure';
+import { announceTaskStates, drainReleases, sweepTasks } from '../buying/effects';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
+import { TaskStore } from '../buying/task-store';
+import { holdsLock } from '../buying/transitions';
 import { logEvent } from '../llm/log';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool } from '../llm/tool_specs';
 import { forkChatId, isTempUser } from '../sharing';
@@ -273,13 +276,23 @@ export class ChatDO extends DurableObject<Env> {
       closeLapsedDirectSockets(this.ctx, now);
       const ends = await runRecovery(this.ctx, now, this.hooks);
       for (const { run_id, end } of ends) announceRunEnd(this.ctx, run_id, end);
+      // N14-D46: the task sweep and the task_state sends run before the claim. They make no RPC.
+      sweepTasks(this.ctx, Date.now());
+      announceTaskStates(this.ctx, Date.now());
       await this.runNextTurn();
-      // Spec 12: the index repair runs after the turn, so a slow addChat never delays a claimed run.
+      // Spec 12: the index repair and the task releases run after the turn, so a slow UserDO never delays a claimed run.
       await syncChatIndex(this.ctx, this.env, Date.now());
+      await drainReleases(this.ctx, this.env, Date.now());
     } finally {
       // Spec 9.1: every exit path sets the next alarm.
       await scheduleNextAlarm(this.ctx, this.hooks);
     }
+  }
+
+  /** Node 14 Q4: the UserDO probe. A missing row is a task that holds nothing. */
+  async taskHoldsReservation(task_id: string): Promise<boolean> {
+    const task = new TaskStore(this.ctx.storage).get(task_id);
+    return task !== undefined && holdsLock(task.status);
   }
 
   private async runNextTurn(): Promise<void> {

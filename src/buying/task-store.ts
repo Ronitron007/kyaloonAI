@@ -1,6 +1,6 @@
 // Node 14 Q1: the only SQL against buying_tasks. A status change is a CAS on `revision`.
 // Every method is synchronous. Callers run it inside a ChatDO transaction or a handler.
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, lte, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
   BuyingClientToolName,
@@ -109,6 +109,40 @@ export class TaskStore {
       output_tokens: sql`${buyingTasks.output_tokens} + ${actual.output}`,
       updated_at: now,
     }).where(eq(buyingTasks.task_id, task_id)).run();
+  }
+
+  dueReleases(now: number): TaskRow[] {
+    return this.db.select().from(buyingTasks)
+      .where(and(eq(buyingTasks.release_state, 'pending'), lte(buyingTasks.release_next_at, now)))
+      .all();
+  }
+
+  pendingReleases(): TaskRow[] {
+    return this.db.select().from(buyingTasks).where(eq(buyingTasks.release_state, 'pending')).all();
+  }
+
+  /** The tasks whose newest revision no phone has had yet. */
+  unannounced(): TaskRow[] {
+    return this.db.select().from(buyingTasks).where(gt(buyingTasks.revision, buyingTasks.announced_revision)).all();
+  }
+
+  markAnnounced(task_id: string, revision: number): void {
+    this.db.update(buyingTasks).set({ announced_revision: revision })
+      .where(and(eq(buyingTasks.task_id, task_id), lt(buyingTasks.announced_revision, revision))).run();
+  }
+
+  /** Claims one release attempt, so a parallel wake skips it. False when another wake claimed it. */
+  claimRelease(task_id: string, attempts: number, until: number): boolean {
+    return this.db.update(buyingTasks).set({ release_next_at: until })
+      .where(and(eq(buyingTasks.task_id, task_id), eq(buyingTasks.release_state, 'pending'), eq(buyingTasks.release_attempts, attempts)))
+      .returning({ id: buyingTasks.task_id }).all().length === 1;
+  }
+
+  settleRelease(task_id: string, ok: boolean, next_at: number): void {
+    const fields = ok
+      ? { release_state: 'done' as const, release_next_at: null }
+      : { release_attempts: sql`${buyingTasks.release_attempts} + 1`, release_next_at: next_at };
+    this.db.update(buyingTasks).set(fields).where(and(eq(buyingTasks.task_id, task_id), eq(buyingTasks.release_state, 'pending'))).run();
   }
 
   private live(): TaskRow[] {

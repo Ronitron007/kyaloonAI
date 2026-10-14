@@ -1,6 +1,7 @@
 // Node 14: the BuyingHooks that node 07 calls. The object keeps no state. Each member reads SQLite.
 import { CallLedger } from '../database/call-ledger';
 import type { ChatStore } from '../database/chat-store';
+import { hasStrandedTask } from './effects';
 import { logEvent } from '../llm/log';
 import { NO_BUYING, type BuyingHooks, type RunEndKind, type StepAdmission, type TokenUsage } from './hooks';
 import { activeMs, decideStep, priceMicroUsd } from './meter';
@@ -37,6 +38,14 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
     settleModelStep(_store: ChatStore, admission: StepAdmission, usage: TokenUsage, now: number): void {
       if (admission.kind !== 'task' && admission.kind !== 'closing') return;
       tasks.settleStep(admission.task_id, admission.reserve_micro_usd, usage, priceMicroUsd(usage), now);
+    },
+
+    /** A due release, a due task_state send or a stranded task wakes the alarm now. A release in backoff wakes it later. */
+    deadlines(_store: ChatStore): number[] {
+      const now = Date.now();
+      const out = tasks.pendingReleases().map((task) => Math.max(now, task.release_next_at ?? now));
+      if (tasks.unannounced().length > 0 || hasStrandedTask(ctx)) out.push(now);
+      return out;
     },
 
     onRunEnded(_store: ChatStore, run_id: string, end: RunEndKind, now: number): void {
