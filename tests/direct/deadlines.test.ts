@@ -19,7 +19,7 @@ describe('workDeadlines (spec 9.1)', () => {
       const free = workDeadlines(store, ledger, NO_BUYING, 1000);
       const run = store.claimNextRunnable(2)!;
       store.enterWait('a', run.lease_generation, 'tu_1_0', 900_000, 3);
-      ledger.insertCalls([{ tool_use_id: 'tu_1_0', run_id: 'a', assistant_seq: 1, tool_index: 0, tool_name: 'show_multiple_choice_questions', capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:x', input_valid: true, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null }], 3);
+      ledger.insertCalls([{ tool_use_id: 'tu_1_0', run_id: 'a', assistant_seq: 1, tool_index: 0, tool_name: 'show_multiple_choice_questions', capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:x', input_valid: true, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, guard_verdict: null }], 3);
       store.createPendingTurnRun({ turn_id: 'b', user_id: 'u', chat_id: 'c', now: 4 });
       return { free, blocked: workDeadlines(store, ledger, NO_BUYING, 1000) };
     });
@@ -62,7 +62,7 @@ describe('scheduleNextAlarm (spec 9.1)', () => {
       const wait = Date.now() + 30_000;
       store.enterWait('a', run.lease_generation, 'tu_1_0', wait, Date.now());
       // A wait with no ledger row is a legacy wait, due now for adoption. This one is a node 07 wait.
-      new CallLedger(ctx.storage).insertCalls([{ tool_use_id: 'tu_1_0', run_id: 'a', assistant_seq: 1, tool_index: 0, tool_name: 'show_multiple_choice_questions', capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:x', input_valid: true, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null }], Date.now());
+      new CallLedger(ctx.storage).insertCalls([{ tool_use_id: 'tu_1_0', run_id: 'a', assistant_seq: 1, tool_index: 0, tool_name: 'show_multiple_choice_questions', capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:x', input_valid: true, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, guard_verdict: null }], Date.now());
       await Promise.all([scheduleNextAlarm(ctx), scheduleNextAlarm(ctx), scheduleNextAlarm(ctx)]);
       return { alarm: await ctx.storage.getAlarm(), wait };
     });

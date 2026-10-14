@@ -54,7 +54,7 @@ async function applyAdoption(ctx: DurableObjectState, plan: Adoption, now: numbe
     ledger.insertCalls([{
       tool_use_id: plan.tool_use_id, run_id: fresh.turn_id, assistant_seq: plan.seq, tool_index: plan.tool_index,
       tool_name: plan.name, capability_kind: 'human', continuation: 'new_run', input_digest: digest,
-      input_valid: validateToolInput(plan.name, plan.input).ok, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null,
+      input_valid: validateToolInput(plan.name, plan.input).ok, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, guard_verdict: null,
     }], fresh.updated_at);
     ledger.markIssued(plan.tool_use_id, fresh.updated_at);
     // The fixed deadline counts from the old wait. A deploy does not give it ten more minutes.

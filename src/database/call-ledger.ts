@@ -24,6 +24,7 @@ export interface NewCall {
   task_id: string | null;
   executor_id: string | null;
   grant_ref: string | null;
+  guard_verdict: string | null;
 }
 
 export interface CloseFields {

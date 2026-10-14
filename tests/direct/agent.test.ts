@@ -49,7 +49,7 @@ async function seedDeviceWait(id: string): Promise<void> {
     const now = Date.now();
     store.createPendingTurnRun({ turn_id: T1, user_id: A, chat_id: id, now });
     const run = store.claimNextRunnable(now)!;
-    ledger.insertCalls([{ tool_use_id: STEP_ID, run_id: T1, assistant_seq: 2, tool_index: 0, tool_name: 'browser_step', capability_kind: 'device', continuation: 'same_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true, contracts_hash: agentContract().hash, task_id: TASK_ID, executor_id: EXEC, grant_ref: null }], now);
+    ledger.insertCalls([{ tool_use_id: STEP_ID, run_id: T1, assistant_seq: 2, tool_index: 0, tool_name: 'browser_step', capability_kind: 'device', continuation: 'same_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true, contracts_hash: agentContract().hash, task_id: TASK_ID, executor_id: EXEC, grant_ref: null, guard_verdict: null }], now);
     ledger.markIssued(STEP_ID, now);
     store.enterWait(T1, run.lease_generation, STEP_ID, now + DEVICE_WAIT_MS, now);
   });

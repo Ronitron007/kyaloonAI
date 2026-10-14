@@ -43,6 +43,13 @@
       "when": 1791123231779,
       "tag": "0005_tool_call_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1791963130097,
+      "tag": "0006_buying_tasks",
+      "breakpoints": true
     }
   ]
 }

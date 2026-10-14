@@ -254,6 +254,7 @@ function commitBatch(ctx: DurableObjectState, fence: Fence, hooks: BuyingHooks, 
         task_id: device ? task?.task_id ?? null : null,
         executor_id: device ? task?.executor_id ?? null : null,
         grant_ref: null,
+        guard_verdict: null,
       };
     }), now);
     const synthetic = (id: string, cause: 'invalid_input' | 'dropped_parallel' | 'no_running_task' | 'executor_unavailable'): void => {

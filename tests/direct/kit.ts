@@ -135,7 +135,7 @@ export async function seedQuestion(id: string, owner: string, expiresInMs = HUMA
     ledger.insertCalls([{
       tool_use_id: QUESTION, run_id: T1, assistant_seq: 2, tool_index: 0, tool_name: 'show_multiple_choice_questions',
       capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true,
-      contracts_hash: null, task_id: null, executor_id: null, grant_ref: null,
+      contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, guard_verdict: null,
     }], now);
     ledger.markIssued(QUESTION, now);
     store.enterWait(T1, run.lease_generation, QUESTION, now + expiresInMs, now);

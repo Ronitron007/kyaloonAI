@@ -14,6 +14,11 @@ export interface TaskFacts {
   contracts_hash: string;
 }
 
+/** How a Start or device call closed. The payload is the validated phone result. */
+export type CallClosure =
+  | { kind: 'accepted'; payload: unknown; continuation_run_id: string | null }
+  | { kind: 'synthetic'; cause: ServerCause };
+
 export interface CancellationFacts {
   requested_at: number;
   deadline_at: number;

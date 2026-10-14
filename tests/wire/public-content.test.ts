@@ -111,7 +111,7 @@ function ledgerCall(id: string, name: string, extra: Partial<LedgerCall>): Ledge
     tool_use_id: id, run_id: 'r', assistant_seq: 2, tool_index: 0, tool_name: name, capability_kind: 'display', continuation: 'ack_only',
     contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, input_digest: 'sha256:x', input_valid: true,
     status: 'closed', dispatch_state: 'prepared', opened_at: 1, issued_at: null, closed_at: 1, outcome_kind: 'ack_only',
-    outcome_cause: null, result_seq: null, result_digest: null, late_note_seq: null, late_digest: null, late_run_id: null, ...extra,
+    outcome_cause: null, result_seq: null, result_digest: null, late_note_seq: null, late_digest: null, late_run_id: null, guard_verdict: null, ...extra,
   };
 }
 

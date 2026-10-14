@@ -7,7 +7,7 @@ function call(id: string, index: number, extra: Partial<NewCall> = {}): NewCall 
   return {
     tool_use_id: id, run_id: 'run-1', assistant_seq: 3, tool_index: index, tool_name: 'get_chat_state',
     capability_kind: 'server', continuation: 'continue_loop', input_digest: 'sha256:' + '0'.repeat(64),
-    input_valid: true, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, ...extra,
+    input_valid: true, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, guard_verdict: null, ...extra,
   };
 }
 

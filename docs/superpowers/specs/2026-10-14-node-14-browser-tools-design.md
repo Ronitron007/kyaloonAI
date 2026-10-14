@@ -723,3 +723,10 @@ Each question has the default that the implementation applies.
 
 - U1: A fresh capture (`tests/fixtures/kimi/2026-10-14-tool_call_streamed.jsonl`) shows that each chunk now carries only its own token delta, and only the Workers AI `response` line carries the totals. So `final` needs a usage after `finish_reason` and a stream that then ends (`[DONE]` or the end of the stream). A grace timeout gives `final: false`.
 - U1: A total or idle timeout during the grace read keeps the `completed` verdict. Only the fence stops the grace read with `cancelled`.
+- U2: The `status` column uses `$type<TaskStatus>()`, not a Drizzle enum, because `TaskStatus.options` is not a tuple type. The migration SQL is the same.
+- U2: A new task starts at `revision` 1 with `announced_revision` 0, so the first `task_state` send is due at once.
+- U2: `eventForClosure(tool_name, closure)` drops the `input` parameter. No mapping reads the call input.
+- U2: `TaskStore.apply` takes an optional `expected_revision` for the CAS. The default is the revision that it read. The grant can pass the revision of its first read.
+- U2: `currentTaskState` gives the snapshot of the newest task of the chat, live or final. `start_grant` appears only while the Start call is open, because its `expires_at` is the deadline of that wait.
+- U2: `call-ledger.ts` gains `guard_verdict` only. `deviceIntervals` comes with U3 and `latestAccepted` with U6, where each has its first caller.
+
