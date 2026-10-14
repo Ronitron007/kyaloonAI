@@ -1,0 +1,151 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { modelCopy } from '../../src/buying/page-text';
+import { CallLedger } from '../../src/database/call-ledger';
+import { ChatStore } from '../../src/database/chat-store';
+import { lateNoteText } from '../../src/direct/results';
+import { replayFrames } from '../../src/direct/resume';
+import { projectPublicMessages } from '../../src/wire/public-content';
+import { callsReply } from '../llm/loop-kit';
+import { settleTurns } from '../direct/kit';
+import { CALL_A, EXAMPLE_A, RESULT_A } from '../contracts/samples';
+import { PAGE, deviceResult, exchange, inChat, nextDelivery, runningTask, type ModelCall } from './kit';
+
+afterEach(() => vi.restoreAllMocks());
+
+const HIDDEN = [
+  '​', '‌', '‍', '‎', '‏', '‪', '‫', '‬', '‭', '‮',
+  '⁠', '⁤', '⁦', '⁩', '؜', '﻿', '', '', '\u{F0000}', '\u{FFFFD}',
+  '\u{100000}', '\u{10FFFD}', '\u{E0000}', '\u{E0041}', '\u{E007F}',
+];
+const HIDDEN_RUN = HIDDEN.join('');
+const PAGE_TEXT = EXAMPLE_A.split('\n').slice(0, 12).join('\n');
+
+function counter(): () => string {
+  let i = 0;
+  return () => {
+    i += 1;
+    return i.toString(16).padStart(16, '0');
+  };
+}
+
+function hasHidden(text: string): boolean {
+  return [...text].some((ch) => HIDDEN.includes(ch));
+}
+
+describe('modelCopy (node 14 "Page text", N14-D33)', () => {
+  it('zero-width, BiDi, private-use and tag characters leave every string of the payload', () => {
+    const payload = {
+      status: `ok${HIDDEN_RUN}`,
+      nested: { list: [`a${HIDDEN_RUN}b`, 7, true, null], deeper: { note: `x​y` } },
+      observation: PAGE_TEXT.replace('Example Whey', `Example${HIDDEN_RUN} Whey`),
+    };
+    const copy = modelCopy('browser_step', payload, counter()) as typeof payload;
+    expect(hasHidden(JSON.stringify(copy))).toBe(false);
+    expect(copy.status).toBe('ok');
+    expect(copy.nested).toEqual({ list: ['ab', 7, true, null], deeper: { note: 'xy' } });
+    expect(copy.observation).toContain('title="Example Whey 2 lb"');
+  });
+
+  it('keeps ordinary non-ASCII text', () => {
+    const copy = modelCopy('browser_step', { note: '₹2,499 · नमस्ते · 🍌 · é' }, counter());
+    expect(copy).toEqual({ note: '₹2,499 · नमस्ते · 🍌 · é' });
+  });
+
+  it('observation, page.observation and confirmation.observation each get their own wrapper', () => {
+    const nonce = counter();
+    const step = modelCopy('browser_step', { observation: PAGE_TEXT, url: 'https://shop.example/p/whey' }, nonce) as Record<string, unknown>;
+    const start = modelCopy('start_purchase_task', { status: 'started', page: { observation: PAGE_TEXT } }, nonce) as { page: { observation: string } };
+    const handoff = modelCopy('request_handoff', { outcome: 'resolved', page: { observation: PAGE_TEXT } }, nonce) as { page: { observation: string } };
+    const payment = modelCopy('stop_at_payment', { outcome: 'confirmation_seen', confirmation: { observation: PAGE_TEXT } }, nonce) as { confirmation: { observation: string } };
+    const wrapped = [step['observation'] as string, start.page.observation, handoff.page.observation, payment.confirmation.observation];
+    const nonces = wrapped.map((text) => /^<page-data nonce="([0-9a-f]{16})">\n/.exec(text)?.[1]);
+    expect(nonces).toEqual(['0000000000000001', '0000000000000002', '0000000000000003', '0000000000000004']);
+    for (const text of wrapped) {
+      expect(text.endsWith('</page-data>')).toBe(true);
+      expect(text).not.toContain('<<PAGE>>');
+    }
+    expect(step['url']).toBe('https://shop.example/p/whey');
+  });
+
+  it('an empty observation stays empty and takes no wrapper', () => {
+    expect(modelCopy('browser_step', { observation: '' }, counter())).toEqual({ observation: '' });
+  });
+
+  it('a late note is sanitized', () => {
+    const note = lateNoteText({ outcome: `resolved${HIDDEN_RUN}`, user_ms: 10 });
+    expect(hasHidden(note)).toBe(false);
+    expect(note).toContain('"outcome":"resolved"');
+  });
+});
+
+function toolMessages(call: ModelCall | undefined): string[] {
+  return call?.input.messages.filter((m) => m.role === 'tool').map((m) => String(m.content)) ?? [];
+}
+
+async function storedResult(id: string, tool_use_id: string): Promise<unknown> {
+  return inChat(id, (ctx) => {
+    const call = new CallLedger(ctx.storage).get(tool_use_id);
+    const content = call?.result_seq === null || call === undefined ? undefined : new ChatStore(ctx.storage).getContentJson(call.result_seq);
+    return content === undefined ? undefined : JSON.parse(content) as unknown;
+  });
+}
+
+describe('the stored Start and device results (N14-D34)', () => {
+  it('the Start result is stored through modelCopy', async () => {
+    const r = await runningTask([]);
+    const stored = await storedResult(r.id, r.task.start_id) as Array<{ type: string; tool_use_id: string; content: Array<{ type: string; json: Record<string, unknown> }> }>;
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ type: 'tool_result', tool_use_id: r.task.start_id });
+    const json = stored[0]!.content[0]!.json as { status: string; target_id: string; page: Record<string, unknown> };
+    expect(stored[0]!.content[0]!.type).toBe('json');
+    expect(json).toMatchObject({ status: 'started', target_id: expect.any(String) });
+    expect(String(json.page['observation'])).toMatch(/^<page-data nonce="[0-9a-f]{16}">\n\[page\]/);
+    const { observation: _wrapped, ...rest } = json.page;
+    const { observation: _raw, ...raw } = PAGE;
+    expect(rest).toEqual(raw);
+    await settleTurns(r.id);
+  });
+
+  it('the nonce stays stable across renders', async () => {
+    const r = await runningTask([() => callsReply([{ name: 'browser_step', args: CALL_A }])]);
+    const block = await nextDelivery(r.client);
+    await exchange(r.client, deviceResult(r.task_id, block.id, RESULT_A), ['tool_result_ack']);
+    await vi.waitFor(() => expect(r.calls.length).toBeGreaterThanOrEqual(2), { timeout: 3000 });
+    const first = toolMessages(r.calls[0]);
+    const second = toolMessages(r.calls[1]);
+    const start = first.find((text) => text.includes('"status":"started"'));
+    // The model reads the payload as JSON text, so the wrapper quotes arrive escaped.
+    expect(start).toMatch(/<page-data nonce=\\"[0-9a-f]{16}\\">/);
+    expect(second).toContain(start);
+    await settleTurns(r.id);
+  });
+
+  it('the submission digest uses the raw frame', async () => {
+    const r = await runningTask([() => callsReply([{ name: 'browser_step', args: CALL_A }])]);
+    const block = await nextDelivery(r.client);
+    const hidden = { ...RESULT_A, results: [{ ...RESULT_A.results[0]!, detail: 'Clicked​ the pack' }, ...RESULT_A.results.slice(1)] };
+    const frame = deviceResult(r.task_id, block.id, hidden);
+    expect(await exchange(r.client, frame, ['tool_result_ack'])).toMatchObject({ disposition: 'accepted' });
+    expect(await exchange(r.client, { ...frame, turn_id: crypto.randomUUID() }, ['tool_result_ack', 'error'])).toMatchObject({ disposition: 'duplicate' });
+    const stored = JSON.stringify(await storedResult(r.id, block.id));
+    expect(stored).toContain('Clicked the pack');
+    expect(hasHidden(stored)).toBe(false);
+    await settleTurns(r.id);
+  });
+
+  it('replay and the public projection read the stored Start result', async () => {
+    const r = await runningTask([]);
+    await settleTurns(r.id);
+    const out = await inChat(r.id, (ctx) => {
+      const store = new ChatStore(ctx.storage);
+      const ledger = new CallLedger(ctx.storage);
+      return { projected: projectPublicMessages(store.listMessages(), ledger.listAll()), frames: replayFrames(store, ledger, 0).frames };
+    });
+    const isStart = (block: unknown): boolean => (block as { type?: string; tool_use_id?: string }).type === 'tool_result' && (block as { tool_use_id?: string }).tool_use_id === r.task.start_id;
+    const projected = out.projected.flatMap((message) => message.content).find(isStart) as { content: Array<{ type: string; json: { status: string; page: { observation: string } } }> } | undefined;
+    expect(projected?.content[0]).toMatchObject({ type: 'json', json: { status: 'started' } });
+    expect(projected?.content[0]?.json.page.observation).toMatch(/^<page-data nonce=/);
+    const replayed = out.frames.find((frame) => frame.type === 'block_end' && isStart(frame.block));
+    expect(replayed).toBeDefined();
+  });
+});

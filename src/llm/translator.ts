@@ -8,6 +8,8 @@ import type { ToolSpec } from './tool_specs';
 import type { CapabilityKind, OutcomeKind } from '../database/call-ledger';
 import { isServerToolResultJson, renderSyntheticForModel } from './server-outcomes';
 import { isDisplayEffectTool } from './tool_specs';
+import { getCapabilityContract } from '../agent-contracts';
+import { compactionPlan, type DeviceResult } from '../buying/compaction';
 
 export type { ContentBlock, ToolUseBlock };
 
@@ -83,6 +85,8 @@ export interface ToOpenAIInput {
   systemPrompt: string;
   state: Record<string, unknown>;
   profile: Record<string, unknown>;
+  /** Node 14 Q6: set while a task runs. The stored rows never change. */
+  compaction?: { every: number } | null;
 }
 
 /** Spec 5.3: a provider-only acknowledgement of a display call. It is never a phone result. */
@@ -115,6 +119,10 @@ function renderResult(result: ToolResultBlock, toolName: string): string {
     .join('\n');
 }
 
+function jsonPayload(result: ToolResultBlock): unknown {
+  return result.content.find((part) => part.type === 'json')?.json ?? null;
+}
+
 function missingOutcome(use: ToolUseBlock, summary: CallSummary | undefined): string {
   const display = summary !== undefined ? summary.outcome_kind === 'ack_only' : isDisplayEffectTool(use.name);
   return display ? DISPLAY_ACK : MISSING_RESULT;
@@ -140,6 +148,18 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
       }
     });
   });
+
+  const device: DeviceResult[] = [];
+  rows.forEach(({ role, blocks }, r) => {
+    if (role !== 'assistant') return;
+    blocks.forEach((block, b) => {
+      const result = results.get(`${r}:${b}`);
+      if (block.type !== 'tool_use' || result === undefined || getCapabilityContract(block.name)?.role !== 'device') return;
+      device.push({ key: `${r}:${b}`, name: block.name, input: block.input, payload: jsonPayload(result) });
+    });
+  });
+  const every = input.compaction?.every;
+  const compacted = every === undefined ? new Map<string, string>() : compactionPlan(device, every);
 
   const messages: OpenAIMessage[] = [{ role: 'system', content: input.systemPrompt }];
   let position = 0;
@@ -168,7 +188,7 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
       messages.push({
         role: 'tool',
         tool_call_id: ids[i] ?? providerCallId(block.name, position),
-        content: result !== undefined ? renderResult(result, block.name) : missingOutcome(block, ledger.get(block.id)),
+        content: compacted.get(key) ?? (result !== undefined ? renderResult(result, block.name) : missingOutcome(block, ledger.get(block.id))),
       });
     });
   });

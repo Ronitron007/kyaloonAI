@@ -158,3 +158,11 @@ describe('the buying gate (N14-D45, frame predicate 4)', () => {
     expect(systemText(request)).toContain(BUYING_SECTION);
   });
 });
+
+describe('the buying section (owner decision 2026-10-10)', () => {
+  it('holds the payment rules word for word, so the prompt stays the only control against an order click', () => {
+    expect(BUYING_SECTION).toContain('6. On a checkout or payment page, call stop_at_payment before you click any button that can place or pay for the order. That includes Pay, Place order, Continue and Proceed. Never click that button yourself.');
+    expect(BUYING_SECTION).toContain('7. A preselected COD, wallet or saved card can place the order with one click. Treat it as the top risk.');
+    expect(BUYING_SECTION).not.toContain('Call stop_at_payment before any order, pay or place button.');
+  });
+});

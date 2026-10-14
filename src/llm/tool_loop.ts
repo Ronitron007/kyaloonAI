@@ -151,7 +151,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
 
   for (;;) {
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
-    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state, profile });
+    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state, profile, compaction: surface.compaction });
     const projected = projectedUsage(messages, tools);
     // Spec 9.4: persist the step before the call, so a retry keeps the budget. The task limits share the transaction.
     const gate = ctx.storage.transactionSync((): { step: number; admission: StepAdmission } | null => {

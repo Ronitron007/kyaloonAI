@@ -1,0 +1,182 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { env } from 'cloudflare:test';
+import { COMPACT_EVERY, compactionPlan, type DeviceResult } from '../../src/buying/compaction';
+import { BUYING_SECTION } from '../../src/buying/prompt';
+import { createBuyingHooks } from '../../src/buying/runtime';
+import { ChatStore } from '../../src/database/chat-store';
+import type { Message } from '../../src/database/schemas/chat';
+import { runTurn } from '../../src/llm/tool_loop';
+import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
+import { toOpenAI, type OpenAIMessage } from '../../src/llm/translator';
+import { callsReply, textReply } from '../llm/loop-kit';
+import { settleTurns } from '../direct/kit';
+import { CALL_A, RESULT_A } from '../contracts/samples';
+import { deviceResult, exchange, inChat, nextDelivery, runningTask } from './kit';
+import { seedTaskRun } from './fixtures';
+
+afterEach(() => vi.restoreAllMocks());
+
+const WRAPPED = '<page-data nonce="00000000000000aa">\n[page] title="SECRET PAGE TEXT"\n</page-data>';
+
+function stepInput(i: number) {
+  return { status_line: `Step ${i} on the cart`, actions: [{ type: 'click', ref: 4000 + i }, { type: 'get_text', ref: 5000 + i }] };
+}
+
+function stepPayload(i: number) {
+  return {
+    observation: WRAPPED, stage: 'cart', source: 'phone', tool_use_id: `tu_${i}`,
+    results: [
+      { index: 0, type: 'click', ref: 4000 + i, status: 'ok', detail: 'SECRET DETAIL', ms: 120 },
+      { index: 1, type: 'get_text', ref: 5000 + i, status: 'no_effect', reason: 'empty_read', ref_hint: 777 },
+    ],
+  };
+}
+
+/** A user row, then `n` browser_step calls of one task, each with its stored result. */
+function deviceHistory(n: number): Message[] {
+  const rows: Message[] = [{ id: 1, seq: 1, role: 'user', content_json: JSON.stringify([{ type: 'text', text: 'buy it' }]), created_at: 1, turn_id: 'run-2' }];
+  for (let i = 1; i <= n; i++) {
+    rows.push({ id: 2 * i, seq: 2 * i, role: 'assistant', created_at: 2 * i, turn_id: null, content_json: JSON.stringify([{ type: 'tool_use', id: `tu_${i}`, name: 'browser_step', input: stepInput(i) }]) });
+    rows.push({ id: 2 * i + 1, seq: 2 * i + 1, role: 'user', created_at: 2 * i + 1, turn_id: null, content_json: JSON.stringify([{ type: 'tool_result', tool_use_id: `tu_${i}`, content: [{ type: 'json', json: stepPayload(i) }] }]) });
+  }
+  return rows;
+}
+
+function render(history: Message[], compaction: { every: number } | null = { every: COMPACT_EVERY }): OpenAIMessage[] {
+  return toOpenAI({ history, systemPrompt: 'SYSTEM', state: {}, profile: {}, compaction });
+}
+
+function toolContents(messages: OpenAIMessage[]): string[] {
+  return messages.flatMap((m) => (m.role === 'tool' ? [m.content] : []));
+}
+
+function results(n: number): DeviceResult[] {
+  return Array.from({ length: n }, (_, k) => ({ key: `k${k + 1}`, name: 'browser_step', input: stepInput(k + 1), payload: stepPayload(k + 1) }));
+}
+
+describe('compaction (node 14 Q6, Notion test 4)', () => {
+  it('results 1 to 12 become one line each and keep every status line and per-action status', () => {
+    const tools = toolContents(render(deviceHistory(13)));
+    expect(tools).toHaveLength(13);
+    for (let i = 1; i <= 12; i++) {
+      expect(tools[i - 1]).toBe(`[step ${i}] stage=cart "Step ${i} on the cart" | 0 click ok | 1 get_text no_effect reason=empty_read`);
+    }
+  });
+
+  it('the newest result stays in full', () => {
+    for (const n of [1, 12, 13, 24, 25, 40]) {
+      const tools = toolContents(render(deviceHistory(n)));
+      expect(tools[n - 1]).toBe(JSON.stringify(stepPayload(n)));
+    }
+  });
+
+  it('control tools keep their decision or outcome and a rejected or synthetic step keeps its cause', () => {
+    const plan = compactionPlan([
+      { key: 'a', name: 'confirm_listing', input: { status_line: 'Checking the listing', verdict: 'exact', evidence: 'title' }, payload: { source: 'phone', decision: 'auto_accepted' } },
+      { key: 'b', name: 'request_handoff', input: { status_line: 'Asking you to sign in', kind: 'login', reason: 'x' }, payload: { outcome: 'resolved', user_ms: 10, page: { stage: 'product', observation: WRAPPED } } },
+      { key: 'c', name: 'stop_at_payment', input: { summary_line: 'Ready for you to pay' }, payload: { outcome: 'user_says_not_ordered', confirmation: { stage: 'payment', observation: WRAPPED } } },
+      { key: 'd', name: 'browser_step', input: stepInput(4), payload: { ...stepPayload(4), results: [], rejected: { reason: 'invalid_call' } } },
+      { key: 'e', name: 'browser_step', input: stepInput(5), payload: { source: 'server', cause: 'invalid_input', note: 'SECRET NOTE', results: [{ index: 0, type: 'click', status: 'not_run', reason: 'not_sent' }] } },
+      ...results(8).slice(0, 8).map((r, i) => ({ ...r, key: `z${i}` })),
+    ], 12);
+    expect(plan.get('a')).toBe('[step 1] "Checking the listing" | decision=auto_accepted');
+    expect(plan.get('b')).toBe('[step 2] stage=product "Asking you to sign in" | outcome=resolved');
+    expect(plan.get('c')).toBe('[step 3] stage=payment "Ready for you to pay" | outcome=user_says_not_ordered');
+    expect(plan.get('d')).toBe('[step 4] stage=cart "Step 4 on the cart" | rejected=invalid_call');
+    expect(plan.get('e')).toBe('[step 5] "Step 5 on the cart" | cause=invalid_input | 0 click not_run reason=not_sent');
+  });
+
+  it('the output for n = 13 and n = 14 is byte-identical through result 12', () => {
+    const at13 = render(deviceHistory(13));
+    const at14 = render(deviceHistory(14));
+    const through12 = (messages: OpenAIMessage[]) => {
+      const tools = messages.map((m, i) => ({ m, i })).filter(({ m }) => m.role === 'tool');
+      return JSON.stringify(messages.slice(0, (tools[11]?.i ?? 0) + 1));
+    };
+    expect(through12(at14)).toBe(through12(at13));
+  });
+
+  it('the same input gives the same bytes', () => {
+    expect(JSON.stringify(render(deviceHistory(30)))).toBe(JSON.stringify(render(deviceHistory(30))));
+    expect([...compactionPlan(results(30), 12)]).toEqual([...compactionPlan(results(30), 12)]);
+  });
+
+  it('no compacted line holds detail, ref_hint or page text', () => {
+    const lines = [...compactionPlan(results(40), 12).values()];
+    expect(lines).toHaveLength(36);
+    for (const line of lines) {
+      expect(line).not.toMatch(/SECRET|detail|hint|777|page-data|nonce|<<PAGE>>|\n/);
+    }
+  });
+
+  it('for n = 1 to 60 the prefix changes only when (n - 1) % 12 == 0', () => {
+    const all = results(60);
+    const forms = (n: number) => {
+      const plan = compactionPlan(all.slice(0, n), 12);
+      return all.slice(0, n).map((r) => plan.get(r.key) ?? 'full');
+    };
+    for (let n = 2; n <= 60; n++) {
+      const changed = forms(n).slice(0, n - 1).some((form, i) => form !== forms(n - 1)[i]);
+      expect({ n, changed }).toEqual({ n, changed: (n - 1) % 12 === 0 });
+    }
+  });
+
+  it('the stored rows do not change', () => {
+    const history = deviceHistory(25);
+    const before = structuredClone(history);
+    render(history);
+    expect(history).toEqual(before);
+  });
+
+  it('with no compaction input every result stays in full', () => {
+    const tools = toolContents(render(deviceHistory(13), null));
+    expect(tools.every((text) => text.startsWith('{'))).toBe(true);
+  });
+});
+
+describe('compaction in the tool loop (N14-D35, N14-D36)', () => {
+  it('the driving run of a task sends results 1 to 12 as lines and keeps the stored rows', async () => {
+    const id = `compaction-loop-${Date.now()}`;
+    const requests: Array<{ messages: OpenAIMessage[] }> = [];
+    vi.spyOn(env.AI, 'run').mockImplementation(async (_model, input) => {
+      requests.push(input as unknown as { messages: OpenAIMessage[] });
+      return textReply('done') as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+    });
+    const out = await inChat(id, async (ctx) => {
+      const run = seedTaskRun(ctx, id);
+      const store = new ChatStore(ctx.storage);
+      for (const row of deviceHistory(13).slice(1)) {
+        if (row.role === 'assistant') store.fillAssistantContent(store.reserveAssistantRow(row.created_at).seq, row.content_json);
+        else store.insertResultRow({ content_json: row.content_json, turn_id: null, created_at: row.created_at });
+      }
+      const before = store.listMessages().map((m) => m.content_json);
+      await runTurn(ctx, env, run, { hooks: createBuyingHooks(ctx, env), toolRoutes: DEFAULT_TOOL_ROUTES });
+      return { before, after: store.listMessages().map((m) => m.content_json) };
+    });
+    const tools = toolContents(requests[0]?.messages ?? []);
+    expect(tools.slice(0, 12).every((text, i) => text.startsWith(`[step ${i + 1}] `))).toBe(true);
+    expect(tools[12]).toBe(JSON.stringify(stepPayload(13)));
+    expect(out.after.slice(0, out.before.length)).toEqual(out.before);
+  });
+
+  it('the task block sits in the system message and stays the same across the steps of one task', async () => {
+    const step = () => callsReply([{ name: 'browser_step', args: CALL_A }]);
+    const r = await runningTask([step, step]);
+    for (const count of [1, 2]) {
+      const block = await nextDelivery(r.client, count);
+      await exchange(r.client, deviceResult(r.task_id, block.id, RESULT_A), ['tool_result_ack']);
+    }
+    await vi.waitFor(() => expect(r.calls.length).toBeGreaterThanOrEqual(3), { timeout: 3000 });
+    const systems = r.calls.map((call) => call.input.messages[0]);
+    expect(systems.every((m) => m?.role === 'system')).toBe(true);
+    const text = String(systems[0]?.content);
+    expect(text.indexOf(BUYING_SECTION)).toBeGreaterThan(0);
+    expect(text.indexOf('<task>\n')).toBeGreaterThan(text.indexOf(BUYING_SECTION));
+    expect(text.endsWith('\n</task>')).toBe(true);
+    expect(text).toContain(`"task_id":"${r.task_id}"`);
+    expect(systems.map((m) => m?.content)).toEqual([text, text, text]);
+    const elsewhere = r.calls.flatMap((call) => call.input.messages.slice(1)).some((m) => JSON.stringify(m.content ?? '').includes('<task>'));
+    expect(elsewhere).toBe(false);
+    await settleTurns(r.id);
+  });
+});

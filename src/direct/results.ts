@@ -18,6 +18,7 @@ import {
   type ToolResultAck,
 } from '../agent-contracts';
 import type { BuyingHooks, CallClosure } from '../buying/hooks';
+import { modelCopy, sanitizeStrings } from '../buying/page-text';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import { closeCall, type CloseOutcome, type ContinuationDecision } from '../llm/closure';
@@ -61,16 +62,15 @@ function freshNonce(): string {
 
 /** Spec 8.3: a fixed head and the validated payload, inside the node 06 untrusted-data wrapper. */
 export function lateNoteText(payload: unknown): string {
-  const page = `${OBSERVATION_OPEN}\n${canonicalJson(payload as JsonValue)}\n${OBSERVATION_CLOSE}`;
+  const page = `${OBSERVATION_OPEN}\n${canonicalJson(sanitizeStrings(payload) as JsonValue)}\n${OBSERVATION_CLOSE}`;
   return `${LATE_NOTE_HEAD}\n${wrapObservationForModel(page, freshNonce())}`;
 }
 
-/** Node 06 section 11.3: a stored phone result keeps one stable wrapper for model context. */
-function forModel(payload: unknown): unknown {
-  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return payload;
-  const observation = (payload as Record<string, unknown>)['observation'];
-  if (typeof observation !== 'string' || !observation.startsWith(OBSERVATION_OPEN)) return payload;
-  return { ...(payload as Record<string, unknown>), observation: wrapObservationForModel(observation, freshNonce()) };
+/** N14-D34: the frame content with only the payload replaced by its model copy. */
+function withModelCopy(frame: Record<string, unknown>, tool_name: string): unknown {
+  const outer = frame['content'] as Array<Record<string, unknown> & { content: Array<Record<string, unknown>> }>;
+  const json = modelCopy(tool_name, payloadOf(frame), freshNonce);
+  return outer.map((block, i) => (i === 0 ? { ...block, content: block.content.map((part, j) => (j === 0 ? { ...part, json } : part)) } : block));
 }
 
 function fail(code: string, message: string, close: number | null = null): AdmissionReply {
@@ -204,9 +204,9 @@ function closePending(store: ChatStore, ledger: CallLedger, hooks: BuyingHooks, 
   const human = call.capability_kind === 'human';
   let outcome: CloseOutcome;
   if (valid) {
-    const content = human
+    const content = human && call.tool_name !== 'start_purchase_task'
       ? s.frame['content']
-      : [{ type: 'tool_result', tool_use_id: call.tool_use_id, content: [{ type: 'json', json: forModel(payloadOf(s.frame)) }] }];
+      : withModelCopy(s.frame, call.tool_name);
     outcome = { kind: 'accepted', content_json: JSON.stringify(content), digest: s.digest };
   } else {
     const result = synthesizeResult({

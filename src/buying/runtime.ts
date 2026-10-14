@@ -16,6 +16,7 @@ import {
   NO_BUYING, NO_SURFACE,
   type BuyingHooks, type BuyingSurface, type CallClosure, type GuardVerdict, type RunEndKind, type StepAdmission, type TaskFacts, type TokenUsage, type WaitAdmission,
 } from './hooks';
+import { COMPACT_EVERY } from './compaction';
 import { activeMs, decideStep, priceMicroUsd } from './meter';
 import { BUYING_SECTION, taskBlock } from './prompt';
 import { buildTaskSpec, mintTaskId } from './task-spec';
@@ -81,7 +82,7 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
       const driven = tasks.forRun(run_id);
       if (driven?.status === 'running') {
         const spec = TaskSpec.parse(JSON.parse(driven.spec_json));
-        return { tools: [...TASK_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}\n\n${taskBlock(spec)}`, task_id: driven.task_id, compaction: null };
+        return { tools: [...TASK_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}\n\n${taskBlock(spec)}`, task_id: driven.task_id, compaction: { every: COMPACT_EVERY } };
       }
       if (tasks.hasLiveTask() || buyingReadySockets(ctx).length === 0) return NO_SURFACE;
       return { tools: [...START_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}`, task_id: null, compaction: null };
