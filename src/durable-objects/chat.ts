@@ -83,6 +83,21 @@ function maxCloneSeq(messages: CloneMessage[]): number {
   return messages.reduce((max, message) => Math.max(max, message.seq), 0);
 }
 
+/** N14-D46: it takes no env, so no RPC can run before the claim. */
+async function repairBeforeClaim(ctx: DurableObjectState, hooks: BuyingHooks): Promise<void> {
+  const now = Date.now();
+  closeLapsedDirectSockets(ctx, now);
+  const ends = await runRecovery(ctx, now, hooks);
+  for (const { run_id, end } of ends) announceRunEnd(ctx, run_id, end);
+  sweepTasks(ctx, Date.now());
+  announceTaskStates(ctx, Date.now());
+}
+
+async function syncAfterTurn(ctx: DurableObjectState, env: Env): Promise<void> {
+  await syncChatIndex(ctx, env, Date.now());
+  await drainReleases(ctx, env, Date.now());
+}
+
 export class ChatDO extends DurableObject<Env> {
   /** Nodes 10 and 14 plug in here. Tests set a fake inside runInDurableObject. */
   protected hooks: BuyingHooks = NO_BUYING;
@@ -276,15 +291,9 @@ export class ChatDO extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     try {
-      const now = Date.now();
-      closeLapsedDirectSockets(this.ctx, now);
-      const ends = await runRecovery(this.ctx, now, this.hooks);
-      for (const { run_id, end } of ends) announceRunEnd(this.ctx, run_id, end);
-      sweepTasks(this.ctx, Date.now());
-      announceTaskStates(this.ctx, Date.now());
+      await repairBeforeClaim(this.ctx, this.hooks);
       await this.runNextTurn();
-      await syncChatIndex(this.ctx, this.env, Date.now());
-      await drainReleases(this.ctx, this.env, Date.now());
+      await syncAfterTurn(this.ctx, this.env);
     } finally {
       // Spec 9.1: every exit path sets the next alarm.
       await scheduleNextAlarm(this.ctx, this.hooks);
