@@ -141,7 +141,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const routes = deps.toolRoutes ?? await readToolRoutes(env, setupMs);
   const disabled = new Set(disabledTools(routes));
   const surface = hooks.surface(store, run.turn_id);
-  const offeredSpecs: ToolSpec[] = [...TOOL_SPECS.filter((spec) => !disabled.has(spec.name)), ...surface.tools];
+  const offeredSpecs: ToolSpec[] = [...TOOL_SPECS, ...surface.tools].filter((spec) => !disabled.has(spec.name));
   const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
   const tools = toOpenAITools(offeredSpecs);
   const serverTools = buildServerToolDeps(env, routes, deps, new Set(offered.keys()));

@@ -16,7 +16,7 @@ describe('parseToolRoutes (T-K11)', () => {
     expect(parseToolRoutes(null)).toEqual({ routes: DEFAULT_TOOL_ROUTES, problems: [] });
     expect(DEFAULT_TOOL_ROUTES).toEqual({
       search_products: 'worker', get_product_detail: 'worker', compare_products: 'worker',
-      recommend_stack: 'http', qc_deliverable_products: 'http', get_prices: 'http',
+      recommend_stack: 'http', qc_deliverable_products: 'http', get_prices: 'http', get_buy_targets: 'http',
     });
   });
 
@@ -30,6 +30,12 @@ describe('parseToolRoutes (T-K11)', () => {
   it('disables an external tool', () => {
     const { routes } = parseToolRoutes('{"recommend_stack":"disabled"}');
     expect(disabledTools(routes)).toEqual(['recommend_stack']);
+  });
+
+  it('disables get_buy_targets (W10: the kill switch reaches the buying lookup)', () => {
+    const { routes, problems } = parseToolRoutes('{"get_buy_targets":"disabled"}');
+    expect(disabledTools(routes)).toEqual(['get_buy_targets']);
+    expect(problems).toEqual([]);
   });
 
   it('rejects worker for an external tool and keeps its default', () => {

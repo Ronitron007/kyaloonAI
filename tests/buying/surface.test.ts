@@ -6,9 +6,13 @@ import { TaskStore } from '../../src/buying/task-store';
 import { ChatStore } from '../../src/database/chat-store';
 import { agentContract } from '../../src/direct/agent';
 import { ChatDO } from '../../src/durable-objects/chat';
-import { textReply } from '../llm/loop-kit';
+import { NO_BUYING, type BuyingHooks } from '../../src/buying/hooks';
+import { START_TOOLS as START_SPECS } from '../../src/buying/tools';
+import { runTurn } from '../../src/llm/tool_loop';
+import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
+import { queueReplies, textReply } from '../llm/loop-kit';
 import { A, chatId, mustConnect, principal, seedOwned, type Client } from '../direct/kit';
-import { GRANT, newTask, setTask } from './fixtures';
+import { GRANT, newTask, seedTaskRun, setTask } from './fixtures';
 import { HASH, TASK_ID } from '../contracts/samples';
 
 const BUYING_TOOLS = ['get_buy_targets', 'start_purchase_task', 'abort_task', 'browser_step', 'confirm_listing', 'request_handoff', 'stop_at_payment'];
@@ -133,6 +137,20 @@ async function driveTaskRun(id: string, run: (stub: ReturnType<typeof stubOf>) =
 function systemText(request: ModelRequest): string {
   return String(request.messages.find((m) => m.role === 'system')?.content ?? '');
 }
+
+describe('the tool_routes kill switch (W10)', () => {
+  it('a disabled buying tool leaves the model tool list even when the surface offers it', async () => {
+    const ai = queueReplies(() => textReply('Done.'));
+    const hooks: BuyingHooks = { ...NO_BUYING, surface: () => ({ tools: [...START_SPECS], systemSuffix: '', task_id: null, compaction: null }) };
+    await runInDurableObject(stubOf(nextChat()), async (_, ctx) => {
+      const run = seedTaskRun(ctx, 'routes-kill');
+      await runTurn(ctx, env, run, { hooks, toolRoutes: { ...DEFAULT_TOOL_ROUTES, get_buy_targets: 'disabled' } });
+    });
+    const sent = (ai.mock.calls[0]?.[1] as { tools: Array<{ function: { name: string } }> }).tools.map((t) => t.function.name);
+    expect(sent).toContain('start_purchase_task');
+    expect(sent).not.toContain('get_buy_targets');
+  });
+});
 
 describe('the buying gate (N14-D45, frame predicate 4)', () => {
   it('with BUYING_AGENT_ENABLED false the model gets no buying tool and no buying prompt', async () => {
