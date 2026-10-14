@@ -88,6 +88,7 @@ Node 07 built the device wait path. It saves and issues a call, admits the resul
 | N14-D44 | The log allowlist gets the token and cost fields. | Fix (code) |
 | N14-D45 | The ChatDO installs the node 14 hooks only when `agentGate()` is true. | Base, frame predicate 4 |
 | N14-D46 | The alarm runs the task sweep and the `task_state` sends before the claim, and the release RPCs after the claim. | Fix (spec 12 pattern) |
+| N14-D47 | `buying_tasks.deadline_at` bounds a task in wall-clock time. The grant sets it to `granted_at + TASK_WALL_MS` (60 minutes). `payment_claimed` resets it to `now + CONFIRMATION_WAIT_MS` (15 minutes). The sync sweep moves a live task past `deadline_at` to `expired` with the event `deadline`, and leaving a lock-holding status arms the release. `deadlines()` includes `deadline_at`. | Review W1 (A6, A7, B4, C1) |
 | N14-D48 | The driving run of a task that is not `running` gets the closing phase: the buying section and the task block, with no Start tool and no task tool. Closing steps pass the cost check. A refused closing step ends the run `completed`, with no `task_limit` copy. | Review W2 (A1, A4, A5, B5, B8, C8) |
 | N14-D49 | An invalid `stop_at_payment` result keeps the task `at_payment` with no event. In `at_payment` the driving run admits only `stop_at_payment` (a device call) and `abort_task` (a new `at_payment` edge). Any other device call closes `no_running_task`. Rules 6 to 10 of the buying section cover every order-class and power-class action, the `commit_method_selected` signal and the cart button. | Review W3 (A2, B3, B9, C3), inside the owner decision that the prompt is the only order control |
 | N14-D50 | A device wait needs a guard verdict. `admitWait` refuses a device call with no verdict (`invalid_input`, paths `[]`), `tool_loop` has no default guard, and the ChatDO passes `ALLOW_ALL` as the named alpha guard. | Review W4 (B6, C10) |
@@ -110,7 +111,7 @@ The migration holds four changes.
 | Grant | `grant_request_id`, `grant_digest`, `grant_target_id`, `executor_id`, `connection_id` |
 | Meters | `running_since`, `step_count`, `closing_steps`, `input_tokens`, `output_tokens`, `cost_micro_usd`, `reserved_micro_usd` |
 | Outboxes | `release_state` (`none`, `pending` or `done`), `release_attempts`, `release_next_at`, `announced_revision` |
-| Times | `created_at`, `updated_at`, `finished_at` |
+| Times | `created_at`, `updated_at`, `finished_at`, `deadline_at` (N14-D47) |
 
 **2. The partial unique index** `buying_tasks_live_chat_unique` on `chat_id`, with `WHERE status NOT IN ('ordered', 'abandoned', 'aborted', 'expired', 'failed')`. The list matches `FINAL_TASK_STATUSES` (`agent-contracts.ts:1312`). SQLite refuses a second live task in one chat. `admitWait` checks for a live task first, so the index is the second line of defense.
 
@@ -725,6 +726,7 @@ Each question has the default that the implementation applies.
 | 10 | A RealDose product lacks `form` or a strength. | The executor answers 400 "not buyable by the agent yet". |
 | 11 | The alpha price source on Blinkit. | The newest `qc_availability` row within 48 hours (`live`), else `llm_products.price_inr` (`seed`). |
 | 12 | Is the Workers AI binding stream (through AI Gateway) the same shape as the REST capture? | Assume yes. The estimate fallback keeps the cap safe. A staging run that logs `estimated: false` proves it (node 28). |
+| 13 | How long can a task hold the reservation in wall-clock time, and how long does a claimed payment wait for node 23? | `TASK_WALL_MS` = 60 minutes from the grant. `CONFIRMATION_WAIT_MS` = 15 minutes from `payment_claimed`. Then the task expires, and the chat can start a new task. |
 
 ## Implementation reconciliation
 
@@ -788,3 +790,4 @@ Each question has the default that the implementation applies.
 - W2: A closing step passes the cost check. A refused closing step (the budget is spent, the task ended by a limit or a Stop, or the cost is over the cap) returns `{ status: 'completed' }`, the plainest existing end: the run completes, and the user sees no `task_limit` copy, because the task already ended and its `task_state` already went out.
 - W3: `deviceEvent` gives no event for an invalid `stop_at_payment` result, so the task stays `at_payment` and the resumed run never drives the browser on a payment page (N14-D49). The surface keeps the five task tools for a driven task `at_payment`, so the tool prefix does not change. `admitDevice` admits only `stop_at_payment` there, applies no issue event, and closes any other device call `no_running_task`, the closest existing cause, because the server cause enum is closed. `at_payment` gains the `model_aborted` edge, so `abort_task` can end the task there.
 - W3: The buying section now has 13 rules. Rule 6 covers every action of the safety classes `order` and `power`. Rule 7 keeps `execute_js` and `fetch` to reads. Rules 8 and 9 name the `commit_method_selected` signal and the `cart_cta` handoff. Rule 10 says what to do after an invalid payment result. A test pins rules 6 to 10 word for word, and a second test checks that rule 6 names each `order` and `power` action of `BROWSER_ACTION_CONTRACTS`.
+- W1: Migration 0006 (unreleased) gains the column `deadline_at` in place: the SQL file, the snapshot and the inlined SQL in `migrations-list.ts`. The journal entry needs no change, and `pnpm db:generate` reports no schema change. `transition` sets `deadline_at` on `grant` and on `payment_claimed` (N14-D47). The event `deadline` takes every lock-holding status and `awaiting_confirmation` to `expired`. `sweepTasks` applies it to each live task past its deadline before the stranded-task check. So a heartbeat can no longer hold the reservation for ever, and `awaiting_confirmation` no longer blocks Start in its chat for good. An open device wait of an expired task gets no more renewals, because `heartbeat` refuses a final task, and it lapses within `DEVICE_WAIT_MS`.

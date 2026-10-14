@@ -67,7 +67,7 @@ export class TaskStore {
       grant_request_id: null, grant_digest: null, grant_target_id: null, executor_id: null, connection_id: null,
       running_since: null, step_count: 0, closing_steps: 0, input_tokens: 0, output_tokens: 0, cost_micro_usd: 0,
       reserved_micro_usd: 0, release_state: 'none', release_attempts: 0, release_next_at: null, announced_revision: 0,
-      created_at: now, updated_at: now, finished_at: null,
+      created_at: now, updated_at: now, finished_at: null, deadline_at: null,
     };
     this.db.insert(buyingTasks).values(row).run();
     return row;
@@ -164,6 +164,16 @@ export class TaskStore {
       ? { release_state: 'done' as const, release_next_at: null }
       : { release_attempts: sql`${buyingTasks.release_attempts} + 1`, release_next_at: next_at };
     this.db.update(buyingTasks).set(fields).where(and(eq(buyingTasks.task_id, task_id), eq(buyingTasks.release_state, 'pending'))).run();
+  }
+
+  /** N14-D47: the live tasks whose wall-clock deadline has passed. */
+  pastDeadline(now: number): TaskRow[] {
+    return this.live().filter((row) => row.deadline_at !== null && row.deadline_at <= now);
+  }
+
+  /** The deadlines of the live tasks that have one. */
+  liveDeadlines(): number[] {
+    return this.live().flatMap((row) => (row.deadline_at === null ? [] : [row.deadline_at]));
   }
 
   private live(): TaskRow[] {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FINAL_TASK_STATUSES, TaskStatus } from '../../src/agent-contracts';
-import { eventForClosure, eventForIssue, holdsLock, transition, type TaskEvent } from '../../src/buying/transitions';
+import { CONFIRMATION_WAIT_MS, TASK_WALL_MS, eventForClosure, eventForIssue, holdsLock, transition, type TaskEvent } from '../../src/buying/transitions';
 import { GRANT, grantedRow, taskRow } from './fixtures';
 import { SETTINGS } from '../contracts/samples';
 
@@ -26,6 +26,7 @@ const EXPECTED: Record<TaskEvent['type'], Partial<Record<TaskStatus, string>>> =
   run_completed: { running: 'failed/cannot_proceed', needs_user: 'failed/cannot_proceed', at_payment: 'failed/cannot_proceed' },
   run_limit: Object.fromEntries(LOCK.map((s) => [s, 'failed/limit'])),
   run_failed: Object.fromEntries(LOCK.map((s) => [s, 'failed/internal_error'])),
+  deadline: { ...Object.fromEntries(LOCK.map((s) => [s, 'expired'])), awaiting_confirmation: 'expired' },
 };
 
 const EVENT_TYPES = Object.keys(EXPECTED) as Array<TaskEvent['type']>;
@@ -110,6 +111,22 @@ describe('the task transition table (node 14 Q2)', () => {
     expect(transition(taskRow(), { type: 'started', run_id: 'run-2', settings: SETTINGS }, 91)).toBeNull();
     expect(transition(granted!, { type: 'started', run_id: 'run-2', settings: SETTINGS }, 92))
       .toMatchObject({ status: 'running', active_run_id: 'run-2', running_since: 92, settings_json: JSON.stringify(SETTINGS) });
+  });
+});
+
+describe('the wall-clock deadline (W1, N14-D47)', () => {
+  it('the grant sets the task deadline, and payment_claimed sets the confirmation deadline', () => {
+    const granted = transition(taskRow(), { type: 'grant', grant: GRANT }, 1_000);
+    expect(granted?.deadline_at).toBe(1_000 + TASK_WALL_MS);
+    const claimed = transition(grantedRow({ status: 'at_payment', deadline_at: 5 }), { type: 'payment_claimed' }, 2_000);
+    expect(claimed?.deadline_at).toBe(2_000 + CONFIRMATION_WAIT_MS);
+    expect(TASK_WALL_MS).toBe(60 * 60_000);
+    expect(CONFIRMATION_WAIT_MS).toBe(15 * 60_000);
+  });
+
+  it('the deadline event expires a lock-holding task and arms the release', () => {
+    expect(transition(grantedRow({ status: 'needs_user' }), { type: 'deadline' }, 70)).toMatchObject({ status: 'expired', release_state: 'pending', finished_at: 70 });
+    expect(transition(grantedRow({ status: 'awaiting_confirmation' }), { type: 'deadline' }, 70)).toMatchObject({ status: 'expired', release_state: 'none', finished_at: 70 });
   });
 });
 

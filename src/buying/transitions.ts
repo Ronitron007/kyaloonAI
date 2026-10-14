@@ -19,7 +19,7 @@ export type TaskEvent =
   | {
       type: 'user_cancelled' | 'payment_abandoned' | 'start_mismatch' | 'start_invalid' | 'expired'
         | 'user_turn' | 'payment_opened' | 'device_returned' | 'payment_claimed' | 'payment_started'
-        | 'device_lost' | 'stopped' | 'run_completed' | 'run_limit' | 'run_failed';
+        | 'device_lost' | 'stopped' | 'run_completed' | 'run_limit' | 'run_failed' | 'deadline';
     };
 export type TaskEventType = TaskEvent['type'];
 
@@ -35,6 +35,11 @@ const LIMIT: Edge = { to: 'failed', failure: 'limit' };
 const INTERNAL: Edge = { to: 'failed', failure: 'internal_error' };
 const CANNOT_PROCEED: Edge = { to: 'failed', failure: 'cannot_proceed' };
 
+/** N14-D47: the wall-clock bound of a task from its grant. Heartbeats renew device waits, so active time alone never ends a hold. */
+export const TASK_WALL_MS = 60 * 60_000;
+/** N14-D47: how long a claimed payment waits for node 23 before the task expires and frees the chat. */
+export const CONFIRMATION_WAIT_MS = 15 * 60_000;
+
 export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<TaskEventType, Edge>>> } = {
   created: {
     grant: { to: 'created' },
@@ -46,6 +51,7 @@ export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<
     stopped: ABORTED,
     run_limit: LIMIT,
     run_failed: INTERNAL,
+    deadline: EXPIRED,
   },
   running: {
     user_cancelled: ABANDONED,
@@ -58,6 +64,7 @@ export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<
     run_completed: CANNOT_PROCEED,
     run_limit: LIMIT,
     run_failed: INTERNAL,
+    deadline: EXPIRED,
   },
   needs_user: {
     user_cancelled: ABANDONED,
@@ -67,6 +74,7 @@ export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<
     run_completed: CANNOT_PROCEED,
     run_limit: LIMIT,
     run_failed: INTERNAL,
+    deadline: EXPIRED,
   },
   at_payment: {
     user_cancelled: ABANDONED,
@@ -80,6 +88,7 @@ export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<
     run_completed: CANNOT_PROCEED,
     run_limit: LIMIT,
     run_failed: INTERNAL,
+    deadline: EXPIRED,
   },
   user_paying: {
     user_cancelled: ABANDONED,
@@ -89,9 +98,10 @@ export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<
     stopped: ABORTED,
     run_limit: LIMIT,
     run_failed: INTERNAL,
+    deadline: EXPIRED,
   },
-  // Node 23 moves it to `ordered` after the capture.
-  awaiting_confirmation: {},
+  // Node 23 moves it to `ordered` after the capture. Until then the deadline ends the wait.
+  awaiting_confirmation: { deadline: EXPIRED },
   ordered: {},
   abandoned: {},
   aborted: {},
@@ -120,7 +130,8 @@ export function transition(row: TaskRow, event: TaskEvent, now: number): TaskRow
   const leavesLock = holdsLock(row.status) && !holdsLock(edge.to);
   return {
     ...row,
-    ...(event.type === 'grant' ? grantFields(event.grant) : {}),
+    ...(event.type === 'grant' ? { ...grantFields(event.grant), deadline_at: now + TASK_WALL_MS } : {}),
+    ...(event.type === 'payment_claimed' ? { deadline_at: now + CONFIRMATION_WAIT_MS } : {}),
     ...(event.type === 'started' ? { active_run_id: event.run_id, settings_json: JSON.stringify(event.settings), running_since: now } : {}),
     ...(leavesLock ? { release_state: 'pending', release_attempts: 0, release_next_at: now } as const : {}),
     status: edge.to,

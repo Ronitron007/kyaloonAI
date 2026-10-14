@@ -189,10 +189,10 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
       return tasks.bindConnection(task_id, normalizeUuid(executor_id), connection_id);
     },
 
-    /** A due release, a due task_state send or a stranded task wakes the alarm now. A release in backoff wakes it later. */
+    /** A due release, a due task_state send or a stranded task wakes the alarm now. A release in backoff and a task deadline wake it later. */
     deadlines(_store: ChatStore): number[] {
       const now = Date.now();
-      const out = tasks.pendingReleases().map((task) => Math.max(now, task.release_next_at ?? now));
+      const out = [...tasks.pendingReleases().map((task) => Math.max(now, task.release_next_at ?? now)), ...tasks.liveDeadlines()];
       if (tasks.unannounced().length > 0 || hasStrandedTask(ctx)) out.push(now);
       return out;
     },

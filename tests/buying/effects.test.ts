@@ -153,6 +153,41 @@ describe('the task sweep and the task_state sends (node 14 Q2, N14-D46)', () => 
     expect(await run(false)).toBe('created');
   });
 
+  it('the sweep expires a task past its deadline and arms the release (W1: the unbounded hold)', async () => {
+    const out = await inChat(chatName(), (ctx) => {
+      seedTaskRun(ctx, 'deadline-a');
+      ctx.storage.sql.exec(`UPDATE turn_runs SET status = 'waiting_frontend_tool' WHERE turn_id = 'run-2'`);
+      setTask(ctx, { status: 'needs_user', deadline_at: Date.now() - 1 });
+      sweepTasks(ctx, Date.now());
+      return readTask(ctx);
+    });
+    expect(out).toMatchObject({ status: 'expired', release_state: 'pending' });
+  });
+
+  it('the sweep expires awaiting_confirmation after its wait, so the chat can start again (W1)', async () => {
+    const out = await inChat(chatName(), (ctx) => {
+      seedTaskRun(ctx, 'deadline-b');
+      setTask(ctx, { status: 'awaiting_confirmation', deadline_at: Date.now() + 60_000 });
+      sweepTasks(ctx, Date.now());
+      const early = readTask(ctx).status;
+      setTask(ctx, { deadline_at: Date.now() - 1 });
+      sweepTasks(ctx, Date.now());
+      return { early, late: readTask(ctx).status, live: new TaskStore(ctx.storage).hasLiveTask() };
+    });
+    expect(out).toEqual({ early: 'awaiting_confirmation', late: 'expired', live: false });
+  });
+
+  it('deadlines include the task deadline (W1)', async () => {
+    const at = Date.now() + 10 * 60_000;
+    const out = await inChat(chatName(), (ctx) => {
+      seedTaskRun(ctx, 'deadline-c');
+      ctx.storage.sql.exec(`UPDATE turn_runs SET status = 'waiting_frontend_tool' WHERE turn_id = 'run-2'`);
+      setTask(ctx, { status: 'needs_user', deadline_at: at, announced_revision: readTask(ctx).revision });
+      return createBuyingHooks(ctx, env).deadlines(new ChatStore(ctx.storage));
+    });
+    expect(out).toEqual([at]);
+  });
+
   it('announceTaskStates marks the newest revision sent, so the deadline stops', async () => {
     const out = await inChat(chatName(), (ctx) => {
       seedTaskRun(ctx, 'announce');
@@ -162,8 +197,9 @@ describe('the task sweep and the task_state sends (node 14 Q2, N14-D46)', () => 
       announceTaskStates(ctx, Date.now());
       return { due, after: hooks.deadlines(store), row: readTask(ctx) };
     });
-    expect(out.due).toBe(1);
-    expect(out.after).toEqual([]);
+    // The task deadline stays. Only the send deadline stops.
+    expect(out.due).toBe(2);
+    expect(out.after).toEqual([out.row.deadline_at]);
     expect(out.row.announced_revision).toBe(out.row.revision);
   });
 });

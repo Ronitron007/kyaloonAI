@@ -39,7 +39,7 @@ export function taskRow(overrides: Partial<TaskRow> = {}): TaskRow {
     revision: 1, spec_json: JSON.stringify(SPEC), settings_json: null, source_tool_use_id: 'tu_2_0', start_tool_use_id: 'tu_3_0',
     active_run_id: null, grant_request_id: null, grant_digest: null, grant_target_id: null, executor_id: null, connection_id: null,
     running_since: null, step_count: 0, closing_steps: 0, input_tokens: 0, output_tokens: 0, cost_micro_usd: 0, reserved_micro_usd: 0,
-    release_state: 'none', release_attempts: 0, release_next_at: null, announced_revision: 0, created_at: 1, updated_at: 1, finished_at: null,
+    release_state: 'none', release_attempts: 0, release_next_at: null, announced_revision: 0, created_at: 1, updated_at: 1, finished_at: null, deadline_at: null,
     ...overrides,
   };
 }

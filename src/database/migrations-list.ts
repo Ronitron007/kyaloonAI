@@ -183,7 +183,8 @@ const M0006_BUYING_TASKS = `CREATE TABLE \`buying_tasks\` (
 	\`announced_revision\` integer DEFAULT 0 NOT NULL,
 	\`created_at\` integer NOT NULL,
 	\`updated_at\` integer NOT NULL,
-	\`finished_at\` integer
+	\`finished_at\` integer,
+	\`deadline_at\` integer
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX \`buying_tasks_live_chat_unique\` ON \`buying_tasks\` (\`chat_id\`) WHERE status NOT IN ('ordered', 'abandoned', 'aborted', 'expired', 'failed');--> statement-breakpoint

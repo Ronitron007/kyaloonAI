@@ -174,6 +174,7 @@ export const buyingTasks = sqliteTable(
     created_at: integer('created_at').notNull(),
     updated_at: integer('updated_at').notNull(),
     finished_at: integer('finished_at'),
+    deadline_at: integer('deadline_at'),
   },
   (t) => [
     uniqueIndex('buying_tasks_live_chat_unique')

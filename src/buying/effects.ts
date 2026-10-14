@@ -75,12 +75,18 @@ export function hasStrandedTask(ctx: DurableObjectState): boolean {
   return task !== undefined && isStranded(new ChatStore(ctx.storage), new CallLedger(ctx.storage), task);
 }
 
-/** The backstop of the hooks: a lock-holding task with a terminal run, or a created task with a closed Start call, fails. */
+/**
+ * The backstop of the hooks: a lock-holding task with a terminal run, or a created task with a
+ * closed Start call, fails. N14-D47: a live task past its deadline expires.
+ */
 export function sweepTasks(ctx: DurableObjectState, now: number): void {
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
   const tasks = new TaskStore(ctx.storage);
   ctx.storage.transactionSync(() => {
+    for (const late of tasks.pastDeadline(now)) {
+      if (tasks.apply(late.task_id, { type: 'deadline' }, now) !== null) logEvent('task_deadline', { task_id: late.task_id, status: late.status });
+    }
     const task = tasks.holdingLock();
     if (task === undefined || !isStranded(store, ledger, task)) return;
     if (tasks.apply(task.task_id, { type: 'run_failed' }, now) !== null) logEvent('task_swept', { task_id: task.task_id, status: task.status });
