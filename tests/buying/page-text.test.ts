@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { modelCopy } from '../../src/buying/page-text';
+import { HIDDEN_CHARACTERS, modelCopy } from '../../src/buying/page-text';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
 import { lateNoteText } from '../../src/direct/results';
@@ -13,11 +13,13 @@ import { PAGE, deviceResult, exchange, inChat, nextDelivery, runningTask, type M
 afterEach(() => vi.restoreAllMocks());
 
 const HIDDEN = [
-  '​', '‌', '‍', '‎', '‏', '‪', '‫', '‬', '‭', '‮',
-  '⁠', '⁤', '⁦', '⁩', '؜', '﻿', '', '', '\u{F0000}', '\u{FFFFD}',
+  '\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E',
+  '\u2060', '\u2064', '\u2066', '\u2069', '\u061C', '\uFEFF', '\uE000', '\uF8FF', '\u{F0000}', '\u{FFFFD}',
   '\u{100000}', '\u{10FFFD}', '\u{E0000}', '\u{E0041}', '\u{E007F}',
 ];
-const HIDDEN_RUN = HIDDEN.join('');
+/** W6: characters that the first class missed. */
+const MISSED = ['\u00AD', '\u034F', '\u115F', '\u1160', '\u3164', '\uFFA0', '\uFE00', '\uFE0F', '\u{E0100}', '\u{E01EF}'];
+const HIDDEN_RUN = [...HIDDEN, ...MISSED].join('');
 const PAGE_TEXT = EXAMPLE_A.split('\n').slice(0, 12).join('\n');
 
 function counter(): () => string {
@@ -29,14 +31,14 @@ function counter(): () => string {
 }
 
 function hasHidden(text: string): boolean {
-  return [...text].some((ch) => HIDDEN.includes(ch));
+  return [...text].some((ch) => HIDDEN.includes(ch) || MISSED.includes(ch));
 }
 
 describe('modelCopy (node 14 "Page text", N14-D33)', () => {
   it('zero-width, BiDi, private-use and tag characters leave every string of the payload', () => {
     const payload = {
       status: `ok${HIDDEN_RUN}`,
-      nested: { list: [`a${HIDDEN_RUN}b`, 7, true, null], deeper: { note: `x​y` } },
+      nested: { list: [`a${HIDDEN_RUN}b`, 7, true, null], deeper: { note: `x\u200By` } },
       observation: PAGE_TEXT.replace('Example Whey', `Example${HIDDEN_RUN} Whey`),
     };
     const copy = modelCopy('browser_step', payload, counter()) as typeof payload;
@@ -44,6 +46,26 @@ describe('modelCopy (node 14 "Page text", N14-D33)', () => {
     expect(copy.status).toBe('ok');
     expect(copy.nested).toEqual({ list: ['ab', 7, true, null], deeper: { note: 'xy' } });
     expect(copy.observation).toContain('title="Example Whey 2 lb"');
+  });
+
+  it('the hidden-character class is written with escapes only (W6)', () => {
+    expect(/^[\x20-\x7E]*$/.test(HIDDEN_CHARACTERS.source)).toBe(true);
+  });
+
+  it('soft hyphen, Hangul fillers, the grapheme joiner and variation selectors leave the copy (W6)', () => {
+    const copy = modelCopy('browser_step', { note: `Wh${MISSED.join('')}ey` }, counter());
+    expect(copy).toEqual({ note: 'Whey' });
+  });
+
+  it('url, page.url and confirmation.url lose the query string and the fragment (W6: secrets in the url)', () => {
+    const url = 'https://blinkit.com/prn/whey/prid/123?session=SECRET&otp=999#pay';
+    const step = modelCopy('browser_step', { url }, counter());
+    const handoff = modelCopy('request_handoff', { outcome: 'resolved', page: { url } }, counter());
+    const payment = modelCopy('stop_at_payment', { outcome: 'abandoned', confirmation: { url } }, counter());
+    expect(JSON.stringify([step, handoff, payment])).not.toMatch(/SECRET|otp|#pay|\?/);
+    expect(step).toEqual({ url: 'https://blinkit.com/prn/whey/prid/123' });
+    expect(handoff).toEqual({ outcome: 'resolved', page: { url: 'https://blinkit.com/prn/whey/prid/123' } });
+    expect(payment).toEqual({ outcome: 'abandoned', confirmation: { url: 'https://blinkit.com/prn/whey/prid/123' } });
   });
 
   it('keeps ordinary non-ASCII text', () => {
