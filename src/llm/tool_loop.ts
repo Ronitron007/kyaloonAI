@@ -312,20 +312,15 @@ function commitBatch(ctx: DurableObjectState, fence: Fence, hooks: BuyingHooks, 
       synthetic(wait.tool_use_id, admission.cause, admission.paths);
       return { wait: null, device: null, continueModel: true };
     }
-    if (wait.role === 'human') {
+    if (admission.role === 'human') {
       ledger.markIssued(wait.tool_use_id, now);
       if (!store.enterWait(run.turn_id, run.lease_generation, wait.tool_use_id, now + HUMAN_WAIT_MS, now)) throw new StaleAttempt();
       return { wait: { tool_use_id: wait.tool_use_id, role: 'human' }, device: null, continueModel: false };
     }
-    const task = admission.device;
-    if (task === null) {
-      synthetic(wait.tool_use_id, 'no_running_task');
-      return { wait: null, device: null, continueModel: true };
-    }
     ledger.markIssued(wait.tool_use_id, now);
     if (!store.enterWait(run.turn_id, run.lease_generation, wait.tool_use_id, now + DEVICE_WAIT_MS, now)) throw new StaleAttempt();
     const block: ToolUseBlock = { type: 'tool_use', id: wait.tool_use_id, name: wait.name, input: wait.input };
-    return { wait: { tool_use_id: wait.tool_use_id, role: 'device' }, device: { task, block }, continueModel: false };
+    return { wait: { tool_use_id: wait.tool_use_id, role: 'device' }, device: { task: admission.task, block }, continueModel: false };
   });
 }
 

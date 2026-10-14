@@ -48,7 +48,8 @@ export interface CallPin {
 }
 
 export type WaitAdmission =
-  | { ok: true; pin: CallPin | null; device: TaskFacts | null }
+  | { ok: true; role: 'human'; pin: CallPin | null }
+  | { ok: true; role: 'device'; pin: CallPin; task: TaskFacts }
   | { ok: false; cause: 'no_targets' | 'no_running_task' | 'executor_unavailable' | 'invalid_input'; paths: string[]; pin?: CallPin };
 
 export type CallClosure =
@@ -86,7 +87,7 @@ export const NO_BUYING: BuyingHooks = {
   screenCall: (_store, _run_id, call) => call,
   admitWait: (_store, _run_id, call) => (call.role === 'device'
     ? { ok: false, cause: 'no_running_task', paths: [] }
-    : { ok: true, pin: null, device: null }),
+    : { ok: true, role: 'human', pin: null }),
   controlFacts: () => ({}),
   onCallClosed: () => {},
   onRunEnded: () => {},

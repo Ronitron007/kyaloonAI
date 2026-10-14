@@ -63,7 +63,7 @@ function admitDevice(tasks: TaskStore, run_id: string, call: ValidCall, guard: G
   if (guard.decision === 'deny') return { ok: false, cause: 'invalid_input', paths: [], pin };
   const issue = task.status === 'running' ? eventForIssue(call.name, call.input) : null;
   if (issue !== null) tasks.apply(task.task_id, { type: issue }, now);
-  return { ok: true, pin, device: factsOf(task) };
+  return { ok: true, role: 'device', pin, task: factsOf(task) };
 }
 
 function fetchOutsideScope(step: BrowserStep, spec: TaskSpec): string[] {
@@ -141,7 +141,7 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       if (spec === null) return NO_TARGETS;
       const contracts_hash = agentContract().hash;
       tasks.create({ task_id, chat_id: run.chat_id, user_id: run.user_id, contracts_hash, spec, source_tool_use_id: source.tool_use_id, start_tool_use_id: call.tool_use_id }, now);
-      return { ok: true, pin: { task_id, executor_id: null, contracts_hash, guard_verdict: null }, device: null };
+      return { ok: true, role: 'human', pin: { task_id, executor_id: null, contracts_hash, guard_verdict: null } };
     },
 
     controlFacts(_store: ChatStore, call: LedgerCall): ControlFacts {
