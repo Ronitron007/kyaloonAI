@@ -27,6 +27,7 @@ describe('tool specs', () => {
       'lookup_supplement_facts', 'lookup_safety',
       'search_products', 'get_product_detail', 'compare_products',
       'recommend_stack', 'qc_deliverable_products',
+      'get_buy_targets', 'abort_task',
     ]));
   });
 
@@ -34,39 +35,41 @@ describe('tool specs', () => {
     expect(FRONTEND_TOOL_NAMES).toEqual(new Set([
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
       'show_supplement_suggestions', 'render_products', 'show_multiple_choice_questions',
+      'start_purchase_task',
     ]));
   });
 
   it('INTERNAL + FRONTEND partition the full set', () => {
     const all = new Set(TOOL_SPECS.map(s => s.name));
+    const buying = new Set(['get_buy_targets', 'abort_task', 'start_purchase_task']);
     expect(all.size).toBe(15);
     for (const n of INTERNAL_TOOL_NAMES) {
-      if (n.startsWith('get_')) continue;
+      if (n.startsWith('get_') || buying.has(n)) continue;
       expect(all.has(n)).toBe(true);
     }
-    for (const n of FRONTEND_TOOL_NAMES) expect(all.has(n)).toBe(true);
+    for (const n of FRONTEND_TOOL_NAMES) expect(all.has(n) || buying.has(n)).toBe(true);
   });
 
   it('generates the model-visible tool specs from capability definitions', () => {
-    expect(CAPABILITY_DEFINITIONS).toHaveLength(17);
+    expect(CAPABILITY_DEFINITIONS).toHaveLength(20);
     expect(TOOL_SPECS).toEqual(
       CAPABILITY_DEFINITIONS.map((definition) => ({
         name: definition.name,
         description: definition.description,
         inputSchema: definition.inputSchema,
-      })).filter((definition) => !['get_chat_state', 'get_user_profile'].includes(definition.name)),
+      })).filter((definition) => !['get_chat_state', 'get_user_profile', 'get_buy_targets', 'abort_task', 'start_purchase_task'].includes(definition.name)),
     );
   });
 
   it('classifies catalog, external, display, and human-input tools separately', () => {
     expect(CATALOG_TOOL_NAMES).toEqual(new Set(['search_products', 'get_product_detail', 'compare_products']));
-    expect(EXTERNAL_TOOL_NAMES).toEqual(new Set(['recommend_stack', 'qc_deliverable_products']));
+    expect(EXTERNAL_TOOL_NAMES).toEqual(new Set(['recommend_stack', 'qc_deliverable_products', 'get_buy_targets']));
     expect(DISPLAY_EFFECT_TOOL_NAMES).toEqual(new Set([
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
       'show_supplement_suggestions', 'render_products',
     ]));
     expect(HUMAN_INPUT_TOOL_NAMES).toEqual(new Set([
-      'show_multiple_choice_questions',
+      'show_multiple_choice_questions', 'start_purchase_task',
     ]));
   });
 

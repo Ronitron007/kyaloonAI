@@ -14,6 +14,7 @@ import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { closeCall } from '../llm/closure';
 import { announceTaskStates, drainReleases, sweepTasks } from '../buying/effects';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
+import { createBuyingHooks } from '../buying/runtime';
 import { TaskStore } from '../buying/task-store';
 import { holdsLock } from '../buying/transitions';
 import { logEvent } from '../llm/log';
@@ -92,6 +93,8 @@ export class ChatDO extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // N14-D45: with the gate off, the model gets no buying tool and no buying prompt.
+    if (this.agentGate()) this.hooks = createBuyingHooks(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       applyMigrations(ctx, migrations);
       // Spec 9.1: restore the earliest deadline when no alarm exists. Never replace an earlier alarm.

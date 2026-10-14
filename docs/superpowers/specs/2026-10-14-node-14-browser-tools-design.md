@@ -743,4 +743,7 @@ Each question has the default that the implementation applies.
 - U4: The alarm runs the sweep, the sends and the release drain also with the gate off, because a task can outlive a gate change. With no task, each pass is a few small reads.
 - U4: `TaskStateFrame` joins the local `AgentWireFrame` union in `src/direct/frames.ts`. The contract does not change.
 - U4: A failed release schedules the next try from the time that the attempt started, so the backoff does not include the RPC wait.
-
+- U5: `surface` returns `compaction: null`. U8 sets `{ every: COMPACT_EVERY }` when it adds the translator input.
+- U5: `taskBlock` writes the canonical JSON of the whole stored TaskSpec. No field leaves the projection.
+- U5: In the flat `browser_step` schema, a field that two action branches define with different schemas keeps only their shared JSON type. Zod in `checkCall` still enforces each branch.
+- U5: The action `type` enum follows the `ActionType` order, and the tool module throws at load if the `Action` union and `ActionType` disagree.

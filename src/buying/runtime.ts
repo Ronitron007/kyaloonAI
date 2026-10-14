@@ -1,11 +1,14 @@
 // Node 14: the BuyingHooks that node 07 calls. The object keeps no state. Each member reads SQLite.
+import { TaskSpec } from '../agent-contracts';
 import { CallLedger } from '../database/call-ledger';
 import type { ChatStore } from '../database/chat-store';
-import { hasStrandedTask } from './effects';
+import { buyingReadySockets, hasStrandedTask } from './effects';
 import { logEvent } from '../llm/log';
-import { NO_BUYING, type BuyingHooks, type RunEndKind, type StepAdmission, type TokenUsage } from './hooks';
+import { NO_BUYING, NO_SURFACE, type BuyingHooks, type BuyingSurface, type RunEndKind, type StepAdmission, type TokenUsage } from './hooks';
 import { activeMs, decideStep, priceMicroUsd } from './meter';
+import { BUYING_SECTION, taskBlock } from './prompt';
 import { TaskStore } from './task-store';
+import { START_TOOLS, TASK_TOOLS } from './tools';
 import { holdsLock, type TaskEvent } from './transitions';
 
 const RUN_END_EVENTS: Readonly<Record<RunEndKind, TaskEvent>> = {
@@ -20,6 +23,17 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
   const ledger = new CallLedger(ctx.storage);
   return {
     ...NO_BUYING,
+
+    /** Node 14 Q7: the five task tools for the driving run of a running task, Start while nothing holds the reservation. */
+    surface(_store: ChatStore, run_id: string): BuyingSurface {
+      const driven = tasks.forRun(run_id);
+      if (driven?.status === 'running') {
+        const spec = TaskSpec.parse(JSON.parse(driven.spec_json));
+        return { tools: [...TASK_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}\n\n${taskBlock(spec)}`, task_id: driven.task_id, compaction: null };
+      }
+      if (tasks.holdingLock() !== undefined || buyingReadySockets(ctx).length === 0) return NO_SURFACE;
+      return { tools: [...START_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}`, task_id: null, compaction: null };
+    },
 
     admitModelStep(_store: ChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission {
       const task = tasks.forRun(run_id);

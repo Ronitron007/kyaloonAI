@@ -1,0 +1,158 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { BUYING_SECTION } from '../../src/buying/prompt';
+import { createBuyingHooks } from '../../src/buying/runtime';
+import { TaskStore } from '../../src/buying/task-store';
+import { ChatStore } from '../../src/database/chat-store';
+import { agentContract } from '../../src/direct/agent';
+import { ChatDO } from '../../src/durable-objects/chat';
+import { textReply } from '../llm/loop-kit';
+import { A, chatId, mustConnect, principal, seedOwned, type Client } from '../direct/kit';
+import { GRANT, newTask, setTask } from './fixtures';
+import { HASH, TASK_ID } from '../contracts/samples';
+
+const BUYING_TOOLS = ['get_buy_targets', 'start_purchase_task', 'abort_task', 'browser_step', 'confirm_listing', 'request_handoff', 'stop_at_payment'];
+const START_TOOLS = ['get_buy_targets', 'start_purchase_task'];
+const TASK_TOOLS = ['browser_step', 'confirm_listing', 'request_handoff', 'stop_at_payment', 'abort_task'];
+const EXEC = '0f8fad5b-d9cb-469f-a165-70867728950e';
+const RUN = 'run-2';
+
+afterEach(() => vi.restoreAllMocks());
+
+let n = 0;
+function nextChat(): string {
+  n += 1;
+  return chatId(1400 + n);
+}
+
+function stubOf(id: string) {
+  return env.CHAT_DO.get(env.CHAT_DO.idFromName(id));
+}
+
+async function inChat<T>(id: string, fn: (ctx: DurableObjectState) => T): Promise<T> {
+  return runInDurableObject(stubOf(id), async (_, ctx) => fn(ctx));
+}
+
+/** Turns the gate on for this instance only, as the negotiation needs. */
+async function gateOn(id: string): Promise<void> {
+  await runInDurableObject(stubOf(id), async (instance) => {
+    (instance as unknown as { agentGate: () => boolean }).agentGate = () => true;
+  });
+}
+
+/** A direct socket of the owner. `hash` other than the build hash gives a socket that is not buying-ready. */
+async function socket(id: string, hash = agentContract().hash): Promise<Client> {
+  const client = await mustConnect(id, principal(A));
+  await client.waitFor(() => client.types().includes('session_ready'));
+  client.send({ type: 'resume', last_seq: 0, agent: { protocol: 1, contracts: { name: 'agent-contracts', major: 1, hash }, executor_id: EXEC } });
+  await client.waitFor(() => client.types().includes('resume_complete'));
+  return client;
+}
+
+function surfaceOf(id: string, run_id = RUN) {
+  return inChat(id, (ctx) => {
+    const surface = createBuyingHooks(ctx, env).surface(new ChatStore(ctx.storage), run_id);
+    return { names: surface.tools.map((t) => t.name), suffix: surface.systemSuffix, task_id: surface.task_id };
+  });
+}
+
+/** A task of this chat in `status`, driven by run-2. */
+function seedTask(ctx: DurableObjectState, id: string, status: 'created' | 'running' | 'needs_user' | 'awaiting_confirmation'): void {
+  const tasks = new TaskStore(ctx.storage);
+  const now = Date.now();
+  tasks.create(newTask({ chat_id: id, user_id: A }), now);
+  if (status === 'created') return;
+  tasks.apply(TASK_ID, { type: 'grant', grant: GRANT }, now);
+  tasks.apply(TASK_ID, { type: 'started', run_id: RUN, settings: GRANT.settings }, now);
+  if (status !== 'running') setTask(ctx, { status });
+}
+
+describe('the buying surface by phase (node 14 Q7)', () => {
+  it('surface offers get_buy_targets and start_purchase_task only with a buying-ready socket', async () => {
+    const id = nextChat();
+    await seedOwned(id, A, []);
+    await gateOn(id);
+    expect(await surfaceOf(id)).toEqual({ names: [], suffix: '', task_id: null });
+    await socket(id, `sha256:${'f'.repeat(64)}`);
+    expect((await surfaceOf(id)).names).toEqual([]);
+    await socket(id);
+    const ready = await surfaceOf(id);
+    expect(ready.names).toEqual(START_TOOLS);
+    expect(ready.suffix).toContain(BUYING_SECTION);
+    expect(ready.task_id).toBeNull();
+  });
+
+  it('surface offers the five task tools only to the active run of a running task', async () => {
+    const id = nextChat();
+    await seedOwned(id, A, []);
+    await inChat(id, (ctx) => seedTask(ctx, id, 'running'));
+    const driving = await surfaceOf(id, RUN);
+    expect(driving.names).toEqual(TASK_TOOLS);
+    expect(driving.task_id).toBe(TASK_ID);
+    expect(driving.suffix).toContain(BUYING_SECTION);
+    expect(driving.suffix).toContain(`"task_id":"${TASK_ID}"`);
+    expect(await surfaceOf(id, 'run-other')).toEqual({ names: [], suffix: '', task_id: null });
+    await inChat(id, (ctx) => setTask(ctx, { status: 'needs_user' }));
+    expect((await surfaceOf(id, RUN)).names).toEqual([]);
+  });
+
+  it('surface hides Start while a task holds the reservation', async () => {
+    const id = nextChat();
+    await seedOwned(id, A, []);
+    await gateOn(id);
+    await socket(id);
+    await inChat(id, (ctx) => seedTask(ctx, id, 'created'));
+    expect((await surfaceOf(id, 'run-3')).names).toEqual([]);
+    // awaiting_confirmation gave the reservation back (N14-D8), so a new Start is open.
+    await inChat(id, (ctx) => setTask(ctx, { status: 'awaiting_confirmation' }));
+    expect((await surfaceOf(id, 'run-3')).names).toEqual(START_TOOLS);
+  });
+});
+
+interface ModelRequest { tools: Array<{ function: { name: string } }>; messages: Array<{ role: string; content: unknown }> }
+
+/** One pending run-2 that drives a running task, then the alarm claims it. Returns the model request. */
+async function driveTaskRun(id: string, run: (stub: ReturnType<typeof stubOf>) => Promise<void>): Promise<ModelRequest> {
+  const ai = vi.spyOn(env.AI, 'run').mockImplementation(async () => textReply('done') as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+  await inChat(id, (ctx) => {
+    const store = new ChatStore(ctx.storage);
+    store.initChatMeta(id, A, Date.now());
+    store.insertUserMessage({ turn_id: RUN, content_json: JSON.stringify([{ type: 'text', text: 'buy it' }]), created_at: Date.now() });
+    store.createPendingTurnRun({ turn_id: RUN, user_id: A, chat_id: id, now: Date.now() });
+    seedTask(ctx, id, 'running');
+    setTask(ctx, { contracts_hash: HASH });
+  });
+  await inChat(id, (ctx) => ctx.storage.setAlarm(Date.now() + 60_000));
+  await run(stubOf(id));
+  expect(ai).toHaveBeenCalledTimes(1);
+  return ai.mock.calls[0]![1] as unknown as ModelRequest;
+}
+
+function systemText(request: ModelRequest): string {
+  return String(request.messages.find((m) => m.role === 'system')?.content ?? '');
+}
+
+describe('the buying gate (N14-D45, frame predicate 4)', () => {
+  it('with BUYING_AGENT_ENABLED false the model gets no buying tool and no buying prompt', async () => {
+    expect(String(env.BUYING_AGENT_ENABLED)).toBe('false');
+    const id = nextChat();
+    const request = await driveTaskRun(id, async (stub) => {
+      await runDurableObjectAlarm(stub);
+    });
+    const names = request.tools.map((t) => t.function.name);
+    expect(names.filter((name) => BUYING_TOOLS.includes(name))).toEqual([]);
+    expect(systemText(request)).not.toContain(BUYING_SECTION);
+    expect(systemText(request)).not.toContain(TASK_ID);
+  });
+
+  it('with the gate on, the ChatDO installs the node 14 hooks and the driving run gets the task tools', async () => {
+    const id = nextChat();
+    const request = await driveTaskRun(id, async (stub) => {
+      await runInDurableObject(stub, async (_, ctx) => {
+        await new ChatDO(ctx, { ...env, BUYING_AGENT_ENABLED: 'true' } as unknown as Env).alarm();
+      });
+    });
+    expect(request.tools.map((t) => t.function.name)).toEqual(expect.arrayContaining(TASK_TOOLS));
+    expect(systemText(request)).toContain(BUYING_SECTION);
+  });
+});

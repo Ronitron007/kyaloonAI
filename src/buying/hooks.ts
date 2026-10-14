@@ -88,7 +88,7 @@ export interface BuyingHooks {
   deadlines(store: ChatStore): number[];
 }
 
-const NO_SURFACE: BuyingSurface = Object.freeze({ tools: [], systemSuffix: '', task_id: null, compaction: null });
+export const NO_SURFACE: BuyingSurface = Object.freeze({ tools: [], systemSuffix: '', task_id: null, compaction: null });
 
 /** Buying is off: no task, no cancellation, no buying tool. A device call finds no running task. */
 export const NO_BUYING: BuyingHooks = {
