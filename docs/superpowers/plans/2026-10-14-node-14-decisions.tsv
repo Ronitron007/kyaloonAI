@@ -27,3 +27,10 @@ ts	phase	decision	why	evidence	result
 2026-10-14T10:15:32Z	audit	supersedes the cookie dismissal row: the cited lines are a contract doc comment, the Worker does not enforce them	trail review by sonnet	src/contracts/agent-contracts.ts:3956-3958	unproven, owner question
 2026-10-14T10:15:32Z	audit	the U11 owner read the main checkout api/.env for a read-only staging query without asking first	trail review by sonnet found it only in a handoff file	RealDose U11 report D8	reported
 2026-10-14T10:15:32Z	audit	the rows from frame to cleanup show the time of the log entry, not the time of the work	the log started after the work	this file	noted
+2026-10-14T16:39:26Z	start	new user turn: do every leftover item in the same PR	user asked: do in the same pr, whatever is left	this session, owner for F1-F9	rows before this one are from the first part of this run
+2026-10-14T16:39:26Z	leftovers	listed 9 items (7 structure, 2 behavior) and 4 items not to do	the 4 need a contract release or an owner decision	.audit/leftovers.md	owner running
+2026-10-14T16:39:26Z	leftovers	skipped a new architect arena for the transaction-handle type	the target shape is concrete (a branded store made by one helper), a second arena over a settled design costs tokens for no new option	.audit/leftovers.md F1	decided
+2026-10-14T17:16:49Z	leftovers	verified F1-F9: pure structure commits change no test assertion	the pin must hold for a refactor	e41f901..f71a40e	2211 tests green, typecheck clean
+2026-10-14T17:16:49Z	leftovers	sonnet review of the nine commits: no hidden behavior change, one real F8 grouping gap	independent review before push	this session, review of 7b33240..f71a40e	fix owner running
+2026-10-14T17:16:49Z	leftovers	skipped the role tie check in commitBatch	only two typed producers exist, a runtime check in trusted code is slop	src/llm/tool_loop.ts:315	decided
+2026-10-14T17:27:05Z	leftovers	fixed the F8 grouping gap and four review items, reran the gates	a dropped device call has no task pin, so it formed its own numbering	5875cf3 a62b1c7	2217 tests green, typecheck clean, contracts ok
