@@ -196,16 +196,18 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
 
 const NO_TASK_TO_ABORT = 'No purchase task is running in this turn. Tell the user what happened.';
 
-/** N14-D37: the Worker side of abort_task. One transaction moves the driving task to failed/<code>. */
-export function abortTaskForRun(storage: DurableObjectStorage, run_id: string, input: unknown, now: number): AbortTaskResult {
+/** N14-D37: the Worker side of abort_task. One fenced transaction moves the driving task to failed/<code>. */
+export function abortTaskForRun(storage: DurableObjectStorage, run_id: string, input: unknown, now: number, isCurrent: () => boolean): AbortTaskResult {
   const parsed = AbortTaskInput.safeParse(input);
   if (!parsed.success) throw new ToolCallError('bad_input', 'The abort_task input is not valid.', 'abort_task input failed AbortTaskInput');
   const { code } = parsed.data;
   const tasks = new TaskStore(storage);
-  const aborted = storage.transactionSync(() => {
+  const aborted = storage.transactionSync((): TaskRow | null | 'stale' => {
+    if (!isCurrent()) return 'stale';
     const task = tasks.forRun(run_id);
     return task === undefined ? null : tasks.apply(task.task_id, { type: 'model_aborted', code }, now);
   });
+  if (aborted === 'stale') throw new Error('abort_task ran in a stale attempt');
   if (aborted === null) throw new ToolCallError('internal_error', NO_TASK_TO_ABORT, 'abort_task found no running task');
   return { task_status: 'failed', code };
 }

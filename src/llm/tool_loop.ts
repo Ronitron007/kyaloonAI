@@ -79,6 +79,8 @@ export interface DispatchCtx {
   turn_id: string;
   iteration: number;
   serverTools?: ServerToolDeps;
+  /** The run fence. A tool that writes task state checks it inside its own transaction. */
+  isCurrent?: () => boolean;
 }
 
 export type ToolDispatchResult =
@@ -384,7 +386,7 @@ async function runServerCall(
   await scheduleNextAlarm(ctx, deps.hooks ?? NO_BUYING);
   sink.emit({ type: 'agent_activity', seq, block: running });
   const outcome = await boundedAwait(
-    dispatchInternalTool(block, { env, storage: ctx.storage, user_id: run.user_id, chat_id: run.chat_id, turn_id: run.turn_id, iteration: step, serverTools }),
+    dispatchInternalTool(block, { env, storage: ctx.storage, user_id: run.user_id, chat_id: run.chat_id, turn_id: run.turn_id, iteration: step, serverTools, isCurrent: fence.current }),
     { timeoutMs: deps.serverCallTimeoutMs ?? SERVER_CALL_TIMEOUT_MS, tick: () => closeLapsedDirectSockets(ctx, Date.now()) },
   );
   const ok = outcome.kind === 'value' && outcome.value.ok;
@@ -530,7 +532,7 @@ async function dispatchCore(block: ToolUseBlock, ctx: DispatchCtx): Promise<obje
             );
 
         case 'abort_task':
-            return abortTaskForRun(ctx.storage, ctx.turn_id, block.input, Date.now());
+            return abortTaskForRun(ctx.storage, ctx.turn_id, block.input, Date.now(), ctx.isCurrent ?? (() => false));
 
         default:
             throw new Error(`unknown internal tool: ${block.name}`);

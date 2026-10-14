@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runDurableObjectAlarm } from 'cloudflare:test';
-import { createBuyingHooks } from '../../src/buying/runtime';
+import { abortTaskForRun, createBuyingHooks } from '../../src/buying/runtime';
 import { TaskStore } from '../../src/buying/task-store';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
@@ -153,6 +153,21 @@ describe('device transitions (node 14 Q2)', () => {
     expect(toolMessages(r.calls[1])).toContain('\\"task_status\\":\\"failed\\"');
     await settleTurns(r.id);
     expect(await inChat(r.id, (ctx) => new ChatStore(ctx.storage).getTurnRun(DRIVING_RUN)?.status)).toBe('completed');
+  });
+
+  it('a stale attempt cannot abort the task (W8: abort_task checks the fence in its transaction)', async () => {
+    const out = await inChat(`abort-fence-${Date.now()}`, (ctx) => {
+      const run = seedTaskRun(ctx, 'abort-fence', {});
+      let error: unknown = null;
+      try {
+        abortTaskForRun(ctx.storage, run.turn_id, { code: 'out_of_stock', reason: 'Every store is out of stock.' }, Date.now(), () => false);
+      } catch (err) {
+        error = err;
+      }
+      return { error, task: new TaskStore(ctx.storage).get(TASK_ID) };
+    });
+    expect(out.error).toBeInstanceOf(Error);
+    expect(out.task).toMatchObject({ status: 'running', failure_code: null });
   });
 
   it('a device call on a task that is not running closes no_running_task', async () => {
