@@ -1,3 +1,4 @@
+import { z } from 'zod/v4';
 import {
   AbortTaskInput, BrowserStep, BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, TaskSettings, TaskSpec, hostOfUrl, isHostInScope, normalizeUuid, validateBrowserStepForTask,
   type AbortTaskResult, type ControlFacts,
@@ -18,7 +19,6 @@ import {
 import { activeMs, decideStep, priceMicroUsd } from './meter';
 import { BUYING_SECTION, taskBlock } from './prompt';
 import { buildTaskSpec, mintTaskId } from './task-spec';
-import { isRecord } from './record';
 import { TaskStore } from './task-store';
 import { START_TOOLS, TASK_TOOLS } from './tools';
 import { eventForClosure, eventForIssue, holdsLock, type TaskEvent } from './transitions';
@@ -34,19 +34,27 @@ const NO_TARGETS: WaitAdmission = { ok: false, cause: 'no_targets', paths: [] };
 const NO_PHONE: WaitAdmission = { ok: false, cause: 'executor_unavailable', paths: [] };
 export const LOOKUP_MAX_AGE_MS = 15 * 60_000;
 
+function jsonText<T extends z.ZodType>(schema: T) {
+  return z.string().transform((text, ctx): unknown => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'not JSON' });
+      return z.NEVER;
+    }
+  }).pipe(schema);
+}
+
+const StoredBuyTargets = jsonText(z.tuple([
+  z.object({
+    is_error: z.unknown().refine((value) => value !== true),
+    content: z.tuple([z.object({ text: jsonText(BuyTargets) })], z.unknown()),
+  }),
+], z.unknown()));
+
 function storedBuyTargets(store: ChatStore, call: LedgerCall): BuyTargets | null {
-  const content = call.result_seq === null ? undefined : store.getContentJson(call.result_seq);
-  if (content === undefined) return null;
-  try {
-    const block: unknown = (JSON.parse(content) as unknown[])[0];
-    if (!isRecord(block) || block['is_error'] === true || !Array.isArray(block['content'])) return null;
-    const first: unknown = block['content'][0];
-    const text = isRecord(first) ? first['text'] : undefined;
-    const parsed = typeof text === 'string' ? BuyTargets.safeParse(JSON.parse(text)) : null;
-    return parsed?.success === true ? parsed.data : null;
-  } catch {
-    return null;
-  }
+  const parsed = StoredBuyTargets.safeParse(call.result_seq === null ? undefined : store.getContentJson(call.result_seq));
+  return parsed.success ? parsed.data[0].content[0].text : null;
 }
 
 function verdictOf(guard: GuardVerdict): StoredGuardVerdict {
