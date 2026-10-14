@@ -25,7 +25,7 @@ async function inChat<T>(fn: (ctx: DurableObjectState, id: string) => Promise<T>
   return runInDurableObject(stub, async (_, ctx) => fn(ctx, id));
 }
 
-async function drive(ctx: DurableObjectState, run: ClaimedRun, hooks: BuyingHooks = createBuyingHooks(ctx, env)): Promise<{ outcome: RunTurnOutcome; task: TaskRow }> {
+async function drive(ctx: DurableObjectState, run: ClaimedRun, hooks: BuyingHooks = createBuyingHooks(ctx)): Promise<{ outcome: RunTurnOutcome; task: TaskRow }> {
   const outcome = await runTurn(ctx, env, run, { hooks, toolRoutes: DEFAULT_TOOL_ROUTES });
   return { outcome, task: readTask(ctx) };
 }
@@ -73,7 +73,7 @@ describe('task limits in the loop (node 14 Q5)', () => {
     const ai = queueReplies(() => textReply('never'));
     const out = await inChat(async (ctx, id) => {
       const run = seedTaskRun(ctx, id, { step_count: 40 });
-      const hooks = createBuyingHooks(ctx, env);
+      const hooks = createBuyingHooks(ctx);
       const { outcome } = await drive(ctx, run, hooks);
       const end = ctx.storage.transactionSync(() => applyRunOutcome(new ChatStore(ctx.storage), new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
       return { outcome, end, task: readTask(ctx) };
@@ -175,7 +175,7 @@ describe('task limits in the loop (node 14 Q5)', () => {
   it('a crash between admit and settle leaves the reservation charged', async () => {
     const task = await inChat((ctx, id) => {
       const run = seedTaskRun(ctx, id);
-      const hooks = createBuyingHooks(ctx, env);
+      const hooks = createBuyingHooks(ctx);
       const admission = ctx.storage.transactionSync(() => hooks.admitModelStep(new ChatStore(ctx.storage), run.turn_id, { input: 3000, output: 1024, estimated: true }, Date.now()));
       return { admission, row: readTask(ctx) };
     });
@@ -220,12 +220,12 @@ describe('task limits in the loop (node 14 Q5)', () => {
     const ai = queueReplies(STATE_CALL, STATE_CALL, STATE_CALL);
     const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, { status: 'failed', failure_code: 'site_blocked', finished_at: Date.now() })));
     expect(ai).toHaveBeenCalledTimes(2);
-    // W2: a spent closing budget ends the run quietly, with no task_limit copy.
+    // A spent closing budget ends the run quietly, with no task_limit copy.
     expect(out.outcome).toEqual({ status: 'completed' });
     expect(out.task).toMatchObject({ closing_steps: 2, step_count: 0 });
   });
 
-  it('a closing step passes the cost check (W2: the most expensive step escaped the cap)', async () => {
+  it('a closing step passes the cost check (the most expensive step escaped the cap)', async () => {
     const ai = queueReplies(() => textReply('never'));
     const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, { status: 'failed', failure_code: 'site_blocked', finished_at: Date.now(), cost_micro_usd: CAP_MICRO_USD - 10 })));
     expect(ai).not.toHaveBeenCalled();
@@ -243,7 +243,7 @@ describe('task limits in the loop (node 14 Q5)', () => {
   it('gateway metadata carries task_id', async () => {
     const ai = queueReplies(() => textReply('done'), () => textReply('chat'));
     await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id)));
-    await inChat(async (ctx, id) => runTurn(ctx, env, seedClaimedRun(ctx, id), { hooks: createBuyingHooks(ctx, env) }));
+    await inChat(async (ctx, id) => runTurn(ctx, env, seedClaimedRun(ctx, id), { hooks: createBuyingHooks(ctx) }));
     const metadata = ai.mock.calls.map((call) => (call[2] as { gateway: { metadata: Record<string, unknown> } }).gateway.metadata);
     expect(metadata[0]).toMatchObject({ task_id: TASK_ID });
     expect(metadata[1]).not.toHaveProperty('task_id');
@@ -262,7 +262,7 @@ describe('task limits in the loop (node 14 Q5)', () => {
       const run = seedClaimedRun(ctx, id);
       await ctx.storage.deleteAlarm();
       const due = Date.now() + 60_000;
-      await runTurn(ctx, env, run, { hooks: { ...createBuyingHooks(ctx, env), deadlines: () => [due] } });
+      await runTurn(ctx, env, run, { hooks: { ...createBuyingHooks(ctx), deadlines: () => [due] } });
       return { due, alarm: await ctx.storage.getAlarm() };
     });
     expect(out.alarm).toBe(out.due);

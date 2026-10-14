@@ -9,7 +9,6 @@ import {
   isEligibleTarget,
   normalizeUuid,
   type BuyingErrorFrame,
-  type JsonValue,
   type TaskStartGranted,
   type TaskStartRequest,
 } from '../agent-contracts';
@@ -146,7 +145,7 @@ export async function handleTaskStart(ctx: DurableObjectState, env: Env, ws: Web
     return false;
   }
   const socket: SocketFacts = { executor_id: att.agent.executor_id, connection_id: att.connection_id, contracts_hash: att.agent.contracts_hash };
-  const digest = await sha256Tagged(canonicalJson(req as unknown as JsonValue));
+  const digest = await sha256Tagged(canonicalJson(req));
   await drainReleases(ctx, env, Date.now());
   const decide = (): { row: TaskRow | undefined; decision: GrantDecision } => {
     const row = tasks.get(req.task_id);

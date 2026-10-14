@@ -56,7 +56,7 @@ async function socket(id: string, hash = agentContract().hash): Promise<Client> 
 
 function surfaceOf(id: string, run_id = RUN) {
   return inChat(id, (ctx) => {
-    const surface = createBuyingHooks(ctx, env).surface(new ChatStore(ctx.storage), run_id);
+    const surface = createBuyingHooks(ctx).surface(new ChatStore(ctx.storage), run_id);
     return { names: surface.tools.map((t) => t.name), suffix: surface.systemSuffix, task_id: surface.task_id };
   });
 }
@@ -101,7 +101,7 @@ describe('the buying surface by phase (node 14 Q7)', () => {
     expect((await surfaceOf(id, RUN)).names).toEqual([]);
   });
 
-  it('the driving run of a task that left running gets the closing phase: rules and task block, no tool (W2)', async () => {
+  it('the driving run of a task that left running gets the closing phase: rules and task block, no tool', async () => {
     const id = nextChat();
     await seedOwned(id, A, []);
     await gateOn(id);
@@ -157,7 +157,7 @@ function systemText(request: ModelRequest): string {
   return String(request.messages.find((m) => m.role === 'system')?.content ?? '');
 }
 
-describe('the tool_routes kill switch (W10)', () => {
+describe('the tool_routes kill switch', () => {
   it('a disabled buying tool leaves the model tool list even when the surface offers it', async () => {
     const ai = queueReplies(() => textReply('Done.'));
     const hooks: BuyingHooks = { ...NO_BUYING, surface: () => ({ tools: [...START_SPECS], systemSuffix: '', task_id: null }) };
@@ -197,7 +197,7 @@ describe('the buying gate (N14-D45, frame predicate 4)', () => {
 });
 
 describe('the buying section (owner decision 2026-10-10)', () => {
-  it('holds the payment rules word for word, so the prompt stays the only control against an order action (W3)', () => {
+  it('holds the payment rules word for word, so the prompt stays the only control against an order action', () => {
     const rules = [
       '6. Call stop_at_payment before any action that can place or pay for the order, on any page: the cart, the address, the slot or the payment page. This rule covers click, press_key, select_option, answer_dialog, execute_js and fetch. Pay, Place order, Continue and Proceed are examples of such buttons. Never take that action yourself.',
       '7. Use execute_js and fetch only to read the page. Never use them to submit a form or to change the cart or the order.',
@@ -209,7 +209,7 @@ describe('the buying section (owner decision 2026-10-10)', () => {
     expect(BUYING_SECTION).not.toContain('before you click any button');
   });
 
-  it('rule 6 names every order-class and power-class action of the registry (W3)', () => {
+  it('rule 6 names every order-class and power-class action of the registry', () => {
     const rule = BUYING_SECTION.split('\n').find((line) => line.startsWith('6. ')) ?? '';
     const risky = BROWSER_ACTION_CONTRACTS.filter((row) => row.safety === 'order' || row.safety === 'power').map((row) => row.type);
     expect(risky.length).toBeGreaterThan(0);

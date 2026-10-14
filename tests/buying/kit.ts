@@ -51,7 +51,7 @@ export async function buyingChat(id: string, user: string): Promise<void> {
   await seedOwned(id, user, []);
   await runInDurableObject(stubOf(id), async (instance, ctx) => {
     const target = instance as unknown as { hooks: BuyingHooks; agentGate: () => boolean };
-    target.hooks = createBuyingHooks(ctx, env);
+    target.hooks = createBuyingHooks(ctx);
     target.agentGate = () => true;
   });
 }
@@ -117,7 +117,7 @@ export async function startTask(id: string, user: string, opts: { lookups?: Look
     const claimed = store.claimNextRunnable(now);
     if (claimed === undefined) throw new Error('no claim');
     const run = { turn_id: claimed.turn_id, user_id: user, chat_id: id, lease_generation: claimed.lease_generation };
-    const hooks = createBuyingHooks(ctx, env);
+    const hooks = createBuyingHooks(ctx);
     const outcome = await runTurn(ctx, env, run, { hooks, toolRoutes: DEFAULT_TOOL_ROUTES, fetch: fetchStub });
     ctx.storage.transactionSync(() => applyRunOutcome(store, new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
     const start = new CallLedger(ctx.storage).listAll().find((call) => call.tool_name === 'start_purchase_task' && call.run_id === run_id);

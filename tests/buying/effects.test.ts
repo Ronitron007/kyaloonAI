@@ -77,7 +77,7 @@ describe('the release outbox (node 14 Q4, N14-D7)', () => {
     const before = Date.now();
     await seedPendingRelease(id, `${id}-user`, before);
     const out = await inChat(id, async (ctx) => {
-      const hooks = createBuyingHooks(ctx, env);
+      const hooks = createBuyingHooks(ctx);
       const store = new ChatStore(ctx.storage);
       const due = hooks.deadlines(store, Date.now());
       await drainReleases(ctx, DOWN, Date.now());
@@ -93,12 +93,12 @@ describe('the release outbox (node 14 Q4, N14-D7)', () => {
     expect(out.done).toEqual([]);
   });
 
-  it('deadlines use the caller now (W11)', async () => {
+  it('deadlines use the caller now', async () => {
     const id = chatName();
     const before = Date.now();
     await seedPendingRelease(id, `${id}-user`, before);
     const later = before + 3_600_000;
-    const out = await inChat(id, (ctx) => createBuyingHooks(ctx, env).deadlines(new ChatStore(ctx.storage), later));
+    const out = await inChat(id, (ctx) => createBuyingHooks(ctx).deadlines(new ChatStore(ctx.storage), later));
     expect(out).toEqual([later]);
   });
 
@@ -162,7 +162,7 @@ describe('the task sweep and the task_state sends (node 14 Q2, N14-D46)', () => 
     expect(await run(false)).toBe('created');
   });
 
-  it('the sweep expires a task past its deadline and arms the release (W1: the unbounded hold)', async () => {
+  it('the sweep expires a task past its deadline and arms the release (the unbounded hold)', async () => {
     const out = await inChat(chatName(), (ctx) => {
       seedTaskRun(ctx, 'deadline-a');
       ctx.storage.sql.exec(`UPDATE turn_runs SET status = 'waiting_frontend_tool' WHERE turn_id = 'run-2'`);
@@ -173,7 +173,7 @@ describe('the task sweep and the task_state sends (node 14 Q2, N14-D46)', () => 
     expect(out).toMatchObject({ status: 'expired', release_state: 'pending' });
   });
 
-  it('the sweep expires awaiting_confirmation after its wait, so the chat can start again (W1)', async () => {
+  it('the sweep expires awaiting_confirmation after its wait, so the chat can start again', async () => {
     const out = await inChat(chatName(), (ctx) => {
       seedTaskRun(ctx, 'deadline-b');
       setTask(ctx, { status: 'awaiting_confirmation', deadline_at: Date.now() + 60_000 });
@@ -186,13 +186,13 @@ describe('the task sweep and the task_state sends (node 14 Q2, N14-D46)', () => 
     expect(out).toEqual({ early: 'awaiting_confirmation', late: 'expired', live: false });
   });
 
-  it('deadlines include the task deadline (W1)', async () => {
+  it('deadlines include the task deadline', async () => {
     const at = Date.now() + 10 * 60_000;
     const out = await inChat(chatName(), (ctx) => {
       seedTaskRun(ctx, 'deadline-c');
       ctx.storage.sql.exec(`UPDATE turn_runs SET status = 'waiting_frontend_tool' WHERE turn_id = 'run-2'`);
       setTask(ctx, { status: 'needs_user', deadline_at: at, announced_revision: readTask(ctx).revision });
-      return createBuyingHooks(ctx, env).deadlines(new ChatStore(ctx.storage), Date.now());
+      return createBuyingHooks(ctx).deadlines(new ChatStore(ctx.storage), Date.now());
     });
     expect(out).toEqual([at]);
   });
@@ -200,7 +200,7 @@ describe('the task sweep and the task_state sends (node 14 Q2, N14-D46)', () => 
   it('announceTaskStates marks the newest revision sent, so the deadline stops', async () => {
     const out = await inChat(chatName(), (ctx) => {
       seedTaskRun(ctx, 'announce');
-      const hooks = createBuyingHooks(ctx, env);
+      const hooks = createBuyingHooks(ctx);
       const store = new ChatStore(ctx.storage);
       const due = hooks.deadlines(store, Date.now()).length;
       announceTaskStates(ctx, Date.now());

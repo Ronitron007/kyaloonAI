@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { env, runInDurableObject } from 'cloudflare:test';
+import { runInDurableObject } from 'cloudflare:test';
 import { TaskStateFrame, getCapabilityContract, maxUnitPriceInrFor, validateTaskState } from '../../src/agent-contracts';
 import { priceMicroUsd } from '../../src/buying/meter';
 import { CallLedger } from '../../src/database/call-ledger';

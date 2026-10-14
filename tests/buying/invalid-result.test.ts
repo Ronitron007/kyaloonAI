@@ -67,7 +67,7 @@ describe('invalid device results (spec 7.5, Notion test 5)', () => {
     expect((await taskOf(r.id, r.task_id))?.status).toBe('running');
   });
 
-  it('an invalid stop_at_payment result keeps the task at_payment, and only stop_at_payment issues again (W3)', async () => {
+  it('an invalid stop_at_payment result keeps the task at_payment, and only stop_at_payment issues again', async () => {
     const r = await runningTask([PAY, STEP, PAY]);
     const block = await nextDelivery(r.client);
     expect((await taskOf(r.id, r.task_id))?.status).toBe('at_payment');
@@ -82,7 +82,7 @@ describe('invalid device results (spec 7.5, Notion test 5)', () => {
     await settleTurns(r.id);
   });
 
-  it('abort_task ends a task at_payment (W3)', async () => {
+  it('abort_task ends a task at_payment', async () => {
     const r = await runningTask([PAY, () => callsReply([{ name: 'abort_task', args: { code: 'site_blocked', reason: 'The payment page broke.' } }])]);
     const block = await nextDelivery(r.client);
     await exchange(r.client, deviceResult(r.task_id, block.id, { outcome: 'maybe_paid' }), ['tool_result_ack', 'error']);

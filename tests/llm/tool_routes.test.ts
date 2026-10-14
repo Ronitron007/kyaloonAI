@@ -32,7 +32,7 @@ describe('parseToolRoutes (T-K11)', () => {
     expect(disabledTools(routes)).toEqual(['recommend_stack']);
   });
 
-  it('disables get_buy_targets (W10: the kill switch reaches the buying lookup)', () => {
+  it('disables get_buy_targets (the kill switch reaches the buying lookup)', () => {
     const { routes, problems } = parseToolRoutes('{"get_buy_targets":"disabled"}');
     expect(disabledTools(routes)).toEqual(['get_buy_targets']);
     expect(problems).toEqual([]);

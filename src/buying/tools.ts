@@ -15,17 +15,14 @@ import {
   type BrowserActionContract,
 } from '../agent-contracts';
 import type { CapabilityDefinition, ToolSpec } from '../llm/tool_specs';
+import { isRecord } from './record';
 
 type InputSchema = ToolSpec['inputSchema'];
 type JsonNode = Record<string, unknown>;
 
-function isNode(value: unknown): value is JsonNode {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
 function hasRef(node: unknown): boolean {
   if (Array.isArray(node)) return node.some(hasRef);
-  if (!isNode(node)) return false;
+  if (!isRecord(node)) return false;
   return '$ref' in node || Object.values(node).some(hasRef);
 }
 
@@ -65,12 +62,12 @@ function walkActions(): ActionWalk {
   const fieldsByType = new Map<string, string[]>();
   for (const branch of Action.options) {
     const properties = jsonSchemaOf(branch)['properties'];
-    if (!isNode(properties) || !isNode(properties['type'])) throw new Error('an action branch needs a type');
+    if (!isRecord(properties) || !isRecord(properties['type'])) throw new Error('an action branch needs a type');
     const type = String(properties['type']['const']);
     seen.add(type);
     const own = fieldsByType.get(type) ?? [];
     for (const [key, value] of Object.entries(properties)) {
-      if (key === 'type' || !isNode(value)) continue;
+      if (key === 'type' || !isRecord(value)) continue;
       const merged = fields.get(key);
       fields.set(key, merged === undefined ? value : mergeField(merged, value));
       if (!own.includes(key)) own.push(key);

@@ -25,7 +25,7 @@ describe('the end of a driving run (node 14 Q3, N14-D15, N14-D38)', () => {
     queueReplies(() => textReply('I will wait for you.'));
     const out = await inChat(async (ctx, id) => {
       const run = seedTaskRun(ctx, id);
-      const hooks = createBuyingHooks(ctx, env);
+      const hooks = createBuyingHooks(ctx);
       const outcome = await runTurn(ctx, env, run, { hooks });
       const end = ctx.storage.transactionSync(() => applyRunOutcome(new ChatStore(ctx.storage), new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
       return { outcome, end, task: readTask(ctx) };
@@ -39,7 +39,7 @@ describe('the end of a driving run (node 14 Q3, N14-D15, N14-D38)', () => {
     const attempt = (failures: number) => inChat((ctx, id) => {
       const run = seedTaskRun(ctx, id);
       ctx.storage.sql.exec('UPDATE turn_runs SET failure_count = ?', failures);
-      const hooks = createBuyingHooks(ctx, env);
+      const hooks = createBuyingHooks(ctx);
       const end = ctx.storage.transactionSync(() => applyRunOutcome(new ChatStore(ctx.storage), new CallLedger(ctx.storage), run, { status: 'infra_failed', code: 'upstream_error' }, Date.now(), hooks));
       return { end, task: readTask(ctx) };
     });
@@ -55,7 +55,7 @@ describe('the end of a driving run (node 14 Q3, N14-D15, N14-D38)', () => {
     const out = await inChat(async (ctx, id) => {
       seedTaskRun(ctx, id);
       ctx.storage.sql.exec('UPDATE turn_runs SET failure_count = 2, lease_expires_at = 1');
-      const ends = await runRecovery(ctx, Date.now(), createBuyingHooks(ctx, env));
+      const ends = await runRecovery(ctx, Date.now(), createBuyingHooks(ctx));
       return { ends, task: readTask(ctx) };
     });
     expect(out.ends).toEqual([{ run_id: 'run-2', end: { kind: 'end', reason: 'error', error: 'internal_error' } }]);
@@ -66,7 +66,7 @@ describe('the end of a driving run (node 14 Q3, N14-D15, N14-D38)', () => {
     const task = await inChat((ctx, id) => {
       seedTaskRun(ctx, id);
       ctx.storage.sql.exec('UPDATE turn_runs SET lease_expires_at = 1');
-      recoverExpiredLeases(ctx, Date.now(), createBuyingHooks(ctx, env));
+      recoverExpiredLeases(ctx, Date.now(), createBuyingHooks(ctx));
       return readTask(ctx);
     });
     expect(task.status).toBe('running');

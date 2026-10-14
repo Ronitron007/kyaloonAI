@@ -43,7 +43,8 @@ function storedBuyTargets(store: ChatStore, call: LedgerCall): BuyTargets | null
   try {
     const block: unknown = (JSON.parse(content) as unknown[])[0];
     if (!isRecord(block) || block['is_error'] === true || !Array.isArray(block['content'])) return null;
-    const text: unknown = (block['content'][0] as Record<string, unknown> | undefined)?.['text'];
+    const first: unknown = block['content'][0];
+    const text = isRecord(first) ? first['text'] : undefined;
     const parsed = typeof text === 'string' ? BuyTargets.safeParse(JSON.parse(text)) : null;
     return parsed?.success === true ? parsed.data : null;
   } catch {
@@ -63,7 +64,7 @@ function admitDevice(tasks: TaskStore, run_id: string, call: ValidCall, guard: G
   const task = tasks.forRun(run_id);
   const admits = task?.status === 'running' || (task?.status === 'at_payment' && call.name === 'stop_at_payment');
   if (task === undefined || !admits) return { ok: false, cause: 'no_running_task', paths: [] };
-  if (task.executor_id === null || task.connection_id === null) return { ok: false, cause: 'executor_unavailable', paths: [] };
+  if (task.executor_id === null || task.connection_id === null) return NO_PHONE;
   if (guard === null) return { ok: false, cause: 'invalid_input', paths: [] };
   const pin = { task_id: task.task_id, executor_id: task.executor_id, contracts_hash: task.contracts_hash, guard_verdict: verdictOf(guard) };
   // N14-D19: a denied call keeps its verdict on the row and moves no task.
@@ -87,7 +88,7 @@ function factsOf(row: TaskRow): TaskFacts {
   return { task_id: row.task_id, status: row.status, executor_id: row.executor_id, connection_id: row.connection_id, contracts_hash: row.contracts_hash };
 }
 
-export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHooks {
+export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
   const tasks = new TaskStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
   return {
@@ -173,8 +174,9 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
     },
 
     onCallClosed(_store: ChatStore, call: LedgerCall, closure: CallClosure, now: number): void {
-      const event = call.task_id === null ? null : eventForClosure(call.tool_name, closure);
-      if (call.task_id !== null && event !== null) tasks.apply(call.task_id, event, now);
+      if (call.task_id === null) return;
+      const event = eventForClosure(call.tool_name, closure);
+      if (event !== null) tasks.apply(call.task_id, event, now);
     },
 
     taskFacts(_store: ChatStore, task_id: string): TaskFacts | null {

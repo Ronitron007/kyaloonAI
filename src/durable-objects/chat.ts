@@ -97,7 +97,7 @@ export class ChatDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // N14-D45: with the gate off, the model gets no buying tool and no buying prompt.
-    if (this.agentGate()) this.hooks = createBuyingHooks(ctx, env);
+    if (this.agentGate()) this.hooks = createBuyingHooks(ctx);
     ctx.blockConcurrencyWhile(async () => {
       applyMigrations(ctx, migrations);
       // Spec 9.1: restore the earliest deadline when no alarm exists. Never replace an earlier alarm.

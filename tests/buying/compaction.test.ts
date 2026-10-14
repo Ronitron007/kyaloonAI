@@ -146,7 +146,7 @@ describe('compaction in the tool loop (N14-D35, N14-D36)', () => {
         else store.insertResultRow({ content_json: row.content_json, turn_id: null, created_at: row.created_at });
       }
       const before = store.listMessages().map((m) => m.content_json);
-      await runTurn(ctx, env, run, { hooks: createBuyingHooks(ctx, env), toolRoutes: DEFAULT_TOOL_ROUTES });
+      await runTurn(ctx, env, run, { hooks: createBuyingHooks(ctx), toolRoutes: DEFAULT_TOOL_ROUTES });
       return { before, after: store.listMessages().map((m) => m.content_json) };
     });
     const tools = toolContents(requests[0]?.messages ?? []);
@@ -155,7 +155,7 @@ describe('compaction in the tool loop (N14-D35, N14-D36)', () => {
     expect(out.after.slice(0, out.before.length)).toEqual(out.before);
   });
 
-  it('a later chat turn after the task ended still sends old results as lines (W2: compaction off after the task)', async () => {
+  it('a later chat turn after the task ended still sends old results as lines (compaction off after the task)', async () => {
     const id = `compaction-after-${Date.now()}`;
     const requests: Array<{ messages: OpenAIMessage[] }> = [];
     vi.spyOn(env.AI, 'run').mockImplementation(async (_model, input) => {
@@ -175,7 +175,7 @@ describe('compaction in the tool loop (N14-D35, N14-D36)', () => {
       const claimed = store.claimNextRunnable(Date.now());
       if (claimed === undefined) throw new Error('no claim');
       const run = { turn_id: claimed.turn_id, user_id: claimed.user_id, chat_id: id, lease_generation: claimed.lease_generation };
-      await runTurn(ctx, env, run, { hooks: createBuyingHooks(ctx, env), toolRoutes: DEFAULT_TOOL_ROUTES });
+      await runTurn(ctx, env, run, { hooks: createBuyingHooks(ctx), toolRoutes: DEFAULT_TOOL_ROUTES });
     });
     const tools = toolContents(requests[0]?.messages ?? []);
     expect(tools).toHaveLength(13);

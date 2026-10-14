@@ -17,7 +17,7 @@ const HIDDEN = [
   '\u2060', '\u2064', '\u2066', '\u2069', '\u061C', '\uFEFF', '\uE000', '\uF8FF', '\u{F0000}', '\u{FFFFD}',
   '\u{100000}', '\u{10FFFD}', '\u{E0000}', '\u{E0041}', '\u{E007F}',
 ];
-/** W6: characters that the first class missed. */
+/** Characters that an earlier version of the class missed. */
 const MISSED = ['\u00AD', '\u034F', '\u115F', '\u1160', '\u3164', '\uFFA0', '\uFE00', '\uFE0F', '\u{E0100}', '\u{E01EF}'];
 const HIDDEN_RUN = [...HIDDEN, ...MISSED].join('');
 const PAGE_TEXT = EXAMPLE_A.split('\n').slice(0, 12).join('\n');
@@ -48,16 +48,16 @@ describe('modelCopy (node 14 "Page text", N14-D33)', () => {
     expect(copy.observation).toContain('title="Example Whey 2 lb"');
   });
 
-  it('the hidden-character class is written with escapes only (W6)', () => {
+  it('the hidden-character class is written with escapes only', () => {
     expect(/^[\x20-\x7E]*$/.test(HIDDEN_CHARACTERS.source)).toBe(true);
   });
 
-  it('soft hyphen, Hangul fillers, the grapheme joiner and variation selectors leave the copy (W6)', () => {
+  it('soft hyphen, Hangul fillers, the grapheme joiner and variation selectors leave the copy', () => {
     const copy = modelCopy('browser_step', { note: `Wh${MISSED.join('')}ey` }, counter());
     expect(copy).toEqual({ note: 'Whey' });
   });
 
-  it('url, page.url and confirmation.url lose the query string and the fragment (W6: secrets in the url)', () => {
+  it('url, page.url and confirmation.url lose the query string and the fragment (secrets in the url)', () => {
     const url = 'https://blinkit.com/prn/whey/prid/123?session=SECRET&otp=999#pay';
     const step = modelCopy('browser_step', { url }, counter());
     const handoff = modelCopy('request_handoff', { outcome: 'resolved', page: { url } }, counter());

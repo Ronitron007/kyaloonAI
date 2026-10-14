@@ -98,7 +98,7 @@ describe('Start creates the task (node 14 Q2 create)', () => {
     expect(JSON.stringify(task.requests[2])).toContain(NOTES.no_targets);
   });
 
-  it('Start with no buying-ready socket closes executor_unavailable, and an old lookup closes no_targets (W9)', async () => {
+  it('Start with no buying-ready socket closes executor_unavailable, and an old lookup closes no_targets', async () => {
     const { id, user } = fresh();
     await buyingChat(id, user);
     await phone(id, user);
@@ -106,7 +106,7 @@ describe('Start creates the task (node 14 Q2 create)', () => {
     const out = await inChat(id, (ctx) => {
       ctx.storage.sql.exec('DELETE FROM buying_tasks');
       const store = new ChatStore(ctx.storage);
-      const hooks = createBuyingHooks(ctx, env);
+      const hooks = createBuyingHooks(ctx);
       const closed_at = new CallLedger(ctx.storage).latestAccepted('get_buy_targets')?.closed_at ?? 0;
       const start: ValidCall = { tool_use_id: 'tu_99_0', tool_index: 0, name: 'start_purchase_task', capability_kind: 'human', continuation: 'new_run', valid: true, role: 'human', input: {} };
       const old = hooks.admitWait(store, first.run_id, start, null, closed_at + LOOKUP_MAX_AGE_MS + 1);
@@ -122,7 +122,7 @@ describe('Start creates the task (node 14 Q2 create)', () => {
     expect(out.tasks).toBe(0);
   });
 
-  it('Start with a fresh lookup and a ready socket creates the task (W9 control)', async () => {
+  it('Start with a fresh lookup and a ready socket creates the task', async () => {
     const { id, user } = fresh();
     await buyingChat(id, user);
     await phone(id, user);
@@ -131,7 +131,7 @@ describe('Start creates the task (node 14 Q2 create)', () => {
       ctx.storage.sql.exec('DELETE FROM buying_tasks');
       const closed_at = new CallLedger(ctx.storage).latestAccepted('get_buy_targets')?.closed_at ?? 0;
       const start: ValidCall = { tool_use_id: 'tu_99_0', tool_index: 0, name: 'start_purchase_task', capability_kind: 'human', continuation: 'new_run', valid: true, role: 'human', input: {} };
-      return createBuyingHooks(ctx, env).admitWait(new ChatStore(ctx.storage), first.run_id, start, null, closed_at + LOOKUP_MAX_AGE_MS);
+      return createBuyingHooks(ctx).admitWait(new ChatStore(ctx.storage), first.run_id, start, null, closed_at + LOOKUP_MAX_AGE_MS);
     });
     expect(out).toMatchObject({ ok: true });
   });
@@ -263,14 +263,14 @@ describe('the Start result (node 14 Q2, node 06 I10 and I12)', () => {
 
   it('Start expiry gives expired and arms the release', async () => {
     const { id, task } = await started();
-    await inChat(id, async (ctx) => runRecovery(ctx, Date.now() + HUMAN_WAIT_MS + 1, createBuyingHooks(ctx, env)));
+    await inChat(id, async (ctx) => runRecovery(ctx, Date.now() + HUMAN_WAIT_MS + 1, createBuyingHooks(ctx)));
     expect(await taskOf(id, taskId(task))).toMatchObject({ status: 'expired', release_state: expect.stringMatching(/^(pending|done)$/) });
   });
 
   it('a late started cannot revive a final task', async () => {
     const { id, client, task } = await started();
     await grant(client, task);
-    await inChat(id, async (ctx) => runRecovery(ctx, Date.now() + HUMAN_WAIT_MS + 1, createBuyingHooks(ctx, env)));
+    await inChat(id, async (ctx) => runRecovery(ctx, Date.now() + HUMAN_WAIT_MS + 1, createBuyingHooks(ctx)));
     expect(await answer(client, startResult(task, TURN_2))).toMatchObject({ disposition: 'late_recorded' });
     expect(await taskOf(id, taskId(task))).toMatchObject({ status: 'expired', active_run_id: null });
   });

@@ -19,6 +19,7 @@ import {
 } from '../agent-contracts';
 import type { BuyingHooks, CallClosure } from '../buying/hooks';
 import { modelCopy, sanitizeStrings } from '../buying/page-text';
+import { isRecord } from '../buying/record';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import { closeCall, type CloseOutcome, type ContinuationDecision } from '../llm/closure';
@@ -152,7 +153,7 @@ export async function admitToolResult(
 function executorSubmitterAllowed(store: ChatStore, call: LedgerCall, att: DirectAttachment, hooks: BuyingHooks, payload: unknown): boolean {
   const task = call.task_id === null ? null : hooks.taskFacts(store, call.task_id);
   const phase = call.capability_kind === 'device' ? 'device' : 'start';
-  const cancels = phase === 'start' && payload !== null && typeof payload === 'object' && (payload as Record<string, unknown>)['status'] === 'cancelled';
+  const cancels = phase === 'start' && isRecord(payload) && payload['status'] === 'cancelled';
   return decideExecutorAuthorization({
     action: cancels ? 'cancel_start' : 'submit_result',
     submitter: { owner: true, buying_ready: att.agent?.ready === true, executor_id: att.agent?.executor_id ?? null, connection_id: att.connection_id },

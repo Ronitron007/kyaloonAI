@@ -208,7 +208,7 @@ describe('runModelStep: usage capture', () => {
     expect(after).toMatchObject({ kind: 'completed', usage: { input_tokens: 10, output_tokens: 9, final: true } });
   });
 
-  it('a small delta chunk after finish_reason with no totals line is not final (W5: the cost undercount)', async () => {
+  it('a small delta chunk after finish_reason with no totals line is not final (the cost undercount)', async () => {
     const { run } = step(async () => streamOf([
       chunk({ content: 'a' }, null, usage(136, 0)),
       chunk({ content: 'b' }, null, usage(0, 40)),
@@ -219,7 +219,7 @@ describe('runModelStep: usage capture', () => {
     expect(await run).toMatchObject({ kind: 'completed', usage: { final: false } });
   });
 
-  it('the Workers AI totals line is final even after a smaller delta chunk (W5)', async () => {
+  it('the Workers AI totals line is final even after a smaller delta chunk', async () => {
     const { run } = step(async () => streamOf([
       chunk({ content: 'a' }, null, usage(136, 0)),
       chunk({}, 'stop', usage(0, 0)),
