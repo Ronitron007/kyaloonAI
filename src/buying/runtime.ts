@@ -32,6 +32,9 @@ const RUN_END_EVENTS: Readonly<Record<RunEndKind, TaskEvent>> = {
 };
 
 const NO_TARGETS: WaitAdmission = { ok: false, cause: 'no_targets', paths: [] };
+const NO_PHONE: WaitAdmission = { ok: false, cause: 'executor_unavailable', paths: [] };
+/** W9: Start pins only a store lookup this recent, so the fixed price cap is never days old. */
+export const LOOKUP_MAX_AGE_MS = 15 * 60_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -137,9 +140,11 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
     admitWait(store: ChatStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission {
       if (call.role === 'device') return admitDevice(tasks, run_id, call, guard, now);
       if (call.name !== 'start_purchase_task') return NO_BUYING.admitWait(store, run_id, call, guard, now);
+      if (buyingReadySockets(ctx).length === 0) return NO_PHONE;
       const run = store.getTurnRun(run_id);
       const source = ledger.latestAccepted('get_buy_targets');
-      if (run === undefined || source === undefined || tasks.hasLiveTask()) return NO_TARGETS;
+      const age = now - (source?.closed_at ?? Number.NEGATIVE_INFINITY);
+      if (run === undefined || source === undefined || age > LOOKUP_MAX_AGE_MS || tasks.hasLiveTask()) return NO_TARGETS;
       const input = GetBuyTargetsInput.safeParse(store.findToolUseInput(source.assistant_seq, source.tool_use_id));
       const targets = storedBuyTargets(store, source);
       const task_id = mintTaskId(now);

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { HUMAN_WAIT_MS, TaskStateFrame, validateTaskSpec, validateTaskState } from '../../src/agent-contracts';
-import { createBuyingHooks } from '../../src/buying/runtime';
+import { LOOKUP_MAX_AGE_MS, createBuyingHooks } from '../../src/buying/runtime';
+import type { ValidCall } from '../../src/llm/validate-call';
 import { buildTaskSpec, maxTotalInrFor, mintTaskId } from '../../src/buying/task-spec';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
@@ -95,6 +96,44 @@ describe('Start creates the task (node 14 Q2 create)', () => {
     const start = await inChat(id, (ctx) => new CallLedger(ctx.storage).get(task.start_id));
     expect(start).toMatchObject({ status: 'closed', outcome_kind: 'synthetic', outcome_cause: 'no_targets' });
     expect(JSON.stringify(task.requests[2])).toContain(NOTES.no_targets);
+  });
+
+  it('Start with no buying-ready socket closes executor_unavailable, and an old lookup closes no_targets (W9)', async () => {
+    const { id, user } = fresh();
+    await buyingChat(id, user);
+    await phone(id, user);
+    const first = await startTask(id, user);
+    const out = await inChat(id, (ctx) => {
+      ctx.storage.sql.exec('DELETE FROM buying_tasks');
+      const store = new ChatStore(ctx.storage);
+      const hooks = createBuyingHooks(ctx, env);
+      const closed_at = new CallLedger(ctx.storage).latestAccepted('get_buy_targets')?.closed_at ?? 0;
+      const start: ValidCall = { tool_use_id: 'tu_99_0', tool_index: 0, name: 'start_purchase_task', capability_kind: 'human', continuation: 'new_run', valid: true, role: 'human', input: {} };
+      const old = hooks.admitWait(store, first.run_id, start, null, closed_at + LOOKUP_MAX_AGE_MS + 1);
+      for (const ws of ctx.getWebSockets()) {
+        const att = ws.deserializeAttachment() as { agent?: { ready: boolean } };
+        if (att.agent !== undefined) ws.serializeAttachment({ ...att, agent: { ...att.agent, ready: false } });
+      }
+      const noSocket = hooks.admitWait(store, first.run_id, start, null, closed_at + 1);
+      return { old, noSocket, tasks: ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM buying_tasks').one()['n'] };
+    });
+    expect(out.old).toEqual({ ok: false, cause: 'no_targets', paths: [] });
+    expect(out.noSocket).toEqual({ ok: false, cause: 'executor_unavailable', paths: [] });
+    expect(out.tasks).toBe(0);
+  });
+
+  it('Start with a fresh lookup and a ready socket creates the task (W9 control)', async () => {
+    const { id, user } = fresh();
+    await buyingChat(id, user);
+    await phone(id, user);
+    const first = await startTask(id, user);
+    const out = await inChat(id, (ctx) => {
+      ctx.storage.sql.exec('DELETE FROM buying_tasks');
+      const closed_at = new CallLedger(ctx.storage).latestAccepted('get_buy_targets')?.closed_at ?? 0;
+      const start: ValidCall = { tool_use_id: 'tu_99_0', tool_index: 0, name: 'start_purchase_task', capability_kind: 'human', continuation: 'new_run', valid: true, role: 'human', input: {} };
+      return createBuyingHooks(ctx, env).admitWait(new ChatStore(ctx.storage), first.run_id, start, null, closed_at + LOOKUP_MAX_AGE_MS);
+    });
+    expect(out).toMatchObject({ ok: true });
   });
 
   it('the Start card and task_state(created) go only to buying-ready sockets', async () => {
