@@ -767,3 +767,5 @@ Each question has the default that the implementation applies.
 - U9: The seam reads the task with `taskFacts(surface.task_id)`. With no driven task, the review does not run, and `admitWait` closes the call `no_running_task` as before.
 - U9: `guard_denied` logs after the commit. The ChatDO gains `protected turnDeps` in U9, not U10, so a test can put a guard on the real alarm path.
 - U9: The node 07 fixture `seedDeviceWait` in `tests/direct/agent.test.ts` now writes `guard_verdict: 'allow'`, because every issued device call passes the seam.
+- U10: The e2e test drives the whole flow through the ChatDO alarm, with `turnDeps.fetch` for RealDose. Each `browser_step` answers with the `RESULT_A` sample on a Blinkit page, not with a generic `FakePhone`, because a valid `StepResult` must match the `[last]` section of its observation.
+- U10: The test checks the exact task cost (five reported usages, no reserve left) in place of "cost greater than 0", and checks that the final text is the one closing step (`step_count` 4, `closing_steps` 1).
