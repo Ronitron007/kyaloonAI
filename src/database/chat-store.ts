@@ -70,6 +70,11 @@ export interface LoadCloneInput {
   messages: CloneMessage[];
 }
 
+declare const IN_TRANSACTION: unique symbol;
+
+/** A store that `ChatStore.transaction` handed out, so the code that holds it runs inside transactionSync. */
+export type TxChatStore = ChatStore & { readonly [IN_TRANSACTION]: true };
+
 export class ChatStore {
   private readonly storage: DurableObjectStorage;
   private readonly db: DurableDb;
@@ -77,6 +82,11 @@ export class ChatStore {
   constructor(storage: DurableObjectStorage) {
     this.storage = storage;
     this.db = drizzle(storage);
+  }
+
+  transaction<T>(fn: (tx: TxChatStore) => T): T {
+    const store: ChatStore = this;
+    return this.storage.transactionSync(() => fn(store as TxChatStore));
   }
 
   initChatMeta(chat_id: string, owner_user_id: string, now: number): void {

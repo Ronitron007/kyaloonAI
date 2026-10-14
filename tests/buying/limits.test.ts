@@ -75,7 +75,7 @@ describe('task limits in the loop (node 14 Q5)', () => {
       const run = seedTaskRun(ctx, id, { step_count: 40 });
       const hooks = createBuyingHooks(ctx);
       const { outcome } = await drive(ctx, run, hooks);
-      const end = ctx.storage.transactionSync(() => applyRunOutcome(new ChatStore(ctx.storage), new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
+      const end = new ChatStore(ctx.storage).transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
       return { outcome, end, task: readTask(ctx) };
     });
     expect(ai).not.toHaveBeenCalled();
@@ -89,7 +89,7 @@ describe('task limits in the loop (node 14 Q5)', () => {
       const run = seedClaimedRun(ctx, id, 'run-9');
       const store = new ChatStore(ctx.storage);
       const ledger = new CallLedger(ctx.storage);
-      const task = ctx.storage.transactionSync(() => applyRunOutcome(store, ledger, run, { status: 'limit', scope: 'task' }, Date.now()));
+      const task = store.transaction((tx) => applyRunOutcome(tx, ledger, run, { status: 'limit', scope: 'task' }, Date.now()));
       return { task, failed: store.getTurnRun('run-9')?.last_error };
     });
     expect(ends.task).toEqual({ kind: 'end', reason: 'limit', error: 'task_limit' });
@@ -97,7 +97,7 @@ describe('task limits in the loop (node 14 Q5)', () => {
     expect(FIXED_ERRORS.task_limit).not.toMatch(/5 iterations/);
     const chat = await inChat((ctx, id) => {
       const run = seedClaimedRun(ctx, id, 'run-9');
-      return ctx.storage.transactionSync(() => applyRunOutcome(new ChatStore(ctx.storage), new CallLedger(ctx.storage), run, { status: 'limit', scope: 'chat' }, Date.now()));
+      return new ChatStore(ctx.storage).transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, { status: 'limit', scope: 'chat' }, Date.now()));
     });
     expect(chat).toEqual({ kind: 'end', reason: 'limit', error: 'iteration_cap_reached' });
   });
@@ -174,7 +174,7 @@ describe('task limits in the loop (node 14 Q5)', () => {
     const task = await inChat((ctx, id) => {
       const run = seedTaskRun(ctx, id);
       const hooks = createBuyingHooks(ctx);
-      const admission = ctx.storage.transactionSync(() => hooks.admitModelStep(new ChatStore(ctx.storage), run.turn_id, { input: 3000, output: 1024, estimated: true }, Date.now()));
+      const admission = new ChatStore(ctx.storage).transaction((tx) => hooks.admitModelStep(tx, run.turn_id, { input: 3000, output: 1024, estimated: true }, Date.now()));
       return { admission, row: readTask(ctx) };
     });
     expect(task.admission).toEqual({ kind: 'task', task_id: TASK_ID, reserve_micro_usd: priceMicroUsd({ input: 3000, output: 1024, estimated: true }) });

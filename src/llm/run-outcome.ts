@@ -3,7 +3,7 @@
 import type { AgentTurnEndFrame, ChatErrorCode } from '../agent-contracts';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import type { CallLedger } from '../database/call-ledger';
-import { ChatStore } from '../database/chat-store';
+import { ChatStore, type TxChatStore } from '../database/chat-store';
 import { broadcastFrame, broadcastTurnEnd } from '../direct/broadcast';
 import { stableResumeSeq } from '../direct/resume';
 import { repairOpenCalls } from './closure';
@@ -35,7 +35,7 @@ export function errorCodeFor(code: InfraFailureCode): RunErrorCode {
   return code === 'internal_error' ? 'internal_error' : 'llm_unavailable';
 }
 
-export function applyRunOutcome(store: ChatStore, ledger: CallLedger, run: ClaimedRun, outcome: RunTurnOutcome, now: number, hooks: BuyingHooks = NO_BUYING): RunEnd {
+export function applyRunOutcome(store: TxChatStore, ledger: CallLedger, run: ClaimedRun, outcome: RunTurnOutcome, now: number, hooks: BuyingHooks = NO_BUYING): RunEnd {
   const id = run.turn_id;
   const gen = run.lease_generation;
   switch (outcome.status) {

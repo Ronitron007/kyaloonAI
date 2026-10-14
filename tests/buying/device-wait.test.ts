@@ -186,9 +186,9 @@ describe('device transitions (node 14 Q2)', () => {
       const store = new ChatStore(ctx.storage);
       const browserStep: ValidCall = { tool_use_id: 'tu_9_0', tool_index: 0, name: 'browser_step', capability_kind: 'device', continuation: 'same_run', valid: true, role: 'device', input: CALL_A as unknown as Record<string, unknown> };
       setTask(ctx, { status: 'needs_user' });
-      const held = hooks.admitWait(store, run.turn_id, browserStep, null, Date.now());
+      const held = store.transaction((tx) => hooks.admitWait(tx, run.turn_id, browserStep, null, Date.now()));
       setTask(ctx, { status: 'running', connection_id: null });
-      const unbound = hooks.admitWait(store, run.turn_id, browserStep, null, Date.now());
+      const unbound = store.transaction((tx) => hooks.admitWait(tx, run.turn_id, browserStep, null, Date.now()));
       return { held, unbound, task: new TaskStore(ctx.storage).get(TASK_ID) };
     });
     expect(outcomes.held).toEqual({ ok: false, cause: 'no_running_task', paths: [] });

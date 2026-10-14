@@ -18,7 +18,7 @@ import {
 } from '../agent-contracts';
 import type { BuyingHooks, TaskFacts } from '../buying/hooks';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
-import { ChatStore } from '../database/chat-store';
+import { ChatStore, type TxChatStore } from '../database/chat-store';
 import { closeCall } from '../llm/closure';
 import { synthesizeResult } from '../llm/server-outcomes';
 import type { ToolUseBlock } from '../wire/frames';
@@ -95,7 +95,7 @@ export function redispatchPending(ctx: DurableObjectState, att: DirectAttachment
     const task = hooks.taskFacts(store, call.task_id);
     if (task === null || FINAL_TASK_STATUSES.includes(task.status)) continue;
     const taskId = call.task_id;
-    const rebound = ctx.storage.transactionSync(() => hooks.rebindExecutor(store, taskId, agent.executor_id, att.connection_id));
+    const rebound = store.transaction((tx) => hooks.rebindExecutor(tx, taskId, agent.executor_id, att.connection_id));
     if (!rebound) continue;
     const input = store.findToolUseInput(call.assistant_seq, call.tool_use_id) ?? {};
     const target = { task_id: taskId, executor_id: agent.executor_id, connection_id: att.connection_id, contracts_hash: call.contracts_hash ?? task.contracts_hash };
@@ -131,7 +131,7 @@ export function heartbeat(
  * Node 10 calls this when its five-second cancel deadline passes with no conclusive outcome.
  * Stop wins: the run completes with no continuation, and the actions stay unknown.
  */
-export function closeForCancelTimeout(store: ChatStore, ledger: CallLedger, run_id: string, now: number, hooks: BuyingHooks): boolean {
+export function closeForCancelTimeout(store: TxChatStore, ledger: CallLedger, run_id: string, now: number, hooks: BuyingHooks): boolean {
   const run = store.getTurnRun(run_id);
   if (run?.status !== 'waiting_frontend_tool' || run.pending_tool_use_id === null) return false;
   const call = ledger.get(run.pending_tool_use_id);

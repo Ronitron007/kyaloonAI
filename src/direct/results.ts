@@ -21,7 +21,7 @@ import type { BuyingHooks, CallClosure } from '../buying/hooks';
 import { modelCopy, sanitizeStrings } from '../buying/page-text';
 import { isRecord } from '../buying/record';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
-import { ChatStore } from '../database/chat-store';
+import { ChatStore, type TxChatStore } from '../database/chat-store';
 import { closeCall, type CloseOutcome, type ContinuationDecision } from '../llm/closure';
 import { sha256Tagged } from '../llm/hashing';
 import { logEvent } from '../llm/log';
@@ -124,7 +124,7 @@ export async function admitToolResult(
 
   // The envelope stage passed, so the frame has the node 06 envelope shape.
   const digest = await sha256Tagged(submissionDigestInput(frame as unknown as Parameters<typeof submissionDigestInput>[0]));
-  const written = ctx.storage.transactionSync(() => decideAndWrite(store, ledger, hooks, {
+  const written = store.transaction((tx) => decideAndWrite(tx, ledger, hooks, {
     toolUseId, turnId, submission, digest, frame, payloadValid: admission.ok, att, now,
   }));
 
@@ -169,7 +169,7 @@ interface Submission {
   now: number;
 }
 
-function decideAndWrite(store: ChatStore, ledger: CallLedger, hooks: BuyingHooks, s: Submission): { decision: SubmissionDecision; resultSeq: number | null } {
+function decideAndWrite(store: TxChatStore, ledger: CallLedger, hooks: BuyingHooks, s: Submission): { decision: SubmissionDecision; resultSeq: number | null } {
   const call = ledger.get(s.toolUseId);
   if (call === undefined) throw new Error('the call row vanished');
   const receipt = ledger.getReceipt(s.submission);
@@ -196,7 +196,7 @@ function decideAndWrite(store: ChatStore, ledger: CallLedger, hooks: BuyingHooks
   return { decision, resultSeq };
 }
 
-function closePending(store: ChatStore, ledger: CallLedger, hooks: BuyingHooks, call: LedgerCall, s: Submission, valid: boolean): number | null {
+function closePending(store: TxChatStore, ledger: CallLedger, hooks: BuyingHooks, call: LedgerCall, s: Submission, valid: boolean): number | null {
   const human = call.capability_kind === 'human';
   let outcome: CloseOutcome;
   if (valid) {

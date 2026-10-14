@@ -108,7 +108,7 @@ export async function startTask(id: string, user: string, opts: { lookups?: Look
     const run = { turn_id: claimed.turn_id, user_id: user, chat_id: id, lease_generation: claimed.lease_generation };
     const hooks = createBuyingHooks(ctx);
     const outcome = await runTurn(ctx, env, run, { hooks, toolRoutes: DEFAULT_TOOL_ROUTES, fetch: fetchStub });
-    ctx.storage.transactionSync(() => applyRunOutcome(store, new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
+    store.transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
     const start = new CallLedger(ctx.storage).listAll().find((call) => call.tool_name === 'start_purchase_task' && call.run_id === run_id);
     return { outcome, task: new TaskStore(ctx.storage).latest(), start_id: start?.tool_use_id ?? '' };
   });

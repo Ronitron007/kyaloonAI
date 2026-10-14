@@ -189,7 +189,7 @@ describe('the Stop primitive (spec 10, case 6)', () => {
     const out = await sql(id, (ctx) => {
       const store = new ChatStore(ctx.storage);
       const ledger = new CallLedger(ctx.storage);
-      const closed = ctx.storage.transactionSync(() => closeForCancelTimeout(store, ledger, T1, Date.now(), NO_BUYING));
+      const closed = store.transaction((tx) => closeForCancelTimeout(tx, ledger, T1, Date.now(), NO_BUYING));
       return { closed, call: ledger.get(STEP_ID), run: store.getTurnRun(T1) };
     });
     expect(out.closed).toBe(true);
@@ -222,7 +222,7 @@ describe('the Stop primitive (spec 10, case 6)', () => {
     await seedDeviceWait(id);
     const state = { task: { task_id: TASK_ID, status: 'aborted' as const, executor_id: EXEC, connection_id: null as string | null, contracts_hash: agentContract().hash } };
     await gated(id, { ...taskHooks(state), rebindExecutor: () => false });
-    await sql(id, (ctx) => ctx.storage.transactionSync(() => closeForCancelTimeout(new ChatStore(ctx.storage), new CallLedger(ctx.storage), T1, Date.now(), NO_BUYING)));
+    await sql(id, (ctx) => new ChatStore(ctx.storage).transaction((tx) => closeForCancelTimeout(tx, new CallLedger(ctx.storage), T1, Date.now(), NO_BUYING)));
     const frame = (executor: string) => ({
       type: 'tool_result', turn_id: T2, tool_use_id: STEP_ID, agent: { task_id: TASK_ID, executor_id: executor },
       content: [{ type: 'tool_result', tool_use_id: STEP_ID, content: [{ type: 'json', json: RESULT }] }],

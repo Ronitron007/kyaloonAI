@@ -108,12 +108,12 @@ describe('Start creates the task (node 14 Q2 create)', () => {
       const hooks = createBuyingHooks(ctx);
       const closed_at = new CallLedger(ctx.storage).latestAccepted('get_buy_targets')?.closed_at ?? 0;
       const start: ValidCall = { tool_use_id: 'tu_99_0', tool_index: 0, name: 'start_purchase_task', capability_kind: 'human', continuation: 'new_run', valid: true, role: 'human', input: {} };
-      const old = hooks.admitWait(store, first.run_id, start, null, closed_at + LOOKUP_MAX_AGE_MS + 1);
+      const old = store.transaction((tx) => hooks.admitWait(tx, first.run_id, start, null, closed_at + LOOKUP_MAX_AGE_MS + 1));
       for (const ws of ctx.getWebSockets()) {
         const att = ws.deserializeAttachment() as { agent?: { ready: boolean } };
         if (att.agent !== undefined) ws.serializeAttachment({ ...att, agent: { ...att.agent, ready: false } });
       }
-      const noSocket = hooks.admitWait(store, first.run_id, start, null, closed_at + 1);
+      const noSocket = store.transaction((tx) => hooks.admitWait(tx, first.run_id, start, null, closed_at + 1));
       return { old, noSocket, tasks: ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM buying_tasks').one()['n'] };
     });
     expect(out.old).toEqual({ ok: false, cause: 'no_targets', paths: [] });
@@ -130,7 +130,7 @@ describe('Start creates the task (node 14 Q2 create)', () => {
       ctx.storage.sql.exec('DELETE FROM buying_tasks');
       const closed_at = new CallLedger(ctx.storage).latestAccepted('get_buy_targets')?.closed_at ?? 0;
       const start: ValidCall = { tool_use_id: 'tu_99_0', tool_index: 0, name: 'start_purchase_task', capability_kind: 'human', continuation: 'new_run', valid: true, role: 'human', input: {} };
-      return createBuyingHooks(ctx).admitWait(new ChatStore(ctx.storage), first.run_id, start, null, closed_at + LOOKUP_MAX_AGE_MS);
+      return new ChatStore(ctx.storage).transaction((tx) => createBuyingHooks(ctx).admitWait(tx, first.run_id, start, null, closed_at + LOOKUP_MAX_AGE_MS));
     });
     expect(out).toMatchObject({ ok: true });
   });

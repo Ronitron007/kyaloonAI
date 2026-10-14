@@ -78,7 +78,7 @@ describe('the Jev seam (node 14 "The Jev seam", N14-D18 to N14-D21)', () => {
     const admission = await inChat(id, (ctx) => {
       const run = seedTaskRun(ctx, id);
       const call: ValidCall = { tool_use_id: 'tu_9_0', tool_index: 0, name: 'browser_step', capability_kind: 'device', continuation: 'same_run', valid: true, role: 'device', input: CALL_A as unknown as Record<string, unknown> };
-      return createBuyingHooks(ctx).admitWait(new ChatStore(ctx.storage), run.turn_id, call, null, Date.now());
+      return new ChatStore(ctx.storage).transaction((tx) => createBuyingHooks(ctx).admitWait(tx, run.turn_id, call, null, Date.now()));
     });
     expect(admission).toMatchObject({ ok: false, cause: 'invalid_input', paths: [] });
   });

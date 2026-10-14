@@ -3,7 +3,7 @@
 // ChatDO transaction or a handler, with no await.
 import type { ControlFacts, ServerCause, TaskStatus } from '../agent-contracts';
 import type { LedgerCall } from '../database/call-ledger';
-import type { ChatStore } from '../database/chat-store';
+import type { ChatStore, TxChatStore } from '../database/chat-store';
 import type { StoredGuardVerdict } from '../database/schemas/chat';
 import type { ToolSpec } from '../llm/tool_specs';
 import type { CheckedCall, ValidCall } from '../llm/validate-call';
@@ -59,18 +59,18 @@ export type RunEndKind = 'completed' | 'limit' | 'failed' | 'stopped';
 
 export interface BuyingHooks {
   surface(store: ChatStore, run_id: string): BuyingSurface;
-  admitModelStep(store: ChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission;
-  settleModelStep(store: ChatStore, admission: StepAdmission, usage: TokenUsage, now: number): void;
+  admitModelStep(store: TxChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission;
+  settleModelStep(store: TxChatStore, admission: StepAdmission, usage: TokenUsage, now: number): void;
   screenCall(store: ChatStore, run_id: string, call: ValidCall): CheckedCall;
-  admitWait(store: ChatStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission;
+  admitWait(store: TxChatStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission;
   controlFacts(store: ChatStore, call: LedgerCall): ControlFacts;
-  /** Node 14: the task transition when a Start or device call closes. Runs in the closing transaction. */
-  onCallClosed(store: ChatStore, call: LedgerCall, closure: CallClosure, now: number): void;
-  onRunEnded(store: ChatStore, run_id: string, end: RunEndKind, now: number): void;
+  /** Node 14: the task transition when a Start or device call closes. */
+  onCallClosed(store: TxChatStore, call: LedgerCall, closure: CallClosure, now: number): void;
+  onRunEnded(store: TxChatStore, run_id: string, end: RunEndKind, now: number): void;
   /** Node 14: the facts of a task, or null for an unknown task. */
   taskFacts(store: ChatStore, task_id: string): TaskFacts | null;
   /** Node 14: attach an owned task to a new connection of the same executor after resume. */
-  rebindExecutor(store: ChatStore, task_id: string, executor_id: string, connection_id: string): boolean;
+  rebindExecutor(store: TxChatStore, task_id: string, executor_id: string, connection_id: string): boolean;
   /** Node 10: the persisted cancellation request of a run, or null. */
   cancellation(store: ChatStore, run_id: string): CancellationFacts | null;
   /** Nodes 10 and 14: more persisted deadlines for the shared alarm. */

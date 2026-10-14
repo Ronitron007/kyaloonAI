@@ -3,7 +3,7 @@ import {
   type AbortTaskResult, type ControlFacts,
 } from '../agent-contracts';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
-import type { ChatStore } from '../database/chat-store';
+import type { ChatStore, TxChatStore } from '../database/chat-store';
 import type { StoredGuardVerdict, TaskRow } from '../database/schemas/chat';
 import { agentContract } from '../direct/agent';
 import { buyingReadySockets } from '../direct/broadcast';
@@ -95,7 +95,7 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       return { tools: [...START_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}`, task_id: null };
     },
 
-    admitModelStep(_store: ChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission {
+    admitModelStep(_store: TxChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission {
       const task = tasks.forRun(run_id);
       if (task === undefined) return { kind: 'chat' };
       const reserve = priceMicroUsd(projected);
@@ -109,7 +109,7 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       return { kind: decision.admit === 'step' ? 'task' : 'closing', task_id: task.task_id, reserve_micro_usd: reserve };
     },
 
-    settleModelStep(_store: ChatStore, admission: StepAdmission, usage: TokenUsage, now: number): void {
+    settleModelStep(_store: TxChatStore, admission: StepAdmission, usage: TokenUsage, now: number): void {
       if (admission.kind !== 'task' && admission.kind !== 'closing') return;
       tasks.settleStep(admission.task_id, admission.reserve_micro_usd, usage, priceMicroUsd(usage), now);
     },
@@ -126,7 +126,7 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       return { ...base, valid: false, reason: 'invalid_input', paths };
     },
 
-    admitWait(store: ChatStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission {
+    admitWait(store: TxChatStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission {
       if (call.role === 'device') return admitDevice(tasks, run_id, call, guard, now);
       if (call.name !== 'start_purchase_task') return NO_BUYING.admitWait(store, run_id, call, guard, now);
       if (buyingReadySockets(ctx).length === 0) return NO_PHONE;
@@ -156,7 +156,7 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       return { spec, contracts, grant: { request_id: grant_request_id, executor_id, target_id: grant_target_id, settings, contracts } };
     },
 
-    onCallClosed(_store: ChatStore, call: LedgerCall, closure: CallClosure, now: number): void {
+    onCallClosed(_store: TxChatStore, call: LedgerCall, closure: CallClosure, now: number): void {
       if (call.task_id === null) return;
       const event = eventForClosure(call.tool_name, closure);
       if (event !== null) tasks.apply(call.task_id, event, now);
@@ -167,7 +167,7 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       return task === undefined ? null : factsOf(task);
     },
 
-    rebindExecutor(_store: ChatStore, task_id: string, executor_id: string, connection_id: string): boolean {
+    rebindExecutor(_store: TxChatStore, task_id: string, executor_id: string, connection_id: string): boolean {
       return tasks.bindConnection(task_id, normalizeUuid(executor_id), connection_id);
     },
 
@@ -177,7 +177,7 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       return out;
     },
 
-    onRunEnded(_store: ChatStore, run_id: string, end: RunEndKind, now: number): void {
+    onRunEnded(_store: TxChatStore, run_id: string, end: RunEndKind, now: number): void {
       const task = tasks.forRun(run_id);
       if (task === undefined || !holdsLock(task.status)) return;
       tasks.apply(task.task_id, RUN_END_EVENTS[end], now);

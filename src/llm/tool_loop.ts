@@ -158,11 +158,11 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
     const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state, profile });
     const projected = projectedUsage(messages, tools);
-    const gate = ctx.storage.transactionSync((): { step: number; admission: StepAdmission } | null => {
+    const gate = store.transaction((tx): { step: number; admission: StepAdmission } | null => {
       if (!fence.current()) return null;
-      const step = store.bumpModelSteps(run.turn_id, run.lease_generation);
+      const step = tx.bumpModelSteps(run.turn_id, run.lease_generation);
       if (step === undefined) return null;
-      return { step, admission: hooks.admitModelStep(store, run.turn_id, projected, Date.now()) };
+      return { step, admission: hooks.admitModelStep(tx, run.turn_id, projected, Date.now()) };
     });
     if (gate === null) return { status: 'stale' };
     const { step, admission } = gate;
@@ -186,7 +186,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
       tick: () => closeLapsedDirectSockets(ctx, Date.now()),
     });
     const usage = chargedUsage(result, projected);
-    ctx.storage.transactionSync(() => hooks.settleModelStep(store, admission, usage, Date.now()));
+    store.transaction((tx) => hooks.settleModelStep(tx, admission, usage, Date.now()));
     logEvent('llm_call', {
       chat_id: run.chat_id, user_id: run.user_id, run_id: run.turn_id, step, model: KIMI_MODEL, outcome: result.kind,
       code: result.kind === 'model_failed' ? result.code : null, ai_gateway_log_id: env.AI.aiGatewayLogId,
@@ -262,10 +262,9 @@ interface Batch {
 
 /** Spec 5.1: one transaction saves the response, a ledger row for every call, and every decision. */
 function commitBatch(ctx: DurableObjectState, fence: Fence, hooks: BuyingHooks, batch: Batch): Committed {
-  const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
   const run = fence.run;
-  return ctx.storage.transactionSync((): Committed => {
+  return new ChatStore(ctx.storage).transaction((store): Committed => {
     if (!fence.current()) throw new StaleAttempt();
     const now = Date.now();
     const byId = new Map(batch.checked.map((call) => [call.tool_use_id, call]));

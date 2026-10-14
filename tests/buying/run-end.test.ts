@@ -27,7 +27,7 @@ describe('the end of a driving run (node 14 Q3, N14-D15, N14-D38)', () => {
       const run = seedTaskRun(ctx, id);
       const hooks = createBuyingHooks(ctx);
       const outcome = await runTurn(ctx, env, run, { hooks });
-      const end = ctx.storage.transactionSync(() => applyRunOutcome(new ChatStore(ctx.storage), new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
+      const end = new ChatStore(ctx.storage).transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
       return { outcome, end, task: readTask(ctx) };
     });
     expect(out.outcome).toEqual({ status: 'completed' });
@@ -40,7 +40,7 @@ describe('the end of a driving run (node 14 Q3, N14-D15, N14-D38)', () => {
       const run = seedTaskRun(ctx, id);
       ctx.storage.sql.exec('UPDATE turn_runs SET failure_count = ?', failures);
       const hooks = createBuyingHooks(ctx);
-      const end = ctx.storage.transactionSync(() => applyRunOutcome(new ChatStore(ctx.storage), new CallLedger(ctx.storage), run, { status: 'infra_failed', code: 'upstream_error' }, Date.now(), hooks));
+      const end = new ChatStore(ctx.storage).transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, { status: 'infra_failed', code: 'upstream_error' }, Date.now(), hooks));
       return { end, task: readTask(ctx) };
     });
     const first = await attempt(0);
@@ -78,7 +78,7 @@ describe('the end of a driving run (node 14 Q3, N14-D15, N14-D38)', () => {
       const run = seedTaskRun(ctx, id);
       const hooks: BuyingHooks = NO_BUYING;
       const outcome = await runTurn(ctx, env, run, { hooks });
-      ctx.storage.transactionSync(() => applyRunOutcome(new ChatStore(ctx.storage), new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
+      new ChatStore(ctx.storage).transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
       return readTask(ctx);
     });
     expect(out).toMatchObject({ status: 'running', step_count: 0, cost_micro_usd: 0 });
