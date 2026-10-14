@@ -1,0 +1,49 @@
+// Node 14: the BuyingHooks that node 07 calls. The object keeps no state. Each member reads SQLite.
+import { CallLedger } from '../database/call-ledger';
+import type { ChatStore } from '../database/chat-store';
+import { logEvent } from '../llm/log';
+import { NO_BUYING, type BuyingHooks, type RunEndKind, type StepAdmission, type TokenUsage } from './hooks';
+import { activeMs, decideStep, priceMicroUsd } from './meter';
+import { TaskStore } from './task-store';
+import { holdsLock, type TaskEvent } from './transitions';
+
+const RUN_END_EVENTS: Readonly<Record<RunEndKind, TaskEvent>> = {
+  completed: { type: 'run_completed' },
+  limit: { type: 'run_limit' },
+  failed: { type: 'run_failed' },
+  stopped: { type: 'stopped' },
+};
+
+export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHooks {
+  const tasks = new TaskStore(ctx.storage);
+  const ledger = new CallLedger(ctx.storage);
+  return {
+    ...NO_BUYING,
+
+    admitModelStep(_store: ChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission {
+      const task = tasks.forRun(run_id);
+      if (task === undefined) return { kind: 'chat' };
+      const reserve = priceMicroUsd(projected);
+      const active = task.running_since === null ? 0 : activeMs(task.running_since, ledger.deviceIntervals(task.task_id), now);
+      const decision = decideStep(task, active, reserve);
+      if ('refuse' in decision) {
+        logEvent('task_step_refused', { task_id: task.task_id, run_id, status: task.status, reason: decision.refuse });
+        return { kind: 'refused', task_id: task.task_id, reason: decision.refuse };
+      }
+      tasks.admitStep(task.task_id, decision.admit, reserve, now);
+      return { kind: decision.admit === 'step' ? 'task' : 'closing', task_id: task.task_id, reserve_micro_usd: reserve };
+    },
+
+    settleModelStep(_store: ChatStore, admission: StepAdmission, usage: TokenUsage, now: number): void {
+      if (admission.kind !== 'task' && admission.kind !== 'closing') return;
+      tasks.settleStep(admission.task_id, admission.reserve_micro_usd, usage, priceMicroUsd(usage), now);
+    },
+
+    onRunEnded(_store: ChatStore, run_id: string, end: RunEndKind, now: number): void {
+      const task = tasks.forRun(run_id);
+      // A task that already left its lock-holding status needs nothing from the end of its run.
+      if (task === undefined || !holdsLock(task.status)) return;
+      tasks.apply(task.task_id, RUN_END_EVENTS[end], now);
+    },
+  };
+}

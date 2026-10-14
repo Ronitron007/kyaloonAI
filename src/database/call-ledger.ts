@@ -1,6 +1,6 @@
 // Node 07 spec 4.1 and 4.3: the durable tool-call ledger and the result receipts.
 // The database is the authority. Every guard is in the SQL WHERE clause, not in a JavaScript pre-read.
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import { toolCalls, toolResultReceipts, type ReceiptRow, type ToolCallRow } from './schemas/chat';
 
@@ -67,6 +67,14 @@ export class CallLedger {
       .where(and(eq(toolCalls.capability_kind, 'device'), eq(toolCalls.status, 'open')))
       .orderBy(asc(toolCalls.assistant_seq), asc(toolCalls.tool_index))
       .all();
+  }
+
+  /** Node 14 Q5: the issued device calls of a task, for the active-time formula. */
+  deviceIntervals(task_id: string): Array<{ tool_name: string; issued_at: number; closed_at: number | null }> {
+    return this.db.select({ tool_name: toolCalls.tool_name, issued_at: toolCalls.issued_at, closed_at: toolCalls.closed_at }).from(toolCalls)
+      .where(and(eq(toolCalls.task_id, task_id), eq(toolCalls.capability_kind, 'device'), isNotNull(toolCalls.issued_at)))
+      .all()
+      .flatMap((call) => (call.issued_at === null ? [] : [{ tool_name: call.tool_name, issued_at: call.issued_at, closed_at: call.closed_at }]));
   }
 
   /** Rule 1: write issued before the executor gets the call. False when the call is not open and prepared. */

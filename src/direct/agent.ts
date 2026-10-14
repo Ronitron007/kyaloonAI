@@ -142,7 +142,7 @@ export function closeForCancelTimeout(store: ChatStore, ledger: CallLedger, run_
   });
   const out = closeCall(store, ledger, { tool_use_id: call.tool_use_id, outcome: { kind: 'synthetic', result }, result_turn_id: null, continuation: { kind: 'complete_run', run_id }, now });
   const closed = ledger.get(call.tool_use_id);
-  if (out.closed && closed !== undefined) hooks.onCallClosed(store, closed, 'cancel_timeout', now);
+  if (out.closed && closed !== undefined) hooks.onCallClosed(store, closed, { kind: 'synthetic', cause: 'cancel_timeout' }, now);
   return out.closed;
 }
 

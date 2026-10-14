@@ -718,7 +718,7 @@ describe('runTurn — iteration body', () => {
 
       // Node 07: the persisted step count stops the sixth call. ChatDO sends the error and turn_end.
       expect(aiSpy).toHaveBeenCalledTimes(5);
-      expect(outcome).toEqual({ status: 'limit' });
+      expect(outcome).toEqual({ status: 'limit', scope: 'chat' });
 
       aiSpy.mockRestore();
     });

@@ -2,7 +2,8 @@
 // run server calls one at a time with a commit after each, save a wait before its request goes
 // out, and return a typed outcome. Every write proves the run generation first.
 import { DEVICE_WAIT_MS, HUMAN_WAIT_MS } from '../agent-contracts';
-import { NO_BUYING, type BuyingHooks, type TaskFacts } from '../buying/hooks';
+import { NO_BUYING, type BuyingHooks, type StepAdmission, type TaskFacts, type WaitAdmission } from '../buying/hooks';
+import { chargedUsage, priceMicroUsd, projectedUsage } from '../buying/meter';
 import { createCatalogDb, type CatalogDb } from '../catalog/db';
 import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
@@ -49,7 +50,7 @@ export type InfraFailureCode = ModelFailureCode | 'internal_error';
 export type RunTurnOutcome =
   | { status: 'completed' }
   | { status: 'waiting'; tool_use_id: string; role: 'human' | 'device' }
-  | { status: 'limit' }
+  | { status: 'limit'; scope: 'chat' | 'task' }
   | { status: 'failed'; code: 'internal_error' }
   | { status: 'infra_failed'; code: InfraFailureCode }
   | { status: 'stale' };
@@ -132,8 +133,10 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const setupMs = deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS;
   const routes = deps.toolRoutes ?? await readToolRoutes(env, setupMs);
   const disabled = new Set(disabledTools(routes));
-  const offeredSpecs: ToolSpec[] = [...TOOL_SPECS.filter((spec) => !disabled.has(spec.name)), ...hooks.buyingTools(store, run.turn_id)];
+  const surface = hooks.surface(store, run.turn_id);
+  const offeredSpecs: ToolSpec[] = [...TOOL_SPECS.filter((spec) => !disabled.has(spec.name)), ...surface.tools];
   const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
+  const tools = toOpenAITools(offeredSpecs);
   const serverTools = buildServerToolDeps(env, routes, deps, new Set(offered.keys()));
   let profile = EMPTY_PROFILE;
   try {
@@ -144,25 +147,32 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     profile = EMPTY_PROFILE;
   }
   const thinking = String(env.THINKING_ENABLED) === 'true';
-  const cap = hooks.modelStepCap(store, run.turn_id) ?? ITERATION_CAP;
 
   for (;;) {
-    if (!fence.current()) return { status: 'stale' };
-    // Spec 9.4: persist the step before the call, so a retry keeps the budget.
-    const step = store.bumpModelSteps(run.turn_id, run.lease_generation);
-    if (step === undefined) return { status: 'stale' };
-    if (step > cap) return { status: 'limit' };
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
-    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT, state, profile });
+    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state, profile });
+    const projected = projectedUsage(messages, tools);
+    // Spec 9.4: persist the step before the call, so a retry keeps the budget. The task limits share the transaction.
+    const gate = ctx.storage.transactionSync((): { step: number; admission: StepAdmission } | null => {
+      if (!fence.current()) return null;
+      const step = store.bumpModelSteps(run.turn_id, run.lease_generation);
+      if (step === undefined) return null;
+      return { step, admission: hooks.admitModelStep(store, run.turn_id, projected, Date.now()) };
+    });
+    if (gate === null) return { status: 'stale' };
+    const { step, admission } = gate;
+    if (admission.kind === 'refused') return { status: 'limit', scope: 'task' };
+    if (admission.kind === 'chat' && step > ITERATION_CAP) return { status: 'limit', scope: 'chat' };
+    const taskId = admission.kind === 'chat' ? null : admission.task_id;
     const { seq } = store.reserveAssistantRow(Date.now());
     if (!store.renewLease(run.turn_id, run.lease_generation, Date.now())) return { status: 'stale' };
-    await scheduleNextAlarm(ctx);
+    await scheduleNextAlarm(ctx, hooks);
     sink.setIterSeq(seq);
     const result = await runModelStep({
       open: async () => (await env.AI.run(
         KIMI_MODEL,
-        { messages, reasoning_effort: 'low', chat_template_kwargs: { thinking }, tools: toOpenAITools(offeredSpecs), parallel_tool_calls: false, stream: true },
-        { gateway: { id: env.AI_GATEWAY_ID, metadata: { chat_id: run.chat_id, user_id: run.user_id, turn_id: run.turn_id, iteration: step } } },
+        { messages, reasoning_effort: 'low', chat_template_kwargs: { thinking }, tools, parallel_tool_calls: false, stream: true },
+        { gateway: { id: env.AI_GATEWAY_ID, metadata: { chat_id: run.chat_id, user_id: run.user_id, turn_id: run.turn_id, iteration: step, ...(taskId === null ? {} : { task_id: taskId }) } } },
       )) as unknown as ReadableStream<Uint8Array>,
       sink,
       assistantSeq: seq,
@@ -170,14 +180,21 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
       isCurrent: fence.current,
       tick: () => closeLapsedDirectSockets(ctx, Date.now()),
     });
+    // Spec 9.4: a failed, cancelled or stale step still spent the money. The settle has no fence.
+    const usage = chargedUsage(result, projected);
+    ctx.storage.transactionSync(() => hooks.settleModelStep(store, admission, usage, Date.now()));
     logEvent('llm_call', {
       chat_id: run.chat_id, user_id: run.user_id, run_id: run.turn_id, step, model: KIMI_MODEL, outcome: result.kind,
       code: result.kind === 'model_failed' ? result.code : null, ai_gateway_log_id: env.AI.aiGatewayLogId,
     });
+    logEvent('llm_usage', {
+      chat_id: run.chat_id, run_id: run.turn_id, step, task_id: taskId, input_tokens: usage.input, output_tokens: usage.output,
+      cost_micro_usd: priceMicroUsd(usage), estimated: usage.estimated,
+    });
     if (result.kind === 'cancelled') return { status: 'stale' };
     if (result.kind === 'model_failed') return { status: 'infra_failed', code: result.code };
 
-    const checked = result.calls.map((call) => checkCall(call, offered));
+    const checked = result.calls.map((call) => checkCall(call, offered)).map((call) => (call.valid ? hooks.screenCall(store, run.turn_id, call) : call));
     const digests = await Promise.all(checked.map(inputDigest));
     for (const call of checked) {
       if (!call.valid) logEvent('tool_call_invalid', { chat_id: run.chat_id, run_id: run.turn_id, tool_use_id: call.tool_use_id, tool: registryToolName(call.name), reason: call.reason });
@@ -185,7 +202,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     const plan = planBatch(checked);
     const blocks = assistantBlocks(result, checked);
     const committed = commitBatch(ctx, fence, hooks, { seq, checked, digests, plan, blocks });
-    await scheduleNextAlarm(ctx);
+    await scheduleNextAlarm(ctx, hooks);
     for (const block of blocks) {
       if (block.type === 'thinking' || block.type === 'text') sink.emit({ type: 'block_end', seq, block });
     }
@@ -237,9 +254,13 @@ function commitBatch(ctx: DurableObjectState, fence: Fence, hooks: BuyingHooks, 
     const now = Date.now();
     const byId = new Map(batch.checked.map((call) => [call.tool_use_id, call]));
     store.fillAssistantContent(batch.seq, JSON.stringify(batch.blocks));
-    const task = batch.checked.some((call) => call.capability_kind === 'device') ? hooks.taskForRun(store, run.turn_id) : null;
+    const waitId = batch.plan.wait;
+    const waitCall = waitId === null ? undefined : byId.get(waitId);
+    const wait = waitCall?.valid === true ? waitCall : undefined;
+    const admission: WaitAdmission | null = wait === undefined ? null : hooks.admitWait(store, run.turn_id, wait, null, now);
+    const pin = admission?.ok === true ? admission.pin : null;
     ledger.insertCalls(batch.checked.map((call, i) => {
-      const device = call.capability_kind === 'device';
+      const pinned = pin !== null && call.tool_use_id === wait?.tool_use_id;
       return {
         tool_use_id: call.tool_use_id,
         run_id: run.turn_id,
@@ -250,19 +271,19 @@ function commitBatch(ctx: DurableObjectState, fence: Fence, hooks: BuyingHooks, 
         continuation: call.continuation,
         input_digest: batch.digests[i] ?? '',
         input_valid: call.valid,
-        contracts_hash: device ? task?.contracts_hash ?? null : null,
-        task_id: device ? task?.task_id ?? null : null,
-        executor_id: device ? task?.executor_id ?? null : null,
+        contracts_hash: pinned ? pin.contracts_hash : null,
+        task_id: pinned ? pin.task_id : null,
+        executor_id: pinned ? pin.executor_id : null,
         grant_ref: null,
-        guard_verdict: null,
+        guard_verdict: pinned ? pin.guard_verdict : null,
       };
     }), now);
-    const synthetic = (id: string, cause: 'invalid_input' | 'dropped_parallel' | 'no_running_task' | 'executor_unavailable'): void => {
+    const synthetic = (id: string, cause: 'invalid_input' | 'dropped_parallel' | 'no_running_task' | 'executor_unavailable' | 'no_targets', paths?: string[]): void => {
       const call = byId.get(id);
       if (call === undefined) return;
       const result = synthesizeResult({
         tool_use_id: id, tool_name: call.name, call_input: call.input, cause, issued: false,
-        paths: call.valid ? [] : call.paths, now,
+        paths: paths ?? (call.valid ? [] : call.paths), now,
       });
       closeCall(store, ledger, { tool_use_id: id, outcome: { kind: 'synthetic', result }, result_turn_id: null, continuation: { kind: 'none' }, now });
     };
@@ -271,27 +292,26 @@ function commitBatch(ctx: DurableObjectState, fence: Fence, hooks: BuyingHooks, 
     for (const id of batch.plan.deliver) {
       closeCall(store, ledger, { tool_use_id: id, outcome: { kind: 'ack_only' }, result_turn_id: null, continuation: { kind: 'none' }, now });
     }
-    const waitId = batch.plan.wait;
-    const call = waitId === null ? undefined : byId.get(waitId);
-    if (call === undefined || !call.valid) return { wait: null, device: null, continueModel: false };
-    if (call.role === 'human') {
-      ledger.markIssued(call.tool_use_id, now);
-      if (!store.enterWait(run.turn_id, run.lease_generation, call.tool_use_id, now + HUMAN_WAIT_MS, now)) throw new StaleAttempt();
-      return { wait: { tool_use_id: call.tool_use_id, role: 'human' }, device: null, continueModel: false };
-    }
-    // Spec 6: a device call needs a running task and its designated executor before any send.
-    if (task === null || task.status !== 'running') {
-      synthetic(call.tool_use_id, 'no_running_task');
+    if (wait === undefined || admission === null) return { wait: null, device: null, continueModel: false };
+    if (!admission.ok) {
+      synthetic(wait.tool_use_id, admission.cause, admission.paths);
       return { wait: null, device: null, continueModel: true };
     }
-    if (task.executor_id === null || task.connection_id === null) {
-      synthetic(call.tool_use_id, 'executor_unavailable');
+    if (wait.role === 'human') {
+      ledger.markIssued(wait.tool_use_id, now);
+      if (!store.enterWait(run.turn_id, run.lease_generation, wait.tool_use_id, now + HUMAN_WAIT_MS, now)) throw new StaleAttempt();
+      return { wait: { tool_use_id: wait.tool_use_id, role: 'human' }, device: null, continueModel: false };
+    }
+    // Spec 6: a device call needs a running task and its designated executor before any send. admitWait checked both.
+    const task = admission.device;
+    if (task === null) {
+      synthetic(wait.tool_use_id, 'no_running_task');
       return { wait: null, device: null, continueModel: true };
     }
-    ledger.markIssued(call.tool_use_id, now);
-    if (!store.enterWait(run.turn_id, run.lease_generation, call.tool_use_id, now + DEVICE_WAIT_MS, now)) throw new StaleAttempt();
-    const block: ToolUseBlock = { type: 'tool_use', id: call.tool_use_id, name: call.name, input: call.input };
-    return { wait: { tool_use_id: call.tool_use_id, role: 'device' }, device: { task, block }, continueModel: false };
+    ledger.markIssued(wait.tool_use_id, now);
+    if (!store.enterWait(run.turn_id, run.lease_generation, wait.tool_use_id, now + DEVICE_WAIT_MS, now)) throw new StaleAttempt();
+    const block: ToolUseBlock = { type: 'tool_use', id: wait.tool_use_id, name: wait.name, input: wait.input };
+    return { wait: { tool_use_id: wait.tool_use_id, role: 'device' }, device: { task, block }, continueModel: false };
   });
 }
 
@@ -341,7 +361,7 @@ async function runServerCall(
     return true;
   });
   if (!issued) return 'stale';
-  await scheduleNextAlarm(ctx);
+  await scheduleNextAlarm(ctx, deps.hooks ?? NO_BUYING);
   sink.emit({ type: 'agent_activity', seq, block: running });
   const outcome = await boundedAwait(
     dispatchInternalTool(block, { env, storage: ctx.storage, user_id: run.user_id, chat_id: run.chat_id, turn_id: run.turn_id, iteration: step, serverTools }),

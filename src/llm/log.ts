@@ -10,6 +10,7 @@ const ALLOWED: ReadonlySet<string> = new Set([
   'tool', 'executor', 'capability', 'generation', 'attempt', 'step', 'iteration', 'count', 'failures',
   'duration_ms', 'latency_ms', 'outcome', 'code', 'status', 'http_status', 'deadline_at', 'model',
   'ai_gateway_log_id', 'after_seq', 'resume_seq', 'frames', 'turn_status', 'disposition', 'reason', 'nested_call',
+  'input_tokens', 'output_tokens', 'cost_micro_usd', 'estimated',
 ]);
 const MAX_STRING = 128;
 

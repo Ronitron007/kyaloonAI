@@ -729,4 +729,12 @@ Each question has the default that the implementation applies.
 - U2: `TaskStore.apply` takes an optional `expected_revision` for the CAS. The default is the revision that it read. The grant can pass the revision of its first read.
 - U2: `currentTaskState` gives the snapshot of the newest task of the chat, live or final. `start_grant` appears only while the Start call is open, because its `expires_at` is the deadline of that wait.
 - U2: `call-ledger.ts` gains `guard_verdict` only. `deviceIntervals` comes with U3 and `latestAccepted` with U6, where each has its first caller.
+- U3: The `task_limit` copy goes out with the wire code `iteration_cap_reached`. `ChatErrorCode` is a closed contract enum, and node 14 makes no contract release (N14-D41). The run row keeps `last_error = 'task_limit'`.
+- U3: An estimated charge never takes less input than the projection, because the 2026-10-14 capture shows that a running usage can be a delta (U1). A failed or cancelled step with no final usage pays the larger of the seen usage and the projection, for input and for output.
+- U3: An admitted task step raises the task `revision`, because `TaskState.step_count` changes. A closing step and a settle do not raise it.
+- U3: Closing steps apply to every status that does not hold the lock, `awaiting_confirmation` included, so the model can send its final text after `payment_claimed`. A task that ended `aborted` or `failed/limit` gets no closing step.
+- U3: `onRunEnded` acts only on a task that still holds the lock. A text end after the closing steps changes nothing.
+- U3: One task has one driving run in node 14. So the test `a task that spans two runs counts steps across both runs` seeds the task counter as an earlier run left it, and checks that the new run (model_steps 0) still stops at the task cap.
+- U3: `surface.compaction` reaches `toOpenAI` in U8, with the new translator input. U3 passes only `surface.systemSuffix`.
+- U3: `llm_usage` logs every step, with `task_id: null` for a chat step.
 

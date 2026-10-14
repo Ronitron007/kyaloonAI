@@ -12,6 +12,7 @@ import {
 } from '../agent-contracts';
 import { buyingTasks, toolCalls, turnRuns, type TaskRow } from '../database/schemas/chat';
 import { logEvent } from '../llm/log';
+import type { TokenUsage } from './hooks';
 import { holdsLock, isFinalTaskStatus, transition, type TaskEvent } from './transitions';
 
 export interface NewTask {
@@ -87,6 +88,27 @@ export class TaskStore {
       return null;
     }
     return next;
+  }
+
+  /** Charges an admitted step at its reserve. A crash before the settle leaves the reserve charged. */
+  admitStep(task_id: string, kind: 'step' | 'closing', reserve_micro_usd: number, now: number): void {
+    this.db.update(buyingTasks).set({
+      ...(kind === 'step' ? { step_count: sql`${buyingTasks.step_count} + 1`, revision: sql`${buyingTasks.revision} + 1` } : { closing_steps: sql`${buyingTasks.closing_steps} + 1` }),
+      cost_micro_usd: sql`${buyingTasks.cost_micro_usd} + ${reserve_micro_usd}`,
+      reserved_micro_usd: sql`${buyingTasks.reserved_micro_usd} + ${reserve_micro_usd}`,
+      updated_at: now,
+    }).where(eq(buyingTasks.task_id, task_id)).run();
+  }
+
+  /** Replaces the reserve of one step with its real cost. */
+  settleStep(task_id: string, reserve_micro_usd: number, actual: TokenUsage, actual_micro_usd: number, now: number): void {
+    this.db.update(buyingTasks).set({
+      cost_micro_usd: sql`${buyingTasks.cost_micro_usd} + ${actual_micro_usd - reserve_micro_usd}`,
+      reserved_micro_usd: sql`${buyingTasks.reserved_micro_usd} - ${reserve_micro_usd}`,
+      input_tokens: sql`${buyingTasks.input_tokens} + ${actual.input}`,
+      output_tokens: sql`${buyingTasks.output_tokens} + ${actual.output}`,
+      updated_at: now,
+    }).where(eq(buyingTasks.task_id, task_id)).run();
   }
 
   private live(): TaskRow[] {

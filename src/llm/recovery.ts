@@ -109,15 +109,15 @@ export function expireWaits(ctx: DurableObjectState, now: number, hooks: BuyingH
       const out = closeCall(store, ledger, { tool_use_id: call.tool_use_id, outcome: { kind: 'synthetic', result }, result_turn_id: resultTurnId, continuation, now });
       if (out.closed && (call.capability_kind === 'device' || call.tool_name === 'start_purchase_task')) {
         const closed = ledger.get(call.tool_use_id);
-        if (closed !== undefined) hooks.onCallClosed(store, closed, 'no_response', now);
+        if (closed !== undefined) hooks.onCallClosed(store, closed, { kind: 'synthetic', cause: 'no_response' }, now);
       }
       logEvent('wait_expired', { chat_id: fresh.chat_id, run_id: fresh.turn_id, tool_use_id: call.tool_use_id, capability: call.capability_kind });
     });
   }
 }
 
-/** Spec 9.2: an expired lease is recovered once. Its open calls close before the run requeues. */
-export function recoverExpiredLeases(ctx: DurableObjectState, now: number): RecoveryEnd[] {
+/** Spec 9.2: an expired lease is recovered once. Its open calls close before the run requeues. A final failure ends the task. */
+export function recoverExpiredLeases(ctx: DurableObjectState, now: number, hooks: BuyingHooks): RecoveryEnd[] {
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
   const ends: RecoveryEnd[] = [];
@@ -127,7 +127,9 @@ export function recoverExpiredLeases(ctx: DurableObjectState, now: number): Reco
       if (fresh?.status !== 'running') return { kind: 'none' };
       repairOpenCalls(store, ledger, fresh.turn_id, null, now);
       const verdict = store.recordFailure(fresh.turn_id, fresh.lease_generation, 'lease_expired', now);
-      return verdict === 'failed' ? { kind: 'end', reason: 'error', error: 'internal_error' } : { kind: 'none' };
+      if (verdict !== 'failed') return { kind: 'none' };
+      hooks.onRunEnded(store, fresh.turn_id, 'failed', now);
+      return { kind: 'end', reason: 'error', error: 'internal_error' };
     });
     logEvent('lease_recovered', { chat_id: run.chat_id, run_id: run.turn_id, generation: run.lease_generation, outcome: end.kind === 'end' ? 'failed' : 'retry' });
     if (end.kind === 'end') ends.push({ run_id: run.turn_id, end });
@@ -150,5 +152,5 @@ export async function runRecovery(ctx: DurableObjectState, now: number, hooks: B
   await adoptLegacyWaits(ctx, now);
   expireWaits(ctx, now, hooks);
   expireCancellations(ctx, now, hooks);
-  return recoverExpiredLeases(ctx, now);
+  return recoverExpiredLeases(ctx, now, hooks);
 }

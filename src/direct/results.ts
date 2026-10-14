@@ -17,7 +17,7 @@ import {
   type SubmissionFacts,
   type ToolResultAck,
 } from '../agent-contracts';
-import type { BuyingHooks } from '../buying/hooks';
+import type { BuyingHooks, CallClosure } from '../buying/hooks';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import { closeCall, type CloseOutcome, type ContinuationDecision } from '../llm/closure';
@@ -218,7 +218,10 @@ function closePending(store: ChatStore, ledger: CallLedger, hooks: BuyingHooks, 
   if (!out.closed) throw new Error('the open call closed inside its own transaction');
   if (call.capability_kind === 'device' || call.tool_name === 'start_purchase_task') {
     const closed = ledger.get(call.tool_use_id);
-    if (closed !== undefined) hooks.onCallClosed(store, closed, valid ? 'accepted' : 'invalid_result', s.now);
+    const closure: CallClosure = valid
+      ? { kind: 'accepted', payload: payloadOf(s.frame), continuation_run_id: human ? s.turnId : call.run_id }
+      : { kind: 'synthetic', cause: 'invalid_result' };
+    if (closed !== undefined) hooks.onCallClosed(store, closed, closure, s.now);
   }
   return out.result_seq;
 }

@@ -296,7 +296,7 @@ export class ChatDO extends DurableObject<Env> {
       outcome = { status: 'infra_failed', code: 'internal_error' };
     }
     const ledger = new CallLedger(this.ctx.storage);
-    const end = this.ctx.storage.transactionSync(() => applyRunOutcome(store, ledger, run, outcome, Date.now()));
+    const end = this.ctx.storage.transactionSync(() => applyRunOutcome(store, ledger, run, outcome, Date.now(), this.hooks));
     announceRunEnd(this.ctx, run.turn_id, end);
   }
 
