@@ -4,6 +4,7 @@ export const COMPACT_EVERY = 12;
 
 export interface DeviceResult {
   key: string;
+  task_id: string | null;
   name: string;
   input: unknown;
   payload: unknown;
@@ -50,6 +51,13 @@ function compactLine(ordinal: number, result: DeviceResult): string {
 }
 
 export function compactionPlan(results: readonly DeviceResult[], every: number): ReadonlyMap<string, string> {
-  const boundary = compactionBoundary(results.length, every);
-  return new Map(results.slice(0, boundary).map((result, i) => [result.key, compactLine(i + 1, result)]));
+  const byTask = new Map<string | null, DeviceResult[]>();
+  for (const result of results) {
+    const task = byTask.get(result.task_id) ?? [];
+    task.push(result);
+    byTask.set(result.task_id, task);
+  }
+  return new Map([...byTask.values()].flatMap((task) => (
+    task.slice(0, compactionBoundary(task.length, every)).map((result, i): [string, string] => [result.key, compactLine(i + 1, result)])
+  )));
 }

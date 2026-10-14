@@ -50,7 +50,7 @@ function toolContents(messages: OpenAIMessage[]): string[] {
 }
 
 function results(n: number): DeviceResult[] {
-  return Array.from({ length: n }, (_, k) => ({ key: `k${k + 1}`, name: 'browser_step', input: stepInput(k + 1), payload: stepPayload(k + 1) }));
+  return Array.from({ length: n }, (_, k) => ({ key: `k${k + 1}`, task_id: null, name: 'browser_step', input: stepInput(k + 1), payload: stepPayload(k + 1) }));
 }
 
 describe('compaction (node 14 Q6, Notion test 4)', () => {
@@ -71,11 +71,11 @@ describe('compaction (node 14 Q6, Notion test 4)', () => {
 
   it('control tools keep their decision or outcome and a rejected or synthetic step keeps its cause', () => {
     const plan = compactionPlan([
-      { key: 'a', name: 'confirm_listing', input: { status_line: 'Checking the listing', verdict: 'exact', evidence: 'title' }, payload: { source: 'phone', decision: 'auto_accepted' } },
-      { key: 'b', name: 'request_handoff', input: { status_line: 'Asking you to sign in', kind: 'login', reason: 'x' }, payload: { outcome: 'resolved', user_ms: 10, page: { stage: 'product', observation: WRAPPED } } },
-      { key: 'c', name: 'stop_at_payment', input: { summary_line: 'Ready for you to pay' }, payload: { outcome: 'user_says_not_ordered', confirmation: { stage: 'payment', observation: WRAPPED } } },
-      { key: 'd', name: 'browser_step', input: stepInput(4), payload: { ...stepPayload(4), results: [], rejected: { reason: 'invalid_call' } } },
-      { key: 'e', name: 'browser_step', input: stepInput(5), payload: { source: 'server', cause: 'invalid_input', note: 'SECRET NOTE', results: [{ index: 0, type: 'click', status: 'not_run', reason: 'not_sent' }] } },
+      { key: 'a', task_id: null, name: 'confirm_listing', input: { status_line: 'Checking the listing', verdict: 'exact', evidence: 'title' }, payload: { source: 'phone', decision: 'auto_accepted' } },
+      { key: 'b', task_id: null, name: 'request_handoff', input: { status_line: 'Asking you to sign in', kind: 'login', reason: 'x' }, payload: { outcome: 'resolved', user_ms: 10, page: { stage: 'product', observation: WRAPPED } } },
+      { key: 'c', task_id: null, name: 'stop_at_payment', input: { summary_line: 'Ready for you to pay' }, payload: { outcome: 'user_says_not_ordered', confirmation: { stage: 'payment', observation: WRAPPED } } },
+      { key: 'd', task_id: null, name: 'browser_step', input: stepInput(4), payload: { ...stepPayload(4), results: [], rejected: { reason: 'invalid_call' } } },
+      { key: 'e', task_id: null, name: 'browser_step', input: stepInput(5), payload: { source: 'server', cause: 'invalid_input', note: 'SECRET NOTE', results: [{ index: 0, type: 'click', status: 'not_run', reason: 'not_sent' }] } },
       ...results(8).slice(0, 8).map((r, i) => ({ ...r, key: `z${i}` })),
     ], 12);
     expect(plan.get('a')).toBe('[step 1] "Checking the listing" | decision=auto_accepted');
@@ -118,6 +118,19 @@ describe('compaction (node 14 Q6, Notion test 4)', () => {
       const changed = forms(n).slice(0, n - 1).some((form, i) => form !== forms(n - 1)[i]);
       expect({ n, changed }).toEqual({ n, changed: (n - 1) % 12 === 0 });
     }
+  });
+
+  it('numbers and blocks the results of each task on their own (two tasks in one chat)', () => {
+    const calls = Array.from({ length: 18 }, (_, k) => ({
+      tool_use_id: `tu_${k + 1}`, tool_name: 'browser_step', capability_kind: 'device' as const, outcome_kind: 'accepted' as const,
+      task_id: k < 5 ? 'task_A' : 'task_B',
+    }));
+    const tools = toolContents(toOpenAI({ history: deviceHistory(18), calls, systemPrompt: 'SYSTEM', state: {}, profile: {} }));
+    expect(tools.slice(0, 5)).toEqual([1, 2, 3, 4, 5].map((i) => JSON.stringify(stepPayload(i))));
+    for (let i = 1; i <= 12; i++) {
+      expect(tools[4 + i]).toBe(`[step ${i}] stage=cart "Step ${5 + i} on the cart" | 0 click ok | 1 get_text no_effect reason=empty_read`);
+    }
+    expect(tools[17]).toBe(JSON.stringify(stepPayload(18)));
   });
 
   it('the stored rows do not change', () => {

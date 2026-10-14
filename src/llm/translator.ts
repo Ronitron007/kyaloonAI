@@ -76,6 +76,7 @@ export interface CallSummary {
   tool_name: string;
   capability_kind: CapabilityKind;
   outcome_kind: OutcomeKind | null;
+  task_id: string | null;
 }
 
 export interface ToOpenAIInput {
@@ -153,7 +154,7 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
     blocks.forEach((block, b) => {
       const result = results.get(`${r}:${b}`);
       if (block.type !== 'tool_use' || result === undefined || getCapabilityContract(block.name)?.role !== 'device') return;
-      device.push({ key: `${r}:${b}`, name: block.name, input: block.input, payload: jsonPayload(result) });
+      device.push({ key: `${r}:${b}`, task_id: ledger.get(block.id)?.task_id ?? null, name: block.name, input: block.input, payload: jsonPayload(result) });
     });
   });
   const compacted = compactionPlan(device, COMPACT_EVERY);
