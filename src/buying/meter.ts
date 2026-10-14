@@ -1,4 +1,3 @@
-// Node 14 Q5: the price, the projection, the active time and the step decision. Pure.
 import { DEFAULT_TASK_LIMITS, TaskSpec, utf8ByteLength } from '../agent-contracts';
 import type { TaskRow } from '../database/schemas/chat';
 import type { ModelStepResult } from '../llm/model-step';
@@ -10,7 +9,6 @@ export const CLOSING_STEPS = 2;
 export const PROJECTED_OUTPUT_TOKENS = 1024;
 const BYTES_PER_TOKEN = 3;
 
-/** 0.95 USD per million input tokens and 4.00 USD per million output tokens, in integer micro-USD. Cached input pays full price. */
 export function priceMicroUsd(u: TokenUsage): number {
   return Math.ceil((u.input * 95 + u.output * 400) / 100);
 }
@@ -47,10 +45,6 @@ export interface DeviceInterval {
   closed_at: number | null;
 }
 
-/**
- * Wall time since Start, less every device wait. A wait for the human counts zero. A
- * browser_step is phone work, so up to 120 s of it counts.
- */
 export function activeMs(running_since: number, device: readonly DeviceInterval[], now: number): number {
   let excluded = 0;
   for (const call of device) {
@@ -67,11 +61,6 @@ function capsOf(row: TaskRow): { max_steps: number; max_active_minutes: number; 
   return spec.success ? spec.data.caps : DEFAULT_TASK_LIMITS;
 }
 
-/**
- * Steps, then minutes, then cost. A task that left its lock-holding status inside its own run
- * gets closing steps so the model can tell the user, except after a limit or a Stop. A closing
- * step also passes the cost check.
- */
 export function decideStep(row: TaskRow, active_ms: number, reserve_micro_usd: number): StepDecision {
   const caps = capsOf(row);
   const overCost = row.cost_micro_usd + reserve_micro_usd > Math.round(caps.max_cost_usd * 1e6);

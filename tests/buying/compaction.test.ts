@@ -32,7 +32,6 @@ function stepPayload(i: number) {
   };
 }
 
-/** A user row, then `n` browser_step calls of one task, each with its stored result. */
 function deviceHistory(n: number): Message[] {
   const rows: Message[] = [{ id: 1, seq: 1, role: 'user', content_json: JSON.stringify([{ type: 'text', text: 'buy it' }]), created_at: 1, turn_id: 'run-2' }];
   for (let i = 1; i <= n; i++) {

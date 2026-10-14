@@ -37,7 +37,6 @@ async function waitForCalls(calls: ModelCall[], count: number): Promise<void> {
   await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(count), { timeout: 3000 });
 }
 
-/** The tool messages of one model request. The provider ids differ from the ledger ids. */
 function toolMessages(modelCall: ModelCall | undefined): string {
   return JSON.stringify(modelCall?.input.messages.filter((m) => m.role === 'tool').map((m) => m.content) ?? []);
 }
@@ -123,7 +122,6 @@ describe('device transitions (node 14 Q2)', () => {
     expect(await status(r)).toBe('needs_user');
     await exchange(r.client, deviceResult(r.task_id, block.id, { outcome: 'resolved', user_ms: 4000, page: PAGE }), ['tool_result_ack']);
     expect(await status(r)).toBe('running');
-    // The next device call issues, because the task is running again before the next model step.
     expect(await nextDelivery(r.client, 2)).toMatchObject({ name: 'browser_step' });
   });
 

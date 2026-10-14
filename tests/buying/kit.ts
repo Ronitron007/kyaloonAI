@@ -1,5 +1,3 @@
-// Node 14 test kit: a gated ChatDO with the real hooks, negotiated phones, and a Start that the
-// model asks for through the real tool loop.
 import { vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { maxUnitPriceInrFor, type PageSnapshot } from '../../src/agent-contracts';
@@ -32,7 +30,6 @@ export const PAGE: PageSnapshot = {
 };
 
 let n = 0;
-/** A fresh chat and a fresh user, so no test shares a UserDO reservation. */
 export function fresh(): { id: string; user: string } {
   n += 1;
   return { id: chatId(14_000 + n), user: `77777777-7777-4777-8777-${String(14_000 + n).padStart(12, '0')}` };
@@ -46,7 +43,6 @@ export async function inChat<T>(id: string, fn: (ctx: DurableObjectState) => Pro
   return runInDurableObject(stubOf(id), async (_, ctx) => fn(ctx));
 }
 
-/** An owned chat with the gate on and the real node 14 hooks, as the constructor installs them. */
 export async function buyingChat(id: string, user: string): Promise<void> {
   await seedOwned(id, user, []);
   await runInDurableObject(stubOf(id), async (instance, ctx) => {
@@ -56,7 +52,6 @@ export async function buyingChat(id: string, user: string): Promise<void> {
   });
 }
 
-/** A direct socket of `user`. A hash other than the build hash gives a socket that is not buying-ready. */
 export async function phone(id: string, user: string, executor = EXEC, hash = agentContract().hash): Promise<Client> {
   const client = await mustConnect(id, principal(user));
   await client.waitFor(() => client.types().includes('session_ready'));
@@ -65,7 +60,6 @@ export async function phone(id: string, user: string, executor = EXEC, hash = ag
   return client;
 }
 
-/** A v1 direct socket: no hello, so no buying frame may reach it. */
 export async function plainSocket(id: string, user: string): Promise<Client> {
   const client = await mustConnect(id, principal(user));
   await client.resume(0);
@@ -85,10 +79,6 @@ interface Lookup {
   result: unknown;
 }
 
-/**
- * Run 1 of a buying chat: the model calls get_buy_targets once for each lookup, then
- * start_purchase_task, then the `after` replies. RealDose answers each lookup in order.
- */
 export async function startTask(id: string, user: string, opts: { lookups?: Lookup[]; after?: Array<() => ReadableStream<Uint8Array>> } = {}): Promise<StartedTask> {
   const lookups = opts.lookups ?? [{ qty: 1, result: BUY_TARGETS }];
   const replies = [
@@ -97,7 +87,6 @@ export async function startTask(id: string, user: string, opts: { lookups?: Look
     ...(opts.after ?? []),
   ];
   const requests: unknown[] = [];
-  // A background run of another chat gets plain text, so it never takes a reply of this chat.
   const ai = vi.spyOn(env.AI, 'run').mockImplementation(async (_model, input, options) => {
     const chat = (options as { gateway?: { metadata?: { chat_id?: string } } } | undefined)?.gateway?.metadata?.chat_id;
     if (chat !== id) return textReply('done') as unknown as Awaited<ReturnType<typeof env.AI.run>>;
@@ -123,7 +112,6 @@ export async function startTask(id: string, user: string, opts: { lookups?: Look
     const start = new CallLedger(ctx.storage).listAll().find((call) => call.tool_name === 'start_purchase_task' && call.run_id === run_id);
     return { outcome, task: new TaskStore(ctx.storage).latest(), start_id: start?.tool_use_id ?? '' };
   });
-  // Later runs, here or in a background alarm, get plain text until the test restores the mocks.
   ai.mockImplementation(async () => textReply('done') as unknown as Awaited<ReturnType<typeof env.AI.run>>);
   return { run_id, requests, ...out };
 }
@@ -135,7 +123,6 @@ export function taskStart(task: StartedTask, overrides: Record<string, unknown> 
   };
 }
 
-/** A Start result frame. `json` replaces fields of the started payload. */
 export function startResult(task: StartedTask, turn_id: string, json: Record<string, unknown> = {}, executor = EXEC) {
   const payload = { source: 'phone', tool_use_id: task.start_id, status: 'started', contracts: agentContract(), settings: SETTINGS, target_id: TARGET.targetId, page: PAGE, ...json };
   return {
@@ -153,7 +140,6 @@ export async function reservationOf(user: string): Promise<{ task_id: string } |
     (ctx.storage.sql.exec('SELECT task_id FROM task_reservation').toArray()[0] as { task_id: string } | undefined) ?? null);
 }
 
-/** The model answers every later run with plain text. */
 export function modelSaysDone() {
   return vi.spyOn(env.AI, 'run').mockImplementation(async () => textReply('done') as unknown as Awaited<ReturnType<typeof env.AI.run>>);
 }
@@ -167,7 +153,6 @@ export interface ModelCall {
   metadata: Record<string, unknown>;
 }
 
-/** The model answers the runs of chat `id` from `replies` in order, then with plain text. Other chats get plain text. */
 export function routeModel(id: string, replies: Array<() => ReadableStream<Uint8Array>>): ModelCall[] {
   const calls: ModelCall[] = [];
   vi.spyOn(env.AI, 'run').mockImplementation(async (_model, input, options) => {
@@ -180,7 +165,6 @@ export function routeModel(id: string, replies: Array<() => ReadableStream<Uint8
   return calls;
 }
 
-/** Sends a frame and returns the first later frame of one of `types`. */
 export async function exchange(client: Client, frame: unknown, types: readonly string[]): Promise<Record<string, unknown>> {
   const before = client.frames.length;
   client.send(frame);
@@ -199,10 +183,6 @@ export interface RunningTask {
   calls: ModelCall[];
 }
 
-/**
- * A granted Start that the phone answered `started`. The alarm then claims the driving run, and the
- * model answers it from `replies`.
- */
 export async function runningTask(replies: Array<() => ReadableStream<Uint8Array>>, beforeStart?: (id: string, user: string) => Promise<void>): Promise<RunningTask> {
   const { id, user } = fresh();
   await buyingChat(id, user);
@@ -219,7 +199,6 @@ export async function runningTask(replies: Array<() => ReadableStream<Uint8Array
   return { id, user, client, task, task_id, calls };
 }
 
-/** The raw device calls that reached this socket. */
 export function deliveries(client: Client): Array<{ block: { id: string; name: string; input: unknown }; pending?: boolean }> {
   return client.frames.filter((f) => f['type'] === 'tool_use' && 'agent' in f) as unknown as Array<{ block: { id: string; name: string; input: unknown }; pending?: boolean }>;
 }
@@ -229,7 +208,6 @@ export async function nextDelivery(client: Client, count = 1): Promise<{ id: str
   return deliveries(client)[count - 1]!.block;
 }
 
-/** A device result frame for `tool_use_id`, under a fresh submission id. */
 export function deviceResult(task_id: string, tool_use_id: string, json: Record<string, unknown>, executor = EXEC) {
   return {
     type: 'tool_result', turn_id: crypto.randomUUID(), tool_use_id, agent: { task_id, executor_id: executor },

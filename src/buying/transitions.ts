@@ -1,4 +1,3 @@
-// Node 14 Q2: the task transition table. Pure. TaskStore applies it.
 import { FINAL_TASK_STATUSES, TaskSettings, type AbortTaskCode, type TaskFailureCode, type TaskStatus } from '../agent-contracts';
 import type { TaskRow } from '../database/schemas/chat';
 import type { CallClosure } from './hooks';
@@ -36,9 +35,7 @@ const LIMIT: Edge = { to: 'failed', failure: 'limit' };
 const INTERNAL: Edge = { to: 'failed', failure: 'internal_error' };
 const CANNOT_PROCEED: Edge = { to: 'failed', failure: 'cannot_proceed' };
 
-/** N14-D47: the wall-clock bound of a task from its grant. Heartbeats renew device waits, so active time alone never ends a hold. */
 export const TASK_WALL_MS = 60 * 60_000;
-/** N14-D47: how long a claimed payment waits for node 23 before the task expires and frees the chat. */
 export const CONFIRMATION_WAIT_MS = 15 * 60_000;
 
 export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<TaskEventType, Edge>>> } = {
@@ -101,7 +98,6 @@ export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<
     run_failed: INTERNAL,
     deadline: EXPIRED,
   },
-  // Node 23 moves it to `ordered` after the capture. Until then the deadline ends the wait.
   awaiting_confirmation: { deadline: EXPIRED },
   ordered: {},
   abandoned: {},
@@ -112,7 +108,6 @@ export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<
 
 const LOCK_HOLDING: ReadonlySet<TaskStatus> = new Set(['created', 'running', 'needs_user', 'at_payment', 'user_paying']);
 
-/** The statuses that hold the UserDO reservation. `awaiting_confirmation` gives it back (N14-D8). */
 export function holdsLock(status: TaskStatus): boolean {
   return LOCK_HOLDING.has(status);
 }
@@ -121,7 +116,6 @@ export function isFinalTaskStatus(status: TaskStatus): boolean {
   return FINAL_TASK_STATUSES.includes(status);
 }
 
-/** The next row, or null when the event is illegal in the current status. */
 export function transition(row: TaskRow, event: TaskEvent, now: number): TaskRow | null {
   const edge = TRANSITIONS[row.status][event.type];
   if (edge === undefined) return null;
@@ -164,7 +158,6 @@ function field(payload: unknown, key: string): unknown {
   return isRecord(payload) ? payload[key] : undefined;
 }
 
-/** The event of a device call at issue. `admitWait` applies it in the issue transaction. */
 export function eventForIssue(tool_name: string, input: unknown): 'user_turn' | 'payment_opened' | null {
   if (tool_name === 'request_handoff') return 'user_turn';
   if (tool_name === 'confirm_listing') return field(input, 'verdict') === 'exact' ? null : 'user_turn';
@@ -174,7 +167,6 @@ export function eventForIssue(tool_name: string, input: unknown): 'user_turn' | 
 
 const DEVICE_TOOLS: ReadonlySet<string> = new Set(['browser_step', 'confirm_listing', 'request_handoff', 'stop_at_payment']);
 
-/** The event of a closed Start or device call. The payload is already validated. */
 export function eventForClosure(tool_name: string, closure: CallClosure): TaskEvent | null {
   if (tool_name === 'start_purchase_task') return startEvent(closure);
   if (DEVICE_TOOLS.has(tool_name)) return deviceEvent(tool_name, closure);
@@ -185,7 +177,6 @@ function syntheticEvent(cause: string, invalid: TaskEvent, lapsed: TaskEvent): T
   if (cause === 'invalid_result') return invalid;
   if (cause === 'no_response') return lapsed;
   if (cause === 'cancel_timeout') return { type: 'stopped' };
-  // Every other cause closes a call that never reached the phone.
   return null;
 }
 
@@ -201,7 +192,6 @@ function startEvent(closure: CallClosure): TaskEvent | null {
 
 function deviceEvent(tool_name: string, closure: CallClosure): TaskEvent | null {
   if (closure.kind === 'synthetic') {
-    // N14-D49: an invalid payment result keeps the task at_payment. The resumed run can only ask again or abort.
     if (tool_name === 'stop_at_payment' && closure.cause === 'invalid_result') return null;
     return syntheticEvent(closure.cause, { type: 'device_returned' }, { type: 'device_lost' });
   }

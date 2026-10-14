@@ -63,7 +63,6 @@ export interface TurnDeps {
   now?: () => number;
   toolRoutes?: ToolRoutes;
   hooks?: BuyingHooks;
-  /** Node 18 plugs the Jev check in here. With no guard, no device call issues. */
   guard?: DeviceCallGuard;
   guardTimeoutMs?: number;
   streamLimits?: Partial<StreamLimits>;
@@ -79,7 +78,6 @@ export interface DispatchCtx {
   turn_id: string;
   iteration: number;
   serverTools?: ServerToolDeps;
-  /** The run fence. A tool that writes task state checks it inside its own transaction. */
   isCurrent?: () => boolean;
 }
 
@@ -153,7 +151,6 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const thinking = String(env.THINKING_ENABLED) === 'true';
 
   for (;;) {
-    // N14-D48: a server call such as abort_task can end the task inside this attempt, so each step reads the surface.
     const surface = hooks.surface(store, run.turn_id);
     const offeredSpecs: ToolSpec[] = [...chatSpecs, ...surface.tools.filter((spec) => !disabled.has(spec.name))];
     const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
@@ -161,7 +158,6 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
     const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state, profile });
     const projected = projectedUsage(messages, tools);
-    // Spec 9.4: persist the step before the call, so a retry keeps the budget. The task limits share the transaction.
     const gate = ctx.storage.transactionSync((): { step: number; admission: StepAdmission } | null => {
       if (!fence.current()) return null;
       const step = store.bumpModelSteps(run.turn_id, run.lease_generation);
@@ -170,7 +166,6 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     });
     if (gate === null) return { status: 'stale' };
     const { step, admission } = gate;
-    // N14-D48: the task already ended and its task_state went out, so a spent closing budget ends the run quietly.
     if (admission.kind === 'refused') return admission.reason === 'closing' ? { status: 'completed' } : { status: 'limit', scope: 'task' };
     if (admission.kind === 'chat' && step > ITERATION_CAP) return { status: 'limit', scope: 'chat' };
     const taskId = admission.kind === 'chat' ? null : admission.task_id;
@@ -190,7 +185,6 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
       isCurrent: fence.current,
       tick: () => closeLapsedDirectSockets(ctx, Date.now()),
     });
-    // Spec 9.4: a failed, cancelled or stale step still spent the money. The settle has no fence.
     const usage = chargedUsage(result, projected);
     ctx.storage.transactionSync(() => hooks.settleModelStep(store, admission, usage, Date.now()));
     logEvent('llm_call', {
@@ -241,13 +235,11 @@ function assistantBlocks(result: Extract<ModelStepResult, { kind: 'completed' }>
   return redactPersistedToolInputs(blocks);
 }
 
-/** N14-D18: only the wait call is reviewed, and only when it is a device call of the task. */
 async function reviewWait(
   ctx: DurableObjectState, store: ChatStore, hooks: BuyingHooks, deps: TurnDeps, task_id: string | null, checked: readonly CheckedCall[], plan: BatchPlan,
 ): Promise<GuardVerdict | null> {
   const wait = checked.find((call): call is ValidCall => call.valid && call.tool_use_id === plan.wait);
   const task = wait?.role === 'device' && task_id !== null ? hooks.taskFacts(store, task_id) : null;
-  // N14-D50: no guard gives no verdict, and admitWait never issues a device call without one.
   if (wait === undefined || task === null || deps.guard === undefined) return null;
   return reviewDeviceCall(deps.guard, { name: wait.name, input: wait.input }, task, deps.guardTimeoutMs ?? GUARD_TIMEOUT_MS, () => closeLapsedDirectSockets(ctx, Date.now()));
 }
@@ -326,7 +318,6 @@ function commitBatch(ctx: DurableObjectState, fence: Fence, hooks: BuyingHooks, 
       if (!store.enterWait(run.turn_id, run.lease_generation, wait.tool_use_id, now + HUMAN_WAIT_MS, now)) throw new StaleAttempt();
       return { wait: { tool_use_id: wait.tool_use_id, role: 'human' }, device: null, continueModel: false };
     }
-    // Spec 6: a device call needs a running task and its designated executor before any send. admitWait checked both.
     const task = admission.device;
     if (task === null) {
       synthetic(wait.tool_use_id, 'no_running_task');
@@ -347,7 +338,6 @@ function deliverBatch(ctx: DurableObjectState, sink: StreamSink, seq: number, bl
   }
   if (committed.wait?.role === 'human') {
     const block = uses.get(committed.wait.tool_use_id);
-    // Node 06 section 9.3: a Start card goes only to buying-ready sockets.
     if (block?.name === 'start_purchase_task') broadcastToBuyingReady(ctx, { type: 'tool_use', seq, block }, Date.now());
     else if (block !== undefined) sink.emit({ type: 'tool_use', seq, block });
   }

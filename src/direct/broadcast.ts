@@ -88,7 +88,6 @@ export function broadcastFrame(
   }
 }
 
-/** The direct sockets that negotiated the buying contract. Node 06 section 9.3: only they get buying frames. */
 export function buyingReadySockets(ctx: DurableObjectState): Array<{ ws: WebSocket; att: DirectAttachment }> {
   return ctx.getWebSockets().flatMap((ws) => {
     const att = readAttachment(ws.deserializeAttachment());
@@ -96,7 +95,6 @@ export function buyingReadySockets(ctx: DurableObjectState): Array<{ ws: WebSock
   });
 }
 
-/** Sends one buying frame to every buying-ready socket of the owner. */
 export function broadcastToBuyingReady(ctx: DurableObjectState, frame: OutboundFrame, nowMs: number): void {
   const ownerUserId = new ChatStore(ctx.storage).getMeta()?.owner_user_id;
   for (const { ws, att } of buyingReadySockets(ctx)) sendTo(ws, att, frame, 'live', ownerUserId, nowMs);

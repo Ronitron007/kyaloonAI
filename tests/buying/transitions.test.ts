@@ -6,7 +6,6 @@ import { SETTINGS } from '../contracts/samples';
 
 const LOCK = ['created', 'running', 'needs_user', 'at_payment', 'user_paying'] as const;
 
-/** Node 14 spec Q2, written out by hand. A pair that is missing here must be refused. */
 const EXPECTED: Record<TaskEvent['type'], Partial<Record<TaskStatus, string>>> = {
   grant: { created: 'created' },
   started: { created: 'running' },
@@ -40,7 +39,6 @@ function event(type: TaskEvent['type']): TaskEvent {
   }
 }
 
-/** `started` needs a committed grant. `grant` needs none. Every other event runs on a granted row. */
 function rowFor(status: TaskStatus, type: TaskEvent['type']) {
   return type === 'grant' ? taskRow({ status }) : grantedRow({ status, active_run_id: status === 'created' ? null : 'run-2' });
 }
@@ -164,7 +162,6 @@ describe('the event mapping functions (node 14 Q2)', () => {
     expect(accepted('stop_at_payment', { outcome: 'abandoned' })).toEqual({ type: 'payment_abandoned' });
     expect(accepted('stop_at_payment', { outcome: 'cancelled' })).toEqual({ type: 'user_cancelled' });
     expect(eventForClosure('browser_step', { kind: 'synthetic', cause: 'invalid_result' })).toEqual({ type: 'device_returned' });
-    // An invalid payment result keeps the task at_payment, so the agent never gets the browser back.
     expect(eventForClosure('stop_at_payment', { kind: 'synthetic', cause: 'invalid_result' })).toBeNull();
     expect(eventForClosure('browser_step', { kind: 'synthetic', cause: 'no_response' })).toEqual({ type: 'device_lost' });
     expect(eventForClosure('browser_step', { kind: 'synthetic', cause: 'cancel_timeout' })).toEqual({ type: 'stopped' });

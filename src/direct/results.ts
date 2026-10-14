@@ -67,7 +67,6 @@ export function lateNoteText(payload: unknown): string {
   return `${LATE_NOTE_HEAD}\n${wrapObservationForModel(page, freshNonce())}`;
 }
 
-/** N14-D34: the frame content with only the payload replaced by its model copy. */
 function withModelCopy(frame: Record<string, unknown>, tool_name: string): unknown {
   const outer = frame['content'] as Array<Record<string, unknown> & { content: Array<Record<string, unknown>> }>;
   const json = modelCopy(tool_name, payloadOf(frame), freshNonce);
@@ -146,10 +145,6 @@ export async function admitToolResult(
   return { ack, error, close: null, turnEnd, arm: decision.new_row || decision.receipt };
 }
 
-/**
- * Node 06 I12: an open device call or granted Start needs its bound connection. A closed one needs
- * its original executor. Any buying-ready socket may cancel a Start that no phone holds yet.
- */
 function executorSubmitterAllowed(store: ChatStore, call: LedgerCall, att: DirectAttachment, hooks: BuyingHooks, payload: unknown): boolean {
   const task = call.task_id === null ? null : hooks.taskFacts(store, call.task_id);
   const phase = call.capability_kind === 'device' ? 'device' : 'start';

@@ -1,5 +1,3 @@
-// Node 14 Q2 and Q4: the work outside the hook transactions. The sweep and the task_state sends
-// run before the claim. The release RPCs run after the claim, so a slow UserDO never delays a run.
 import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import type { TaskRow } from '../database/schemas/chat';
@@ -23,17 +21,11 @@ export interface ReserveRequest {
 
 export type ReserveResult = { kind: 'reserved' } | { kind: 'busy' };
 
-/** Pure. `already` is the idempotent retry of the holding task. `probe` asks the holder ChatDO. */
 export function decideReserve(holder: Pick<TaskReservation, 'task_id'> | undefined, task_id: string): 'take' | 'already' | 'probe' {
   if (holder === undefined) return 'take';
   return holder.task_id === task_id ? 'already' : 'probe';
 }
 
-/**
- * The UserDO side of a grant. The decision runs in a transaction. The probe runs outside any
- * transaction, with a bound. A probe that times out or fails answers busy. A takeover is a CAS on
- * the holder that the probe saw.
- */
 export async function reserveFor(
   ctx: DurableObjectState,
   req: ReserveRequest,
@@ -63,7 +55,6 @@ function isTerminalRun(store: ChatStore, run_id: string): boolean {
   return status === undefined || status === 'completed' || status === 'failed';
 }
 
-/** A hook site that missed its event leaves a task that can never move again. */
 function isStranded(store: ChatStore, ledger: CallLedger, task: TaskRow): boolean {
   if (!holdsLock(task.status)) return false;
   if (task.active_run_id !== null) return isTerminalRun(store, task.active_run_id);
@@ -75,10 +66,6 @@ export function hasStrandedTask(ctx: DurableObjectState): boolean {
   return task !== undefined && isStranded(new ChatStore(ctx.storage), new CallLedger(ctx.storage), task);
 }
 
-/**
- * The backstop of the hooks: a lock-holding task with a terminal run, or a created task with a
- * closed Start call, fails. N14-D47: a live task past its deadline expires.
- */
 export function sweepTasks(ctx: DurableObjectState, now: number): void {
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
@@ -93,7 +80,6 @@ export function sweepTasks(ctx: DurableObjectState, now: number): void {
   });
 }
 
-/** Sends the newest snapshot to each buying-ready socket of the owner, then marks every revision sent. */
 export function announceTaskStates(ctx: DurableObjectState, now: number): void {
   const tasks = new TaskStore(ctx.storage);
   const due = tasks.unannounced();
@@ -109,7 +95,6 @@ function retryDelay(attempts: number): number {
   return RELEASE_RETRY_DELAYS_MS[Math.min(attempts, RELEASE_RETRY_DELAYS_MS.length - 1)] ?? 300_000;
 }
 
-/** The release outbox. `releaseTask` deletes by task_id, so a repeat is harmless. */
 export async function drainReleases(ctx: DurableObjectState, env: Env, now: number): Promise<void> {
   const tasks = new TaskStore(ctx.storage);
   for (const task of tasks.dueReleases(now)) {

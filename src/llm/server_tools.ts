@@ -95,7 +95,6 @@ export async function dispatchServerTool(
 
 const INVALID_BUY_TARGETS = 'The store lookup gave a result that the agent cannot use. Do not start a purchase. Tell the user that the agent cannot buy this product now.';
 
-/** N14-D43: the model never plans a Start from a result that fails the contract. */
 function checkedBuyTargets(result: unknown): BuyTargets {
   const parsed = BuyTargets.safeParse(result);
   if (!parsed.success) throw new ToolCallError('bad_response', INVALID_BUY_TARGETS, 'get_buy_targets result failed BuyTargets', 200);

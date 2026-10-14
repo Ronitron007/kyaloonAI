@@ -1,4 +1,3 @@
-// Node 14: the BuyingHooks that node 07 calls. The object keeps no state. Each member reads SQLite.
 import {
   AbortTaskInput, BrowserStep, BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, TaskSettings, TaskSpec, hostOfUrl, isHostInScope, normalizeUuid, validateBrowserStepForTask,
   type AbortTaskResult, type ControlFacts,
@@ -33,10 +32,8 @@ const RUN_END_EVENTS: Readonly<Record<RunEndKind, TaskEvent>> = {
 
 const NO_TARGETS: WaitAdmission = { ok: false, cause: 'no_targets', paths: [] };
 const NO_PHONE: WaitAdmission = { ok: false, cause: 'executor_unavailable', paths: [] };
-/** Start pins only a store lookup this recent, so the fixed price cap is never days old. */
 export const LOOKUP_MAX_AGE_MS = 15 * 60_000;
 
-/** The stored result of a server call, parsed again: the stored row is the authority. */
 function storedBuyTargets(store: ChatStore, call: LedgerCall): BuyTargets | null {
   const content = call.result_seq === null ? undefined : store.getContentJson(call.result_seq);
   if (content === undefined) return null;
@@ -56,10 +53,6 @@ function verdictOf(guard: GuardVerdict): string {
   return guard.decision === 'allow' ? 'allow' : `deny:${guard.code}`;
 }
 
-/**
- * Spec 6, N14-D23, N14-D49 and N14-D50: a new device call needs a running task, its bound executor
- * and a guard verdict. A task at_payment admits only stop_at_payment.
- */
 function admitDevice(tasks: TaskStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission {
   const task = tasks.forRun(run_id);
   const admits = task?.status === 'running' || (task?.status === 'at_payment' && call.name === 'stop_at_payment');
@@ -67,14 +60,12 @@ function admitDevice(tasks: TaskStore, run_id: string, call: ValidCall, guard: G
   if (task.executor_id === null || task.connection_id === null) return NO_PHONE;
   if (guard === null) return { ok: false, cause: 'invalid_input', paths: [] };
   const pin = { task_id: task.task_id, executor_id: task.executor_id, contracts_hash: task.contracts_hash, guard_verdict: verdictOf(guard) };
-  // N14-D19: a denied call keeps its verdict on the row and moves no task.
   if (guard.decision === 'deny') return { ok: false, cause: 'invalid_input', paths: [], pin };
   const issue = task.status === 'running' ? eventForIssue(call.name, call.input) : null;
   if (issue !== null) tasks.apply(task.task_id, { type: issue }, now);
   return { ok: true, pin, device: factsOf(task) };
 }
 
-/** N14-D51: the contract leaves fetch to a native same-site rule. The Worker also keeps it inside the task scope. */
 function fetchOutsideScope(step: BrowserStep, spec: TaskSpec): string[] {
   const scope = spec.targets.flatMap((target) => target.scopeHosts);
   return step.actions.flatMap((action, i) => {
@@ -94,11 +85,6 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
   return {
     ...NO_BUYING,
 
-    /**
-     * Node 14 Q7 and N14-D48: the driving run of a task running or at_payment gets the five task tools. Any other
-     * status of the driven task is the closing phase: the rules and the task block, and no buying tool.
-     * Start shows only while the chat has no live task and a buying-ready phone is connected.
-     */
     surface(_store: ChatStore, run_id: string): BuyingSurface {
       const driven = tasks.forRun(run_id);
       if (driven !== undefined) {
@@ -128,7 +114,6 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       tasks.settleStep(admission.task_id, admission.reserve_micro_usd, usage, priceMicroUsd(usage), now);
     },
 
-    /** N14-D17: I08 before the batch plan, so a call outside the task scope never gets the wait slot. */
     screenCall(_store: ChatStore, run_id: string, call: ValidCall): CheckedCall {
       if (call.name !== 'browser_step') return call;
       const task = tasks.forRun(run_id);
@@ -141,7 +126,6 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       return { ...base, valid: false, reason: 'invalid_input', paths };
     },
 
-    /** Node 14 Q2 `create`, and the issue events of a device call. Both run in the commit transaction. */
     admitWait(store: ChatStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission {
       if (call.role === 'device') return admitDevice(tasks, run_id, call, guard, now);
       if (call.name !== 'start_purchase_task') return NO_BUYING.admitWait(store, run_id, call, guard, now);
@@ -160,7 +144,6 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       return { ok: true, pin: { task_id, executor_id: null, contracts_hash, guard_verdict: null }, device: null };
     },
 
-    /** Node 06 I10: the grant, the spec and the pinned contract that a result must match. */
     controlFacts(_store: ChatStore, call: LedgerCall): ControlFacts {
       const task = call.task_id === null ? undefined : tasks.get(call.task_id);
       if (task === undefined) return {};
@@ -188,7 +171,6 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       return tasks.bindConnection(task_id, normalizeUuid(executor_id), connection_id);
     },
 
-    /** A due release, a due task_state send or a stranded task wakes the alarm now. A release in backoff and a task deadline wake it later. */
     deadlines(_store: ChatStore, now: number): number[] {
       const out = [...tasks.pendingReleases().map((task) => Math.max(now, task.release_next_at ?? now)), ...tasks.liveDeadlines()];
       if (tasks.unannounced().length > 0 || hasStrandedTask(ctx)) out.push(now);
@@ -197,7 +179,6 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
 
     onRunEnded(_store: ChatStore, run_id: string, end: RunEndKind, now: number): void {
       const task = tasks.forRun(run_id);
-      // A task that already left its lock-holding status needs nothing from the end of its run.
       if (task === undefined || !holdsLock(task.status)) return;
       tasks.apply(task.task_id, RUN_END_EVENTS[end], now);
     },
@@ -206,7 +187,6 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
 
 const NO_TASK_TO_ABORT = 'No purchase task is running in this turn. Tell the user what happened.';
 
-/** N14-D37: the Worker side of abort_task. One fenced transaction moves the driving task to failed/<code>. */
 export function abortTaskForRun(storage: DurableObjectStorage, run_id: string, input: unknown, now: number, isCurrent: () => boolean): AbortTaskResult {
   const parsed = AbortTaskInput.safeParse(input);
   if (!parsed.success) throw new ToolCallError('bad_input', 'The abort_task input is not valid.', 'abort_task input failed AbortTaskInput');

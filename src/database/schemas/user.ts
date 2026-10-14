@@ -38,7 +38,6 @@ export const turnCharges = sqliteTable('turn_charges', {
   index('turn_charges_charged_at_idx').on(t.charged_at),
 ]);
 
-// Node 14 Q4: the one lock-holding task of the user. Singleton (id = 1). The ChatDO task row is the truth.
 export const taskReservation = sqliteTable('task_reservation', {
   id: integer('id').primaryKey(),
   task_id: text('task_id').notNull(),

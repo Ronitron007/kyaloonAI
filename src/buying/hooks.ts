@@ -23,11 +23,9 @@ export interface CancellationFacts {
 export interface TokenUsage {
   input: number;
   output: number;
-  /** False only for the final usage that the provider sent. */
   estimated: boolean;
 }
 
-/** What one model step offers the model. Read before each step, so a task change inside the attempt shows at once. */
 export interface BuyingSurface {
   tools: ToolSpec[];
   systemSuffix: string;
@@ -41,7 +39,6 @@ export type StepAdmission =
 
 export type GuardVerdict = { decision: 'allow' } | { decision: 'deny'; code: string };
 
-/** The task fields that the wait call row keeps. */
 export interface CallPin {
   task_id: string;
   executor_id: string | null;
@@ -53,7 +50,6 @@ export type WaitAdmission =
   | { ok: true; pin: CallPin | null; device: TaskFacts | null }
   | { ok: false; cause: 'no_targets' | 'no_running_task' | 'executor_unavailable' | 'invalid_input'; paths: string[]; pin?: CallPin };
 
-/** How a Start or device call closed. The payload is the validated phone result. */
 export type CallClosure =
   | { kind: 'accepted'; payload: unknown; continuation_run_id: string | null }
   | { kind: 'synthetic'; cause: ServerCause };
@@ -61,21 +57,14 @@ export type CallClosure =
 export type RunEndKind = 'completed' | 'limit' | 'failed' | 'stopped';
 
 export interface BuyingHooks {
-  /** Node 14: the buying tools and prompt of one model step. Empty while buying is off. */
   surface(store: ChatStore, run_id: string): BuyingSurface;
-  /** Node 14: runs in the transaction that bumps the run step, before the model call. */
   admitModelStep(store: ChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission;
-  /** Node 14: replaces the reserved cost of a step with its real cost. No fence: a stale step still spent the money. */
   settleModelStep(store: ChatStore, admission: StepAdmission, usage: TokenUsage, now: number): void;
-  /** Node 14: the I08 scope check of a valid call, before the batch plan. */
   screenCall(store: ChatStore, run_id: string, call: ValidCall): CheckedCall;
-  /** Node 14: admits the wait call in the commit transaction, before its ledger row exists. */
   admitWait(store: ChatStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission;
-  /** Node 14: the grant, spec and contract that the I10 result check needs. */
   controlFacts(store: ChatStore, call: LedgerCall): ControlFacts;
   /** Node 14: the task transition when a Start or device call closes. Runs in the closing transaction. */
   onCallClosed(store: ChatStore, call: LedgerCall, closure: CallClosure, now: number): void;
-  /** Node 14: the end of a run. Runs in the transaction that records the run outcome. */
   onRunEnded(store: ChatStore, run_id: string, end: RunEndKind, now: number): void;
   /** Node 14: the facts of a task, or null for an unknown task. */
   taskFacts(store: ChatStore, task_id: string): TaskFacts | null;
@@ -89,7 +78,6 @@ export interface BuyingHooks {
 
 export const NO_SURFACE: BuyingSurface = Object.freeze({ tools: [], systemSuffix: '', task_id: null });
 
-/** Buying is off: no task, no cancellation, no buying tool. A device call finds no running task. */
 export const NO_BUYING: BuyingHooks = {
   surface: () => NO_SURFACE,
   admitModelStep: () => ({ kind: 'chat' }),

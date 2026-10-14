@@ -1,5 +1,3 @@
-// Node 14 Q7: the buying tool specs. The zod contracts give every input schema, so the model sees
-// what checkCall enforces. Zod stays the validator.
 import { z } from 'zod/v4';
 import {
   AbortTaskInput,
@@ -31,7 +29,6 @@ function jsonSchemaOf(schema: z.ZodType): JsonNode {
   return rest;
 }
 
-/** Throws at load on a `$ref` or a root that is not an object: Kimi cannot resolve either. */
 export function toModelSchema(schema: z.ZodType): InputSchema {
   const out = jsonSchemaOf(schema);
   if (hasRef(out)) throw new Error('a model tool schema cannot hold a $ref');
@@ -43,7 +40,6 @@ function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Two branches that give one field two schemas keep only the shared JSON type. */
 function mergeField(a: JsonNode, b: JsonNode): JsonNode {
   if (sameJson(a, b)) return a;
   return typeof a['type'] === 'string' && a['type'] === b['type'] ? { type: a['type'] } : {};
@@ -55,7 +51,6 @@ interface ActionWalk {
   fieldsByType: Map<string, string[]>;
 }
 
-/** One walk over the branches of the model `Action` union. */
 function walkActions(): ActionWalk {
   const seen = new Set<string>();
   const fields = new Map<string, JsonNode>();
@@ -80,10 +75,6 @@ function walkActions(): ActionWalk {
 
 const ACTIONS = walkActions();
 
-/**
- * N14-D27: one flat action object instead of 39 branches. Every field is optional, so zod in
- * checkCall still enforces I03 and I17.
- */
 export function flattenBrowserStepSchema(): InputSchema {
   const statusLine = jsonSchemaOf(StatusLine);
   return {
@@ -127,7 +118,6 @@ const BATCH_RULES = [
   '- Click, input and select take exactly one target: ref, selector, or x and y.',
 ];
 
-/** N14-D28: deterministic, so the tool prefix stays the same for the life of a task. */
 export function describeBrowserStep(registry: readonly BrowserActionContract[]): string {
   return [...registry.map(describeAction), ...BATCH_RULES].join('\n');
 }
@@ -160,7 +150,6 @@ export const DEVICE_TOOL_SPECS: ToolSpec[] = [
   },
 ];
 
-/** N14-D25: existing kinds only. The contract role decides the wait path. */
 export const BUYING_DEFINITIONS: CapabilityDefinition[] = [
   {
     name: 'get_buy_targets',
@@ -204,7 +193,5 @@ function specsNamed(names: readonly string[]): ToolSpec[] {
   });
 }
 
-/** Offered while no task holds the reservation and a buying-ready phone is connected. */
 export const START_TOOLS: readonly ToolSpec[] = specsNamed(['get_buy_targets', 'start_purchase_task']);
-/** Offered only to the driving run of a running task. */
 export const TASK_TOOLS: readonly ToolSpec[] = specsNamed(['browser_step', 'confirm_listing', 'request_handoff', 'stop_at_payment', 'abort_task']);

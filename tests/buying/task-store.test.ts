@@ -21,7 +21,6 @@ function rawRow(ctx: DurableObjectState): Record<string, unknown> {
 
 const STARTED: TaskEvent = { type: 'started', run_id: 'run-2', settings: SETTINGS };
 
-/** The events that drive a new task to `status`. `ordered` has no node 14 driver, so the test writes it. */
 const PATHS: Record<TaskStatus, TaskEvent[]> = {
   created: [],
   running: [{ type: 'grant', grant: GRANT }, STARTED],

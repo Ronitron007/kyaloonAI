@@ -86,7 +86,6 @@ function maxCloneSeq(messages: CloneMessage[]): number {
 export class ChatDO extends DurableObject<Env> {
   /** Nodes 10 and 14 plug in here. Tests set a fake inside runInDurableObject. */
   protected hooks: BuyingHooks = NO_BUYING;
-  /** Tests pass a model fetch or a guard here. */
   protected turnDeps: Omit<TurnDeps, 'hooks'> = {};
 
   /** Node 06 section 9.1: the buying advertisement. Tests turn it on for one instance. */
@@ -96,7 +95,6 @@ export class ChatDO extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    // N14-D45: with the gate off, the model gets no buying tool and no buying prompt.
     if (this.agentGate()) this.hooks = createBuyingHooks(ctx);
     ctx.blockConcurrencyWhile(async () => {
       applyMigrations(ctx, migrations);
@@ -282,11 +280,9 @@ export class ChatDO extends DurableObject<Env> {
       closeLapsedDirectSockets(this.ctx, now);
       const ends = await runRecovery(this.ctx, now, this.hooks);
       for (const { run_id, end } of ends) announceRunEnd(this.ctx, run_id, end);
-      // N14-D46: the task sweep and the task_state sends run before the claim. They make no RPC.
       sweepTasks(this.ctx, Date.now());
       announceTaskStates(this.ctx, Date.now());
       await this.runNextTurn();
-      // Spec 12: the index repair and the task releases run after the turn, so a slow UserDO never delays a claimed run.
       await syncChatIndex(this.ctx, this.env, Date.now());
       await drainReleases(this.ctx, this.env, Date.now());
     } finally {
@@ -295,7 +291,6 @@ export class ChatDO extends DurableObject<Env> {
     }
   }
 
-  /** Node 14 Q4: the UserDO probe. A missing row is a task that holds nothing. */
   async taskHoldsReservation(task_id: string): Promise<boolean> {
     const task = new TaskStore(this.ctx.storage).get(task_id);
     return task !== undefined && holdsLock(task.status);
@@ -310,7 +305,6 @@ export class ChatDO extends DurableObject<Env> {
     await scheduleNextAlarm(this.ctx, this.hooks);
     let outcome: RunTurnOutcome;
     try {
-      // N14-D50: ALLOW_ALL is the alpha guard. Node 18 replaces it with the Jev check.
       outcome = await runTurn(this.ctx, this.env, run, { guard: ALLOW_ALL, ...this.turnDeps, hooks: this.hooks });
     } catch {
       outcome = { status: 'infra_failed', code: 'internal_error' };

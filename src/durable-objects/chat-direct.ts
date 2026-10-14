@@ -240,7 +240,6 @@ function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectA
   // Node 06 section 9.1: a hello gets the agreement. A resume with no hello keeps the v1 frame.
   const negotiated = frame.agent === undefined ? null : bindingFor(gate, frame.agent);
   const done = { type: 'resume_complete' as const, replayed_through: replay.replayedThrough, resume_seq: resumeSeq, turn };
-  // Node 06 I11: a mismatched app cannot read a task pinned to another contract.
   const task = negotiated?.agreement?.status === 'ready' ? currentTaskState(ctx.storage) : null;
   if (negotiated?.agreement) sendTo(ws, att, { ...done, agent: negotiated.agreement, task }, 'control', owner, now);
   else sendTo(ws, att, done, 'control', owner, now);

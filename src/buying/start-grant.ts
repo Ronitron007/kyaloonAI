@@ -1,5 +1,3 @@
-// Node 14 Q4 and node 06 section 9.2: the two-stage Start. The phone gets permission to load the
-// merchant only after the UserDO reservation and the ChatDO grant both commit.
 import {
   CONTRACT_MAJOR,
   CONTRACT_NAME,
@@ -32,13 +30,11 @@ export type GrantDecision =
   | { kind: 'replay'; granted: TaskStartGranted }
   | { kind: 'error'; code: GrantErrorCode };
 
-/** The open Start call of the task, and the fixed deadline of its wait. */
 export interface StartFacts {
   open: boolean;
   expires_at: number | null;
 }
 
-/** The ready socket that sent the request. */
 export interface SocketFacts {
   executor_id: string;
   connection_id: string;
@@ -58,7 +54,6 @@ function error(code: GrantErrorCode): GrantDecision {
   return { kind: 'error', code };
 }
 
-/** The reply for a committed grant. Null for a row with no grant. */
 function grantedFrame(row: TaskRow, expires_at: number, replayed: boolean): TaskStartGranted | null {
   const { grant_request_id, executor_id, connection_id, grant_target_id, settings_json } = row;
   if (grant_request_id === null || executor_id === null || connection_id === null || grant_target_id === null || settings_json === null) return null;
@@ -77,10 +72,6 @@ function grantedFrame(row: TaskRow, expires_at: number, replayed: boolean): Task
   };
 }
 
-/**
- * Pure. Spec Q4: the owner and the ready socket are checked before this. The same request with
- * the same digest replays. A Start that another request holds is busy.
- */
 export function decideGrant(row: TaskRow | undefined, start: StartFacts, req: TaskStartRequest, socket: SocketFacts, digest: string, now: number): GrantDecision {
   if (row === undefined || row.start_tool_use_id !== req.tool_use_id) return error('task_not_running');
   if (normalizeUuid(req.executor_id) !== normalizeUuid(socket.executor_id)) return error('executor_mismatch');
@@ -121,7 +112,6 @@ async function reserve(env: Env, att: DirectAttachment, req: TaskStartRequest): 
   return out.kind === 'value' && out.value;
 }
 
-/** Echo only the ids of a task that this chat owns, and the validated request id. */
 function errorFrame(code: GrantErrorCode, req: TaskStartRequest, row: TaskRow | undefined): BuyingErrorFrame {
   const owned = row !== undefined && row.start_tool_use_id === req.tool_use_id;
   return {
@@ -130,11 +120,6 @@ function errorFrame(code: GrantErrorCode, req: TaskStartRequest, row: TaskRow | 
   };
 }
 
-/**
- * Spec Q4, five steps: drain this chat's releases, decide, reserve in the UserDO, decide again and
- * commit the grant, reply. The second transaction always commits the grant or the compensation.
- * Returns true when a grant committed.
- */
 export async function handleTaskStart(ctx: DurableObjectState, env: Env, ws: WebSocket, att: DirectAttachment, req: TaskStartRequest): Promise<boolean> {
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);

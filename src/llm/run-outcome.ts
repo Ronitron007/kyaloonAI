@@ -19,7 +19,6 @@ export const FIXED_ERRORS = {
 
 export type RunErrorCode = keyof typeof FIXED_ERRORS;
 
-/** The wire code of each copy. ChatErrorCode is a closed contract enum, so a task limit uses the cap code. */
 const WIRE_CODES: Readonly<Record<RunErrorCode, ChatErrorCode>> = {
   llm_timeout: 'llm_timeout',
   llm_unavailable: 'llm_unavailable',
@@ -36,7 +35,6 @@ export function errorCodeFor(code: InfraFailureCode): RunErrorCode {
   return code === 'internal_error' ? 'internal_error' : 'llm_unavailable';
 }
 
-/** Call inside ctx.storage.transactionSync. A stale outcome changes nothing. A terminal end also ends the task of the run. */
 export function applyRunOutcome(store: ChatStore, ledger: CallLedger, run: ClaimedRun, outcome: RunTurnOutcome, now: number, hooks: BuyingHooks = NO_BUYING): RunEnd {
   const id = run.turn_id;
   const gen = run.lease_generation;

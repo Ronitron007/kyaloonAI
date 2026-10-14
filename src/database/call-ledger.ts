@@ -69,7 +69,6 @@ export class CallLedger {
       .all();
   }
 
-  /** Node 14 Q5: the issued device calls of a task, for the active-time formula. */
   deviceIntervals(task_id: string): Array<{ tool_name: string; issued_at: number; closed_at: number | null }> {
     return this.db.select({ tool_name: toolCalls.tool_name, issued_at: toolCalls.issued_at, closed_at: toolCalls.closed_at }).from(toolCalls)
       .where(and(eq(toolCalls.task_id, task_id), eq(toolCalls.capability_kind, 'device'), isNotNull(toolCalls.issued_at)))
@@ -77,7 +76,6 @@ export class CallLedger {
       .flatMap((call) => (call.issued_at === null ? [] : [{ tool_name: call.tool_name, issued_at: call.issued_at, closed_at: call.closed_at }]));
   }
 
-  /** Node 14 Q2 `create`: the newest call of `name` that closed with a real result. */
   latestAccepted(name: string): LedgerCall | undefined {
     return this.db.select().from(toolCalls)
       .where(and(eq(toolCalls.tool_name, name), eq(toolCalls.status, 'closed'), eq(toolCalls.outcome_kind, 'accepted')))
@@ -85,7 +83,6 @@ export class CallLedger {
       .limit(1).all()[0];
   }
 
-  /** Node 14 Q4: the Start row names its grant and the granted executor. Written in the grant transaction. */
   setGrant(tool_use_id: string, grant_ref: string, executor_id: string): boolean {
     return this.db.update(toolCalls).set({ grant_ref, executor_id })
       .where(and(eq(toolCalls.tool_use_id, tool_use_id), eq(toolCalls.status, 'open'), isNull(toolCalls.grant_ref)))

@@ -22,7 +22,6 @@ const BUYING_NAMES = ['get_buy_targets', 'start_purchase_task', 'abort_task', 'b
 const HANDOFF = { status_line: 'Asking you to sign in', kind: 'login', reason: 'The store needs your account.' };
 const PAY_LINE = { title: 'Example Whey 2 lb', quantity: 1, unit_price_inr: 2499, line_total_inr: 2499 };
 
-/** Inputs that zod accepts, one list for each buying tool. */
 const SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   get_buy_targets: [{ product_id: 'prod_1', qty: 2 }, { product_id: 'prod_1', pack_id: 'pack_9', qty: 1 }],
   start_purchase_task: [{}],
@@ -83,7 +82,6 @@ describe('the static tool list (node 14 Q7)', () => {
     const names = TOOL_SPECS.map((spec) => spec.name);
     expect(names.filter((name) => getCapabilityContract(name)?.release === 'buying_v1')).toEqual([]);
     expect(names).toHaveLength(15);
-    // The definitions still reach dispatch.
     expect(CAPABILITY_DEFINITIONS.map((d) => d.name)).toEqual(expect.arrayContaining(['get_buy_targets', 'abort_task', 'start_purchase_task']));
   });
 
@@ -145,7 +143,6 @@ describe('derived tool schemas (node 14 Q7)', () => {
     expect([...types].sort()).toEqual([...ActionType.options].sort());
     expect(actions).toMatchObject({ minItems: 1, maxItems: 4, items: { required: ['type'] } });
     expect(schema.required).toEqual(['status_line', 'actions']);
-    // Every field of every branch is there, so the model can write any action.
     expect(Object.keys(actions.items?.properties ?? {})).toEqual(expect.arrayContaining(['url', 'target_id', 'ref', 'selector', 'text', 'expect', 'cookies', 'script', 'timeout_ms']));
   });
 

@@ -106,7 +106,6 @@ class StepAssembler {
   private usage: { input_tokens: number; output_tokens: number } | null = null;
   private totals: { input_tokens: number; output_tokens: number } | null = null;
   private seen = { input_tokens: 0, output_tokens: 0 };
-  /** True once `[DONE]` arrives or the stream ends. */
   closed = false;
 
   constructor(private readonly sink: StreamSink, private readonly seq: number, private readonly maxBytes: number) {
@@ -165,7 +164,6 @@ class StepAssembler {
       this.closed = true;
       return;
     }
-    // After finish_reason the stream carries only usage. Trailing garbage cannot fail a finished step.
     if (this.complete) {
       if (event.event === 'error') return;
       const parsed = parseRecord(event.data);
@@ -302,7 +300,6 @@ export async function runModelStep(input: ModelStepInput): Promise<ModelStepResu
     }
     if (verdict.kind !== 'completed' || assembler.closed) return verdict;
 
-    // The answer is complete. Read on for the final usage only. A timeout keeps the completed verdict.
     const graceSignal = new Promise<'grace'>((resolve) => { graceTimer = setTimeout(() => resolve('grace'), USAGE_GRACE_MS); });
     for (;;) {
       const read = await Promise.race([reader.read(), stopSignal, graceSignal]);

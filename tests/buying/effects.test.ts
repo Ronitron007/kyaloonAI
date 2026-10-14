@@ -24,7 +24,6 @@ async function reservation(user_id: string): Promise<unknown> {
     ctx.storage.sql.exec('SELECT task_id FROM task_reservation').toArray()[0] ?? null);
 }
 
-/** A final task whose release is due, and a UserDO that still holds its reservation. */
 async function seedPendingRelease(id: string, user_id: string, at: number): Promise<void> {
   await env.USER_DO.get(env.USER_DO.idFromName(user_id)).reserveTask({ task_id: TASK_ID, chat_id: id, request_id: GRANT.request_id });
   await inChat(id, (ctx) => {
@@ -206,7 +205,6 @@ describe('the task sweep and the task_state sends (node 14 Q2, N14-D46)', () => 
       announceTaskStates(ctx, Date.now());
       return { due, after: hooks.deadlines(store, Date.now()), row: readTask(ctx) };
     });
-    // The task deadline stays. Only the send deadline stops.
     expect(out.due).toBe(2);
     expect(out.after).toEqual([out.row.deadline_at]);
     expect(out.row.announced_revision).toBe(out.row.revision);

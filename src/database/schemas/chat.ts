@@ -103,7 +103,6 @@ export const toolCalls = sqliteTable(
     late_note_seq: integer('late_note_seq'),
     late_digest: text('late_digest'),
     late_run_id: text('late_run_id'),
-    // Node 14: `allow`, `deny:<code>`, or null for a call that no guard reviewed.
     guard_verdict: text('guard_verdict'),
   },
   (t) => [
@@ -138,8 +137,6 @@ export const chatIndexSync = sqliteTable('chat_index_sync', {
   next_attempt_at: integer('next_attempt_at').notNull(),
 });
 
-// Node 14 Q1: one row for each buying task. TaskStore (src/buying/task-store.ts) is the only writer.
-// Money is integer micro-USD.
 export const buyingTasks = sqliteTable(
   'buying_tasks',
   {

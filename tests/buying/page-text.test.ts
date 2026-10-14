@@ -17,7 +17,6 @@ const HIDDEN = [
   '\u2060', '\u2064', '\u2066', '\u2069', '\u061C', '\uFEFF', '\uE000', '\uF8FF', '\u{F0000}', '\u{FFFFD}',
   '\u{100000}', '\u{10FFFD}', '\u{E0000}', '\u{E0041}', '\u{E007F}',
 ];
-/** Characters that an earlier version of the class missed. */
 const MISSED = ['\u00AD', '\u034F', '\u115F', '\u1160', '\u3164', '\uFFA0', '\uFE00', '\uFE0F', '\u{E0100}', '\u{E01EF}'];
 const HIDDEN_RUN = [...HIDDEN, ...MISSED].join('');
 const PAGE_TEXT = EXAMPLE_A.split('\n').slice(0, 12).join('\n');
@@ -136,7 +135,6 @@ describe('the stored Start and device results (N14-D34)', () => {
     const first = toolMessages(r.calls[0]);
     const second = toolMessages(r.calls[1]);
     const start = first.find((text) => text.includes('"status":"started"'));
-    // The model reads the payload as JSON text, so the wrapper quotes arrive escaped.
     expect(start).toMatch(/<page-data nonce=\\"[0-9a-f]{16}\\">/);
     expect(second).toContain(start);
     await settleTurns(r.id);

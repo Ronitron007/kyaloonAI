@@ -249,7 +249,6 @@ export function parseDirectClientFrame(raw: string | ArrayBuffer, options: Parse
       return checked.ok ? { ok: true, frame: { type: 'heartbeat', task_id: (checked.value as { task_id: string }).task_id } } : invalid('heartbeat is not valid');
     }
     case 'task_start': {
-      // Node 06 section 9.2: only a negotiated socket can ask for a grant.
       if (!options.ready) return invalid('this frame type is not accepted on the direct route');
       const checked = parseContract('TaskStartRequest', parsed);
       return checked.ok ? { ok: true, frame: checked.value as TaskStartRequest } : invalid('task_start is not valid');

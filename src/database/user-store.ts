@@ -118,12 +118,10 @@ export class UserStore {
     return this.db.select().from(taskReservation).where(eq(taskReservation.id, 1)).limit(1).all()[0];
   }
 
-  /** Call in the transaction that read no holder. The singleton key refuses a second row. */
   takeReservation(input: { task_id: string; chat_id: string; request_id: string }, now: number): void {
     this.db.insert(taskReservation).values({ id: 1, ...input, reserved_at: now }).run();
   }
 
-  /** A CAS on the old holder. False when the holder changed after the probe read it. */
   replaceReservation(old_task_id: string, input: { task_id: string; chat_id: string; request_id: string }, now: number): boolean {
     return this.db.update(taskReservation).set({ ...input, reserved_at: now })
       .where(and(eq(taskReservation.id, 1), eq(taskReservation.task_id, old_task_id)))

@@ -21,7 +21,6 @@ const STEP = () => callsReply([{ name: 'browser_step', args: CALL_A }]);
 const PAYMENT = { summary_line: 'Ready for you to pay', lines: [{ title: 'Example Whey 2 lb', quantity: 1, unit_price_inr: 2499, line_total_inr: 2499 }], total_inr: 2499 };
 const PAY = () => callsReply([{ name: 'stop_at_payment', args: PAYMENT }]);
 
-/** A browser_step that waits on the phone. After its result the model sends `then`. */
 async function waiting(then: Array<() => ReadableStream<Uint8Array>> = []): Promise<{ r: RunningTask; tool_use_id: string }> {
   const r = await runningTask([STEP, ...then]);
   const block = await nextDelivery(r.client);
@@ -32,7 +31,6 @@ async function rowOf(r: RunningTask, tool_use_id: string) {
   return inChat(r.id, (ctx) => new CallLedger(ctx.storage).get(tool_use_id));
 }
 
-/** Notion test 5 follows spec 7.5: one invalid_result close, a rejected ACK, and the same run resumes. */
 async function expectInvalidResult(payload: unknown): Promise<RunningTask> {
   const { r, tool_use_id } = await waiting();
   const frame = deviceResult(r.task_id, tool_use_id, payload as Record<string, unknown>);
@@ -40,7 +38,6 @@ async function expectInvalidResult(payload: unknown): Promise<RunningTask> {
   expect(ack).toMatchObject({ type: 'tool_result_ack', disposition: 'rejected', code: 'invalid_tool_result' });
   const closed = await rowOf(r, tool_use_id);
   expect(closed).toMatchObject({ status: 'closed', outcome_kind: 'synthetic', outcome_cause: 'invalid_result' });
-  // The same frame again replays the stored rejection. The call closed once.
   expect(await exchange(r.client, frame, ['tool_result_ack', 'error'])).toMatchObject({ disposition: 'rejected', result_seq: ack['result_seq'] });
   expect(await rowOf(r, tool_use_id)).toEqual(closed);
   await waitForCalls(r.calls, 2);
@@ -62,7 +59,6 @@ describe('invalid device results (spec 7.5, Notion test 5)', () => {
   it('the task stays running after an invalid result', async () => {
     const { r, tool_use_id } = await waiting([STEP]);
     await exchange(r.client, deviceResult(r.task_id, tool_use_id, FIVE_ACTIONS), ['tool_result_ack']);
-    // The resumed run issues the next device call, which needs a running task.
     expect(await nextDelivery(r.client, 2)).toMatchObject({ name: 'browser_step' });
     expect((await taskOf(r.id, r.task_id))?.status).toBe('running');
   });
@@ -74,7 +70,6 @@ describe('invalid device results (spec 7.5, Notion test 5)', () => {
     const ack = await exchange(r.client, deviceResult(r.task_id, block.id, { outcome: 'maybe_paid' }), ['tool_result_ack', 'error']);
     expect(ack).toMatchObject({ disposition: 'rejected' });
     expect((await taskOf(r.id, r.task_id))?.status).toBe('at_payment');
-    // The browser_step of the resumed run closes unsent. The second stop_at_payment issues.
     expect(await nextDelivery(r.client, 2)).toMatchObject({ name: 'stop_at_payment' });
     const steps = await inChat(r.id, (ctx) => new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'browser_step'));
     expect(steps).toEqual([expect.objectContaining({ status: 'closed', outcome_cause: 'no_running_task', issued_at: null })]);

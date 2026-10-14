@@ -103,7 +103,6 @@ describe('task limits in the loop (node 14 Q5)', () => {
   });
 
   it('a task that spans two runs counts steps across both runs', async () => {
-    // Run 2 starts with its own model_steps at 0. The task keeps the 38 steps of the earlier run.
     const ai = queueReplies(STATE_CALL, STATE_CALL, STATE_CALL);
     const out = await inChat(async (ctx, id) => {
       const run = seedTaskRun(ctx, id, { step_count: 38 });
@@ -144,7 +143,6 @@ describe('task limits in the loop (node 14 Q5)', () => {
   });
 
   it('browser_step phone time counts up to 120 s for each step', async () => {
-    // Ten 3-minute steps in 30 minutes: 10 x 120 s of phone work plus 10 minutes of model time.
     const ai = queueReplies(() => textReply('never'));
     const out = await inChat(async (ctx, id) => {
       const now = Date.now();
@@ -188,7 +186,6 @@ describe('task limits in the loop (node 14 Q5)', () => {
     const out = await inChat(async (ctx, id) => {
       const run = seedTaskRun(ctx, id);
       vi.spyOn(env.AI, 'run').mockImplementation(async () => {
-        // Another attempt takes the lease while the model streams.
         ctx.storage.sql.exec('UPDATE turn_runs SET lease_generation = lease_generation + 1');
         return replyWithUsage({ content: 'late' }, 'stop', { prompt_tokens: 1000, completion_tokens: 200 }) as unknown as Awaited<ReturnType<typeof env.AI.run>>;
       });
@@ -220,7 +217,6 @@ describe('task limits in the loop (node 14 Q5)', () => {
     const ai = queueReplies(STATE_CALL, STATE_CALL, STATE_CALL);
     const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, { status: 'failed', failure_code: 'site_blocked', finished_at: Date.now() })));
     expect(ai).toHaveBeenCalledTimes(2);
-    // A spent closing budget ends the run quietly, with no task_limit copy.
     expect(out.outcome).toEqual({ status: 'completed' });
     expect(out.task).toMatchObject({ closing_steps: 2, step_count: 0 });
   });

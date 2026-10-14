@@ -30,7 +30,6 @@ function guardOf(review: DeviceCallGuard['review']): DeviceCallGuard {
   return { review };
 }
 
-/** One attempt of the driving run of a running task. The model sends `first`, then plain text. */
 async function guardedTurn(guard: DeviceCallGuard, first: { name: string; args: unknown } = { name: 'browser_step', args: CALL_A }, extra: Partial<TurnDeps> = {}) {
   const id = chat();
   const replies = [() => callsReply([first]), () => textReply('done')];
@@ -137,7 +136,6 @@ describe('the Jev seam (node 14 "The Jev seam", N14-D18 to N14-D21)', () => {
       let reviewed = false;
       const guard = guardOf(async () => {
         reviewed = true;
-        // Another attempt takes the run while this one awaits the guard.
         ctx.storage.sql.exec('UPDATE turn_runs SET lease_generation = lease_generation + 1 WHERE turn_id = ?', run.turn_id);
         return { decision: 'allow' };
       });

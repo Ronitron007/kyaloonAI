@@ -12,9 +12,6 @@ export type ToolRoutes = Readonly<Record<string, ToolRoute>>;
 export const TOOL_ROUTES_KEY = 'tool_routes';
 
 const CATALOG_ROUTABLE = ['search_products', 'get_product_detail', 'compare_products'] as const;
-// get_prices is listed before release D. An entry for a tool that is not in
-// the tool list yet changes nothing. get_buy_targets is offered only by the
-// node 14 surface, and its entry is the per-tool kill switch.
 const EXTERNAL_ROUTABLE = ['recommend_stack', 'qc_deliverable_products', 'get_prices', 'get_buy_targets'] as const;
 
 const ALLOWED: Readonly<Record<string, readonly ToolRoute[]>> = {

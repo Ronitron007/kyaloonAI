@@ -26,7 +26,6 @@ async function holder(name: string): Promise<Record<string, unknown> | null> {
   return runInDurableObject(user(name), async (_, ctx) => ctx.storage.sql.exec('SELECT task_id, chat_id, request_id FROM task_reservation').toArray()[0] ?? null);
 }
 
-/** A task in chat `chat_id`, driven to a lock-holding or a final status. */
 async function seedChatTask(chat_id: string, task_id: string, events: TaskEvent[]): Promise<void> {
   await runInDurableObject(env.CHAT_DO.get(env.CHAT_DO.idFromName(chat_id)), async (_, ctx) => {
     const tasks = new TaskStore(ctx.storage);
@@ -91,7 +90,6 @@ describe('UserDO.reserveTask (node 14 Q4)', () => {
     const { user: u, chatA, chatB } = names();
     await user(u).reserveTask({ task_id: TASK_ID, chat_id: chatA, request_id: REQ });
     const out = await runInDurableObject(user(u), async (_, ctx) => reserveFor(ctx, { task_id: TASK_B, chat_id: chatB, request_id: REQ }, async () => {
-      // Another request replaces the holder while this probe is in flight.
       ctx.storage.sql.exec('UPDATE task_reservation SET task_id = ?', TASK_C);
       return false;
     }, 1000));
@@ -115,7 +113,6 @@ describe('UserDO.reserveTask (node 14 Q4)', () => {
     await seedChatTask(chatA, TASK_ID, LIVE);
     await seedChatTask(chatB, TASK_B, LIVE);
     await user(u).reserveTask({ task_id: TASK_B, chat_id: chatB, request_id: REQ });
-    // Each ChatDO awaits the UserDO while the UserDO probes chat B, which is itself mid-await.
     const fromA = runInDurableObject(env.CHAT_DO.get(env.CHAT_DO.idFromName(chatA)), async () =>
       user(u).reserveTask({ task_id: TASK_ID, chat_id: chatA, request_id: REQ }));
     const fromB = runInDurableObject(env.CHAT_DO.get(env.CHAT_DO.idFromName(chatB)), async () =>

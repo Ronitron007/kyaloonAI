@@ -90,11 +90,9 @@ export function redispatchPending(ctx: DurableObjectState, att: DirectAttachment
   const ledger = new CallLedger(ctx.storage);
   let sent = 0;
   for (const call of ledger.listOpenDevice()) {
-    // N14-D21: only a call that the guard allowed goes again. A null verdict never redispatches.
     if (call.dispatch_state !== 'issued' || call.guard_verdict !== 'allow' || call.task_id === null || call.executor_id === null) continue;
     if (normalizeUuid(call.executor_id) !== agent.executor_id) continue;
     const task = hooks.taskFacts(store, call.task_id);
-    // N14-D22: a handoff or a payment review waits in needs_user or at_payment, and its call still goes again.
     if (task === null || FINAL_TASK_STATUSES.includes(task.status)) continue;
     const taskId = call.task_id;
     const rebound = ctx.storage.transactionSync(() => hooks.rebindExecutor(store, taskId, agent.executor_id, att.connection_id));

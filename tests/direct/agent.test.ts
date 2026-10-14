@@ -37,7 +37,6 @@ async function negotiate(client: Client, executor = EXEC, lastSeq = 2): Promise<
   await client.waitFor(() => client.types().includes('resume_complete'));
 }
 
-/** Run T1 waits on one issued browser_step bound to EXEC. The guard allowed it, as commitBatch records. */
 async function seedDeviceWait(id: string): Promise<void> {
   await seedOwned(id, A, [
     { seq: 1, role: 'user', content: [text('buy it')], turn_id: T1 },

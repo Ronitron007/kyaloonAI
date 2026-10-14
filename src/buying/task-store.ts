@@ -1,5 +1,3 @@
-// Node 14 Q1: the only SQL against buying_tasks. A status change is a CAS on `revision`.
-// Every method is synchronous. Callers run it inside a ChatDO transaction or a handler.
 import { and, asc, desc, eq, gt, isNotNull, lt, lte, notInArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
@@ -28,7 +26,6 @@ export interface NewTask {
 
 type DurableDb = ReturnType<typeof drizzle>;
 
-/** The predicate of the partial unique index `buying_tasks_live_chat_unique`. */
 const LIVE = notInArray(buyingTasks.status, [...FINAL_TASK_STATUSES]);
 
 export class TaskStore {
@@ -42,27 +39,22 @@ export class TaskStore {
     return this.db.select().from(buyingTasks).where(eq(buyingTasks.task_id, task_id)).limit(1).all()[0];
   }
 
-  /** The task that a run drives. It stays findable after the task goes final, for the closing steps. */
   forRun(run_id: string): TaskRow | undefined {
     return this.db.select().from(buyingTasks).where(eq(buyingTasks.active_run_id, run_id)).limit(1).all()[0];
   }
 
-  /** The one task of this chat that holds the UserDO reservation, if any. */
   holdingLock(): TaskRow | undefined {
     return this.live().find((row) => holdsLock(row.status));
   }
 
-  /** The partial unique index allows one live task per chat, lock-holding or not. */
   hasLiveTask(): boolean {
     return this.live().length > 0;
   }
 
-  /** The newest task of the chat. */
   latest(): TaskRow | undefined {
     return this.db.select().from(buyingTasks).orderBy(desc(buyingTasks.created_at), desc(sql`rowid`)).limit(1).all()[0];
   }
 
-  /** The partial unique index refuses a second live task in the chat, so a race throws and rolls back. */
   create(task: NewTask, now: number): TaskRow {
     const row: TaskRow = {
       task_id: task.task_id, chat_id: task.chat_id, user_id: task.user_id, contracts_hash: task.contracts_hash,
@@ -77,10 +69,6 @@ export class TaskStore {
     return row;
   }
 
-  /**
-   * Applies one event. An illegal event or a stale revision changes nothing and returns null. It never
-   * throws, because the caller can be inside a closing transaction.
-   */
   apply(task_id: string, event: TaskEvent, now: number, expected_revision?: number): TaskRow | null {
     const row = this.get(task_id);
     const next = row === undefined ? null : transition(row, event, now);
@@ -99,14 +87,12 @@ export class TaskStore {
     return next;
   }
 
-  /** Spec 10: a new connection of the bound executor takes over the task. Another executor never does. */
   bindConnection(task_id: string, executor_id: string, connection_id: string): boolean {
     return this.db.update(buyingTasks).set({ connection_id })
       .where(and(eq(buyingTasks.task_id, task_id), eq(buyingTasks.executor_id, executor_id)))
       .returning({ id: buyingTasks.task_id }).all().length === 1;
   }
 
-  /** Charges an admitted step at its reserve. A crash before the settle leaves the reserve charged. */
   admitStep(task_id: string, kind: 'step' | 'closing', reserve_micro_usd: number, now: number): void {
     this.db.update(buyingTasks).set({
       ...(kind === 'step' ? { step_count: sql`${buyingTasks.step_count} + 1`, revision: sql`${buyingTasks.revision} + 1` } : { closing_steps: sql`${buyingTasks.closing_steps} + 1` }),
@@ -116,7 +102,6 @@ export class TaskStore {
     }).where(eq(buyingTasks.task_id, task_id)).run();
   }
 
-  /** Replaces the reserve of one step with its real cost. */
   settleStep(task_id: string, reserve_micro_usd: number, actual: TokenUsage, actual_micro_usd: number, now: number): void {
     this.db.update(buyingTasks).set({
       cost_micro_usd: sql`${buyingTasks.cost_micro_usd} + ${actual_micro_usd - reserve_micro_usd}`,
@@ -127,10 +112,6 @@ export class TaskStore {
     }).where(eq(buyingTasks.task_id, task_id)).run();
   }
 
-  /**
-   * The grant compensation: a reservation taken for a task that no longer holds the lock goes back
-   * again, even when its first release already ran.
-   */
   armRelease(task_id: string, now: number): void {
     this.db.update(buyingTasks).set({ release_state: 'pending', release_attempts: 0, release_next_at: now })
       .where(and(eq(buyingTasks.task_id, task_id), eq(buyingTasks.release_state, 'done'))).run();
@@ -146,7 +127,6 @@ export class TaskStore {
     return this.db.select().from(buyingTasks).where(eq(buyingTasks.release_state, 'pending')).all();
   }
 
-  /** The tasks whose newest revision no phone has had yet. */
   unannounced(): TaskRow[] {
     return this.db.select().from(buyingTasks).where(gt(buyingTasks.revision, buyingTasks.announced_revision)).all();
   }
@@ -156,7 +136,6 @@ export class TaskStore {
       .where(and(eq(buyingTasks.task_id, task_id), lt(buyingTasks.announced_revision, revision))).run();
   }
 
-  /** Claims one release attempt, so a parallel wake skips it. False when another wake claimed it. */
   claimRelease(task_id: string, attempts: number, until: number): boolean {
     return this.db.update(buyingTasks).set({ release_next_at: until })
       .where(and(eq(buyingTasks.task_id, task_id), eq(buyingTasks.release_state, 'pending'), eq(buyingTasks.release_attempts, attempts)))
@@ -170,12 +149,10 @@ export class TaskStore {
     this.db.update(buyingTasks).set(fields).where(and(eq(buyingTasks.task_id, task_id), eq(buyingTasks.release_state, 'pending'))).run();
   }
 
-  /** N14-D47: the live tasks whose wall-clock deadline has passed. */
   pastDeadline(now: number): TaskRow[] {
     return this.db.select().from(buyingTasks).where(and(LIVE, lte(buyingTasks.deadline_at, now))).all();
   }
 
-  /** The deadlines of the live tasks that have one. */
   liveDeadlines(): number[] {
     return this.db.select({ at: buyingTasks.deadline_at }).from(buyingTasks).where(and(LIVE, isNotNull(buyingTasks.deadline_at))).all()
       .flatMap((row) => (row.at === null ? [] : [row.at]));
@@ -188,7 +165,6 @@ export class TaskStore {
 
 const BUYING_CLIENT_TOOLS: ReadonlySet<string> = new Set(BuyingClientToolName.options);
 
-/** The run deadline of an open call, which is the fixed or renewed expiry of its wait. */
 function openCallDeadline(db: DurableDb, run_id: string): number | null {
   return db.select({ expires_at: turnRuns.expires_at }).from(turnRuns).where(eq(turnRuns.turn_id, run_id)).limit(1).all()[0]?.expires_at ?? null;
 }
@@ -213,11 +189,6 @@ function startGrantOf(db: DurableDb, row: TaskRow, pending: TaskState['pending']
   return { request_id: row.grant_request_id, target_id: row.grant_target_id, expires_at: pending.expires_at };
 }
 
-/**
- * The snapshot of the newest task of the chat, or null. `pending` comes from the open ledger call of
- * the task and the deadline of its run, so no stored copy can drift. A snapshot that fails I09 never
- * leaves the store.
- */
 export function currentTaskState(storage: DurableObjectStorage): TaskState | null {
   const db = drizzle(storage);
   const row = new TaskStore(storage).latest();

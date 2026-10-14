@@ -38,14 +38,12 @@ async function inChat<T>(id: string, fn: (ctx: DurableObjectState) => T): Promis
   return runInDurableObject(stubOf(id), async (_, ctx) => fn(ctx));
 }
 
-/** Turns the gate on for this instance only, as the negotiation needs. */
 async function gateOn(id: string): Promise<void> {
   await runInDurableObject(stubOf(id), async (instance) => {
     (instance as unknown as { agentGate: () => boolean }).agentGate = () => true;
   });
 }
 
-/** A direct socket of the owner. `hash` other than the build hash gives a socket that is not buying-ready. */
 async function socket(id: string, hash = agentContract().hash): Promise<Client> {
   const client = await mustConnect(id, principal(A));
   await client.waitFor(() => client.types().includes('session_ready'));
@@ -61,7 +59,6 @@ function surfaceOf(id: string, run_id = RUN) {
   });
 }
 
-/** A task of this chat in `status`, driven by run-2. */
 function seedTask(ctx: DurableObjectState, id: string, status: 'created' | 'running' | 'needs_user' | 'awaiting_confirmation'): void {
   const tasks = new TaskStore(ctx.storage);
   const now = Date.now();
@@ -126,7 +123,6 @@ describe('the buying surface by phase (node 14 Q7)', () => {
     await socket(id);
     await inChat(id, (ctx) => seedTask(ctx, id, 'created'));
     expect((await surfaceOf(id, 'run-3')).names).toEqual([]);
-    // awaiting_confirmation gave the reservation back (N14-D8), but the chat index still allows one live task.
     await inChat(id, (ctx) => setTask(ctx, { status: 'awaiting_confirmation' }));
     expect((await surfaceOf(id, 'run-3')).names).toEqual([]);
     await inChat(id, (ctx) => setTask(ctx, { status: 'aborted' }));
@@ -136,7 +132,6 @@ describe('the buying surface by phase (node 14 Q7)', () => {
 
 interface ModelRequest { tools: Array<{ function: { name: string } }>; messages: Array<{ role: string; content: unknown }> }
 
-/** One pending run-2 that drives a running task, then the alarm claims it. Returns the model request. */
 async function driveTaskRun(id: string, run: (stub: ReturnType<typeof stubOf>) => Promise<void>): Promise<ModelRequest> {
   const ai = vi.spyOn(env.AI, 'run').mockImplementation(async () => textReply('done') as unknown as Awaited<ReturnType<typeof env.AI.run>>);
   await inChat(id, (ctx) => {

@@ -20,7 +20,6 @@ afterEach(() => vi.restoreAllMocks());
 
 const TURN_2 = '26fd2706-8baf-433b-82eb-8c7fada847da';
 
-/** A buying chat with one ready phone and a created task whose Start call waits. */
 async function started(): Promise<{ id: string; user: string; client: Client; task: StartedTask }> {
   const { id, user } = fresh();
   await buyingChat(id, user);
@@ -177,7 +176,6 @@ describe('the grant (node 14 Q4, node 06 section 9.2)', () => {
 
   it('a throw between the reserve and the grant, then a retry, gives one grant', async () => {
     const { id, user, client, task } = await started();
-    // The UserDO committed the reserve, then the ChatDO died before its grant transaction.
     await env.USER_DO.get(env.USER_DO.idFromName(user)).reserveTask({ task_id: taskId(task), chat_id: id, request_id: '16fd2706-8baf-433b-82eb-8c7fada847da' });
     expect((await taskOf(id, taskId(task)))?.grant_request_id).toBeNull();
     const before = (await taskOf(id, taskId(task)))!.revision;
@@ -190,7 +188,6 @@ describe('the grant (node 14 Q4, node 06 section 9.2)', () => {
   it('the same request twice replies replayed true with no second RPC', async () => {
     const { id, user, client, task } = await started();
     const first = await grant(client, task);
-    // With no reservation row, a second reserve RPC would write one again.
     await runInDurableObject(env.USER_DO.get(env.USER_DO.idFromName(user)), async (_, ctx) => ctx.storage.sql.exec('DELETE FROM task_reservation'));
     const again = await grant(client, task);
     expect(again).toEqual({ ...first, replayed: true });
@@ -252,7 +249,6 @@ describe('the Start result (node 14 Q2, node 06 I10 and I12)', () => {
   it('cancelled gives abandoned and arms the release', async () => {
     const { id, user, client, task } = await started();
     modelSaysDone();
-    // A Start that no phone holds yet: any buying-ready socket of the owner may cancel it.
     const other = await phone(id, user, OTHER_EXEC);
     const cancel = startResult(task, TURN_2, { status: 'cancelled', settings: undefined, target_id: undefined, page: undefined }, OTHER_EXEC);
     expect(await answer(other, cancel)).toMatchObject({ disposition: 'accepted' });

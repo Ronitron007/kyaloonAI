@@ -97,7 +97,6 @@ export function expireWaits(ctx: DurableObjectState, now: number, hooks: BuyingH
       let resultTurnId: string | null = null;
       if (call.capability_kind === 'device') {
         const task = call.task_id === null ? null : hooks.taskFacts(store, call.task_id);
-        // N14-D22: an expired handoff resumes the run, so the model can explain. onCallClosed then expires the task.
         const resume = task !== null && !FINAL_TASK_STATUSES.includes(task.status) && !stopped;
         continuation = resume ? { kind: 'resume_run', run_id: fresh.turn_id } : { kind: 'complete_run', run_id: fresh.turn_id };
       } else if (call.tool_name === 'start_purchase_task' || stopped) {
@@ -117,7 +116,6 @@ export function expireWaits(ctx: DurableObjectState, now: number, hooks: BuyingH
   }
 }
 
-/** Spec 9.2: an expired lease is recovered once. Its open calls close before the run requeues. A final failure ends the task. */
 export function recoverExpiredLeases(ctx: DurableObjectState, now: number, hooks: BuyingHooks): RecoveryEnd[] {
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);

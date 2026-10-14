@@ -32,7 +32,6 @@ export function newTask(overrides: Partial<NewTask> = {}): NewTask {
   };
 }
 
-/** A row as TaskStore.create writes it, before any event. */
 export function taskRow(overrides: Partial<TaskRow> = {}): TaskRow {
   return {
     task_id: TASK_ID, chat_id: 'chat-1', user_id: 'u1', contracts_hash: HASH, status: 'created', failure_code: null,
@@ -44,7 +43,6 @@ export function taskRow(overrides: Partial<TaskRow> = {}): TaskRow {
   };
 }
 
-/** A row that holds a committed grant. */
 export function grantedRow(overrides: Partial<TaskRow> = {}): TaskRow {
   return taskRow({
     grant_request_id: GRANT.request_id, grant_digest: GRANT.digest, grant_target_id: GRANT.target_id,
@@ -52,7 +50,6 @@ export function grantedRow(overrides: Partial<TaskRow> = {}): TaskRow {
   });
 }
 
-/** Meta, a trigger row, the claimed run `run_id`, and a running task that this run drives. */
 export function seedTaskRun(ctx: DurableObjectState, chat_id: string, fields: Partial<Record<keyof TaskRow, number | string | null>> = {}, run_id = 'run-2'): ClaimedRun {
   const run = seedClaimedRun(ctx, chat_id, run_id);
   const tasks = new TaskStore(ctx.storage);
@@ -64,7 +61,6 @@ export function seedTaskRun(ctx: DurableObjectState, chat_id: string, fields: Pa
   return run;
 }
 
-/** Writes task fields directly, as an earlier part of the task would have left them. */
 export function setTask(ctx: DurableObjectState, fields: Partial<Record<keyof TaskRow, number | string | null>>): void {
   for (const [key, value] of Object.entries(fields)) ctx.storage.sql.exec(`UPDATE buying_tasks SET ${key} = ? WHERE task_id = ?`, value, TASK_ID);
 }
@@ -75,7 +71,6 @@ export function readTask(ctx: DurableObjectState): TaskRow {
   return row;
 }
 
-/** One closed device call of the task, issued at `issued_at` and closed at `closed_at`. */
 export function seedDeviceCall(ctx: DurableObjectState, opts: { tool_use_id: string; tool_name: string; issued_at: number; closed_at: number | null }): void {
   const ledger = new CallLedger(ctx.storage);
   const seq = Number(opts.tool_use_id.split('_')[1]);
@@ -88,7 +83,6 @@ export function seedDeviceCall(ctx: DurableObjectState, opts: { tool_use_id: str
   if (opts.closed_at !== null) ledger.close(opts.tool_use_id, { outcome_kind: 'accepted', outcome_cause: null, result_digest: null }, opts.closed_at);
 }
 
-/** A model reply that ends with the final usage after finish_reason, as the real stream does. */
 export function replyWithUsage(delta: Record<string, unknown>, finish: 'stop' | 'tool_calls', usage: { prompt_tokens: number; completion_tokens: number }): ReadableStream<Uint8Array> {
   return sse([{ choices: [{ index: 0, delta, finish_reason: finish }] }, { choices: [], usage }]);
 }

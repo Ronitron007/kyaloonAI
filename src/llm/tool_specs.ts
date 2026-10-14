@@ -595,7 +595,6 @@ function stripCapabilityMetadata(definition: CapabilityDefinition): ToolSpec {
   };
 }
 
-/** N14-D26: a buying tool reaches the model only through the surface of an attempt. */
 function isModelVisibleTool(definition: CapabilityDefinition): boolean {
   return definition.kind !== 'context_read' && getCapabilityContract(definition.name)?.release !== 'buying_v1';
 }

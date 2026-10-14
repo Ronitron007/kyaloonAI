@@ -1,5 +1,3 @@
-// Node 14 "The Jev seam": node 18 reviews a device call after the model emits it and before the
-// commit. The review is async, so it runs outside every transaction. It fails closed (N14-D20).
 import { boundedAwait } from '../llm/bounded';
 import type { GuardVerdict, TaskFacts } from './hooks';
 
@@ -11,7 +9,6 @@ export const ALLOW_ALL: DeviceCallGuard = { review: async () => ({ decision: 'al
 
 export const GUARD_TIMEOUT_MS = 5_000;
 
-/** A throw or a timeout is a deny. */
 export async function reviewDeviceCall(
   guard: DeviceCallGuard, call: { name: string; input: Record<string, unknown> }, task: TaskFacts, timeoutMs: number, tick?: () => void,
 ): Promise<GuardVerdict> {
