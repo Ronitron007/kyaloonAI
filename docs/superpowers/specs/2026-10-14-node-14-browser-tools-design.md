@@ -88,6 +88,7 @@ Node 07 built the device wait path. It saves and issues a call, admits the resul
 | N14-D44 | The log allowlist gets the token and cost fields. | Fix (code) |
 | N14-D45 | The ChatDO installs the node 14 hooks only when `agentGate()` is true. | Base, frame predicate 4 |
 | N14-D46 | The alarm runs the task sweep and the `task_state` sends before the claim, and the release RPCs after the claim. | Fix (spec 12 pattern) |
+| N14-D50 | A device wait needs a guard verdict. `admitWait` refuses a device call with no verdict (`invalid_input`, paths `[]`), `tool_loop` has no default guard, and the ChatDO passes `ALLOW_ALL` as the named alpha guard. | Review W4 (B6, C10) |
 | N14-D51 | `screenCall` refuses a `fetch` whose url host is outside the task `scopeHosts`, as I08 does for `navigate.url`. | Review W7 (C4, B1), defense in depth |
 
 ## Q1. The task record and its single writer
@@ -775,3 +776,4 @@ Each question has the default that the implementation applies.
 - W7: `screenCall` also checks each `fetch.url` against the task `scopeHosts` with `isHostInScope` (N14-D51). A host outside the scope closes the call `invalid_input` with the path `/actions/<i>/url`, so a page cannot steer a `fetch` to a foreign host. The native same-site rule still applies on the phone.
 - W8: `abortTaskForRun` takes the run fence and checks it inside its own transaction. `runServerCall` passes `fence.current` through `DispatchCtx.isCurrent`, and a dispatch with no fence counts as stale. A stale attempt throws, changes no task, and the close transaction of the call then finds the attempt stale.
 - W10: The `disabled` filter of `tool_routes` now applies to `surface.tools` too, so a disabled buying tool leaves the model tool list. `get_buy_targets` joins `EXTERNAL_ROUTABLE`, so `parseToolRoutes` keeps an entry for it, and `DEFAULT_TOOL_ROUTES` holds `get_buy_targets: http`. The tool was already routable with no entry: `serverToolExecutor` gives `realdose_api` for any tool that is not a catalog tool. Only the kill switch needed the entry.
+- W4: `admitWait` refuses a device call with no `GuardVerdict` after the task checks (N14-D50). `TurnDeps.guard` has no default in `tool_loop`, so a caller with no guard issues no device call. `ChatDO.runNextTurn` passes `{ guard: ALLOW_ALL, ...turnDeps }`. A device pin now always holds `allow` or `deny:<code>`.

@@ -13,6 +13,7 @@ import { adoptLegacyWaitFor, runRecovery } from '../llm/recovery';
 import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { closeCall } from '../llm/closure';
 import { announceTaskStates, drainReleases, sweepTasks } from '../buying/effects';
+import { ALLOW_ALL } from '../buying/guard';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { createBuyingHooks } from '../buying/runtime';
 import { TaskStore } from '../buying/task-store';
@@ -309,7 +310,8 @@ export class ChatDO extends DurableObject<Env> {
     await scheduleNextAlarm(this.ctx, this.hooks);
     let outcome: RunTurnOutcome;
     try {
-      outcome = await runTurn(this.ctx, this.env, run, { ...this.turnDeps, hooks: this.hooks });
+      // N14-D50: ALLOW_ALL is the alpha guard. Node 18 replaces it with the Jev check.
+      outcome = await runTurn(this.ctx, this.env, run, { guard: ALLOW_ALL, ...this.turnDeps, hooks: this.hooks });
     } catch {
       outcome = { status: 'infra_failed', code: 'internal_error' };
     }

@@ -5,6 +5,8 @@ import type { GuardVerdict, TaskFacts } from '../../src/buying/hooks';
 import { createBuyingHooks } from '../../src/buying/runtime';
 import { TaskStore } from '../../src/buying/task-store';
 import { CallLedger } from '../../src/database/call-ledger';
+import { ChatStore } from '../../src/database/chat-store';
+import type { ValidCall } from '../../src/llm/validate-call';
 import { runTurn, type RunTurnOutcome } from '../../src/llm/tool_loop';
 import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
 import type { TurnDeps } from '../../src/llm/tool_loop';
@@ -59,6 +61,29 @@ async function installGuard(id: string, guard: DeviceCallGuard): Promise<void> {
 }
 
 describe('the Jev seam (node 14 "The Jev seam", N14-D18 to N14-D21)', () => {
+  it('a device call with no guard is never issued (W4: an unreviewed call reaches the phone)', async () => {
+    const id = chat();
+    const replies = [() => callsReply([{ name: 'browser_step', args: CALL_A }]), () => textReply('done')];
+    vi.spyOn(env.AI, 'run').mockImplementation(async () => (replies.shift() ?? (() => textReply('done')))() as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+    const out = await inChat(id, async (ctx) => {
+      const run = seedTaskRun(ctx, id);
+      const outcome = await runTurn(ctx, env, run, { hooks: createBuyingHooks(ctx, env), toolRoutes: DEFAULT_TOOL_ROUTES });
+      return { outcome, rows: new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'browser_step') };
+    });
+    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(out.rows).toEqual([expect.objectContaining({ status: 'closed', outcome_cause: 'invalid_input', dispatch_state: 'prepared', issued_at: null })]);
+  });
+
+  it('admitWait refuses a device wait with no verdict (W4)', async () => {
+    const id = chat();
+    const admission = await inChat(id, (ctx) => {
+      const run = seedTaskRun(ctx, id);
+      const call: ValidCall = { tool_use_id: 'tu_9_0', tool_index: 0, name: 'browser_step', capability_kind: 'device', continuation: 'same_run', valid: true, role: 'device', input: CALL_A as unknown as Record<string, unknown> };
+      return createBuyingHooks(ctx, env).admitWait(new ChatStore(ctx.storage), run.turn_id, call, null, Date.now());
+    });
+    expect(admission).toMatchObject({ ok: false, cause: 'invalid_input', paths: [] });
+  });
+
   it('a denied device call closes invalid_input with paths [] and logs guard_denied', async () => {
     const log = vi.spyOn(console, 'log');
     const seen: Array<{ name: string; task: TaskFacts }> = [];

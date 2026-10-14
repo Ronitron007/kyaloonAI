@@ -2,7 +2,7 @@
 // run server calls one at a time with a commit after each, save a wait before its request goes
 // out, and return a typed outcome. Every write proves the run generation first.
 import { DEVICE_WAIT_MS, HUMAN_WAIT_MS } from '../agent-contracts';
-import { ALLOW_ALL, GUARD_TIMEOUT_MS, reviewDeviceCall, type DeviceCallGuard } from '../buying/guard';
+import { GUARD_TIMEOUT_MS, reviewDeviceCall, type DeviceCallGuard } from '../buying/guard';
 import { NO_BUYING, type BuyingHooks, type GuardVerdict, type StepAdmission, type TaskFacts, type WaitAdmission } from '../buying/hooks';
 import { chargedUsage, priceMicroUsd, projectedUsage } from '../buying/meter';
 import { abortTaskForRun } from '../buying/runtime';
@@ -63,7 +63,7 @@ export interface TurnDeps {
   now?: () => number;
   toolRoutes?: ToolRoutes;
   hooks?: BuyingHooks;
-  /** Node 18 plugs the Jev check in here. The default allows every call. */
+  /** Node 18 plugs the Jev check in here. With no guard, no device call issues. */
   guard?: DeviceCallGuard;
   guardTimeoutMs?: number;
   streamLimits?: Partial<StreamLimits>;
@@ -244,8 +244,9 @@ async function reviewWait(
 ): Promise<GuardVerdict | null> {
   const wait = checked.find((call): call is ValidCall => call.valid && call.tool_use_id === plan.wait);
   const task = wait?.role === 'device' && task_id !== null ? hooks.taskFacts(store, task_id) : null;
-  if (wait === undefined || task === null) return null;
-  return reviewDeviceCall(deps.guard ?? ALLOW_ALL, { name: wait.name, input: wait.input }, task, deps.guardTimeoutMs ?? GUARD_TIMEOUT_MS, () => closeLapsedDirectSockets(ctx, Date.now()));
+  // N14-D50: no guard gives no verdict, and admitWait never issues a device call without one.
+  if (wait === undefined || task === null || deps.guard === undefined) return null;
+  return reviewDeviceCall(deps.guard, { name: wait.name, input: wait.input }, task, deps.guardTimeoutMs ?? GUARD_TIMEOUT_MS, () => closeLapsedDirectSockets(ctx, Date.now()));
 }
 
 interface Committed {

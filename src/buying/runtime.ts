@@ -52,19 +52,19 @@ function storedBuyTargets(store: ChatStore, call: LedgerCall): BuyTargets | null
   }
 }
 
-function verdictOf(guard: GuardVerdict | null): string | null {
-  if (guard === null) return null;
+function verdictOf(guard: GuardVerdict): string {
   return guard.decision === 'allow' ? 'allow' : `deny:${guard.code}`;
 }
 
-/** Spec 6 and N14-D23: a new device call needs a running task and its bound executor. */
+/** Spec 6, N14-D23 and N14-D50: a new device call needs a running task, its bound executor and a guard verdict. */
 function admitDevice(tasks: TaskStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission {
   const task = tasks.forRun(run_id);
   if (task?.status !== 'running') return { ok: false, cause: 'no_running_task', paths: [] };
   if (task.executor_id === null || task.connection_id === null) return { ok: false, cause: 'executor_unavailable', paths: [] };
+  if (guard === null) return { ok: false, cause: 'invalid_input', paths: [] };
   const pin = { task_id: task.task_id, executor_id: task.executor_id, contracts_hash: task.contracts_hash, guard_verdict: verdictOf(guard) };
   // N14-D19: a denied call keeps its verdict on the row and moves no task.
-  if (guard?.decision === 'deny') return { ok: false, cause: 'invalid_input', paths: [], pin };
+  if (guard.decision === 'deny') return { ok: false, cause: 'invalid_input', paths: [], pin };
   const issue = eventForIssue(call.name, call.input);
   if (issue !== null) tasks.apply(task.task_id, { type: issue }, now);
   return { ok: true, pin, device: factsOf(task) };
