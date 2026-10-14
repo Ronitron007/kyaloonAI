@@ -153,7 +153,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const thinking = String(env.THINKING_ENABLED) === 'true';
 
   for (;;) {
-    // W2: a server call such as abort_task can end the task inside this attempt, so each step reads the surface.
+    // N14-D48: a server call such as abort_task can end the task inside this attempt, so each step reads the surface.
     const surface = hooks.surface(store, run.turn_id);
     const offeredSpecs: ToolSpec[] = [...chatSpecs, ...surface.tools.filter((spec) => !disabled.has(spec.name))];
     const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));

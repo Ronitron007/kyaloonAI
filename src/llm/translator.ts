@@ -156,7 +156,7 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
       device.push({ key: `${r}:${b}`, name: block.name, input: block.input, payload: jsonPayload(result) });
     });
   });
-  // Node 14 Q6 and W2: compaction is a property of the history, so every later turn of the chat keeps it.
+  // Node 14 Q6 and N14-D48: compaction is a property of the history, so every later turn of the chat keeps it.
   const compacted = compactionPlan(device, COMPACT_EVERY);
 
   const messages: OpenAIMessage[] = [{ role: 'system', content: input.systemPrompt }];

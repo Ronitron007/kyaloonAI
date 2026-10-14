@@ -33,7 +33,7 @@ const RUN_END_EVENTS: Readonly<Record<RunEndKind, TaskEvent>> = {
 
 const NO_TARGETS: WaitAdmission = { ok: false, cause: 'no_targets', paths: [] };
 const NO_PHONE: WaitAdmission = { ok: false, cause: 'executor_unavailable', paths: [] };
-/** W9: Start pins only a store lookup this recent, so the fixed price cap is never days old. */
+/** Start pins only a store lookup this recent, so the fixed price cap is never days old. */
 export const LOOKUP_MAX_AGE_MS = 15 * 60_000;
 
 /** The stored result of a server call, parsed again: the stored row is the authority. */
@@ -73,7 +73,7 @@ function admitDevice(tasks: TaskStore, run_id: string, call: ValidCall, guard: G
   return { ok: true, pin, device: factsOf(task) };
 }
 
-/** W7: the contract leaves fetch to a native same-site rule. The Worker also keeps it inside the task scope. */
+/** N14-D51: the contract leaves fetch to a native same-site rule. The Worker also keeps it inside the task scope. */
 function fetchOutsideScope(step: BrowserStep, spec: TaskSpec): string[] {
   const scope = spec.targets.flatMap((target) => target.scopeHosts);
   return step.actions.flatMap((action, i) => {
