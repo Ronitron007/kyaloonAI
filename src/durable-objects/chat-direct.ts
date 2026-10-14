@@ -26,7 +26,7 @@ import { directErrorResponse } from '../direct/http';
 import { isDirectChatId } from '../direct/request';
 import { directTurnStatus, replayFrames, stableResumeSeq } from '../direct/resume';
 import { admitToolResult } from '../direct/results';
-import { agentContract, bindingFor, heartbeat, redispatchPending } from '../direct/agent';
+import { agentContract, bindingFor, heartbeat, rebindOnResume, redispatchPending } from '../direct/agent';
 import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { handleTaskStart, readySocket } from '../buying/start-grant';
@@ -242,10 +242,11 @@ function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectA
   // Node 06 section 9.1: a hello gets the agreement. A resume with no hello keeps the v1 frame.
   const negotiated = frame.agent === undefined ? null : bindingFor(gate, frame.agent);
   const done = { type: 'resume_complete' as const, replayed_through: replay.replayedThrough, resume_seq: resumeSeq, turn };
+  const saved: DirectAttachment = { ...att, resume_pending: false, ...(negotiated?.binding ? { agent: negotiated.binding } : {}) };
+  if (saved.agent?.ready === true) rebindOnResume(ctx, saved, currentTaskState(ctx.storage), hooks);
   const task = negotiated?.agreement?.status === 'ready' ? currentTaskState(ctx.storage) : null;
   if (negotiated?.agreement) sendTo(ws, att, { ...done, agent: negotiated.agreement, task }, 'control', owner, now);
   else sendTo(ws, att, done, 'control', owner, now);
-  const saved: DirectAttachment = { ...att, resume_pending: false, ...(negotiated?.binding ? { agent: negotiated.binding } : {}) };
   ws.serializeAttachment(saved);
   // Spec 10: after the barrier, an open device call goes again to its own executor.
   const redispatched = redispatchPending(ctx, saved, hooks, now);
