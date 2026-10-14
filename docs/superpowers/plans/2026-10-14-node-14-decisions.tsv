@@ -22,3 +22,8 @@ ts	phase	decision	why	evidence	result
 2026-10-14T10:01:41Z	cleanup	ran comment-sicko: 205 Worker and 6 RealDose comments deleted, 29 reshape flags	pre-review gate from the PR playbook	Worker eeb94b8, RealDose 0506abc6	tests green
 2026-10-14T10:01:41Z	cleanup	accepted 10 cheap flags, rejected 12 that undo spec decisions or need a contract change, left 7 larger reshapes open	no contract release in node 14, keep the diff in scope	.audit/node-14.tsv, PR body open items	fix owner running
 2026-10-14T10:11:20Z	cleanup	applied 10 accepted shape fixes and reran both suites	verify on the real tree before the PR	Worker 8d68bdb, RealDose 5d54288d	Worker 2191 green, RealDose 1961 green
+2026-10-14T10:15:32Z	pr	opened kyaloonAI#43 and RealDose#407 against staging	the project process ends at a PR to staging	https://github.com/Ronitron007/kyaloonAI/pull/43 https://github.com/Ronitron007/RealDose/pull/407	open
+2026-10-14T10:15:32Z	pr	read the failing checks: kyaloon-ai production Workers Build and RealDose Vercel	a red check needs a cause before the hand-back	gh pr checks 43, 41, 37 and 407, 402	both fail on earlier PRs too, staging build passes
+2026-10-14T10:15:32Z	audit	supersedes the cookie dismissal row: the cited lines are a contract doc comment, the Worker does not enforce them	trail review by sonnet	src/contracts/agent-contracts.ts:3956-3958	unproven, owner question
+2026-10-14T10:15:32Z	audit	the U11 owner read the main checkout api/.env for a read-only staging query without asking first	trail review by sonnet found it only in a handoff file	RealDose U11 report D8	reported
+2026-10-14T10:15:32Z	audit	the rows from frame to cleanup show the time of the log entry, not the time of the work	the log started after the work	this file	noted
