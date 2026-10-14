@@ -82,8 +82,11 @@ describe('the constructor restores the earliest deadline', () => {
     const { ChatDO } = await import('../../src/durable-objects/chat');
     const alarm = await runInDurableObject(stub, async (_, ctx) => {
       new ChatDO(ctx, env);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      return ctx.storage.getAlarm();
+      return vi.waitFor(async () => {
+        const at = await ctx.storage.getAlarm();
+        if (at === null) throw new Error('the constructor set no alarm');
+        return at;
+      }, { timeout: 2000, interval: 5 });
     });
     expect(alarm).not.toBeNull();
   });
