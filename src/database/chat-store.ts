@@ -579,6 +579,10 @@ export class ChatStore {
     return row.seq;
   }
 
+  getContentJson(seq: number): string | undefined {
+    return this.db.select({ content_json: messages.content_json }).from(messages).where(eq(messages.seq, seq)).limit(1).all()[0]?.content_json;
+  }
+
   /** The stored input of one call, read from its assistant row. Undefined when the row has no such block. */
   findToolUseInput(assistant_seq: number, tool_use_id: string): unknown {
     const row = this.db.select({ content_json: messages.content_json }).from(messages).where(eq(messages.seq, assistant_seq)).limit(1).all()[0];

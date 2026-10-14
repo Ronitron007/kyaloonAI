@@ -1,7 +1,7 @@
 // Spec 1 section 7: one send path, checked for each recipient of each frame.
 import type { AgentTurnEndFrame } from '../agent-contracts';
 import { ChatStore } from '../database/chat-store';
-import { readAttachment, type SocketAttachment } from './attachment';
+import { readAttachment, type DirectAttachment, type SocketAttachment } from './attachment';
 import { CLOSE_AUTH_EXPIRED, CLOSE_NOT_OWNER, type OutboundFrame } from './frames';
 
 export type SendKind = 'control' | 'replay' | 'live';
@@ -86,6 +86,20 @@ export function broadcastFrame(
     if (only === 'direct' && att.mode !== 'direct') continue;
     sendTo(ws, att, frame, kind, ownerUserId, nowMs);
   }
+}
+
+/** The direct sockets that negotiated the buying contract. Node 06 section 9.3: only they get buying frames. */
+export function buyingReadySockets(ctx: DurableObjectState): Array<{ ws: WebSocket; att: DirectAttachment }> {
+  return ctx.getWebSockets().flatMap((ws) => {
+    const att = readAttachment(ws.deserializeAttachment());
+    return att !== null && att.mode === 'direct' && att.agent?.ready === true ? [{ ws, att }] : [];
+  });
+}
+
+/** Sends one buying frame to every buying-ready socket of the owner. */
+export function broadcastToBuyingReady(ctx: DurableObjectState, frame: OutboundFrame, nowMs: number): void {
+  const ownerUserId = new ChatStore(ctx.storage).getMeta()?.owner_user_id;
+  for (const { ws, att } of buyingReadySockets(ctx)) sendTo(ws, att, frame, 'live', ownerUserId, nowMs);
 }
 
 /** A negotiated socket gets the node 06 turn_end with its reason. A v1 socket gets the v1 shape. */

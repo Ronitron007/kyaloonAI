@@ -112,13 +112,15 @@ export async function admitToolResult(
     input: store.findToolUseInput(call.assistant_seq, call.tool_use_id),
     ...(call.task_id === null ? {} : { task_id: call.task_id }),
     ...(call.executor_id === null ? {} : { executor_id: call.executor_id }),
+    ...hooks.controlFacts(store, call),
   };
+  const bound = call.capability_kind === 'device' || call.grant_ref !== null;
   const admission = validateToolResultForCall(frame, persisted);
   if (!admission.ok && admission.stage === 'envelope') return fail('invalid_frame', COPY.bad_frame, CLOSE_INVALID_FRAME);
   if (!admission.ok && admission.stage === 'identity') {
-    return call.capability_kind === 'device' && negotiated ? fail('executor_mismatch', COPY.executor_mismatch) : fail('invalid_frame', COPY.bad_frame, CLOSE_INVALID_FRAME);
+    return bound && negotiated ? fail('executor_mismatch', COPY.executor_mismatch) : fail('invalid_frame', COPY.bad_frame, CLOSE_INVALID_FRAME);
   }
-  if (call.capability_kind === 'device' && !deviceSubmitterAllowed(store, call, att, hooks)) return fail('executor_mismatch', COPY.executor_mismatch);
+  if ((call.capability_kind === 'device' || call.task_id !== null) && !executorSubmitterAllowed(store, call, att, hooks, payloadOf(frame))) return fail('executor_mismatch', COPY.executor_mismatch);
 
   // The envelope stage passed, so the frame has the node 06 envelope shape.
   const digest = await sha256Tagged(submissionDigestInput(frame as unknown as Parameters<typeof submissionDigestInput>[0]));
@@ -143,13 +145,18 @@ export async function admitToolResult(
   return { ack, error, close: null, turnEnd, arm: decision.new_row || decision.receipt };
 }
 
-/** Node 06 I12: an open device call needs its bound connection. A closed one needs its original executor. */
-function deviceSubmitterAllowed(store: ChatStore, call: LedgerCall, att: DirectAttachment, hooks: BuyingHooks): boolean {
+/**
+ * Node 06 I12: an open device call or granted Start needs its bound connection. A closed one needs
+ * its original executor. Any buying-ready socket may cancel a Start that no phone holds yet.
+ */
+function executorSubmitterAllowed(store: ChatStore, call: LedgerCall, att: DirectAttachment, hooks: BuyingHooks, payload: unknown): boolean {
   const task = call.task_id === null ? null : hooks.taskFacts(store, call.task_id);
+  const phase = call.capability_kind === 'device' ? 'device' : 'start';
+  const cancels = phase === 'start' && payload !== null && typeof payload === 'object' && (payload as Record<string, unknown>)['status'] === 'cancelled';
   return decideExecutorAuthorization({
-    action: 'submit_result',
+    action: cancels ? 'cancel_start' : 'submit_result',
     submitter: { owner: true, buying_ready: att.agent?.ready === true, executor_id: att.agent?.executor_id ?? null, connection_id: att.connection_id },
-    call: { phase: 'device', state: call.status === 'open' ? 'pending' : 'closed', granted: true },
+    call: { phase, state: call.status === 'open' ? 'pending' : 'closed', granted: phase === 'device' || call.grant_ref !== null },
     binding: task?.executor_id ? { executor_id: task.executor_id, connection_id: task.connection_id } : null,
     original_executor_id: call.executor_id,
   }) === 'allow';

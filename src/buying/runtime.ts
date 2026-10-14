@@ -1,15 +1,23 @@
 // Node 14: the BuyingHooks that node 07 calls. The object keeps no state. Each member reads SQLite.
-import { TaskSpec } from '../agent-contracts';
-import { CallLedger } from '../database/call-ledger';
+import { BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, TaskSettings, TaskSpec, type ControlFacts } from '../agent-contracts';
+import { CallLedger, type LedgerCall } from '../database/call-ledger';
 import type { ChatStore } from '../database/chat-store';
-import { buyingReadySockets, hasStrandedTask } from './effects';
+import type { TaskRow } from '../database/schemas/chat';
+import { agentContract } from '../direct/agent';
+import { buyingReadySockets } from '../direct/broadcast';
+import type { ValidCall } from '../llm/validate-call';
+import { hasStrandedTask } from './effects';
 import { logEvent } from '../llm/log';
-import { NO_BUYING, NO_SURFACE, type BuyingHooks, type BuyingSurface, type RunEndKind, type StepAdmission, type TokenUsage } from './hooks';
+import {
+  NO_BUYING, NO_SURFACE,
+  type BuyingHooks, type BuyingSurface, type CallClosure, type GuardVerdict, type RunEndKind, type StepAdmission, type TaskFacts, type TokenUsage, type WaitAdmission,
+} from './hooks';
 import { activeMs, decideStep, priceMicroUsd } from './meter';
 import { BUYING_SECTION, taskBlock } from './prompt';
+import { buildTaskSpec, mintTaskId } from './task-spec';
 import { TaskStore } from './task-store';
 import { START_TOOLS, TASK_TOOLS } from './tools';
-import { holdsLock, type TaskEvent } from './transitions';
+import { eventForClosure, holdsLock, type TaskEvent } from './transitions';
 
 const RUN_END_EVENTS: Readonly<Record<RunEndKind, TaskEvent>> = {
   completed: { type: 'run_completed' },
@@ -17,6 +25,31 @@ const RUN_END_EVENTS: Readonly<Record<RunEndKind, TaskEvent>> = {
   failed: { type: 'run_failed' },
   stopped: { type: 'stopped' },
 };
+
+const NO_TARGETS: WaitAdmission = { ok: false, cause: 'no_targets', paths: [] };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** The stored result of a server call, parsed again: the stored row is the authority. */
+function storedBuyTargets(store: ChatStore, call: LedgerCall): BuyTargets | null {
+  const content = call.result_seq === null ? undefined : store.getContentJson(call.result_seq);
+  if (content === undefined) return null;
+  try {
+    const block: unknown = (JSON.parse(content) as unknown[])[0];
+    if (!isRecord(block) || block['is_error'] === true || !Array.isArray(block['content'])) return null;
+    const text: unknown = (block['content'][0] as Record<string, unknown> | undefined)?.['text'];
+    const parsed = typeof text === 'string' ? BuyTargets.safeParse(JSON.parse(text)) : null;
+    return parsed?.success === true ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function factsOf(row: TaskRow): TaskFacts {
+  return { task_id: row.task_id, status: row.status, executor_id: row.executor_id, connection_id: row.connection_id, contracts_hash: row.contracts_hash };
+}
 
 export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHooks {
   const tasks = new TaskStore(ctx.storage);
@@ -31,7 +64,7 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
         const spec = TaskSpec.parse(JSON.parse(driven.spec_json));
         return { tools: [...TASK_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}\n\n${taskBlock(spec)}`, task_id: driven.task_id, compaction: null };
       }
-      if (tasks.holdingLock() !== undefined || buyingReadySockets(ctx).length === 0) return NO_SURFACE;
+      if (tasks.hasLiveTask() || buyingReadySockets(ctx).length === 0) return NO_SURFACE;
       return { tools: [...START_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}`, task_id: null, compaction: null };
     },
 
@@ -52,6 +85,45 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
     settleModelStep(_store: ChatStore, admission: StepAdmission, usage: TokenUsage, now: number): void {
       if (admission.kind !== 'task' && admission.kind !== 'closing') return;
       tasks.settleStep(admission.task_id, admission.reserve_micro_usd, usage, priceMicroUsd(usage), now);
+    },
+
+    /** Node 14 Q2 `create`: Start pins a new task to the newest accepted get_buy_targets result. */
+    admitWait(store: ChatStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission {
+      if (call.name !== 'start_purchase_task') return NO_BUYING.admitWait(store, run_id, call, guard, now);
+      const run = store.getTurnRun(run_id);
+      const source = ledger.latestAccepted('get_buy_targets');
+      if (run === undefined || source === undefined || tasks.hasLiveTask()) return NO_TARGETS;
+      const input = GetBuyTargetsInput.safeParse(store.findToolUseInput(source.assistant_seq, source.tool_use_id));
+      const targets = storedBuyTargets(store, source);
+      const task_id = mintTaskId(now);
+      const spec = input.success && targets !== null ? buildTaskSpec(targets, input.data.qty, task_id, now) : null;
+      if (spec === null) return NO_TARGETS;
+      const contracts_hash = agentContract().hash;
+      tasks.create({ task_id, chat_id: run.chat_id, user_id: run.user_id, contracts_hash, spec, source_tool_use_id: source.tool_use_id, start_tool_use_id: call.tool_use_id }, now);
+      return { ok: true, pin: { task_id, executor_id: null, contracts_hash, guard_verdict: null }, device: null };
+    },
+
+    /** Node 06 I10: the grant, the spec and the pinned contract that a result must match. */
+    controlFacts(_store: ChatStore, call: LedgerCall): ControlFacts {
+      const task = call.task_id === null ? undefined : tasks.get(call.task_id);
+      if (task === undefined) return {};
+      const contracts = { name: CONTRACT_NAME, major: CONTRACT_MAJOR, hash: task.contracts_hash } as const;
+      const spec = TaskSpec.parse(JSON.parse(task.spec_json));
+      const { grant_request_id, executor_id, grant_target_id, settings_json } = task;
+      const granted = call.tool_name === 'start_purchase_task' && grant_request_id !== null && executor_id !== null && grant_target_id !== null && settings_json !== null;
+      if (!granted) return { spec, contracts };
+      const settings = TaskSettings.parse(JSON.parse(settings_json));
+      return { spec, contracts, grant: { request_id: grant_request_id, executor_id, target_id: grant_target_id, settings, contracts } };
+    },
+
+    onCallClosed(_store: ChatStore, call: LedgerCall, closure: CallClosure, now: number): void {
+      const event = call.task_id === null ? null : eventForClosure(call.tool_name, closure);
+      if (call.task_id !== null && event !== null) tasks.apply(call.task_id, event, now);
+    },
+
+    taskFacts(_store: ChatStore, task_id: string): TaskFacts | null {
+      const task = tasks.get(task_id);
+      return task === undefined ? null : factsOf(task);
     },
 
     /** A due release, a due task_state send or a stranded task wakes the alarm now. A release in backoff wakes it later. */

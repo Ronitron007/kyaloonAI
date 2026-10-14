@@ -1,6 +1,6 @@
 // Node 07 spec 4.1 and 4.3: the durable tool-call ledger and the result receipts.
 // The database is the authority. Every guard is in the SQL WHERE clause, not in a JavaScript pre-read.
-import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import { toolCalls, toolResultReceipts, type ReceiptRow, type ToolCallRow } from './schemas/chat';
 
@@ -75,6 +75,21 @@ export class CallLedger {
       .where(and(eq(toolCalls.task_id, task_id), eq(toolCalls.capability_kind, 'device'), isNotNull(toolCalls.issued_at)))
       .all()
       .flatMap((call) => (call.issued_at === null ? [] : [{ tool_name: call.tool_name, issued_at: call.issued_at, closed_at: call.closed_at }]));
+  }
+
+  /** Node 14 Q2 `create`: the newest call of `name` that closed with a real result. */
+  latestAccepted(name: string): LedgerCall | undefined {
+    return this.db.select().from(toolCalls)
+      .where(and(eq(toolCalls.tool_name, name), eq(toolCalls.status, 'closed'), eq(toolCalls.outcome_kind, 'accepted')))
+      .orderBy(desc(toolCalls.assistant_seq), desc(toolCalls.tool_index))
+      .limit(1).all()[0];
+  }
+
+  /** Node 14 Q4: the Start row names its grant and the granted executor. Written in the grant transaction. */
+  setGrant(tool_use_id: string, grant_ref: string, executor_id: string): boolean {
+    return this.db.update(toolCalls).set({ grant_ref, executor_id })
+      .where(and(eq(toolCalls.tool_use_id, tool_use_id), eq(toolCalls.status, 'open'), isNull(toolCalls.grant_ref)))
+      .returning({ id: toolCalls.tool_use_id }).all().length === 1;
   }
 
   /** Rule 1: write issued before the executor gets the call. False when the call is not open and prepared. */

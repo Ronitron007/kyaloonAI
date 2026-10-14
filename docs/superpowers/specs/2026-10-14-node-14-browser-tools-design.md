@@ -747,3 +747,9 @@ Each question has the default that the implementation applies.
 - U5: `taskBlock` writes the canonical JSON of the whole stored TaskSpec. No field leaves the projection.
 - U5: In the flat `browser_step` schema, a field that two action branches define with different schemas keeps only their shared JSON type. Zod in `checkCall` still enforces each branch.
 - U5: The action `type` enum follows the `ActionType` order, and the tool module throws at load if the `Action` union and `ActionType` disagree.
+- U6: `surface` hides Start while any live task is in the chat, not only a lock-holding one. The partial unique index allows one live task per chat, and `awaiting_confirmation` is live. `admitWait` closes a Start in that state with `no_targets`.
+- U6: A `task_start` that names a target outside the eligible targets of the spec, or settings above the caps, gets the code `invalid_frame` and the socket stays open. `BuyingErrorCode` has no closer code.
+- U6: The grant writes `grant_ref` and the granted `executor_id` on the Start ledger row. So a late result from that phone passes the closed-call rule of I12 and records as late.
+- U6: Any buying-ready owner socket can answer `cancelled` to a Start that has no grant (I12 `cancel_start`). Any other result for that Start gets `executor_mismatch`, and an identity failure of a granted Start gets `executor_mismatch` on a negotiated socket.
+- U6: The grant compensation arms the release again only for a task that no longer holds the lock (`TaskStore.armRelease`). A task that still holds the lock keeps the reservation, because its key is the task id.
+- U6: `handleTaskStart` returns true when a grant commits. `chat-direct.ts` then arms the alarm, so the `task_state` send of the grant runs.

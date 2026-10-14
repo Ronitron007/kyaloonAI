@@ -29,6 +29,8 @@ import { admitToolResult } from '../direct/results';
 import { agentContract, bindingFor, heartbeat, redispatchPending } from '../direct/agent';
 import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
+import { handleTaskStart } from '../buying/start-grant';
+import { currentTaskState } from '../buying/task-store';
 import { scheduleNextAlarm } from '../direct/scheduler';
 import { isHumanInputTool } from '../llm/tool_specs';
 import { titleFromContentBlocks } from '../wire/chat-title';
@@ -194,7 +196,11 @@ export async function onDirectMessage(
   }
   if (att.resume_pending) {
     // Spec 1 section 6: no mutation before the resume barrier.
-    sendTo(ws, att, directError('resume_pending', 'send resume before this frame', frame.turn_id), 'control', undefined, now);
+    sendTo(ws, att, directError('resume_pending', 'send resume before this frame', frame.type === 'task_start' ? undefined : frame.turn_id), 'control', undefined, now);
+    return;
+  }
+  if (frame.type === 'task_start') {
+    if (await handleTaskStart(ctx, env, ws, att, frame)) await scheduleNextAlarm(ctx, hooks);
     return;
   }
   if (frame.type === 'user_msg') {
@@ -234,7 +240,9 @@ function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectA
   // Node 06 section 9.1: a hello gets the agreement. A resume with no hello keeps the v1 frame.
   const negotiated = frame.agent === undefined ? null : bindingFor(gate, frame.agent);
   const done = { type: 'resume_complete' as const, replayed_through: replay.replayedThrough, resume_seq: resumeSeq, turn };
-  if (negotiated?.agreement) sendTo(ws, att, { ...done, agent: negotiated.agreement, task: null }, 'control', owner, now);
+  // Node 06 I11: a mismatched app cannot read a task pinned to another contract.
+  const task = negotiated?.agreement?.status === 'ready' ? currentTaskState(ctx.storage) : null;
+  if (negotiated?.agreement) sendTo(ws, att, { ...done, agent: negotiated.agreement, task }, 'control', owner, now);
   else sendTo(ws, att, done, 'control', owner, now);
   const saved: DirectAttachment = { ...att, resume_pending: false, ...(negotiated?.binding ? { agent: negotiated.binding } : {}) };
   ws.serializeAttachment(saved);

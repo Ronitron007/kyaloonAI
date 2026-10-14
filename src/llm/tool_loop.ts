@@ -8,7 +8,7 @@ import { createCatalogDb, type CatalogDb } from '../catalog/db';
 import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import { sendDeviceCall } from '../direct/agent';
-import { broadcastFrame } from '../direct/broadcast';
+import { broadcastFrame, broadcastToBuyingReady } from '../direct/broadcast';
 import { closeLapsedDirectSockets, scheduleNextAlarm } from '../direct/scheduler';
 import { EMPTY_CHAT_STATE, getChatState, updateChatState, type ChatStateRecord } from '../internal_tools/chat_state';
 import { lookupSafety, lookupSupplementFacts } from '../internal_tools/rag';
@@ -323,7 +323,9 @@ function deliverBatch(ctx: DurableObjectState, sink: StreamSink, seq: number, bl
   }
   if (committed.wait?.role === 'human') {
     const block = uses.get(committed.wait.tool_use_id);
-    if (block !== undefined) sink.emit({ type: 'tool_use', seq, block });
+    // Node 06 section 9.3: a Start card goes only to buying-ready sockets.
+    if (block?.name === 'start_purchase_task') broadcastToBuyingReady(ctx, { type: 'tool_use', seq, block }, Date.now());
+    else if (block !== undefined) sink.emit({ type: 'tool_use', seq, block });
   }
   if (committed.device !== null) {
     const { task, block } = committed.device;

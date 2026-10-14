@@ -5,8 +5,7 @@ import { ChatStore } from '../database/chat-store';
 import type { TaskRow } from '../database/schemas/chat';
 import type { TaskReservation } from '../database/schemas/user';
 import { UserStore } from '../database/user-store';
-import { sendTo } from '../direct/broadcast';
-import { readAttachment, type DirectAttachment } from '../direct/attachment';
+import { broadcastToBuyingReady } from '../direct/broadcast';
 import { boundedAwait } from '../llm/bounded';
 import { logEvent } from '../llm/log';
 import { TaskStore, currentTaskState } from './task-store';
@@ -88,24 +87,13 @@ export function sweepTasks(ctx: DurableObjectState, now: number): void {
   });
 }
 
-/** The direct sockets that negotiated the buying contract. Only they get buying frames. */
-export function buyingReadySockets(ctx: DurableObjectState): Array<{ ws: WebSocket; att: DirectAttachment }> {
-  return ctx.getWebSockets().flatMap((ws) => {
-    const att = readAttachment(ws.deserializeAttachment());
-    return att !== null && att.mode === 'direct' && att.agent?.ready === true ? [{ ws, att }] : [];
-  });
-}
-
 /** Sends the newest snapshot to each buying-ready socket of the owner, then marks every revision sent. */
 export function announceTaskStates(ctx: DurableObjectState, now: number): void {
   const tasks = new TaskStore(ctx.storage);
   const due = tasks.unannounced();
   if (due.length === 0) return;
   const state = currentTaskState(ctx.storage);
-  if (state !== null) {
-    const owner = new ChatStore(ctx.storage).getMeta()?.owner_user_id;
-    for (const { ws, att } of buyingReadySockets(ctx)) sendTo(ws, att, { type: 'task_state', task: state }, 'live', owner, now);
-  }
+  if (state !== null) broadcastToBuyingReady(ctx, { type: 'task_state', task: state }, now);
   ctx.storage.transactionSync(() => {
     for (const task of due) tasks.markAnnounced(task.task_id, task.revision);
   });

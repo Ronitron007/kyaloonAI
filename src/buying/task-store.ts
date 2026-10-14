@@ -48,6 +48,11 @@ export class TaskStore {
     return this.live().find((row) => holdsLock(row.status));
   }
 
+  /** The partial unique index allows one live task per chat, lock-holding or not. */
+  hasLiveTask(): boolean {
+    return this.live().length > 0;
+  }
+
   /** The newest task of the chat. */
   latest(): TaskRow | undefined {
     return this.db.select().from(buyingTasks).orderBy(desc(buyingTasks.created_at), desc(sql`rowid`)).limit(1).all()[0];
@@ -109,6 +114,15 @@ export class TaskStore {
       output_tokens: sql`${buyingTasks.output_tokens} + ${actual.output}`,
       updated_at: now,
     }).where(eq(buyingTasks.task_id, task_id)).run();
+  }
+
+  /**
+   * The grant compensation: a reservation taken for a task that no longer holds the lock goes back
+   * again, even when its first release already ran.
+   */
+  armRelease(task_id: string, now: number): void {
+    this.db.update(buyingTasks).set({ release_state: 'pending', release_attempts: 0, release_next_at: now })
+      .where(and(eq(buyingTasks.task_id, task_id), eq(buyingTasks.release_state, 'done'))).run();
   }
 
   dueReleases(now: number): TaskRow[] {

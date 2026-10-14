@@ -96,15 +96,17 @@ describe('the buying surface by phase (node 14 Q7)', () => {
     expect((await surfaceOf(id, RUN)).names).toEqual([]);
   });
 
-  it('surface hides Start while a task holds the reservation', async () => {
+  it('surface hides Start while a task holds the reservation or stays live in the chat', async () => {
     const id = nextChat();
     await seedOwned(id, A, []);
     await gateOn(id);
     await socket(id);
     await inChat(id, (ctx) => seedTask(ctx, id, 'created'));
     expect((await surfaceOf(id, 'run-3')).names).toEqual([]);
-    // awaiting_confirmation gave the reservation back (N14-D8), so a new Start is open.
+    // awaiting_confirmation gave the reservation back (N14-D8), but the chat index still allows one live task.
     await inChat(id, (ctx) => setTask(ctx, { status: 'awaiting_confirmation' }));
+    expect((await surfaceOf(id, 'run-3')).names).toEqual([]);
+    await inChat(id, (ctx) => setTask(ctx, { status: 'aborted' }));
     expect((await surfaceOf(id, 'run-3')).names).toEqual(START_TOOLS);
   });
 });

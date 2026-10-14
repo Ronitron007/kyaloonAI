@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { reserveFor } from '../../src/buying/effects';
+import { drainReleases, reserveFor } from '../../src/buying/effects';
 import { TaskStore } from '../../src/buying/task-store';
 import type { TaskEvent } from '../../src/buying/transitions';
 import { GRANT, newTask } from './fixtures';
+import { buyingChat, fresh, inChat, phone, reservationOf, startTask, taskOf, taskStart, type StartedTask } from './kit';
+import type { Client } from '../direct/kit';
 import { TASK_ID } from '../contracts/samples';
 
 const TASK_B = 'task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2G';
@@ -133,5 +135,52 @@ describe('ChatDO.taskHoldsReservation (node 14 Q4)', () => {
     expect(await stub(chatA).taskHoldsReservation(TASK_ID)).toBe(true);
     expect(await stub(chatA).taskHoldsReservation(TASK_B)).toBe(false);
     expect(await stub(chatB).taskHoldsReservation(TASK_ID)).toBe(false);
+  });
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+async function requestStart(client: Client, task: StartedTask): Promise<Record<string, unknown>> {
+  const before = client.frames.length;
+  client.send(taskStart(task));
+  await client.waitFor(() => client.frames.slice(before).some((f) => f['type'] === 'task_start_granted' || f['type'] === 'error'));
+  return client.frames.slice(before).find((f) => f['type'] === 'task_start_granted' || f['type'] === 'error')!;
+}
+
+describe('one lock-holding task per user (node 14 Q4, Notion test 3)', () => {
+  it('a second task for the same user is refused with task_busy while one runs', async () => {
+    const { id: chatX, user: owner } = fresh();
+    const { id: chatY } = fresh();
+    await buyingChat(chatX, owner);
+    await buyingChat(chatY, owner);
+    const phoneX = await phone(chatX, owner);
+    const phoneY = await phone(chatY, owner);
+    const taskX = await startTask(chatX, owner);
+    const taskY = await startTask(chatY, owner);
+    expect(await requestStart(phoneX, taskX)).toMatchObject({ type: 'task_start_granted', task_id: taskX.task?.task_id });
+    const refused = await requestStart(phoneY, taskY);
+    expect(refused).toMatchObject({ type: 'error', code: 'task_busy', request_id: taskStart(taskY).request_id });
+    expect((await taskOf(chatY, taskY.task!.task_id))?.grant_request_id).toBeNull();
+    expect(await reservationOf(owner)).toEqual({ task_id: taskX.task?.task_id });
+  });
+
+  it('after the first task aborts and its release drains, the same request is granted', async () => {
+    const { id: chatX, user: owner } = fresh();
+    const { id: chatY } = fresh();
+    await buyingChat(chatX, owner);
+    await buyingChat(chatY, owner);
+    const phoneX = await phone(chatX, owner);
+    const phoneY = await phone(chatY, owner);
+    const taskX = await startTask(chatX, owner);
+    const taskY = await startTask(chatY, owner);
+    await requestStart(phoneX, taskX);
+    expect(await requestStart(phoneY, taskY)).toMatchObject({ code: 'task_busy' });
+    await inChat(chatX, async (ctx) => {
+      new TaskStore(ctx.storage).apply(taskX.task!.task_id, { type: 'stopped' }, Date.now());
+      await drainReleases(ctx, env, Date.now());
+    });
+    expect(await reservationOf(owner)).toBeNull();
+    expect(await requestStart(phoneY, taskY)).toMatchObject({ type: 'task_start_granted', task_id: taskY.task?.task_id, replayed: false });
+    expect(await reservationOf(owner)).toEqual({ task_id: taskY.task?.task_id });
   });
 });
