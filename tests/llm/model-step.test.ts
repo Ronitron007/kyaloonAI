@@ -208,6 +208,29 @@ describe('runModelStep: usage capture', () => {
     expect(after).toMatchObject({ kind: 'completed', usage: { input_tokens: 10, output_tokens: 9, final: true } });
   });
 
+  it('a small delta chunk after finish_reason with no totals line is not final (W5: the cost undercount)', async () => {
+    const { run } = step(async () => streamOf([
+      chunk({ content: 'a' }, null, usage(136, 0)),
+      chunk({ content: 'b' }, null, usage(0, 40)),
+      chunk({}, 'tool_calls', usage(0, 0)),
+      trailer(usage(0, 3)),
+      'data: [DONE]\n\n',
+    ]));
+    expect(await run).toMatchObject({ kind: 'completed', usage: { final: false } });
+  });
+
+  it('the Workers AI totals line is final even after a smaller delta chunk (W5)', async () => {
+    const { run } = step(async () => streamOf([
+      chunk({ content: 'a' }, null, usage(136, 0)),
+      chunk({}, 'stop', usage(0, 0)),
+      trailer(usage(0, 3)),
+      'data: {"response":"","usage":{"prompt_tokens":136,"completion_tokens":3}}\n\n',
+      trailer(usage(0, 1)),
+      'data: [DONE]\n\n',
+    ]));
+    expect(await run).toMatchObject({ kind: 'completed', usage: { input_tokens: 136, output_tokens: 3, final: true } });
+  });
+
   it('returns usage null when no event carries usage', async () => {
     const { run } = step(async () => streamOf([chunk({ content: 'a' }), chunk({}, 'stop'), 'data: [DONE]\n\n']));
     expect(await run).toMatchObject({ kind: 'completed', text: 'a', usage: null });

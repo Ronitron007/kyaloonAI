@@ -35,7 +35,10 @@ export interface StreamedCall {
   arguments: string;
 }
 
-/** `final` is true only for a usage that arrived after `finish_reason` on a stream that then closed. */
+/**
+ * `final` is true only for a totals usage after `finish_reason` on a stream that then closed: the Workers AI
+ * `response` line, or a usage not smaller than the sum of every earlier usage.
+ */
 export interface StreamUsage {
   input_tokens: number;
   output_tokens: number;
@@ -100,7 +103,9 @@ class StepAssembler {
   private reasoning = '';
   private complete = false;
   private failure: ModelFailureCode | null = null;
-  private usage: { input_tokens: number; output_tokens: number; afterFinish: boolean } | null = null;
+  private usage: { input_tokens: number; output_tokens: number } | null = null;
+  private totals: { input_tokens: number; output_tokens: number } | null = null;
+  private seen = { input_tokens: 0, output_tokens: 0 };
   /** True once `[DONE]` arrives or the stream ends. */
   closed = false;
 
@@ -136,8 +141,8 @@ class StepAssembler {
   }
 
   private streamUsage(): StreamUsage | null {
-    if (this.usage === null) return null;
-    return { input_tokens: this.usage.input_tokens, output_tokens: this.usage.output_tokens, final: this.usage.afterFinish && this.closed };
+    if (this.totals !== null && this.closed) return { ...this.totals, final: true };
+    return this.usage === null ? null : { ...this.usage, final: false };
   }
 
   private noteUsage(parsed: Record<string, unknown>): void {
@@ -146,7 +151,11 @@ class StepAssembler {
     const input = tokenCount(raw['prompt_tokens']);
     const output = tokenCount(raw['completion_tokens']);
     if (input === null || output === null) return;
-    this.usage = { input_tokens: input, output_tokens: output, afterFinish: this.complete };
+    // A chunk can carry a delta, so only the totals line or a usage that covers every earlier count is final.
+    const covers = input >= this.seen.input_tokens && output >= this.seen.output_tokens;
+    this.seen = { input_tokens: this.seen.input_tokens + input, output_tokens: this.seen.output_tokens + output };
+    this.usage = { input_tokens: input, output_tokens: output };
+    if (this.complete && (!('choices' in parsed) || covers)) this.totals = this.usage;
   }
 
   private onEvent(event: EventSourceMessage): void {
