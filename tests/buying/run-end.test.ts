@@ -88,7 +88,7 @@ describe('the end of a driving run (node 14 Q3, N14-D15, N14-D38)', () => {
     const ai = queueReplies(() => callsReply([{ name: 'browser_step', args: CALL_A }]), () => textReply('I cannot do that here.'));
     const hooks: BuyingHooks = {
       ...NO_BUYING,
-      surface: () => ({ tools: [{ name: 'browser_step', description: 'test', inputSchema: { type: 'object' } }], systemSuffix: '', task_id: null, compaction: null }),
+      surface: () => ({ tools: [{ name: 'browser_step', description: 'test', inputSchema: { type: 'object' } }], systemSuffix: '', task_id: null }),
     };
     const out = await inChat(async (ctx, id) => {
       const outcome = await runTurn(ctx, env, seedTaskRun(ctx, id), { hooks });

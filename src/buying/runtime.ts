@@ -16,7 +16,6 @@ import {
   NO_BUYING, NO_SURFACE,
   type BuyingHooks, type BuyingSurface, type CallClosure, type GuardVerdict, type RunEndKind, type StepAdmission, type TaskFacts, type TokenUsage, type WaitAdmission,
 } from './hooks';
-import { COMPACT_EVERY } from './compaction';
 import { activeMs, decideStep, priceMicroUsd } from './meter';
 import { BUYING_SECTION, taskBlock } from './prompt';
 import { buildTaskSpec, mintTaskId } from './task-spec';
@@ -93,15 +92,19 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
   return {
     ...NO_BUYING,
 
-    /** Node 14 Q7: the five task tools for the driving run of a running task, Start while nothing holds the reservation. */
+    /**
+     * Node 14 Q7 and N14-D48: the driving run of a running task gets the five task tools. Any other
+     * status of the driven task is the closing phase: the rules and the task block, and no buying tool.
+     * Start shows only while the chat has no live task and a buying-ready phone is connected.
+     */
     surface(_store: ChatStore, run_id: string): BuyingSurface {
       const driven = tasks.forRun(run_id);
-      if (driven?.status === 'running') {
-        const spec = TaskSpec.parse(JSON.parse(driven.spec_json));
-        return { tools: [...TASK_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}\n\n${taskBlock(spec)}`, task_id: driven.task_id, compaction: { every: COMPACT_EVERY } };
+      if (driven !== undefined) {
+        const systemSuffix = `\n\n${BUYING_SECTION}\n\n${taskBlock(TaskSpec.parse(JSON.parse(driven.spec_json)))}`;
+        return { tools: driven.status === 'running' ? [...TASK_TOOLS] : [], systemSuffix, task_id: driven.task_id };
       }
       if (tasks.hasLiveTask() || buyingReadySockets(ctx).length === 0) return NO_SURFACE;
-      return { tools: [...START_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}`, task_id: null, compaction: null };
+      return { tools: [...START_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}`, task_id: null };
     },
 
     admitModelStep(_store: ChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission {

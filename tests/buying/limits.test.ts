@@ -62,6 +62,9 @@ describe('the meter (node 14 Q5, pure)', () => {
     expect(decideStep({ ...row, step_count: 1 }, 16 * MIN, 10)).toEqual({ refuse: 'minutes' });
     expect(decideStep({ ...row, step_count: 1 }, MIN, 10)).toEqual({ refuse: 'cost' });
     expect(decideStep({ ...row, step_count: 1, cost_micro_usd: 0 }, MIN, 10)).toEqual({ admit: 'step' });
+    const closed = { ...row, status: 'failed' as const, failure_code: 'site_blocked' };
+    expect(decideStep({ ...closed, cost_micro_usd: 0 }, MIN, 10)).toEqual({ admit: 'closing' });
+    expect(decideStep({ ...closed, cost_micro_usd: CAP_MICRO_USD }, MIN, 10)).toEqual({ refuse: 'closing' });
   });
 });
 
@@ -217,15 +220,24 @@ describe('task limits in the loop (node 14 Q5)', () => {
     const ai = queueReplies(STATE_CALL, STATE_CALL, STATE_CALL);
     const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, { status: 'failed', failure_code: 'site_blocked', finished_at: Date.now() })));
     expect(ai).toHaveBeenCalledTimes(2);
-    expect(out.outcome).toEqual({ status: 'limit', scope: 'task' });
+    // W2: a spent closing budget ends the run quietly, with no task_limit copy.
+    expect(out.outcome).toEqual({ status: 'completed' });
     expect(out.task).toMatchObject({ closing_steps: 2, step_count: 0 });
+  });
+
+  it('a closing step passes the cost check (W2: the most expensive step escaped the cap)', async () => {
+    const ai = queueReplies(() => textReply('never'));
+    const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, { status: 'failed', failure_code: 'site_blocked', finished_at: Date.now(), cost_micro_usd: CAP_MICRO_USD - 10 })));
+    expect(ai).not.toHaveBeenCalled();
+    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(out.task).toMatchObject({ closing_steps: 0, cost_micro_usd: CAP_MICRO_USD - 10 });
   });
 
   it('a task that hit its limit gets no closing step', async () => {
     const ai = queueReplies(() => textReply('never'));
     const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, { status: 'failed', failure_code: 'limit', finished_at: Date.now() })));
     expect(ai).not.toHaveBeenCalled();
-    expect(out.outcome).toEqual({ status: 'limit', scope: 'task' });
+    expect(out.outcome).toEqual({ status: 'completed' });
   });
 
   it('gateway metadata carries task_id', async () => {

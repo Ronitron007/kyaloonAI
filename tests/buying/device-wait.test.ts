@@ -155,6 +155,17 @@ describe('device transitions (node 14 Q2)', () => {
     expect(await inChat(r.id, (ctx) => new ChatStore(ctx.storage).getTurnRun(DRIVING_RUN)?.status)).toBe('completed');
   });
 
+  it('the step after abort_task in the same attempt gets the closing phase, not the task tools (W2)', async () => {
+    const r = await runningTask([call('abort_task', { code: 'out_of_stock', reason: 'Every store is out of stock.' })]);
+    await waitForCalls(r.calls, 2);
+    const names = r.calls[1]?.input.tools.map((t) => t.function.name) ?? [];
+    expect(names).not.toContain('browser_step');
+    expect(names).not.toContain('abort_task');
+    expect(names).not.toContain('start_purchase_task');
+    expect(String(r.calls[1]?.input.messages[0]?.content)).toContain(`"task_id":"${r.task_id}"`);
+    await settleTurns(r.id);
+  });
+
   it('a stale attempt cannot abort the task (W8: abort_task checks the fence in its transaction)', async () => {
     const out = await inChat(`abort-fence-${Date.now()}`, (ctx) => {
       const run = seedTaskRun(ctx, 'abort-fence', {});

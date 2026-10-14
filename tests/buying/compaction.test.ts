@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import { COMPACT_EVERY, compactionPlan, type DeviceResult } from '../../src/buying/compaction';
+import { compactionPlan, type DeviceResult } from '../../src/buying/compaction';
 import { BUYING_SECTION } from '../../src/buying/prompt';
 import { createBuyingHooks } from '../../src/buying/runtime';
 import { ChatStore } from '../../src/database/chat-store';
@@ -42,8 +42,8 @@ function deviceHistory(n: number): Message[] {
   return rows;
 }
 
-function render(history: Message[], compaction: { every: number } | null = { every: COMPACT_EVERY }): OpenAIMessage[] {
-  return toOpenAI({ history, systemPrompt: 'SYSTEM', state: {}, profile: {}, compaction });
+function render(history: Message[]): OpenAIMessage[] {
+  return toOpenAI({ history, systemPrompt: 'SYSTEM', state: {}, profile: {} });
 }
 
 function toolContents(messages: OpenAIMessage[]): string[] {
@@ -128,10 +128,6 @@ describe('compaction (node 14 Q6, Notion test 4)', () => {
     expect(history).toEqual(before);
   });
 
-  it('with no compaction input every result stays in full', () => {
-    const tools = toolContents(render(deviceHistory(13), null));
-    expect(tools.every((text) => text.startsWith('{'))).toBe(true);
-  });
 });
 
 describe('compaction in the tool loop (N14-D35, N14-D36)', () => {
@@ -157,6 +153,33 @@ describe('compaction in the tool loop (N14-D35, N14-D36)', () => {
     expect(tools.slice(0, 12).every((text, i) => text.startsWith(`[step ${i + 1}] `))).toBe(true);
     expect(tools[12]).toBe(JSON.stringify(stepPayload(13)));
     expect(out.after.slice(0, out.before.length)).toEqual(out.before);
+  });
+
+  it('a later chat turn after the task ended still sends old results as lines (W2: compaction off after the task)', async () => {
+    const id = `compaction-after-${Date.now()}`;
+    const requests: Array<{ messages: OpenAIMessage[] }> = [];
+    vi.spyOn(env.AI, 'run').mockImplementation(async (_model, input) => {
+      requests.push(input as unknown as { messages: OpenAIMessage[] });
+      return textReply('done') as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+    });
+    await inChat(id, async (ctx) => {
+      seedTaskRun(ctx, id, { status: 'failed', failure_code: 'out_of_stock', finished_at: Date.now() });
+      const store = new ChatStore(ctx.storage);
+      for (const row of deviceHistory(13).slice(1)) {
+        if (row.role === 'assistant') store.fillAssistantContent(store.reserveAssistantRow(row.created_at).seq, row.content_json);
+        else store.insertResultRow({ content_json: row.content_json, turn_id: null, created_at: row.created_at });
+      }
+      store.finishRun('run-2', 1, 'completed', null, Date.now());
+      store.insertUserMessage({ turn_id: 'run-3', content_json: JSON.stringify([{ type: 'text', text: 'thanks' }]), created_at: Date.now() });
+      store.createPendingTurnRun({ turn_id: 'run-3', user_id: 'u1', chat_id: id, now: Date.now() });
+      const claimed = store.claimNextRunnable(Date.now());
+      if (claimed === undefined) throw new Error('no claim');
+      const run = { turn_id: claimed.turn_id, user_id: claimed.user_id, chat_id: id, lease_generation: claimed.lease_generation };
+      await runTurn(ctx, env, run, { hooks: createBuyingHooks(ctx, env), toolRoutes: DEFAULT_TOOL_ROUTES });
+    });
+    const tools = toolContents(requests[0]?.messages ?? []);
+    expect(tools).toHaveLength(13);
+    expect(tools.slice(0, 12).every((text, i) => text.startsWith(`[step ${i + 1}] `))).toBe(true);
   });
 
   it('the task block sits in the system message and stays the same across the steps of one task', async () => {

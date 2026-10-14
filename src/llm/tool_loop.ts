@@ -140,11 +140,8 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const setupMs = deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS;
   const routes = deps.toolRoutes ?? await readToolRoutes(env, setupMs);
   const disabled = new Set(disabledTools(routes));
-  const surface = hooks.surface(store, run.turn_id);
-  const offeredSpecs: ToolSpec[] = [...TOOL_SPECS, ...surface.tools].filter((spec) => !disabled.has(spec.name));
-  const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
-  const tools = toOpenAITools(offeredSpecs);
-  const serverTools = buildServerToolDeps(env, routes, deps, new Set(offered.keys()));
+  const chatSpecs = TOOL_SPECS.filter((spec) => !disabled.has(spec.name));
+  const serverTools = buildServerToolDeps(env, routes, deps, new Set(chatSpecs.map((spec) => spec.name)));
   let profile = EMPTY_PROFILE;
   try {
     const read = await boundedAwait(getUserProfile(env.USER_DO.get(env.USER_DO.idFromName(run.user_id)), run.user_id), { timeoutMs: setupMs });
@@ -156,8 +153,13 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const thinking = String(env.THINKING_ENABLED) === 'true';
 
   for (;;) {
+    // W2: a server call such as abort_task can end the task inside this attempt, so each step reads the surface.
+    const surface = hooks.surface(store, run.turn_id);
+    const offeredSpecs: ToolSpec[] = [...chatSpecs, ...surface.tools.filter((spec) => !disabled.has(spec.name))];
+    const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
+    const tools = toOpenAITools(offeredSpecs);
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
-    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state, profile, compaction: surface.compaction });
+    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state, profile });
     const projected = projectedUsage(messages, tools);
     // Spec 9.4: persist the step before the call, so a retry keeps the budget. The task limits share the transaction.
     const gate = ctx.storage.transactionSync((): { step: number; admission: StepAdmission } | null => {
@@ -168,7 +170,8 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     });
     if (gate === null) return { status: 'stale' };
     const { step, admission } = gate;
-    if (admission.kind === 'refused') return { status: 'limit', scope: 'task' };
+    // N14-D48: the task already ended and its task_state went out, so a spent closing budget ends the run quietly.
+    if (admission.kind === 'refused') return admission.reason === 'closing' ? { status: 'completed' } : { status: 'limit', scope: 'task' };
     if (admission.kind === 'chat' && step > ITERATION_CAP) return { status: 'limit', scope: 'chat' };
     const taskId = admission.kind === 'chat' ? null : admission.task_id;
     const { seq } = store.reserveAssistantRow(Date.now());

@@ -69,16 +69,18 @@ function capsOf(row: TaskRow): { max_steps: number; max_active_minutes: number; 
 
 /**
  * Steps, then minutes, then cost. A task that left its lock-holding status inside its own run
- * gets closing steps so the model can tell the user, except after a limit or a Stop.
+ * gets closing steps so the model can tell the user, except after a limit or a Stop. A closing
+ * step also passes the cost check.
  */
 export function decideStep(row: TaskRow, active_ms: number, reserve_micro_usd: number): StepDecision {
+  const caps = capsOf(row);
+  const overCost = row.cost_micro_usd + reserve_micro_usd > Math.round(caps.max_cost_usd * 1e6);
   if (!holdsLock(row.status)) {
-    const noClosing = row.status === 'aborted' || row.failure_code === 'limit' || row.closing_steps >= CLOSING_STEPS;
+    const noClosing = row.status === 'aborted' || row.failure_code === 'limit' || row.closing_steps >= CLOSING_STEPS || overCost;
     return noClosing ? { refuse: 'closing' } : { admit: 'closing' };
   }
-  const caps = capsOf(row);
   if (row.step_count >= caps.max_steps) return { refuse: 'steps' };
   if (active_ms >= caps.max_active_minutes * 60_000) return { refuse: 'minutes' };
-  if (row.cost_micro_usd + reserve_micro_usd > Math.round(caps.max_cost_usd * 1e6)) return { refuse: 'cost' };
+  if (overCost) return { refuse: 'cost' };
   return { admit: 'step' };
 }

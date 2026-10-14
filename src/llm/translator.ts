@@ -9,7 +9,7 @@ import type { CapabilityKind, OutcomeKind } from '../database/call-ledger';
 import { isServerToolResultJson, renderSyntheticForModel } from './server-outcomes';
 import { isDisplayEffectTool } from './tool_specs';
 import { getCapabilityContract } from '../agent-contracts';
-import { compactionPlan, type DeviceResult } from '../buying/compaction';
+import { COMPACT_EVERY, compactionPlan, type DeviceResult } from '../buying/compaction';
 
 export type { ContentBlock, ToolUseBlock };
 
@@ -85,8 +85,6 @@ export interface ToOpenAIInput {
   systemPrompt: string;
   state: Record<string, unknown>;
   profile: Record<string, unknown>;
-  /** Node 14 Q6: set while a task runs. The stored rows never change. */
-  compaction?: { every: number } | null;
 }
 
 /** Spec 5.3: a provider-only acknowledgement of a display call. It is never a phone result. */
@@ -158,8 +156,8 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
       device.push({ key: `${r}:${b}`, name: block.name, input: block.input, payload: jsonPayload(result) });
     });
   });
-  const every = input.compaction?.every;
-  const compacted = every === undefined ? new Map<string, string>() : compactionPlan(device, every);
+  // Node 14 Q6 and W2: compaction is a property of the history, so every later turn of the chat keeps it.
+  const compacted = compactionPlan(device, COMPACT_EVERY);
 
   const messages: OpenAIMessage[] = [{ role: 'system', content: input.systemPrompt }];
   let position = 0;

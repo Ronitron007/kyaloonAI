@@ -100,6 +100,24 @@ describe('the buying surface by phase (node 14 Q7)', () => {
     expect((await surfaceOf(id, RUN)).names).toEqual([]);
   });
 
+  it('the driving run of a task that left running gets the closing phase: rules and task block, no tool (W2)', async () => {
+    const id = nextChat();
+    await seedOwned(id, A, []);
+    await gateOn(id);
+    await socket(id);
+    await inChat(id, (ctx) => seedTask(ctx, id, 'awaiting_confirmation'));
+    const claimed = await surfaceOf(id, RUN);
+    expect(claimed.names).toEqual([]);
+    expect(claimed.suffix).toContain(BUYING_SECTION);
+    expect(claimed.suffix).toContain(`"task_id":"${TASK_ID}"`);
+    expect(claimed.task_id).toBe(TASK_ID);
+    await inChat(id, (ctx) => setTask(ctx, { status: 'abandoned' }));
+    const cancelled = await surfaceOf(id, RUN);
+    expect(cancelled.names).toEqual([]);
+    expect(cancelled.suffix).toContain(`"task_id":"${TASK_ID}"`);
+    expect((await surfaceOf(id, 'run-3')).names).toEqual(START_TOOLS);
+  });
+
   it('surface hides Start while a task holds the reservation or stays live in the chat', async () => {
     const id = nextChat();
     await seedOwned(id, A, []);
@@ -141,7 +159,7 @@ function systemText(request: ModelRequest): string {
 describe('the tool_routes kill switch (W10)', () => {
   it('a disabled buying tool leaves the model tool list even when the surface offers it', async () => {
     const ai = queueReplies(() => textReply('Done.'));
-    const hooks: BuyingHooks = { ...NO_BUYING, surface: () => ({ tools: [...START_SPECS], systemSuffix: '', task_id: null, compaction: null }) };
+    const hooks: BuyingHooks = { ...NO_BUYING, surface: () => ({ tools: [...START_SPECS], systemSuffix: '', task_id: null }) };
     await runInDurableObject(stubOf(nextChat()), async (_, ctx) => {
       const run = seedTaskRun(ctx, 'routes-kill');
       await runTurn(ctx, env, run, { hooks, toolRoutes: { ...DEFAULT_TOOL_ROUTES, get_buy_targets: 'disabled' } });

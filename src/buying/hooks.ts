@@ -27,12 +27,11 @@ export interface TokenUsage {
   estimated: boolean;
 }
 
-/** What one attempt offers the model. Read once for each attempt. */
+/** What one model step offers the model. Read before each step, so a task change inside the attempt shows at once. */
 export interface BuyingSurface {
   tools: ToolSpec[];
   systemSuffix: string;
   task_id: string | null;
-  compaction: { every: number } | null;
 }
 
 export type StepAdmission =
@@ -62,7 +61,7 @@ export type CallClosure =
 export type RunEndKind = 'completed' | 'limit' | 'failed' | 'stopped';
 
 export interface BuyingHooks {
-  /** Node 14: the buying tools and prompt of this attempt. Empty while buying is off. */
+  /** Node 14: the buying tools and prompt of one model step. Empty while buying is off. */
   surface(store: ChatStore, run_id: string): BuyingSurface;
   /** Node 14: runs in the transaction that bumps the run step, before the model call. */
   admitModelStep(store: ChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission;
@@ -88,7 +87,7 @@ export interface BuyingHooks {
   deadlines(store: ChatStore): number[];
 }
 
-export const NO_SURFACE: BuyingSurface = Object.freeze({ tools: [], systemSuffix: '', task_id: null, compaction: null });
+export const NO_SURFACE: BuyingSurface = Object.freeze({ tools: [], systemSuffix: '', task_id: null });
 
 /** Buying is off: no task, no cancellation, no buying tool. A device call finds no running task. */
 export const NO_BUYING: BuyingHooks = {
