@@ -88,6 +88,7 @@ Node 07 built the device wait path. It saves and issues a call, admits the resul
 | N14-D44 | The log allowlist gets the token and cost fields. | Fix (code) |
 | N14-D45 | The ChatDO installs the node 14 hooks only when `agentGate()` is true. | Base, frame predicate 4 |
 | N14-D46 | The alarm runs the task sweep and the `task_state` sends before the claim, and the release RPCs after the claim. | Fix (spec 12 pattern) |
+| N14-D51 | `screenCall` refuses a `fetch` whose url host is outside the task `scopeHosts`, as I08 does for `navigate.url`. | Review W7 (C4, B1), defense in depth |
 
 ## Q1. The task record and its single writer
 
@@ -771,3 +772,4 @@ Each question has the default that the implementation applies.
 - U10: The test checks the exact task cost (five reported usages, no reserve left) in place of "cost greater than 0", and checks that the final text is the one closing step (`step_count` 4, `closing_steps` 1).
 - W5: A usage is final only when it is the Workers AI totals line (a record with no `choices` key) or when it is not smaller than the sum of every earlier usage, and the stream then closes. So a small delta chunk after `finish_reason` with no totals line gives an estimated charge with the projection floor, not an exact undercount.
 - W6: `modelCopy` drops the query string and the fragment of `url`, `page.url` and `confirmation.url`, because they can hold a session token or an OTP and sit outside the `<page-data>` wrapper. The hidden-character class is now `HIDDEN_CHARACTERS`, written with escapes only: `\p{Default_Ignorable_Code_Point}`, the BiDi controls, private use (BMP and planes 15 and 16), tags, the variation selectors, U+00AD, U+034F, U+115F, U+1160, U+3164 and U+FFA0. The class removes U+200D, so an emoji sequence loses its joiner in the model copy.
+- W7: `screenCall` also checks each `fetch.url` against the task `scopeHosts` with `isHostInScope` (N14-D51). A host outside the scope closes the call `invalid_input` with the path `/actions/<i>/url`, so a page cannot steer a `fetch` to a foreign host. The native same-site rule still applies on the phone.

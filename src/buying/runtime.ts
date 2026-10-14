@@ -1,6 +1,6 @@
 // Node 14: the BuyingHooks that node 07 calls. The object keeps no state. Each member reads SQLite.
 import {
-  AbortTaskInput, BrowserStep, BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, TaskSettings, TaskSpec, normalizeUuid, validateBrowserStepForTask,
+  AbortTaskInput, BrowserStep, BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, TaskSettings, TaskSpec, hostOfUrl, isHostInScope, normalizeUuid, validateBrowserStepForTask,
   type AbortTaskResult, type ControlFacts,
 } from '../agent-contracts';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
@@ -70,6 +70,16 @@ function admitDevice(tasks: TaskStore, run_id: string, call: ValidCall, guard: G
   return { ok: true, pin, device: factsOf(task) };
 }
 
+/** W7: the contract leaves fetch to a native same-site rule. The Worker also keeps it inside the task scope. */
+function fetchOutsideScope(step: BrowserStep, spec: TaskSpec): string[] {
+  const scope = spec.targets.flatMap((target) => target.scopeHosts);
+  return step.actions.flatMap((action, i) => {
+    if (action.type !== 'fetch') return [];
+    const host = hostOfUrl(action.url);
+    return host !== null && isHostInScope(host, scope) ? [] : [`/actions/${i}/url`];
+  });
+}
+
 function factsOf(row: TaskRow): TaskFacts {
   return { task_id: row.task_id, status: row.status, executor_id: row.executor_id, connection_id: row.connection_id, contracts_hash: row.contracts_hash };
 }
@@ -116,10 +126,11 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
       const task = tasks.forRun(run_id);
       const step = BrowserStep.safeParse(call.input);
       if (task?.status !== 'running' || !step.success) return call;
-      const errors = validateBrowserStepForTask(step.data, TaskSpec.parse(JSON.parse(task.spec_json)));
-      if (errors.length === 0) return call;
+      const spec = TaskSpec.parse(JSON.parse(task.spec_json));
+      const paths = [...validateBrowserStepForTask(step.data, spec).map((error) => error.path), ...fetchOutsideScope(step.data, spec)];
+      if (paths.length === 0) return call;
       const { valid: _valid, role: _role, ...base } = call;
-      return { ...base, valid: false, reason: 'invalid_input', paths: errors.map((error) => error.path) };
+      return { ...base, valid: false, reason: 'invalid_input', paths };
     },
 
     /** Node 14 Q2 `create`, and the issue events of a device call. Both run in the commit transaction. */

