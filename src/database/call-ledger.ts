@@ -2,7 +2,7 @@
 // The database is the authority. Every guard is in the SQL WHERE clause, not in a JavaScript pre-read.
 import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
-import { toolCalls, toolResultReceipts, type ReceiptRow, type ToolCallRow } from './schemas/chat';
+import { toolCalls, toolResultReceipts, type ReceiptRow, type StoredGuardVerdict, type ToolCallRow } from './schemas/chat';
 
 export type LedgerCall = ToolCallRow;
 export type CapabilityKind = ToolCallRow['capability_kind'];
@@ -24,7 +24,7 @@ export interface NewCall {
   task_id: string | null;
   executor_id: string | null;
   grant_ref: string | null;
-  guard_verdict: string | null;
+  guard_verdict: StoredGuardVerdict | null;
 }
 
 export interface CloseFields {

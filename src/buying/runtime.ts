@@ -4,7 +4,7 @@ import {
 } from '../agent-contracts';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
 import type { ChatStore } from '../database/chat-store';
-import type { TaskRow } from '../database/schemas/chat';
+import type { StoredGuardVerdict, TaskRow } from '../database/schemas/chat';
 import { agentContract } from '../direct/agent';
 import { buyingReadySockets } from '../direct/broadcast';
 import { ToolCallError } from '../realdose_api/client';
@@ -49,7 +49,7 @@ function storedBuyTargets(store: ChatStore, call: LedgerCall): BuyTargets | null
   }
 }
 
-function verdictOf(guard: GuardVerdict): string {
+function verdictOf(guard: GuardVerdict): StoredGuardVerdict {
   return guard.decision === 'allow' ? 'allow' : `deny:${guard.code}`;
 }
 

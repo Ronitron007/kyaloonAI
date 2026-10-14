@@ -1,16 +1,20 @@
-import { DEFAULT_TASK_LIMITS, TaskSpec, utf8ByteLength } from '../agent-contracts';
+import { DEFAULT_TASK_LIMITS, TaskSpec, utf8ByteLength, type BuyingClientToolName } from '../agent-contracts';
 import type { TaskRow } from '../database/schemas/chat';
 import type { ModelStepResult } from '../llm/model-step';
 import type { TokenUsage } from './hooks';
 import { holdsLock } from './transitions';
 
-export const BROWSER_STEP_ACTIVE_ALLOWANCE_MS = 120_000;
 export const CLOSING_STEPS = 2;
 export const PROJECTED_OUTPUT_TOKENS = 1024;
 const BYTES_PER_TOKEN = 3;
 
+// Cents keep the sum an integer, so the ceiling is exact. One USD per million tokens is one micro-USD per token.
+const INPUT_CENTS_PER_MILLION_TOKENS = 95;
+const OUTPUT_CENTS_PER_MILLION_TOKENS = 400;
+const CENTS_PER_USD = 100;
+
 export function priceMicroUsd(u: TokenUsage): number {
-  return Math.ceil((u.input * 95 + u.output * 400) / 100);
+  return Math.ceil((u.input * INPUT_CENTS_PER_MILLION_TOKENS + u.output * OUTPUT_CENTS_PER_MILLION_TOKENS) / CENTS_PER_USD);
 }
 
 function tokensFor(bytes: number): number {
@@ -45,11 +49,20 @@ export interface DeviceInterval {
   closed_at: number | null;
 }
 
+type DeviceToolName = Exclude<BuyingClientToolName, 'start_purchase_task'>;
+
+const ACTIVE_ALLOWANCE_MS: ReadonlyMap<string, number> = new Map(Object.entries({
+  browser_step: 120_000,
+  confirm_listing: 0,
+  request_handoff: 0,
+  stop_at_payment: 0,
+} satisfies Record<DeviceToolName, number>));
+
 export function activeMs(running_since: number, device: readonly DeviceInterval[], now: number): number {
   let excluded = 0;
   for (const call of device) {
     const duration = Math.max(0, (call.closed_at ?? now) - call.issued_at);
-    excluded += call.tool_name === 'browser_step' ? Math.max(0, duration - BROWSER_STEP_ACTIVE_ALLOWANCE_MS) : duration;
+    excluded += Math.max(0, duration - (ACTIVE_ALLOWANCE_MS.get(call.tool_name) ?? 0));
   }
   return now - running_since - excluded;
 }

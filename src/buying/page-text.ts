@@ -2,7 +2,7 @@ import { OBSERVATION_OPEN, wrapObservationForModel } from '../agent-contracts';
 import { isRecord } from './record';
 
 export const HIDDEN_CHARACTERS =
-  /[\p{Default_Ignorable_Code_Point}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uE000-\uF8FF\u{F0000}-\u{10FFFF}\u{E0000}-\u{E007F}\uFE00-\uFE0F\u{E0100}-\u{E01EF}\u00AD\u034F\u115F\u1160\u3164\uFFA0]/gu;
+  /[\p{Default_Ignorable_Code_Point}\uE000-\uF8FF\u{F0000}-\u{10FFFF}]/gu;
 
 const OBSERVATION_FIELDS: Readonly<Record<string, readonly (readonly string[])[]>> = {
   browser_step: [['observation']],
@@ -28,9 +28,13 @@ function updateAt(value: unknown, path: readonly string[], update: (field: strin
   return typeof field === 'string' ? { ...value, [head]: update(field) } : value;
 }
 
+function redactUrl(url: string): string {
+  return url.split(/[?#]/, 1)[0] ?? '';
+}
+
 export function modelCopy(tool_name: string, payload: unknown, nonce: () => string): unknown {
   let copy = sanitizeStrings(payload);
-  for (const path of URL_FIELDS) copy = updateAt(copy, path, (url) => url.split(/[?#]/, 1)[0] ?? '');
+  for (const path of URL_FIELDS) copy = updateAt(copy, path, redactUrl);
   for (const path of OBSERVATION_FIELDS[tool_name] ?? []) {
     copy = updateAt(copy, path, (text) => (text.startsWith(OBSERVATION_OPEN) ? wrapObservationForModel(text, nonce()) : text));
   }

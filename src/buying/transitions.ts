@@ -1,4 +1,4 @@
-import { FINAL_TASK_STATUSES, TaskSettings, type AbortTaskCode, type TaskFailureCode, type TaskStatus } from '../agent-contracts';
+import { FINAL_TASK_STATUSES, TaskSettings, type AbortTaskCode, type ServerCause, type TaskFailureCode, type TaskStatus } from '../agent-contracts';
 import type { TaskRow } from '../database/schemas/chat';
 import type { CallClosure } from './hooks';
 import { isRecord } from './record';
@@ -173,11 +173,22 @@ export function eventForClosure(tool_name: string, closure: CallClosure): TaskEv
   return null;
 }
 
-function syntheticEvent(cause: string, invalid: TaskEvent, lapsed: TaskEvent): TaskEvent | null {
-  if (cause === 'invalid_result') return invalid;
-  if (cause === 'no_response') return lapsed;
-  if (cause === 'cancel_timeout') return { type: 'stopped' };
-  return null;
+function syntheticEvent(cause: ServerCause, invalid: TaskEvent, lapsed: TaskEvent): TaskEvent | null {
+  switch (cause) {
+    case 'invalid_result':
+      return invalid;
+    case 'no_response':
+      return lapsed;
+    case 'cancel_timeout':
+      return { type: 'stopped' };
+    case 'orphan_recovered':
+    case 'invalid_input':
+    case 'dropped_parallel':
+    case 'no_running_task':
+    case 'no_targets':
+    case 'executor_unavailable':
+      return null;
+  }
 }
 
 function startEvent(closure: CallClosure): TaskEvent | null {

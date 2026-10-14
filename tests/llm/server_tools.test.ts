@@ -164,7 +164,7 @@ describe('dispatchInternalTool with an input that is not an object', () => {
     const result = await dispatchInternalTool(block, {
       env: {} as Env,
       storage: undefined as unknown as DurableObjectStorage,
-      user_id: 'u', chat_id: 'c', turn_id: 't', iteration: 1,
+      user_id: 'u', chat_id: 'c', turn_id: 't', iteration: 1, isCurrent: () => true,
       serverTools: { ...d, routes: { ...d.routes, qc_deliverable_products: 'disabled' } },
     });
     expect(result).toEqual({ ok: false, tool_use_id: block.id, error: 'Quick-delivery check temporarily unavailable' });

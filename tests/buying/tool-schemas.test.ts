@@ -73,7 +73,7 @@ function realdose(result: unknown) {
 
 function dispatch(name: string, input: object, result: unknown) {
   const fake = realdose(result);
-  const ctx = { env: {} as Env, storage: {} as DurableObjectStorage, user_id: 'u1', chat_id: 'c1', turn_id: 't1', iteration: 1, serverTools: fake.deps };
+  const ctx = { env: {} as Env, storage: {} as DurableObjectStorage, user_id: 'u1', chat_id: 'c1', turn_id: 't1', iteration: 1, isCurrent: () => true, serverTools: fake.deps };
   return { fake, out: dispatchInternalTool({ type: 'tool_use', id: 'tu_1_0', name, input }, ctx) };
 }
 

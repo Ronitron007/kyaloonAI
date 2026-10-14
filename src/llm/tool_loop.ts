@@ -78,7 +78,7 @@ export interface DispatchCtx {
   turn_id: string;
   iteration: number;
   serverTools?: ServerToolDeps;
-  isCurrent?: () => boolean;
+  isCurrent: () => boolean;
 }
 
 export type ToolDispatchResult =
@@ -526,7 +526,7 @@ async function dispatchCore(block: ToolUseBlock, ctx: DispatchCtx): Promise<obje
             );
 
         case 'abort_task':
-            return abortTaskForRun(ctx.storage, ctx.turn_id, block.input, Date.now(), ctx.isCurrent ?? (() => false));
+            return abortTaskForRun(ctx.storage, ctx.turn_id, block.input, Date.now(), ctx.isCurrent);
 
         default:
             throw new Error(`unknown internal tool: ${block.name}`);

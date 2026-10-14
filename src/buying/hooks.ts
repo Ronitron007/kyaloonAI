@@ -4,6 +4,7 @@
 import type { ControlFacts, ServerCause, TaskStatus } from '../agent-contracts';
 import type { LedgerCall } from '../database/call-ledger';
 import type { ChatStore } from '../database/chat-store';
+import type { StoredGuardVerdict } from '../database/schemas/chat';
 import type { ToolSpec } from '../llm/tool_specs';
 import type { CheckedCall, ValidCall } from '../llm/validate-call';
 
@@ -43,7 +44,7 @@ export interface CallPin {
   task_id: string;
   executor_id: string | null;
   contracts_hash: string;
-  guard_verdict: string | null;
+  guard_verdict: StoredGuardVerdict | null;
 }
 
 export type WaitAdmission =

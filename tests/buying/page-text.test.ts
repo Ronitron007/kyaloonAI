@@ -51,6 +51,22 @@ describe('modelCopy (node 14 "Page text", N14-D33)', () => {
     expect(/^[\x20-\x7E]*$/.test(HIDDEN_CHARACTERS.source)).toBe(true);
   });
 
+  it('every code point that the earlier, longer class stripped is still stripped', () => {
+    const earlierRanges: readonly (readonly [number, number])[] = [
+      [0x00AD, 0x00AD], [0x034F, 0x034F], [0x061C, 0x061C], [0x115F, 0x1160], [0x200E, 0x200F], [0x202A, 0x202E],
+      [0x2066, 0x2069], [0x3164, 0x3164], [0xE000, 0xF8FF], [0xFE00, 0xFE0F], [0xFFA0, 0xFFA0], [0xE0000, 0xE007F],
+      [0xE0100, 0xE01EF], [0xF0000, 0x10FFFF],
+    ];
+    const ignorable = /^\p{Default_Ignorable_Code_Point}$/u;
+    const kept: string[] = [];
+    for (let cp = 0; cp <= 0x10FFFF; cp += 1) {
+      const ch = String.fromCodePoint(cp);
+      const strippedBefore = ignorable.test(ch) || earlierRanges.some(([first, last]) => cp >= first && cp <= last);
+      if (strippedBefore && ch.replace(HIDDEN_CHARACTERS, '') !== '') kept.push(cp.toString(16));
+    }
+    expect(kept).toEqual([]);
+  });
+
   it('soft hyphen, Hangul fillers, the grapheme joiner and variation selectors leave the copy', () => {
     const copy = modelCopy('browser_step', { note: `Wh${MISSED.join('')}ey` }, counter());
     expect(copy).toEqual({ note: 'Whey' });

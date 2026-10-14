@@ -24,6 +24,8 @@ function normalizeStoredTitle(title: string | undefined): string | null {
   return normalized === undefined || normalized.length === 0 ? null : normalized;
 }
 
+const RESERVATION_ROW_ID = 1;
+
 export class UserStore {
   private readonly db: DurableDb;
 
@@ -115,16 +117,16 @@ export class UserStore {
   }
 
   getReservation(): TaskReservation | undefined {
-    return this.db.select().from(taskReservation).where(eq(taskReservation.id, 1)).limit(1).all()[0];
+    return this.db.select().from(taskReservation).where(eq(taskReservation.id, RESERVATION_ROW_ID)).limit(1).all()[0];
   }
 
   takeReservation(input: { task_id: string; chat_id: string; request_id: string }, now: number): void {
-    this.db.insert(taskReservation).values({ id: 1, ...input, reserved_at: now }).run();
+    this.db.insert(taskReservation).values({ id: RESERVATION_ROW_ID, ...input, reserved_at: now }).run();
   }
 
   replaceReservation(old_task_id: string, input: { task_id: string; chat_id: string; request_id: string }, now: number): boolean {
     return this.db.update(taskReservation).set({ ...input, reserved_at: now })
-      .where(and(eq(taskReservation.id, 1), eq(taskReservation.task_id, old_task_id)))
+      .where(and(eq(taskReservation.id, RESERVATION_ROW_ID), eq(taskReservation.task_id, old_task_id)))
       .returning({ id: taskReservation.id }).all().length === 1;
   }
 

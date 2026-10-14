@@ -75,6 +75,8 @@ export const turnRuns = sqliteTable(
 );
 
 // Node 07 spec 4.1: one row for each tool call of each saved model response.
+export type StoredGuardVerdict = 'allow' | `deny:${string}`;
+
 export const toolCalls = sqliteTable(
   'tool_calls',
   {
@@ -103,7 +105,7 @@ export const toolCalls = sqliteTable(
     late_note_seq: integer('late_note_seq'),
     late_digest: text('late_digest'),
     late_run_id: text('late_run_id'),
-    guard_verdict: text('guard_verdict'),
+    guard_verdict: text('guard_verdict').$type<StoredGuardVerdict>(),
   },
   (t) => [
     uniqueIndex('tool_calls_position_unique').on(t.assistant_seq, t.tool_index),
