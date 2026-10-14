@@ -18,6 +18,8 @@ async function waitForCalls(calls: ModelCall[], count: number): Promise<void> {
 }
 
 const STEP = () => callsReply([{ name: 'browser_step', args: CALL_A }]);
+const PAYMENT = { summary_line: 'Ready for you to pay', lines: [{ title: 'Example Whey 2 lb', quantity: 1, unit_price_inr: 2499, line_total_inr: 2499 }], total_inr: 2499 };
+const PAY = () => callsReply([{ name: 'stop_at_payment', args: PAYMENT }]);
 
 /** A browser_step that waits on the phone. After its result the model sends `then`. */
 async function waiting(then: Array<() => ReadableStream<Uint8Array>> = []): Promise<{ r: RunningTask; tool_use_id: string }> {
@@ -63,6 +65,30 @@ describe('invalid device results (spec 7.5, Notion test 5)', () => {
     // The resumed run issues the next device call, which needs a running task.
     expect(await nextDelivery(r.client, 2)).toMatchObject({ name: 'browser_step' });
     expect((await taskOf(r.id, r.task_id))?.status).toBe('running');
+  });
+
+  it('an invalid stop_at_payment result keeps the task at_payment, and only stop_at_payment issues again (W3)', async () => {
+    const r = await runningTask([PAY, STEP, PAY]);
+    const block = await nextDelivery(r.client);
+    expect((await taskOf(r.id, r.task_id))?.status).toBe('at_payment');
+    const ack = await exchange(r.client, deviceResult(r.task_id, block.id, { outcome: 'maybe_paid' }), ['tool_result_ack', 'error']);
+    expect(ack).toMatchObject({ disposition: 'rejected' });
+    expect((await taskOf(r.id, r.task_id))?.status).toBe('at_payment');
+    // The browser_step of the resumed run closes unsent. The second stop_at_payment issues.
+    expect(await nextDelivery(r.client, 2)).toMatchObject({ name: 'stop_at_payment' });
+    const steps = await inChat(r.id, (ctx) => new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'browser_step'));
+    expect(steps).toEqual([expect.objectContaining({ status: 'closed', outcome_cause: 'no_running_task', issued_at: null })]);
+    expect((await taskOf(r.id, r.task_id))?.status).toBe('at_payment');
+    await settleTurns(r.id);
+  });
+
+  it('abort_task ends a task at_payment (W3)', async () => {
+    const r = await runningTask([PAY, () => callsReply([{ name: 'abort_task', args: { code: 'site_blocked', reason: 'The payment page broke.' } }])]);
+    const block = await nextDelivery(r.client);
+    await exchange(r.client, deviceResult(r.task_id, block.id, { outcome: 'maybe_paid' }), ['tool_result_ack', 'error']);
+    await waitForCalls(r.calls, 3);
+    expect(await taskOf(r.id, r.task_id)).toMatchObject({ status: 'failed', failure_code: 'site_blocked' });
+    await settleTurns(r.id);
   });
 
   it('an envelope failure keeps the call open', async () => {

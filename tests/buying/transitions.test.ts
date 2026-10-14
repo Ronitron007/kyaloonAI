@@ -22,7 +22,7 @@ const EXPECTED: Record<TaskEvent['type'], Partial<Record<TaskStatus, string>>> =
   payment_started: { at_payment: 'user_paying' },
   device_lost: { running: 'expired', needs_user: 'expired', at_payment: 'expired', user_paying: 'expired' },
   stopped: Object.fromEntries(LOCK.map((s) => [s, 'aborted'])),
-  model_aborted: { running: 'failed/site_blocked' },
+  model_aborted: { running: 'failed/site_blocked', at_payment: 'failed/site_blocked' },
   run_completed: { running: 'failed/cannot_proceed', needs_user: 'failed/cannot_proceed', at_payment: 'failed/cannot_proceed' },
   run_limit: Object.fromEntries(LOCK.map((s) => [s, 'failed/limit'])),
   run_failed: Object.fromEntries(LOCK.map((s) => [s, 'failed/internal_error'])),
@@ -147,6 +147,8 @@ describe('the event mapping functions (node 14 Q2)', () => {
     expect(accepted('stop_at_payment', { outcome: 'abandoned' })).toEqual({ type: 'payment_abandoned' });
     expect(accepted('stop_at_payment', { outcome: 'cancelled' })).toEqual({ type: 'user_cancelled' });
     expect(eventForClosure('browser_step', { kind: 'synthetic', cause: 'invalid_result' })).toEqual({ type: 'device_returned' });
+    // W3: an invalid payment result keeps the task at_payment, so the agent never gets the browser back.
+    expect(eventForClosure('stop_at_payment', { kind: 'synthetic', cause: 'invalid_result' })).toBeNull();
     expect(eventForClosure('browser_step', { kind: 'synthetic', cause: 'no_response' })).toEqual({ type: 'device_lost' });
     expect(eventForClosure('browser_step', { kind: 'synthetic', cause: 'cancel_timeout' })).toEqual({ type: 'stopped' });
     expect(eventForClosure('browser_step', { kind: 'synthetic', cause: 'no_running_task' })).toBeNull();

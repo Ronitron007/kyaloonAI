@@ -76,6 +76,7 @@ export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<
     payment_started: { to: 'user_paying' },
     device_lost: EXPIRED,
     stopped: ABORTED,
+    model_aborted: { to: 'failed', failure: 'from_event' },
     run_completed: CANNOT_PROCEED,
     run_limit: LIMIT,
     run_failed: INTERNAL,
@@ -191,7 +192,11 @@ function startEvent(closure: CallClosure): TaskEvent | null {
 }
 
 function deviceEvent(tool_name: string, closure: CallClosure): TaskEvent | null {
-  if (closure.kind === 'synthetic') return syntheticEvent(closure.cause, { type: 'device_returned' }, { type: 'device_lost' });
+  if (closure.kind === 'synthetic') {
+    // N14-D49: an invalid payment result keeps the task at_payment. The resumed run can only ask again or abort.
+    if (tool_name === 'stop_at_payment' && closure.cause === 'invalid_result') return null;
+    return syntheticEvent(closure.cause, { type: 'device_returned' }, { type: 'device_lost' });
+  }
   const answer = field(closure.payload, tool_name === 'confirm_listing' ? 'decision' : 'outcome');
   if (answer === 'cancelled') return { type: 'user_cancelled' };
   if (tool_name !== 'stop_at_payment') return { type: 'device_returned' };

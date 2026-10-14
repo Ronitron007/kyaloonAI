@@ -58,16 +58,20 @@ function verdictOf(guard: GuardVerdict): string {
   return guard.decision === 'allow' ? 'allow' : `deny:${guard.code}`;
 }
 
-/** Spec 6, N14-D23 and N14-D50: a new device call needs a running task, its bound executor and a guard verdict. */
+/**
+ * Spec 6, N14-D23, N14-D49 and N14-D50: a new device call needs a running task, its bound executor
+ * and a guard verdict. A task at_payment admits only stop_at_payment.
+ */
 function admitDevice(tasks: TaskStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission {
   const task = tasks.forRun(run_id);
-  if (task?.status !== 'running') return { ok: false, cause: 'no_running_task', paths: [] };
+  const admits = task?.status === 'running' || (task?.status === 'at_payment' && call.name === 'stop_at_payment');
+  if (task === undefined || !admits) return { ok: false, cause: 'no_running_task', paths: [] };
   if (task.executor_id === null || task.connection_id === null) return { ok: false, cause: 'executor_unavailable', paths: [] };
   if (guard === null) return { ok: false, cause: 'invalid_input', paths: [] };
   const pin = { task_id: task.task_id, executor_id: task.executor_id, contracts_hash: task.contracts_hash, guard_verdict: verdictOf(guard) };
   // N14-D19: a denied call keeps its verdict on the row and moves no task.
   if (guard.decision === 'deny') return { ok: false, cause: 'invalid_input', paths: [], pin };
-  const issue = eventForIssue(call.name, call.input);
+  const issue = task.status === 'running' ? eventForIssue(call.name, call.input) : null;
   if (issue !== null) tasks.apply(task.task_id, { type: issue }, now);
   return { ok: true, pin, device: factsOf(task) };
 }
@@ -93,7 +97,7 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
     ...NO_BUYING,
 
     /**
-     * Node 14 Q7 and N14-D48: the driving run of a running task gets the five task tools. Any other
+     * Node 14 Q7 and N14-D48: the driving run of a task running or at_payment gets the five task tools. Any other
      * status of the driven task is the closing phase: the rules and the task block, and no buying tool.
      * Start shows only while the chat has no live task and a buying-ready phone is connected.
      */
@@ -101,7 +105,7 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
       const driven = tasks.forRun(run_id);
       if (driven !== undefined) {
         const systemSuffix = `\n\n${BUYING_SECTION}\n\n${taskBlock(TaskSpec.parse(JSON.parse(driven.spec_json)))}`;
-        return { tools: driven.status === 'running' ? [...TASK_TOOLS] : [], systemSuffix, task_id: driven.task_id };
+        return { tools: driven.status === 'running' || driven.status === 'at_payment' ? [...TASK_TOOLS] : [], systemSuffix, task_id: driven.task_id };
       }
       if (tasks.hasLiveTask() || buyingReadySockets(ctx).length === 0) return NO_SURFACE;
       return { tools: [...START_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}`, task_id: null };

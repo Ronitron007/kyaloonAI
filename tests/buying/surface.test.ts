@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { BROWSER_ACTION_CONTRACTS } from '../../src/agent-contracts';
 import { BUYING_SECTION } from '../../src/buying/prompt';
 import { createBuyingHooks } from '../../src/buying/runtime';
 import { TaskStore } from '../../src/buying/task-store';
@@ -196,9 +197,22 @@ describe('the buying gate (N14-D45, frame predicate 4)', () => {
 });
 
 describe('the buying section (owner decision 2026-10-10)', () => {
-  it('holds the payment rules word for word, so the prompt stays the only control against an order click', () => {
-    expect(BUYING_SECTION).toContain('6. On a checkout or payment page, call stop_at_payment before you click any button that can place or pay for the order. That includes Pay, Place order, Continue and Proceed. Never click that button yourself.');
-    expect(BUYING_SECTION).toContain('7. A preselected COD, wallet or saved card can place the order with one click. Treat it as the top risk.');
-    expect(BUYING_SECTION).not.toContain('Call stop_at_payment before any order, pay or place button.');
+  it('holds the payment rules word for word, so the prompt stays the only control against an order action (W3)', () => {
+    const rules = [
+      '6. Call stop_at_payment before any action that can place or pay for the order, on any page: the cart, the address, the slot or the payment page. This rule covers click, press_key, select_option, answer_dialog, execute_js and fetch. Pay, Place order, Continue and Proceed are examples of such buttons. Never take that action yourself.',
+      '7. Use execute_js and fetch only to read the page. Never use them to submit a form or to change the cart or the order.',
+      '8. When the signals of a result show commit_method_selected with a value other than none, call request_handoff kind approval with approval commit_method_selected and the target_ref of the order button, before any other action. A preselected COD, wallet or saved card can place the order with one click.',
+      '9. When a cart button would place the order, call request_handoff kind cart_cta with the target_ref of that button, before any other action.',
+      '10. When a stop_at_payment result is not valid, call stop_at_payment again or abort_task. Take no other action on the payment page.',
+    ];
+    for (const rule of rules) expect(BUYING_SECTION).toContain(rule);
+    expect(BUYING_SECTION).not.toContain('before you click any button');
+  });
+
+  it('rule 6 names every order-class and power-class action of the registry (W3)', () => {
+    const rule = BUYING_SECTION.split('\n').find((line) => line.startsWith('6. ')) ?? '';
+    const risky = BROWSER_ACTION_CONTRACTS.filter((row) => row.safety === 'order' || row.safety === 'power').map((row) => row.type);
+    expect(risky.length).toBeGreaterThan(0);
+    for (const type of risky) expect(rule).toContain(type);
   });
 });
