@@ -35,10 +35,20 @@ export interface StreamedCall {
   arguments: string;
 }
 
+/** `final` is true only for a usage that arrived after `finish_reason` on a stream that then closed. */
+export interface StreamUsage {
+  input_tokens: number;
+  output_tokens: number;
+  final: boolean;
+}
+
 export type ModelStepResult =
-  | { kind: 'completed'; text: string; reasoning: string; calls: StreamedCall[] }
-  | { kind: 'model_failed'; code: ModelFailureCode }
+  | { kind: 'completed'; text: string; reasoning: string; calls: StreamedCall[]; usage: StreamUsage | null }
+  | { kind: 'model_failed'; code: ModelFailureCode; usage: StreamUsage | null }
   | { kind: 'cancelled' };
+
+/** After `finish_reason`, the provider sends the final usage. Wait this long for it. */
+export const USAGE_GRACE_MS = 1500;
 
 export interface ModelStepInput {
   open: () => Promise<ReadableStream<Uint8Array>>;
@@ -55,6 +65,19 @@ const COMPLETE_REASONS: ReadonlySet<string> = new Set(['stop', 'tool_calls', 'le
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseRecord(data: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(data);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function tokenCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 function nonEmpty(value: unknown): string | undefined {
@@ -77,6 +100,9 @@ class StepAssembler {
   private reasoning = '';
   private complete = false;
   private failure: ModelFailureCode | null = null;
+  private usage: { input_tokens: number; output_tokens: number; afterFinish: boolean } | null = null;
+  /** True once `[DONE]` arrives or the stream ends. */
+  closed = false;
 
   constructor(private readonly sink: StreamSink, private readonly seq: number, private readonly maxBytes: number) {
     this.parser = createParser({ onEvent: (event: EventSourceMessage) => this.onEvent(event) });
@@ -84,7 +110,7 @@ class StepAssembler {
 
   feed(chunk: Uint8Array): ModelStepResult | null {
     this.bytes += chunk.byteLength;
-    if (this.bytes > this.maxBytes) return { kind: 'model_failed', code: 'too_large' };
+    if (!this.complete && this.bytes > this.maxBytes) return this.failed('too_large');
     this.parser.feed(this.decoder.decode(chunk, { stream: true }));
     return this.verdict();
   }
@@ -92,26 +118,53 @@ class StepAssembler {
   end(): ModelStepResult {
     this.parser.feed(this.decoder.decode());
     this.parser.reset({ consume: true });
-    return this.verdict() ?? { kind: 'model_failed', code: 'interrupted' };
+    this.closed = true;
+    return this.verdict() ?? this.failed('interrupted');
   }
 
-  private verdict(): ModelStepResult | null {
-    if (this.failure !== null) return { kind: 'model_failed', code: this.failure };
+  failed(code: ModelFailureCode): ModelStepResult {
+    return { kind: 'model_failed', code, usage: this.streamUsage() };
+  }
+
+  verdict(): ModelStepResult | null {
+    if (this.failure !== null) return this.failed(this.failure);
     if (!this.complete) return null;
     const calls = [...this.calls.values()]
       .sort((a, b) => a.tool_index - b.tool_index)
       .map((call) => ({ tool_index: call.tool_index, tool_use_id: mintToolUseId(this.seq, call.tool_index), name: call.name, arguments: call.arguments }));
-    return { kind: 'completed', text: this.text, reasoning: this.reasoning, calls };
+    return { kind: 'completed', text: this.text, reasoning: this.reasoning, calls, usage: this.streamUsage() };
+  }
+
+  private streamUsage(): StreamUsage | null {
+    if (this.usage === null) return null;
+    return { input_tokens: this.usage.input_tokens, output_tokens: this.usage.output_tokens, final: this.usage.afterFinish && this.closed };
+  }
+
+  private noteUsage(parsed: Record<string, unknown>): void {
+    const raw = parsed['usage'];
+    if (!isRecord(raw)) return;
+    const input = tokenCount(raw['prompt_tokens']);
+    const output = tokenCount(raw['completion_tokens']);
+    if (input === null || output === null) return;
+    this.usage = { input_tokens: input, output_tokens: output, afterFinish: this.complete };
   }
 
   private onEvent(event: EventSourceMessage): void {
-    if (this.complete || this.failure !== null) return;
-    if (event.event === 'error') {
-      this.failure = 'upstream_error';
-      return;
-    }
+    if (this.failure !== null || this.closed) return;
     if (event.data === '[DONE]') {
       this.complete = true;
+      this.closed = true;
+      return;
+    }
+    // After finish_reason the stream carries only usage. Trailing garbage cannot fail a finished step.
+    if (this.complete) {
+      if (event.event === 'error') return;
+      const parsed = parseRecord(event.data);
+      if (parsed !== null) this.noteUsage(parsed);
+      return;
+    }
+    if (event.event === 'error') {
+      this.failure = 'upstream_error';
       return;
     }
     let parsed: unknown;
@@ -125,8 +178,9 @@ class StepAssembler {
       this.failure = 'malformed_event';
       return;
     }
+    this.noteUsage(parsed);
     const choices = parsed['choices'];
-    // Provider metadata, such as the Workers AI usage line, has no choices. Skip it on purpose.
+    // Provider metadata, such as the Workers AI usage line, has no choices.
     if (choices === undefined) return;
     if (!Array.isArray(choices)) {
       this.failure = 'malformed_event';
@@ -189,25 +243,30 @@ export async function runModelStep(input: ModelStepInput): Promise<ModelStepResu
   const assembler = new StepAssembler(input.sink, input.assistantSeq, limits.maxBytes);
   let lastActivity = started;
   let gotByte = false;
-  let stopped: ModelStepResult | null = null;
+  let stopped: ModelFailureCode | 'cancelled' | null = null;
   let wake: () => void = () => {};
   const stopSignal = new Promise<null>((resolve) => { wake = () => resolve(null); });
-  const stop = (result: ModelStepResult): void => {
+  const stop = (reason: ModelFailureCode | 'cancelled'): void => {
     if (stopped !== null) return;
-    stopped = result;
+    stopped = reason;
     wake();
+  };
+  const stoppedResult = (): ModelStepResult => {
+    if (stopped === null || stopped === 'cancelled') return { kind: 'cancelled' };
+    return assembler.failed(stopped);
   };
   const tickMs = Math.max(5, Math.min(1000, Math.floor(Math.min(limits.firstByteMs, limits.idleMs, limits.totalMs) / 4)));
   const timer = setInterval(() => {
     input.tick?.();
-    if (input.isCurrent !== undefined && !input.isCurrent()) return stop({ kind: 'cancelled' });
+    if (input.isCurrent !== undefined && !input.isCurrent()) return stop('cancelled');
     const now = Date.now();
-    if (now - started >= limits.totalMs) return stop({ kind: 'model_failed', code: 'total_timeout' });
-    if (!gotByte && now - started >= limits.firstByteMs) return stop({ kind: 'model_failed', code: 'first_byte_timeout' });
-    if (gotByte && now - lastActivity >= limits.idleMs) return stop({ kind: 'model_failed', code: 'idle_timeout' });
+    if (now - started >= limits.totalMs) return stop('total_timeout');
+    if (!gotByte && now - started >= limits.firstByteMs) return stop('first_byte_timeout');
+    if (gotByte && now - lastActivity >= limits.idleMs) return stop('idle_timeout');
   }, tickMs);
 
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
   try {
     const opening = input.open();
     const opened = await Promise.race([
@@ -217,25 +276,39 @@ export async function runModelStep(input: ModelStepInput): Promise<ModelStepResu
     if (opened === null) {
       // The request may still return. Release it then. The fence blocks its effects.
       void opening.then((stream) => stream.cancel().catch(() => {}), () => {});
-      return stopped ?? { kind: 'cancelled' };
+      return stoppedResult();
     }
-    if ('error' in opened) return { kind: 'model_failed', code: 'upstream_error' };
+    if ('error' in opened) return { kind: 'model_failed', code: 'upstream_error', usage: null };
     reader = opened.stream.getReader();
+    let verdict: ModelStepResult | null = null;
     for (;;) {
       const read = await Promise.race([reader.read(), stopSignal]);
-      if (read === null) return stopped ?? { kind: 'cancelled' };
-      if (read.done) break;
+      if (read === null) return stoppedResult();
+      if (read.done) return assembler.end();
       if (read.value.byteLength === 0) continue;
       gotByte = true;
       lastActivity = Date.now();
-      const verdict = assembler.feed(read.value);
-      if (verdict !== null) return verdict;
+      verdict = assembler.feed(read.value);
+      if (verdict !== null) break;
     }
-    return assembler.end();
+    if (verdict.kind !== 'completed' || assembler.closed) return verdict;
+
+    // The answer is complete. Read on for the final usage only. A timeout keeps the completed verdict.
+    const graceSignal = new Promise<'grace'>((resolve) => { graceTimer = setTimeout(() => resolve('grace'), USAGE_GRACE_MS); });
+    for (;;) {
+      const read = await Promise.race([reader.read(), stopSignal, graceSignal]);
+      if (read === null) return stopped === 'cancelled' ? { kind: 'cancelled' } : assembler.verdict() ?? verdict;
+      if (read === 'grace') return assembler.verdict() ?? verdict;
+      if (read.done) return assembler.end();
+      lastActivity = Date.now();
+      assembler.feed(read.value);
+      if (assembler.closed) return assembler.verdict() ?? verdict;
+    }
   } catch {
-    return { kind: 'model_failed', code: 'upstream_error' };
+    return assembler.failed('upstream_error');
   } finally {
     clearInterval(timer);
+    if (graceTimer !== undefined) clearTimeout(graceTimer);
     if (reader !== null) reader.cancel().catch(() => {});
   }
 }

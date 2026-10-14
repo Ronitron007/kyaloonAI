@@ -720,3 +720,6 @@ Each question has the default that the implementation applies.
 | 12 | Is the Workers AI binding stream (through AI Gateway) the same shape as the REST capture? | Assume yes. The estimate fallback keeps the cap safe. A staging run that logs `estimated: false` proves it (node 28). |
 
 ## Implementation reconciliation
+
+- U1: A fresh capture (`tests/fixtures/kimi/2026-10-14-tool_call_streamed.jsonl`) shows that each chunk now carries only its own token delta, and only the Workers AI `response` line carries the totals. So `final` needs a usage after `finish_reason` and a stream that then ends (`[DONE]` or the end of the stream). A grace timeout gives `final: false`.
+- U1: A total or idle timeout during the grace read keeps the `completed` verdict. Only the fence stops the grace read with `cancelled`.
