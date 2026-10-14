@@ -73,6 +73,8 @@ export function stringifyToolResultContent(content: ContentBlock[]): string {
 
 export interface CallSummary {
   tool_use_id: string;
+  run_id: string;
+  assistant_seq: number;
   tool_name: string;
   capability_kind: CapabilityKind;
   outcome_kind: OutcomeKind | null;
@@ -128,8 +130,13 @@ function missingOutcome(use: ToolUseBlock, summary: CallSummary | undefined): st
 }
 
 export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
-  const rows = input.history.map((row) => ({ role: row.role, blocks: parseBlocks(row.content_json) }));
-  const ledger = new Map((input.calls ?? []).map((call) => [call.tool_use_id, call]));
+  const rows = input.history.map((row) => ({ seq: row.seq, role: row.role, blocks: parseBlocks(row.content_json) }));
+  const calls = input.calls ?? [];
+  // Old rows can repeat a provider ID, so the saved row and the ID together find the ledger row.
+  const ledger = new Map(calls.map((call) => [`${call.assistant_seq}:${call.tool_use_id}`, call]));
+  const callOf = (seq: number, use: ToolUseBlock): CallSummary | undefined => ledger.get(`${seq}:${use.id}`);
+  // A task has one driving run. Only its wait call carries the pin, so a dropped or invalid call of the run takes the task from it.
+  const taskOfRun = new Map(calls.flatMap((call) => (call.task_id === null ? [] : [[call.run_id, call.task_id] as const])));
 
   // Attach each result to the latest earlier call with its ID that has no result yet.
   // Old rows can repeat a provider ID, so the position decides, not the ID alone.
@@ -149,19 +156,21 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
   });
 
   const device: DeviceResult[] = [];
-  rows.forEach(({ role, blocks }, r) => {
+  rows.forEach(({ seq, role, blocks }, r) => {
     if (role !== 'assistant') return;
     blocks.forEach((block, b) => {
       const result = results.get(`${r}:${b}`);
       if (block.type !== 'tool_use' || result === undefined || getCapabilityContract(block.name)?.role !== 'device') return;
-      device.push({ key: `${r}:${b}`, task_id: ledger.get(block.id)?.task_id ?? null, name: block.name, input: block.input, payload: jsonPayload(result) });
+      const call = callOf(seq, block);
+      const task_id = call === undefined ? null : call.task_id ?? taskOfRun.get(call.run_id) ?? null;
+      device.push({ key: `${r}:${b}`, task_id, name: block.name, input: block.input, payload: jsonPayload(result) });
     });
   });
   const compacted = compactionPlan(device, COMPACT_EVERY);
 
   const messages: OpenAIMessage[] = [{ role: 'system', content: input.systemPrompt }];
   let position = 0;
-  rows.forEach(({ role, blocks }, r) => {
+  rows.forEach(({ seq, role, blocks }, r) => {
     if (role === 'user') {
       const text = blocks.filter(isTextBlock).map((block) => block.text);
       if (text.length > 0) messages.push({ role: 'user', content: text.join('\n') });
@@ -186,7 +195,7 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
       messages.push({
         role: 'tool',
         tool_call_id: ids[i] ?? providerCallId(block.name, position),
-        content: compacted.get(key) ?? (result !== undefined ? renderResult(result, block.name) : missingOutcome(block, ledger.get(block.id))),
+        content: compacted.get(key) ?? (result !== undefined ? renderResult(result, block.name) : missingOutcome(block, callOf(seq, block))),
       });
     });
   });

@@ -341,7 +341,7 @@ describe('toOpenAI: one outcome for each provider call (spec 5.3)', () => {
         { type: 'tool_use', id: 'old_lost', name: 'search_products', input: {} },
       ]),
     ];
-    const calls = [{ tool_use_id: 'tu_1_0', tool_name: 'render_products', capability_kind: 'display' as const, outcome_kind: 'ack_only' as const, task_id: null }];
+    const calls = [{ tool_use_id: 'tu_1_0', run_id: 'run-1', assistant_seq: 1, tool_name: 'render_products', capability_kind: 'display' as const, outcome_kind: 'ack_only' as const, task_id: null }];
     const tools = toOpenAI({ ...base, history, calls }).filter((m) => m.role === 'tool');
     expect(tools.map((m) => (m as { content: string }).content)).toEqual([DISPLAY_ACK, MISSING_RESULT]);
   });

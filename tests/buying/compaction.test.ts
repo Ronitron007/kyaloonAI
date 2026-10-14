@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
-import { compactionPlan, type DeviceResult } from '../../src/buying/compaction';
+import { compactionBoundary, compactionPlan, type DeviceResult } from '../../src/buying/compaction';
 import { BUYING_SECTION } from '../../src/buying/prompt';
 import { createBuyingHooks } from '../../src/buying/runtime';
 import { ChatStore } from '../../src/database/chat-store';
 import type { Message } from '../../src/database/schemas/chat';
 import { runTurn } from '../../src/llm/tool_loop';
 import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
-import { toOpenAI, type OpenAIMessage } from '../../src/llm/translator';
+import { toOpenAI, type CallSummary, type OpenAIMessage, type ToOpenAIInput } from '../../src/llm/translator';
 import { callsReply, textReply } from '../llm/loop-kit';
 import { settleTurns } from '../direct/kit';
 import { CALL_A, RESULT_A } from '../contracts/samples';
@@ -51,6 +51,50 @@ function toolContents(messages: OpenAIMessage[]): string[] {
 
 function results(n: number): DeviceResult[] {
   return Array.from({ length: n }, (_, k) => ({ key: `k${k + 1}`, task_id: null, name: 'browser_step', input: stepInput(k + 1), payload: stepPayload(k + 1) }));
+}
+
+interface ChatBatch {
+  run: string;
+  /** The task that the ledger pins on the wait call. Null: the run has no pinned row. */
+  pin: string | null;
+  dropped?: boolean;
+  ledger?: boolean;
+  id?: string;
+}
+
+function batchChat(batches: readonly ChatBatch[]): ToOpenAIInput {
+  const history: Message[] = [{ id: 1, seq: 1, role: 'user', content_json: JSON.stringify([{ type: 'text', text: 'buy it' }]), created_at: 1, turn_id: 'run-0' }];
+  const calls: CallSummary[] = [];
+  let call = 0;
+  for (const batch of batches) {
+    const seq = history.length + 1;
+    const wait = { id: batch.id ?? `w_${seq}`, status: `call ${++call}` };
+    const uses: object[] = [{ type: 'tool_use', id: wait.id, name: 'browser_step', input: { ...stepInput(call), status_line: wait.status } }];
+    const results: object[] = [{ type: 'tool_result', tool_use_id: wait.id, content: [{ type: 'json', json: stepPayload(call) }] }];
+    if (batch.ledger !== false) calls.push({ tool_use_id: wait.id, run_id: batch.run, assistant_seq: seq, tool_name: 'browser_step', capability_kind: 'device', outcome_kind: 'accepted', task_id: batch.pin });
+    if (batch.dropped === true) {
+      const id = `d_${seq}`;
+      uses.push({ type: 'tool_use', id, name: 'browser_step', input: { ...stepInput(call), status_line: `${wait.status} dropped` } });
+      results.unshift({ type: 'tool_result', tool_use_id: id, content: [{ type: 'json', json: { source: 'server', tool_use_id: id, cause: 'dropped_parallel', note: 'Not run.' } }] });
+      if (batch.ledger !== false) calls.push({ tool_use_id: id, run_id: batch.run, assistant_seq: seq, tool_name: 'browser_step', capability_kind: 'device', outcome_kind: 'synthetic', task_id: null });
+    }
+    history.push({ id: seq, seq, role: 'assistant', created_at: seq, turn_id: null, content_json: JSON.stringify(uses) });
+    for (const result of results) history.push({ id: history.length + 1, seq: history.length + 1, role: 'user', created_at: history.length + 1, turn_id: null, content_json: JSON.stringify([result]) });
+  }
+  return { history, calls, systemPrompt: 'SYSTEM', state: {}, profile: {} };
+}
+
+function ordinal(line: string): number | null {
+  const match = /^\[step (\d+)\] /.exec(line);
+  return match === null ? null : Number(match[1]);
+}
+
+function stepsByStatus(tools: readonly string[]): Map<string, number> {
+  return new Map(tools.flatMap((line) => {
+    const step = ordinal(line);
+    const status = /"([^"]+)"/.exec(line)?.[1];
+    return step === null || status === undefined ? [] : [[status, step] as const];
+  }));
 }
 
 describe('compaction (node 14 Q6, Notion test 4)', () => {
@@ -122,8 +166,8 @@ describe('compaction (node 14 Q6, Notion test 4)', () => {
 
   it('numbers and blocks the results of each task on their own (two tasks in one chat)', () => {
     const calls = Array.from({ length: 18 }, (_, k) => ({
-      tool_use_id: `tu_${k + 1}`, tool_name: 'browser_step', capability_kind: 'device' as const, outcome_kind: 'accepted' as const,
-      task_id: k < 5 ? 'task_A' : 'task_B',
+      tool_use_id: `tu_${k + 1}`, run_id: k < 5 ? 'run-A' : 'run-B', assistant_seq: 2 * (k + 1), tool_name: 'browser_step',
+      capability_kind: 'device' as const, outcome_kind: 'accepted' as const, task_id: k < 5 ? 'task_A' : 'task_B',
     }));
     const tools = toolContents(toOpenAI({ history: deviceHistory(18), calls, systemPrompt: 'SYSTEM', state: {}, profile: {} }));
     expect(tools.slice(0, 5)).toEqual([1, 2, 3, 4, 5].map((i) => JSON.stringify(stepPayload(i))));
@@ -131,6 +175,67 @@ describe('compaction (node 14 Q6, Notion test 4)', () => {
       expect(tools[4 + i]).toBe(`[step ${i}] stage=cart "Step ${5 + i} on the cart" | 0 click ok | 1 get_text no_effect reason=empty_read`);
     }
     expect(tools[17]).toBe(JSON.stringify(stepPayload(18)));
+  });
+
+  it('gives a dropped-parallel result the task of its run, so the task has one numbering', () => {
+    const chat = batchChat(Array.from({ length: 13 }, () => ({ run: 'run-A', pin: 'task_A', dropped: true })));
+    const tools = toolContents(toOpenAI(chat));
+    expect(tools).toHaveLength(26);
+    expect(tools.slice(0, 24).map(ordinal)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
+    expect(tools.filter((text) => text.startsWith('[step 1] '))).toHaveLength(1);
+    expect(tools[1]).toBe('[step 2] "call 1 dropped" | cause=dropped_parallel');
+    expect(tools.slice(24).map(ordinal)).toEqual([null, null]);
+    expect(tools[24]).toBe(JSON.stringify(stepPayload(13)));
+  });
+
+  it('numbers the interleaved results of two tasks in one chat on their own', () => {
+    const chat = batchChat(Array.from({ length: 26 }, (_, i) => (i % 2 === 0 ? { run: 'run-A', pin: 'task_A' } : { run: 'run-B', pin: 'task_B' })));
+    const steps = stepsByStatus(toolContents(toOpenAI(chat)));
+    for (let k = 1; k <= 12; k++) {
+      expect(steps.get(`call ${2 * k - 1}`)).toBe(k);
+      expect(steps.get(`call ${2 * k}`)).toBe(k);
+    }
+    expect(steps.has('call 25')).toBe(false);
+    expect(steps.has('call 26')).toBe(false);
+  });
+
+  it('keeps the results of a run with no pinned row in one null group, apart from the task results', () => {
+    const chat = batchChat(Array.from({ length: 27 }, (_, i) => {
+      if (i % 2 === 0 && i < 26) return { run: 'run-A', pin: 'task_A' };
+      return i % 4 === 1 ? { run: 'run-chat', pin: null } : { run: 'run-old', pin: null, ledger: false };
+    }));
+    const steps = stepsByStatus(toolContents(toOpenAI(chat)));
+    const task = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25].map((c) => steps.get(`call ${c}`));
+    expect(task).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, undefined]);
+    const loose = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 27].map((c) => steps.get(`call ${c}`));
+    expect(loose).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, undefined, undefined]);
+  });
+
+  it('a pre-ledger row that repeats the provider id of a later task call stays out of that task', () => {
+    const chat = batchChat([
+      { run: 'run-old', pin: null, ledger: false, id: 'functions.browser_step:0' },
+      { run: 'run-A', pin: 'task_A', id: 'functions.browser_step:0' },
+      ...Array.from({ length: 12 }, () => ({ run: 'run-A', pin: 'task_A' })),
+    ]);
+    const tools = toolContents(toOpenAI(chat));
+    expect(tools[0]).toBe(JSON.stringify(stepPayload(1)));
+    expect(tools.slice(1, 13).map(ordinal)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+  });
+
+  it('while two tasks grow, the prefix before the newest result changes only at a block boundary of its task', () => {
+    const plan: ChatBatch[] = Array.from({ length: 48 }, (_, i) => ({ run: i % 3 === 2 ? 'run-B' : 'run-A', pin: i % 3 === 2 ? 'task_B' : 'task_A', dropped: i % 4 === 0 }));
+    const counts = new Map<string, number>();
+    let previous = toOpenAI(batchChat([]));
+    for (let n = 1; n <= plan.length; n++) {
+      const batch = plan[n - 1]!;
+      const before = counts.get(batch.pin ?? '') ?? 0;
+      const after = before + (batch.dropped === true ? 2 : 1);
+      counts.set(batch.pin ?? '', after);
+      const current = toOpenAI(batchChat(plan.slice(0, n)));
+      const changed = JSON.stringify(current.slice(0, previous.length)) !== JSON.stringify(previous);
+      expect({ n, changed }).toEqual({ n, changed: compactionBoundary(after, 12) !== compactionBoundary(before, 12) });
+      previous = current;
+    }
   });
 
   it('the stored rows do not change', () => {
