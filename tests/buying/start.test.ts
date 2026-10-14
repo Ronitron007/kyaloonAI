@@ -6,6 +6,7 @@ import type { ValidCall } from '../../src/llm/validate-call';
 import { buildTaskSpec, maxTotalInrFor, mintTaskId } from '../../src/buying/task-spec';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
+import { drainReleases } from '../../src/buying/effects';
 import { runRecovery } from '../../src/llm/recovery';
 import { NOTES } from '../../src/llm/server-outcomes';
 import { TARGET, TASK_ID } from '../contracts/samples';
@@ -63,6 +64,13 @@ describe('the TaskSpec (N14-D31, pure)', () => {
     expect(validateTaskSpec(spec!)).toEqual([]);
     expect(maxTotalInrFor(90_000, 5)).toBe(100_000);
     expect(buildTaskSpec({ ...BUY_TARGETS, targets: [out], maxUnitPriceInr: 0 }, 1, TASK_ID, 0)).toBeNull();
+  });
+
+  it('keeps two eligible targets lowest price first, and refuses them in the other order', () => {
+    const dearer = { ...TARGET, targetId: 'dearer', expectedPriceInr: TARGET.expectedPriceInr + 100 };
+    const spec = buildTaskSpec({ ...BUY_TARGETS, targets: [TARGET, dearer] }, 1, TASK_ID, Date.UTC(2026, 9, 14));
+    expect(spec?.targets.map((t) => t.targetId)).toEqual([TARGET.targetId, 'dearer']);
+    expect(buildTaskSpec({ ...BUY_TARGETS, targets: [dearer, TARGET] }, 1, TASK_ID, Date.UTC(2026, 9, 14))).toBeNull();
   });
 });
 
@@ -208,6 +216,37 @@ describe('the grant (node 14 Q4, node 06 section 9.2)', () => {
     const second = await phone(id, user);
     expect(await grant(second, task, { request_id: '36fd2706-8baf-433b-82eb-8c7fada847da' })).toMatchObject({ type: 'error', code: 'task_busy' });
     expect((await taskOf(id, taskId(task)))?.grant_request_id).toBe(first['request_id']);
+  });
+
+  it('a task that ends while its reserve is in flight gives the reservation back', async () => {
+    const { id, user, client, task } = await started();
+    let chat: DurableObjectState | undefined;
+    await inChat(id, (ctx) => {
+      chat = ctx;
+    });
+    const real = env.USER_DO.get.bind(env.USER_DO);
+    vi.spyOn(env.USER_DO, 'get').mockImplementation((doId) => new Proxy(real(doId), {
+      get: (target, key) => (key !== 'reserveTask' ? Reflect.get(target, key) : async (req: Parameters<typeof target.reserveTask>[0]) => {
+        const out = await target.reserveTask(req);
+        chat?.storage.sql.exec(`UPDATE buying_tasks SET status = 'abandoned', release_state = 'done' WHERE task_id = ?`, taskId(task));
+        return out;
+      }),
+    }));
+    expect(await grant(client, task)).toMatchObject({ type: 'error', code: 'task_not_running' });
+    vi.restoreAllMocks();
+    expect((await taskOf(id, taskId(task)))?.grant_request_id).toBeNull();
+    await inChat(id, (ctx) => drainReleases(ctx, env, Date.now()));
+    expect(await reservationOf(user)).toBeNull();
+  });
+
+  it('an error for a task that this chat does not own echoes no task ids', async () => {
+    const { client, task } = await started();
+    for (const overrides of [{ task_id: 'task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2Z' }, { tool_use_id: 'tu_99_0' }]) {
+      const reply = await grant(client, task, overrides);
+      expect(reply).toMatchObject({ type: 'error', code: 'task_not_running', request_id: '16fd2706-8baf-433b-82eb-8c7fada847da' });
+      expect(reply).not.toHaveProperty('task_id');
+      expect(reply).not.toHaveProperty('tool_use_id');
+    }
   });
 
   it('settings above the caps are refused', async () => {

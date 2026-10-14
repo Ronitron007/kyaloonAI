@@ -101,6 +101,41 @@ describe('the release outbox (node 14 Q4, N14-D7)', () => {
     expect(out).toEqual([later]);
   });
 
+  it('a wake skips a release that another wake settled while it waited', async () => {
+    const id = chatName();
+    const OTHER = 'task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2G';
+    const calls: string[] = [];
+    let finishFirst: (() => void) | undefined;
+    const slowFirst = {
+      ...env,
+      USER_DO: {
+        idFromName: (name: string) => env.USER_DO.idFromName(name),
+        get: () => ({
+          releaseTask: (task_id: string) => {
+            calls.push(task_id);
+            return task_id === TASK_ID ? new Promise<void>((resolve) => { finishFirst = resolve; }) : Promise.resolve();
+          },
+        }),
+      },
+    } as unknown as Env;
+    const out = await inChat(id, async (ctx) => {
+      const tasks = new TaskStore(ctx.storage);
+      const now = Date.now();
+      for (const task_id of [TASK_ID, OTHER]) {
+        tasks.create(newTask({ task_id, chat_id: id }), now);
+        tasks.apply(task_id, { type: 'grant', grant: GRANT }, now);
+        tasks.apply(task_id, { type: 'user_cancelled' }, now);
+      }
+      const first = drainReleases(ctx, slowFirst, now);
+      await drainReleases(ctx, slowFirst, now);
+      finishFirst?.();
+      await first;
+      return tasks.dueReleases(Number.MAX_SAFE_INTEGER).length;
+    });
+    expect(calls).toEqual([TASK_ID, OTHER]);
+    expect(out).toBe(0);
+  });
+
   it('the release RPC runs after the claimed run', async () => {
     const id = chatName();
     const user_id = `${id}-user`;
@@ -125,6 +160,38 @@ describe('the release outbox (node 14 Q4, N14-D7)', () => {
 });
 
 describe('the task sweep and the task_state sends (node 14 Q2, N14-D46)', () => {
+  it('the sweep runs before the claimed run', async () => {
+    const id = chatName();
+    let chat: DurableObjectState | undefined;
+    const seenDuringRun: string[] = [];
+    vi.spyOn(env.AI, 'run').mockImplementation(async () => {
+      seenDuringRun.push(chat === undefined ? 'none' : readTask(chat).status);
+      return textReply('hello') as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+    });
+    await inChat(id, (ctx) => {
+      chat = ctx;
+      seedTaskRun(ctx, id);
+      ctx.storage.sql.exec(`UPDATE turn_runs SET status = 'completed' WHERE turn_id = 'run-2'`);
+      const store = new ChatStore(ctx.storage);
+      store.insertUserMessage({ turn_id: 'run-3', content_json: JSON.stringify([{ type: 'text', text: 'hi' }]), created_at: Date.now() });
+      store.createPendingTurnRun({ turn_id: 'run-3', user_id: 'u1', chat_id: id, now: Date.now() });
+      return ctx.storage.setAlarm(Date.now() + 60_000);
+    });
+    await runDurableObjectAlarm(env.CHAT_DO.get(env.CHAT_DO.idFromName(id)));
+    expect(seenDuringRun).toEqual(['failed']);
+  });
+
+  it('a stranded task wakes the alarm now', async () => {
+    const out = await inChat(chatName(), (ctx) => {
+      seedTaskRun(ctx, 'stranded-a');
+      ctx.storage.sql.exec(`UPDATE turn_runs SET status = 'completed' WHERE turn_id = 'run-2'`);
+      setTask(ctx, { announced_revision: readTask(ctx).revision });
+      const now = Date.now();
+      return { now, deadlines: createBuyingHooks(ctx).deadlines(new ChatStore(ctx.storage), now) };
+    });
+    expect(out.deadlines).toContain(out.now);
+  });
+
   it('the sweep fails a lock-holding task whose run is terminal', async () => {
     const terminal = await inChat(chatName(), (ctx) => {
       seedTaskRun(ctx, 'sweep-a');

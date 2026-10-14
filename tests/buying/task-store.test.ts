@@ -5,7 +5,7 @@ import { CallLedger } from '../../src/database/call-ledger';
 import { TaskStore, currentTaskState } from '../../src/buying/task-store';
 import type { TaskEvent } from '../../src/buying/transitions';
 import { GRANT, newTask } from './fixtures';
-import { HASH, SETTINGS, TASK_ID } from '../contracts/samples';
+import { HASH, SETTINGS, TASK_ID, UUID_C } from '../contracts/samples';
 
 let n = 0;
 async function inChat<T>(fn: (ctx: DurableObjectState) => T): Promise<T> {
@@ -93,6 +93,19 @@ describe('TaskStore (node 14 Q1)', () => {
     expect(events).toContainEqual({ event: 'task_transition_refused', task_id: TASK_ID, status: 'created', reason: 'payment_claimed' });
   });
 
+  it('bindConnection moves a task only for its own executor', async () => {
+    const out = await inChat((ctx) => {
+      const tasks = new TaskStore(ctx.storage);
+      tasks.create(newTask(), 1);
+      tasks.apply(TASK_ID, { type: 'grant', grant: GRANT }, 1);
+      const other = tasks.bindConnection(TASK_ID, UUID_C, 'conn-other');
+      const kept = tasks.get(TASK_ID)?.connection_id;
+      const own = tasks.bindConnection(TASK_ID, GRANT.executor_id, 'conn-new');
+      return { other, kept, own, moved: tasks.get(TASK_ID)?.connection_id };
+    });
+    expect(out).toEqual({ other: false, kept: GRANT.connection_id, own: true, moved: 'conn-new' });
+  });
+
   it('the same event twice changes the row once', async () => {
     await inChat((ctx) => {
       const store = new TaskStore(ctx.storage);
@@ -124,6 +137,16 @@ describe('currentTaskState (node 14 Q1, I09)', () => {
       expect(TaskState.safeParse(state).success, status).toBe(true);
       expect(validateTaskState(state!), status).toEqual([]);
     }
+  });
+
+  it('a snapshot that fails I09 never leaves the store', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const out = await inChat((ctx) => {
+      new TaskStore(ctx.storage).create(newTask(), 1);
+      ctx.storage.sql.exec('UPDATE buying_tasks SET step_count = 41 WHERE task_id = ?', TASK_ID);
+      return currentTaskState(ctx.storage);
+    });
+    expect(out).toBeNull();
   });
 
   it('a granted created task shows its grant, and a failed task shows its code', async () => {

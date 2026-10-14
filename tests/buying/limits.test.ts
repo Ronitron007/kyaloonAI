@@ -4,14 +4,15 @@ import { createBuyingHooks } from '../../src/buying/runtime';
 import { activeMs, decideStep, priceMicroUsd, projectedUsage } from '../../src/buying/meter';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
-import { FIXED_ERRORS, applyRunOutcome } from '../../src/llm/run-outcome';
+import { FIXED_ERRORS, announceRunEnd, applyRunOutcome } from '../../src/llm/run-outcome';
 import { runTurn, type ClaimedRun, type RunTurnOutcome } from '../../src/llm/tool_loop';
 import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
 import type { BuyingHooks } from '../../src/buying/hooks';
 import type { TaskRow } from '../../src/database/schemas/chat';
-import { callsReply, queueReplies, seedClaimedRun, textReply } from '../llm/loop-kit';
+import { callsReply, queueReplies, seedClaimedRun, sse, textReply } from '../llm/loop-kit';
 import { readTask, replyWithUsage, seedDeviceCall, seedTaskRun, taskRow } from './fixtures';
 import { TASK_ID } from '../contracts/samples';
+import { buyingChat, fresh, inChat as inBuyingChat, phone } from './kit';
 
 const MIN = 60_000;
 const CAP_MICRO_USD = 600_000;
@@ -66,9 +67,34 @@ describe('the meter (node 14 Q5, pure)', () => {
     expect(decideStep({ ...closed, cost_micro_usd: 0 }, MIN, 10)).toEqual({ admit: 'closing' });
     expect(decideStep({ ...closed, cost_micro_usd: CAP_MICRO_USD }, MIN, 10)).toEqual({ refuse: 'closing' });
   });
+
+  it('a task that a Stop ended gets no closing step', () => {
+    expect(decideStep(taskRow({ status: 'aborted', cost_micro_usd: 0, closing_steps: 0 }), MIN, 10)).toEqual({ refuse: 'closing' });
+  });
 });
 
 describe('task limits in the loop (node 14 Q5)', () => {
+  it('cached input pays the full price', async () => {
+    const usage = { prompt_tokens: 1000, completion_tokens: 200, prompt_tokens_details: { cached_tokens: 800 } };
+    queueReplies(() => sse([{ choices: [{ index: 0, delta: { content: 'done' }, finish_reason: 'stop' }] }, { choices: [], usage }]));
+    const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id)));
+    expect(out.task).toMatchObject({ cost_micro_usd: 1750, input_tokens: 1000, output_tokens: 200 });
+  });
+
+  it('a failed attempt keeps its step, so the retry of the run stops at the cap', async () => {
+    const ai = queueReplies();
+    const out = await inChat(async (ctx, id) => {
+      const run = seedTaskRun(ctx, id, { step_count: 39 });
+      const first = await drive(ctx, run);
+      const retry = await drive(ctx, run);
+      return { first, retry };
+    });
+    expect(ai).toHaveBeenCalledTimes(1);
+    expect(out.first.outcome).toEqual({ status: 'infra_failed', code: 'upstream_error' });
+    expect(out.first.task.step_count).toBe(40);
+    expect(out.retry.outcome).toEqual({ status: 'limit', scope: 'task' });
+  });
+
   it('step 41 makes no model call and ends the task failed/limit (Notion test 2)', async () => {
     const ai = queueReplies(() => textReply('never'));
     const out = await inChat(async (ctx, id) => {
@@ -100,6 +126,15 @@ describe('task limits in the loop (node 14 Q5)', () => {
       return new ChatStore(ctx.storage).transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, { status: 'limit', scope: 'chat' }, Date.now()));
     });
     expect(chat).toEqual({ kind: 'end', reason: 'limit', error: 'iteration_cap_reached' });
+  });
+
+  it('the task_limit copy goes out with the closed contract code iteration_cap_reached', async () => {
+    const { id, user } = fresh();
+    await buyingChat(id, user);
+    const client = await phone(id, user);
+    await inBuyingChat(id, (ctx) => announceRunEnd(ctx, 'run-9', { kind: 'end', reason: 'limit', error: 'task_limit' }));
+    await client.waitFor(() => client.frames.some((f) => f['type'] === 'error'));
+    expect(client.frames.find((f) => f['type'] === 'error')).toMatchObject({ code: 'iteration_cap_reached', message: FIXED_ERRORS.task_limit, turn_id: 'run-9' });
   });
 
   it('a task that spans two runs counts steps across both runs', async () => {

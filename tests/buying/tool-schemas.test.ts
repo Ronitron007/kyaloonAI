@@ -146,6 +146,12 @@ describe('derived tool schemas (node 14 Q7)', () => {
     expect(Object.keys(actions.items?.properties ?? {})).toEqual(expect.arrayContaining(['url', 'target_id', 'ref', 'selector', 'text', 'expect', 'cookies', 'script', 'timeout_ms']));
   });
 
+  it('a field that two action branches define differently keeps only its shared JSON type', () => {
+    const actions = flattenBrowserStepSchema().properties?.['actions'] as { items?: { properties?: Record<string, unknown> } };
+    expect(actions.items?.properties?.['text']).toEqual({ type: 'string' });
+    expect(actions.items?.properties?.['accept']).toEqual({ type: 'boolean' });
+  });
+
   it('describeBrowserStep gives the same bytes twice and one line per type', () => {
     const first = describeBrowserStep(BROWSER_ACTION_CONTRACTS);
     expect(describeBrowserStep(BROWSER_ACTION_CONTRACTS)).toBe(first);

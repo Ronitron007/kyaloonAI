@@ -21,6 +21,37 @@ async function inChat<T>(fn: (ctx: DurableObjectState, id: string) => Promise<T>
 afterEach(() => vi.restoreAllMocks());
 
 describe('the end of a driving run (node 14 Q3, N14-D15, N14-D38)', () => {
+  it('an outcome from a stale attempt changes no run and no task', async () => {
+    const out = await inChat((ctx, id) => {
+      const run = seedTaskRun(ctx, id);
+      ctx.storage.sql.exec('UPDATE turn_runs SET lease_generation = lease_generation + 1');
+      const before = readTask(ctx);
+      const store = new ChatStore(ctx.storage);
+      const hooks = createBuyingHooks(ctx);
+      const ends = (['completed', 'limit'] as const).map((status) => store.transaction((tx) => (
+        applyRunOutcome(tx, new CallLedger(ctx.storage), run, status === 'limit' ? { status, scope: 'task' } : { status }, Date.now(), hooks)
+      )));
+      return { ends, before, after: readTask(ctx), run: store.getTurnRun(run.turn_id)?.status };
+    });
+    expect(out.ends).toEqual([{ kind: 'none' }, { kind: 'none' }]);
+    expect(out.run).toBe('running');
+    expect(out.after).toEqual(out.before);
+  });
+
+  it('a run end leaves a task that already gave back the lock as it is', async () => {
+    const logs = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const out = await inChat((ctx, id) => {
+      const run = seedTaskRun(ctx, id, { status: 'awaiting_confirmation' });
+      const before = readTask(ctx);
+      const end = new ChatStore(ctx.storage).transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, { status: 'completed' }, Date.now(), createBuyingHooks(ctx)));
+      return { end, before, after: readTask(ctx) };
+    });
+    expect(out.end).toEqual({ kind: 'end', reason: 'completed', error: null });
+    expect(out.after).toEqual(out.before);
+    const refused = logs.mock.calls.filter((call) => String(call[0]).includes('task_transition_refused'));
+    expect(refused).toEqual([]);
+  });
+
   it('a text-only end of the driving run fails the task cannot_proceed', async () => {
     queueReplies(() => textReply('I will wait for you.'));
     const out = await inChat(async (ctx, id) => {

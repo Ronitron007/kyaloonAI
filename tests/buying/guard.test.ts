@@ -12,7 +12,7 @@ import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
 import type { TurnDeps } from '../../src/llm/tool_loop';
 import { callsReply, textReply } from '../llm/loop-kit';
 import { settleTurns } from '../direct/kit';
-import { CALL_A, TASK_ID } from '../contracts/samples';
+import { CALL_A, CALL_B, TASK_ID } from '../contracts/samples';
 import { deliveries, inChat, nextDelivery, phone, runningTask, stubOf } from './kit';
 import { seedTaskRun } from './fixtures';
 
@@ -128,6 +128,22 @@ describe('the Jev seam (node 14 "The Jev seam", N14-D18 to N14-D21)', () => {
     expect(out.task).toMatchObject({ status: 'failed', failure_code: 'out_of_stock' });
   });
 
+  it('only the wait call of a batch gets a review', async () => {
+    const review = vi.fn<DeviceCallGuard['review']>(async () => ({ decision: 'allow' }));
+    const id = chat();
+    const replies = [() => callsReply([{ name: 'browser_step', args: CALL_A }, { name: 'browser_step', args: CALL_B }])];
+    vi.spyOn(env.AI, 'run').mockImplementation(async () => (replies.shift() ?? (() => textReply('done')))() as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+    const out = await inChat(id, async (ctx) => {
+      const run = seedTaskRun(ctx, id);
+      const outcome = await runTurn(ctx, env, run, { hooks: createBuyingHooks(ctx), toolRoutes: DEFAULT_TOOL_ROUTES, guard: guardOf(review) });
+      return { outcome, rows: new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'browser_step') };
+    });
+    expect(out.outcome).toMatchObject({ status: 'waiting', role: 'device' });
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(review.mock.calls[0]?.[0]).toEqual({ name: 'browser_step', input: CALL_A });
+    expect(out.rows.map((row) => [row.guard_verdict, row.outcome_cause])).toEqual([['allow', null], [null, 'dropped_parallel']]);
+  });
+
   it('a stale attempt after the guard await writes nothing', async () => {
     const id = chat();
     vi.spyOn(env.AI, 'run').mockImplementation(async () => callsReply([{ name: 'browser_step', args: CALL_A }]) as unknown as Awaited<ReturnType<typeof env.AI.run>>);
@@ -171,6 +187,17 @@ describe('redispatch needs an allow verdict (N14-D21)', () => {
     const again = await phone(r.id, r.user);
     expect(loggedEvents(log, 'direct_ws_resume').at(-1)).toMatchObject({ redispatched: 0 });
     expect(deliveries(again)).toEqual([]);
+  });
+
+  it('a payment review call redispatches after a reconnect while the task is at_payment', async () => {
+    const payment = { summary_line: 'Ready for you to pay', lines: [{ title: 'Example Whey 2 lb', quantity: 1, unit_price_inr: 2499, line_total_inr: 2499 }], total_inr: 2499 };
+    const r = await runningTask([() => callsReply([{ name: 'stop_at_payment', args: payment }])]);
+    const block = await nextDelivery(r.client);
+    expect(await inChat(r.id, (ctx) => new TaskStore(ctx.storage).get(r.task_id)?.status)).toBe('at_payment');
+    r.client.ws.close(1000, 'bye');
+    const again = await phone(r.id, r.user);
+    await again.waitFor(() => deliveries(again).length > 0);
+    expect(deliveries(again)[0]).toMatchObject({ block: { id: block.id, name: 'stop_at_payment' }, pending: true });
   });
 
   it('an allowed call redispatches after a reconnect', async () => {

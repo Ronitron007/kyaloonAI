@@ -3,6 +3,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { drainReleases, reserveFor } from '../../src/buying/effects';
 import { TaskStore } from '../../src/buying/task-store';
 import type { TaskEvent } from '../../src/buying/transitions';
+import { UserStore } from '../../src/database/user-store';
 import { GRANT, newTask } from './fixtures';
 import { buyingChat, fresh, inChat, phone, reservationOf, startTask, taskOf, taskStart, type StartedTask } from './kit';
 import type { Client } from '../direct/kit';
@@ -95,6 +96,22 @@ describe('UserDO.reserveTask (node 14 Q4)', () => {
     }, 1000));
     expect(out).toEqual({ kind: 'busy' });
     expect(await holder(u)).toMatchObject({ task_id: TASK_C });
+  });
+
+  it('the singleton row refuses a second reservation row', async () => {
+    const { user: name } = names();
+    const out = await runInDurableObject(user(name), async (_, ctx) => {
+      const store = new UserStore(ctx.storage);
+      store.takeReservation({ task_id: TASK_ID, chat_id: 'chat-a', request_id: REQ }, 1);
+      let threw = false;
+      try {
+        store.takeReservation({ task_id: TASK_B, chat_id: 'chat-b', request_id: REQ }, 2);
+      } catch {
+        threw = true;
+      }
+      return { threw, rows: ctx.storage.sql.exec('SELECT task_id FROM task_reservation').toArray() };
+    });
+    expect(out).toEqual({ threw: true, rows: [{ task_id: TASK_ID }] });
   });
 
   it('release deletes only the matching task_id', async () => {
