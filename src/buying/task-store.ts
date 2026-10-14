@@ -1,10 +1,11 @@
 // Node 14 Q1: the only SQL against buying_tasks. A status change is a CAS on `revision`.
 // Every method is synchronous. Callers run it inside a ChatDO transaction or a handler.
-import { and, asc, desc, eq, gt, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, lt, lte, notInArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
   BuyingClientToolName,
   CONTRACT_MAJOR,
+  FINAL_TASK_STATUSES,
   CONTRACT_NAME,
   TaskState,
   type TaskSpec,
@@ -26,6 +27,9 @@ export interface NewTask {
 }
 
 type DurableDb = ReturnType<typeof drizzle>;
+
+/** The predicate of the partial unique index `buying_tasks_live_chat_unique`. */
+const LIVE = notInArray(buyingTasks.status, [...FINAL_TASK_STATUSES]);
 
 export class TaskStore {
   private readonly db: DurableDb;
@@ -168,16 +172,17 @@ export class TaskStore {
 
   /** N14-D47: the live tasks whose wall-clock deadline has passed. */
   pastDeadline(now: number): TaskRow[] {
-    return this.live().filter((row) => row.deadline_at !== null && row.deadline_at <= now);
+    return this.db.select().from(buyingTasks).where(and(LIVE, lte(buyingTasks.deadline_at, now))).all();
   }
 
   /** The deadlines of the live tasks that have one. */
   liveDeadlines(): number[] {
-    return this.live().flatMap((row) => (row.deadline_at === null ? [] : [row.deadline_at]));
+    return this.db.select({ at: buyingTasks.deadline_at }).from(buyingTasks).where(and(LIVE, isNotNull(buyingTasks.deadline_at))).all()
+      .flatMap((row) => (row.at === null ? [] : [row.at]));
   }
 
   private live(): TaskRow[] {
-    return this.db.select().from(buyingTasks).all().filter((row) => !isFinalTaskStatus(row.status));
+    return this.db.select().from(buyingTasks).where(LIVE).all();
   }
 }
 

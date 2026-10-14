@@ -2,6 +2,7 @@
 import { FINAL_TASK_STATUSES, TaskSettings, type AbortTaskCode, type TaskFailureCode, type TaskStatus } from '../agent-contracts';
 import type { TaskRow } from '../database/schemas/chat';
 import type { CallClosure } from './hooks';
+import { isRecord } from './record';
 
 export interface GrantRecord {
   request_id: string;
@@ -157,10 +158,6 @@ function failureCode(edge: Edge, event: TaskEvent): TaskFailureCode | null {
   if (edge.to !== 'failed') return null;
   if (edge.failure !== 'from_event') return edge.failure;
   return event.type === 'model_aborted' ? event.code : 'internal_error';
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function field(payload: unknown, key: string): unknown {

@@ -1,5 +1,7 @@
 // Node 14 Q6: older device results reach the model as one line each. The block boundary is fixed,
 // so each result keeps one form between boundaries and the prompt prefix stays byte-stable.
+import { isRecord } from './record';
+
 export const COMPACT_EVERY = 12;
 
 /** One device result of the history, in ledger order. `key` is the caller's handle for the result. */
@@ -8,10 +10,6 @@ export interface DeviceResult {
   name: string;
   input: unknown;
   payload: unknown;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function word(value: unknown): string | null {

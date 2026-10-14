@@ -30,7 +30,10 @@ export function maxTotalInrFor(max_unit_price_inr: number, quantity: number): nu
   return Math.min(MAX_TASK_TOTAL_INR, Math.ceil(max_unit_price_inr * quantity) + TASK_TOTAL_HEADROOM_INR);
 }
 
-/** The eligible targets, lowest price first, with the fixed caps. Null when no target is eligible or the spec fails I08/I09. */
+/**
+ * The eligible targets in their stored order, with the fixed caps. BuyTargets and validateTaskSpec
+ * both require that order to be lowest price first. Null when no target is eligible or the spec fails I08/I09.
+ */
 export function buildTaskSpec(targets: BuyTargets, quantity: number, task_id: string, now: number): TaskSpec | null {
   const eligible = targets.targets.filter(isEligibleTarget);
   const first = eligible[0];

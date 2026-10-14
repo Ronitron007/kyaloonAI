@@ -84,7 +84,7 @@ export interface BuyingHooks {
   /** Node 10: the persisted cancellation request of a run, or null. */
   cancellation(store: ChatStore, run_id: string): CancellationFacts | null;
   /** Nodes 10 and 14: more persisted deadlines for the shared alarm. */
-  deadlines(store: ChatStore): number[];
+  deadlines(store: ChatStore, now: number): number[];
 }
 
 export const NO_SURFACE: BuyingSurface = Object.freeze({ tools: [], systemSuffix: '', task_id: null });

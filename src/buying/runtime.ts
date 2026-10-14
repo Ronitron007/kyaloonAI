@@ -19,6 +19,7 @@ import {
 import { activeMs, decideStep, priceMicroUsd } from './meter';
 import { BUYING_SECTION, taskBlock } from './prompt';
 import { buildTaskSpec, mintTaskId } from './task-spec';
+import { isRecord } from './record';
 import { TaskStore } from './task-store';
 import { START_TOOLS, TASK_TOOLS } from './tools';
 import { eventForClosure, eventForIssue, holdsLock, type TaskEvent } from './transitions';
@@ -34,10 +35,6 @@ const NO_TARGETS: WaitAdmission = { ok: false, cause: 'no_targets', paths: [] };
 const NO_PHONE: WaitAdmission = { ok: false, cause: 'executor_unavailable', paths: [] };
 /** W9: Start pins only a store lookup this recent, so the fixed price cap is never days old. */
 export const LOOKUP_MAX_AGE_MS = 15 * 60_000;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 /** The stored result of a server call, parsed again: the stored row is the authority. */
 function storedBuyTargets(store: ChatStore, call: LedgerCall): BuyTargets | null {
@@ -190,8 +187,7 @@ export function createBuyingHooks(ctx: DurableObjectState, _env: Env): BuyingHoo
     },
 
     /** A due release, a due task_state send or a stranded task wakes the alarm now. A release in backoff and a task deadline wake it later. */
-    deadlines(_store: ChatStore): number[] {
-      const now = Date.now();
+    deadlines(_store: ChatStore, now: number): number[] {
       const out = [...tasks.pendingReleases().map((task) => Math.max(now, task.release_next_at ?? now)), ...tasks.liveDeadlines()];
       if (tasks.unannounced().length > 0 || hasStrandedTask(ctx)) out.push(now);
       return out;

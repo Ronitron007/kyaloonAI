@@ -79,18 +79,27 @@ describe('the release outbox (node 14 Q4, N14-D7)', () => {
     const out = await inChat(id, async (ctx) => {
       const hooks = createBuyingHooks(ctx, env);
       const store = new ChatStore(ctx.storage);
-      const due = hooks.deadlines(store);
+      const due = hooks.deadlines(store, Date.now());
       await drainReleases(ctx, DOWN, Date.now());
-      const backoff = hooks.deadlines(store);
+      const backoff = hooks.deadlines(store, Date.now());
       const next = readTask(ctx).release_next_at;
       await drainReleases(ctx, env, next ?? 0);
-      return { due, backoff, next, done: hooks.deadlines(store) };
+      return { due, backoff, next, done: hooks.deadlines(store, Date.now()) };
     });
     expect(out.due).toHaveLength(1);
     expect(out.due[0]).toBeGreaterThanOrEqual(before);
     expect(out.due[0]).toBeLessThanOrEqual(Date.now());
     expect(out.backoff).toEqual([out.next]);
     expect(out.done).toEqual([]);
+  });
+
+  it('deadlines use the caller now (W11)', async () => {
+    const id = chatName();
+    const before = Date.now();
+    await seedPendingRelease(id, `${id}-user`, before);
+    const later = before + 3_600_000;
+    const out = await inChat(id, (ctx) => createBuyingHooks(ctx, env).deadlines(new ChatStore(ctx.storage), later));
+    expect(out).toEqual([later]);
   });
 
   it('the release RPC runs after the claimed run', async () => {
@@ -183,7 +192,7 @@ describe('the task sweep and the task_state sends (node 14 Q2, N14-D46)', () => 
       seedTaskRun(ctx, 'deadline-c');
       ctx.storage.sql.exec(`UPDATE turn_runs SET status = 'waiting_frontend_tool' WHERE turn_id = 'run-2'`);
       setTask(ctx, { status: 'needs_user', deadline_at: at, announced_revision: readTask(ctx).revision });
-      return createBuyingHooks(ctx, env).deadlines(new ChatStore(ctx.storage));
+      return createBuyingHooks(ctx, env).deadlines(new ChatStore(ctx.storage), Date.now());
     });
     expect(out).toEqual([at]);
   });
@@ -193,9 +202,9 @@ describe('the task sweep and the task_state sends (node 14 Q2, N14-D46)', () => 
       seedTaskRun(ctx, 'announce');
       const hooks = createBuyingHooks(ctx, env);
       const store = new ChatStore(ctx.storage);
-      const due = hooks.deadlines(store).length;
+      const due = hooks.deadlines(store, Date.now()).length;
       announceTaskStates(ctx, Date.now());
-      return { due, after: hooks.deadlines(store), row: readTask(ctx) };
+      return { due, after: hooks.deadlines(store, Date.now()), row: readTask(ctx) };
     });
     // The task deadline stays. Only the send deadline stops.
     expect(out.due).toBe(2);

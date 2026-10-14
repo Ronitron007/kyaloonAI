@@ -1,6 +1,7 @@
 // Node 14 "Page text and the system prompt section": the model copy of a phone result. The phone
 // already replaces `<` and `{`. The Worker strips the characters that a reader cannot see.
 import { OBSERVATION_OPEN, wrapObservationForModel } from '../agent-contracts';
+import { isRecord } from './record';
 
 /** Default-ignorable, BiDi control, private-use, tag and variation-selector characters, and the Hangul fillers. */
 export const HIDDEN_CHARACTERS =
@@ -13,10 +14,6 @@ const OBSERVATION_FIELDS: Readonly<Record<string, readonly (readonly string[])[]
   request_handoff: [['page', 'observation']],
   stop_at_payment: [['confirmation', 'observation']],
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 /** Every string of `value` without the characters of `HIDDEN_CHARACTERS`. */
 export function sanitizeStrings(value: unknown): unknown {
