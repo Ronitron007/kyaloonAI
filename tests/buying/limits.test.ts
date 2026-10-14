@@ -215,9 +215,16 @@ describe('task limits in the loop (node 14 Q5)', () => {
 
   it('a task that goes final in its own run gets at most 2 closing steps', async () => {
     const ai = queueReplies(STATE_CALL, STATE_CALL, STATE_CALL);
-    const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, { status: 'failed', failure_code: 'site_blocked', finished_at: Date.now() })));
+    const out = await inChat(async (ctx, id) => {
+      const run = seedTaskRun(ctx, id, { status: 'failed', failure_code: 'site_blocked', finished_at: Date.now() });
+      const hooks = createBuyingHooks(ctx);
+      const { outcome, task } = await drive(ctx, run, hooks);
+      const end = new ChatStore(ctx.storage).transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, outcome, Date.now(), hooks));
+      return { outcome, task, end };
+    });
     expect(ai).toHaveBeenCalledTimes(2);
-    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(out.outcome).toEqual({ status: 'closing_spent' });
+    expect(out.end).toEqual({ kind: 'end', reason: 'completed', error: null });
     expect(out.task).toMatchObject({ closing_steps: 2, step_count: 0 });
   });
 
@@ -225,7 +232,7 @@ describe('task limits in the loop (node 14 Q5)', () => {
     const ai = queueReplies(() => textReply('never'));
     const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, { status: 'failed', failure_code: 'site_blocked', finished_at: Date.now(), cost_micro_usd: CAP_MICRO_USD - 10 })));
     expect(ai).not.toHaveBeenCalled();
-    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(out.outcome).toEqual({ status: 'closing_spent' });
     expect(out.task).toMatchObject({ closing_steps: 0, cost_micro_usd: CAP_MICRO_USD - 10 });
   });
 
@@ -233,7 +240,7 @@ describe('task limits in the loop (node 14 Q5)', () => {
     const ai = queueReplies(() => textReply('never'));
     const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, { status: 'failed', failure_code: 'limit', finished_at: Date.now() })));
     expect(ai).not.toHaveBeenCalled();
-    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(out.outcome).toEqual({ status: 'closing_spent' });
   });
 
   it('gateway metadata carries task_id', async () => {

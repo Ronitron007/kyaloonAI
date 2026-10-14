@@ -40,6 +40,7 @@ export function applyRunOutcome(store: TxChatStore, ledger: CallLedger, run: Cla
   const gen = run.lease_generation;
   switch (outcome.status) {
     case 'completed':
+    case 'closing_spent':
       if (!store.finishRun(id, gen, 'completed', null, now)) return NONE;
       hooks.onRunEnded(store, id, 'completed', now);
       return { kind: 'end', reason: 'completed', error: null };

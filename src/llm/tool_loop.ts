@@ -51,6 +51,7 @@ export type InfraFailureCode = ModelFailureCode | 'internal_error';
 
 export type RunTurnOutcome =
   | { status: 'completed' }
+  | { status: 'closing_spent' }
   | { status: 'waiting'; tool_use_id: string; role: 'human' | 'device' }
   | { status: 'limit'; scope: 'chat' | 'task' }
   | { status: 'failed'; code: 'internal_error' }
@@ -166,7 +167,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     });
     if (gate === null) return { status: 'stale' };
     const { step, admission } = gate;
-    if (admission.kind === 'refused') return admission.reason === 'closing' ? { status: 'completed' } : { status: 'limit', scope: 'task' };
+    if (admission.kind === 'refused') return admission.reason === 'closing' ? { status: 'closing_spent' } : { status: 'limit', scope: 'task' };
     if (admission.kind === 'chat' && step > ITERATION_CAP) return { status: 'limit', scope: 'chat' };
     const taskId = admission.kind === 'chat' ? null : admission.task_id;
     const { seq } = store.reserveAssistantRow(Date.now());
