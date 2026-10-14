@@ -313,12 +313,28 @@ describe('the Start result (node 14 Q2, node 06 I10 and I12)', () => {
   it('a granted Start result from another connection gets executor_mismatch', async () => {
     const { id, user, client, task } = await started();
     await grant(client, task);
-    const sameExecutorNewSocket = await phone(id, user);
-    expect(await answer(sameExecutorNewSocket, startResult(task, TURN_2))).toMatchObject({ type: 'error', code: 'executor_mismatch' });
+    await phone(id, user);
+    expect(await answer(client, startResult(task, TURN_2))).toMatchObject({ type: 'error', code: 'executor_mismatch' });
     const otherExecutor = await phone(id, user, OTHER_EXEC);
     expect(await answer(otherExecutor, startResult(task, TURN_2, {}, OTHER_EXEC))).toMatchObject({ type: 'error', code: 'executor_mismatch' });
     expect(await inChat(id, (ctx) => new CallLedger(ctx.storage).get(task.start_id)?.status)).toBe('open');
     expect((await taskOf(id, taskId(task)))?.status).toBe('created');
+  });
+});
+
+describe('a Start across a reconnect (N21-D2, N21-D50)', () => {
+  it('a grant on socket 1, then started on socket 2 after a resume, is accepted, and a task_start replay names socket 2', async () => {
+    const { id, user, client, task } = await started();
+    const first = await grant(client, task);
+    client.ws.close();
+    const second = await phone(id, user);
+    const connection = framesOf(second, 'session_ready')[0]?.['connection_id'];
+    expect(connection).not.toBe(first['connection_id']);
+    expect(await grant(second, task)).toMatchObject({ type: 'task_start_granted', replayed: true, request_id: first['request_id'], connection_id: connection });
+    modelSaysDone();
+    expect(await answer(second, startResult(task, TURN_2))).toMatchObject({ type: 'tool_result_ack', disposition: 'accepted' });
+    expect(await taskOf(id, taskId(task))).toMatchObject({ status: 'running', connection_id: connection });
+    await settleTurns(id);
   });
 });
 

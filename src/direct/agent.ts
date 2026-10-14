@@ -15,6 +15,7 @@ import {
   type ContractId,
   type DeviceDelivery,
   type JsonValue,
+  type TaskState,
 } from '../agent-contracts';
 import type { BuyingHooks, TaskFacts } from '../buying/hooks';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
@@ -77,6 +78,20 @@ export function bindingFor(gate: boolean, hello: AgentHello): { agreement: Agent
     agreement: decision.agreement,
     binding: { executor_id: normalizeUuid(hello.executor_id), contracts_hash: hello.contracts.hash, ready: decision.device_calls },
   };
+}
+
+/**
+ * Node 21 N21-D50: each negotiated resume moves the live task of the same executor to this
+ * connection, also when no device call is open. A new executor ID never takes over.
+ */
+export function rebindOnResume(ctx: DurableObjectState, att: DirectAttachment, task: TaskState | null, hooks: BuyingHooks): boolean {
+  const agent = att.agent;
+  if (agent?.ready !== true || task === null) return false;
+  if (FINAL_TASK_STATUSES.includes(task.status) || task.executor === null) return false;
+  if (normalizeUuid(task.executor.executor_id) !== agent.executor_id) return false;
+  if (task.executor.connection_id === att.connection_id) return false;
+  const taskId = task.task_id;
+  return new ChatStore(ctx.storage).transaction((tx) => hooks.rebindExecutor(tx, taskId, agent.executor_id, att.connection_id));
 }
 
 /**
