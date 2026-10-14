@@ -112,7 +112,7 @@ export class TaskStore {
     }).where(eq(buyingTasks.task_id, task_id)).run();
   }
 
-  armRelease(task_id: string, now: number): void {
+  rearmFinishedRelease(task_id: string, now: number): void {
     this.db.update(buyingTasks).set({ release_state: 'pending', release_attempts: 0, release_next_at: now })
       .where(and(eq(buyingTasks.task_id, task_id), eq(buyingTasks.release_state, 'done'))).run();
   }

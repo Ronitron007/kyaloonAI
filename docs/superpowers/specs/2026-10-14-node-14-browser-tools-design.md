@@ -760,7 +760,7 @@ Each question has the default that the implementation applies.
 - U6: A `task_start` that names a target outside the eligible targets of the spec, or settings above the caps, gets the code `invalid_frame` and the socket stays open. `BuyingErrorCode` has no closer code.
 - U6: The grant writes `grant_ref` and the granted `executor_id` on the Start ledger row. So a late result from that phone passes the closed-call rule of I12 and records as late.
 - U6: Any buying-ready owner socket can answer `cancelled` to a Start that has no grant (I12 `cancel_start`). Any other result for that Start gets `executor_mismatch`, and an identity failure of a granted Start gets `executor_mismatch` on a negotiated socket.
-- U6: The grant compensation arms the release again only for a task that no longer holds the lock (`TaskStore.armRelease`). A task that still holds the lock keeps the reservation, because its key is the task id.
+- U6: The grant compensation arms the release again only for a task that no longer holds the lock (`TaskStore.rearmFinishedRelease`). A task that still holds the lock keeps the reservation, because its key is the task id.
 - U6: `handleTaskStart` returns true when a grant commits. `chat-direct.ts` then arms the alarm, so the `task_state` send of the grant runs.
 - U7: `screenCall` runs I08 only on a `browser_step` of a running task that this run drives. A failure keeps the input and carries the error paths of `validateBrowserStepForTask`.
 - U7: `admitWait` writes `guard_verdict` from its guard argument. `commitBatch` still passes null, so the verdict arrives with U9.
@@ -798,3 +798,4 @@ Each question has the default that the implementation applies.
 - F4: `readySocket(ctx, ws, att)` is the only maker of the branded `ReadySocket`. It checks the owner, the buying-ready agent and the end of the resume barrier. `decideGrant` and `handleTaskStart` take a `ReadySocket`, and `SocketFacts` is gone. `chat-direct.ts` closes the socket `not_owner` when `readySocket` gives null, as `handleTaskStart` did before.
 - F5: `storedBuyTargets` parses the stored `get_buy_targets` row with one zod schema, `StoredBuyTargets`: JSON text of a tool result that is not an error, whose first text block is JSON text that `BuyTargets` accepts. A row that fails any part gives null, so Start closes `no_targets` as before.
 - F6: A refused closing step returns its own outcome, `{ status: 'closing_spent' }`. `applyRunOutcome` handles it as `completed`: the run completes, `onRunEnded` gets `completed`, and the turn ends `completed` with no `task_limit` copy (N14-D48).
+- F7: `TaskStore.armRelease` is now `rearmFinishedRelease`, because it sets the release back to `pending` only when the release state is `done`. The body does not change.

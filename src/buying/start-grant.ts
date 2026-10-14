@@ -151,7 +151,7 @@ export async function handleTaskStart(ctx: DurableObjectState, env: Env, socket:
       tasks.apply(again.row.task_id, { type: 'grant', grant: decision.grant }, Date.now());
       ledger.setGrant(again.row.start_tool_use_id, decision.grant.request_id, decision.grant.executor_id);
     } else if (reserved && again.row !== undefined && !holdsLock(again.row.status)) {
-      tasks.armRelease(again.row.task_id, Date.now());
+      tasks.rearmFinishedRelease(again.row.task_id, Date.now());
     }
     return again.row === undefined ? again : { row: tasks.get(again.row.task_id), decision };
   });
