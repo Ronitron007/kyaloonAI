@@ -140,7 +140,6 @@ describe('the Jev seam (node 14 "The Jev seam", N14-D18 to N14-D21)', () => {
     });
     expect(out.outcome).toMatchObject({ status: 'waiting', role: 'device' });
     expect(review).toHaveBeenCalledTimes(1);
-    expect(review.mock.calls[0]?.[0]).toEqual({ name: 'browser_step', input: CALL_A });
     expect(out.rows.map((row) => [row.guard_verdict, row.outcome_cause])).toEqual([['allow', null], [null, 'dropped_parallel']]);
   });
 

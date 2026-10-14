@@ -75,6 +75,9 @@ declare const IN_TRANSACTION: unique symbol;
 /** A store that `ChatStore.transaction` handed out, so the code that holds it runs inside transactionSync. */
 export type TxChatStore = ChatStore & { readonly [IN_TRANSACTION]: true };
 
+/** transactionSync commits when the callback returns, so a callback that returns a promise does not type-check. */
+type SyncResult<T> = T & ([T] extends [PromiseLike<unknown>] ? never : unknown);
+
 export class ChatStore {
   private readonly storage: DurableObjectStorage;
   private readonly db: DurableDb;
@@ -84,7 +87,7 @@ export class ChatStore {
     this.db = drizzle(storage);
   }
 
-  transaction<T>(fn: (tx: TxChatStore) => T): T {
+  transaction<T>(fn: (tx: TxChatStore) => SyncResult<T>): T {
     const store: ChatStore = this;
     return this.storage.transactionSync(() => fn(store as TxChatStore));
   }
