@@ -1,6 +1,6 @@
 // Node 07 spec 9.3 and 14: what the shared alarm repairs before it claims new work. Each step is
 // idempotent: a second pass over the same state changes nothing.
-import { HUMAN_WAIT_MS, canonicalJson, validateToolInput, type JsonValue } from '../agent-contracts';
+import { FINAL_TASK_STATUSES, HUMAN_WAIT_MS, canonicalJson, validateToolInput, type JsonValue } from '../agent-contracts';
 import type { BuyingHooks } from '../buying/hooks';
 import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
@@ -97,7 +97,8 @@ export function expireWaits(ctx: DurableObjectState, now: number, hooks: BuyingH
       let resultTurnId: string | null = null;
       if (call.capability_kind === 'device') {
         const task = call.task_id === null ? null : hooks.taskFacts(store, call.task_id);
-        const resume = task !== null && task.status === 'running' && !stopped;
+        // N14-D22: an expired handoff resumes the run, so the model can explain. onCallClosed then expires the task.
+        const resume = task !== null && !FINAL_TASK_STATUSES.includes(task.status) && !stopped;
         continuation = resume ? { kind: 'resume_run', run_id: fresh.turn_id } : { kind: 'complete_run', run_id: fresh.turn_id };
       } else if (call.tool_name === 'start_purchase_task' || stopped) {
         // Start expiry finalizes the task through node 14. Stop wins over any continuation.

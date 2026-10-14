@@ -93,7 +93,8 @@ export function redispatchPending(ctx: DurableObjectState, att: DirectAttachment
     if (call.dispatch_state !== 'issued' || call.task_id === null || call.executor_id === null) continue;
     if (normalizeUuid(call.executor_id) !== agent.executor_id) continue;
     const task = hooks.taskFacts(store, call.task_id);
-    if (task === null || task.status !== 'running') continue;
+    // N14-D22: a handoff or a payment review waits in needs_user or at_payment, and its call still goes again.
+    if (task === null || FINAL_TASK_STATUSES.includes(task.status)) continue;
     const taskId = call.task_id;
     const rebound = ctx.storage.transactionSync(() => hooks.rebindExecutor(store, taskId, agent.executor_id, att.connection_id));
     if (!rebound) continue;

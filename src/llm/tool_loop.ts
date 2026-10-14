@@ -4,6 +4,7 @@
 import { DEVICE_WAIT_MS, HUMAN_WAIT_MS } from '../agent-contracts';
 import { NO_BUYING, type BuyingHooks, type StepAdmission, type TaskFacts, type WaitAdmission } from '../buying/hooks';
 import { chargedUsage, priceMicroUsd, projectedUsage } from '../buying/meter';
+import { abortTaskForRun } from '../buying/runtime';
 import { createCatalogDb, type CatalogDb } from '../catalog/db';
 import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
@@ -510,6 +511,9 @@ async function dispatchCore(block: ToolUseBlock, ctx: DispatchCtx): Promise<obje
                     },
                 },
             );
+
+        case 'abort_task':
+            return abortTaskForRun(ctx.storage, ctx.turn_id, block.input, Date.now());
 
         default:
             throw new Error(`unknown internal tool: ${block.name}`);

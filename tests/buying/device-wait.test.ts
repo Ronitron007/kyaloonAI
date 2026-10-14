@@ -1,0 +1,186 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { env, runDurableObjectAlarm } from 'cloudflare:test';
+import { createBuyingHooks } from '../../src/buying/runtime';
+import { TaskStore } from '../../src/buying/task-store';
+import { CallLedger } from '../../src/database/call-ledger';
+import { ChatStore } from '../../src/database/chat-store';
+import type { ValidCall } from '../../src/llm/validate-call';
+import { callsReply } from '../llm/loop-kit';
+import { settleTurns, type Client } from '../direct/kit';
+import { CALL_A, RESULT_A } from '../contracts/samples';
+import {
+  DRIVING_RUN, EXEC, OTHER_EXEC, PAGE, deliveries, deviceResult, exchange, inChat, nextDelivery, phone, plainSocket, runningTask, stubOf, taskOf,
+  type ModelCall, type RunningTask,
+} from './kit';
+import { seedTaskRun, setTask } from './fixtures';
+import { TASK_ID } from '../contracts/samples';
+
+afterEach(() => vi.restoreAllMocks());
+
+const HANDOFF = { status_line: 'Asking you to sign in', kind: 'login', reason: 'The store needs your account.' };
+const PAY_LINE = { title: 'Example Whey 2 lb', quantity: 1, unit_price_inr: 2499, line_total_inr: 2499 };
+const PAYMENT = { summary_line: 'Ready for you to pay', lines: [PAY_LINE], total_inr: 2548, fees_inr: 49 };
+
+function step(input: unknown) {
+  return () => callsReply([{ name: 'browser_step', args: input }]);
+}
+
+function call(name: string, input: unknown) {
+  return () => callsReply([{ name, args: input }]);
+}
+
+async function status(r: RunningTask): Promise<string | undefined> {
+  return (await taskOf(r.id, r.task_id))?.status;
+}
+
+async function waitForCalls(calls: ModelCall[], count: number): Promise<void> {
+  await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(count), { timeout: 3000 });
+}
+
+/** The tool messages of one model request. The provider ids differ from the ledger ids. */
+function toolMessages(modelCall: ModelCall | undefined): string {
+  return JSON.stringify(modelCall?.input.messages.filter((m) => m.role === 'tool').map((m) => m.content) ?? []);
+}
+
+async function ledgerRow(r: RunningTask, tool_use_id: string) {
+  return inChat(r.id, (ctx) => new CallLedger(ctx.storage).get(tool_use_id));
+}
+
+describe('the device wait with the real hooks (node 14 Q3, Notion test 1)', () => {
+  it('a browser_step call waits, its result continues the same turn, and the next model call sees the result', async () => {
+    const r = await runningTask([step(CALL_A)]);
+    const block = await nextDelivery(r.client);
+    expect(block).toMatchObject({ name: 'browser_step', input: CALL_A });
+    const run = await inChat(r.id, (ctx) => new ChatStore(ctx.storage).getTurnRun(DRIVING_RUN));
+    expect(run).toMatchObject({ status: 'waiting_frontend_tool', pending_tool_use_id: block.id });
+    expect(await ledgerRow(r, block.id)).toMatchObject({ status: 'open', dispatch_state: 'issued', task_id: r.task_id, executor_id: EXEC });
+    const ack = await exchange(r.client, deviceResult(r.task_id, block.id, RESULT_A), ['tool_result_ack', 'error']);
+    expect(ack).toMatchObject({ disposition: 'accepted' });
+    await waitForCalls(r.calls, 2);
+    expect(r.calls.map((c) => c.metadata['turn_id'])).toEqual([DRIVING_RUN, DRIVING_RUN]);
+    expect(toolMessages(r.calls[1])).toContain('after_blocking_layer');
+    const runs = await inChat(r.id, (ctx) => ctx.storage.sql.exec('SELECT turn_id FROM turn_runs').toArray().map((row) => row['turn_id']));
+    expect(runs).toHaveLength(2);
+    await settleTurns(r.id);
+  });
+
+  it('the raw device call goes only to the bound socket', async () => {
+    const others: Client[] = [];
+    const r = await runningTask([step(CALL_A)], async (id, user) => {
+      others.push(await phone(id, user, OTHER_EXEC), await plainSocket(id, user));
+    });
+    await nextDelivery(r.client);
+    for (const other of others) {
+      await other.waitFor(() => other.frames.some((f) => f['type'] === 'agent_activity'));
+      expect(deliveries(other)).toEqual([]);
+    }
+    await settleTurns(r.id);
+  });
+});
+
+describe('I08 before issue (N14-D17)', () => {
+  it('a browser_step with an unpinned target_id closes invalid_input with paths and is never sent', async () => {
+    const r = await runningTask([step({ status_line: 'Opening another store', actions: [{ type: 'navigate', target_id: 'not-pinned' }] })]);
+    await waitForCalls(r.calls, 2);
+    const rows = await inChat(r.id, (ctx) => new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'browser_step'));
+    expect(rows).toEqual([expect.objectContaining({ status: 'closed', outcome_kind: 'synthetic', outcome_cause: 'invalid_input', dispatch_state: 'prepared' })]);
+    expect(toolMessages(r.calls[1])).toContain('/actions/0/target_id');
+    expect(deliveries(r.client)).toEqual([]);
+    await settleTurns(r.id);
+  });
+
+  it('a new_tab url outside the scope closes invalid_input', async () => {
+    const r = await runningTask([step({ status_line: 'Opening a new tab', actions: [{ type: 'new_tab', url: 'https://evil.example/cart' }] })]);
+    await waitForCalls(r.calls, 2);
+    const rows = await inChat(r.id, (ctx) => new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'browser_step'));
+    expect(rows).toEqual([expect.objectContaining({ outcome_cause: 'invalid_input' })]);
+    expect(toolMessages(r.calls[1])).toContain('/actions/0/url');
+    expect(deliveries(r.client)).toEqual([]);
+    await settleTurns(r.id);
+  });
+});
+
+describe('device transitions (node 14 Q2)', () => {
+  it('request_handoff moves the task to needs_user at issue and back to running on its result', async () => {
+    const r = await runningTask([call('request_handoff', HANDOFF), step(CALL_A)]);
+    const block = await nextDelivery(r.client);
+    expect(await status(r)).toBe('needs_user');
+    await exchange(r.client, deviceResult(r.task_id, block.id, { outcome: 'resolved', user_ms: 4000, page: PAGE }), ['tool_result_ack']);
+    expect(await status(r)).toBe('running');
+    // The next device call issues, because the task is running again before the next model step.
+    expect(await nextDelivery(r.client, 2)).toMatchObject({ name: 'browser_step' });
+  });
+
+  it('stop_at_payment moves the task to at_payment and user_says_ordered moves it to awaiting_confirmation', async () => {
+    const r = await runningTask([call('stop_at_payment', PAYMENT)]);
+    const block = await nextDelivery(r.client);
+    expect(await status(r)).toBe('at_payment');
+    await exchange(r.client, deviceResult(r.task_id, block.id, { outcome: 'user_says_ordered' }), ['tool_result_ack']);
+    expect(await taskOf(r.id, r.task_id)).toMatchObject({ status: 'awaiting_confirmation', release_state: expect.stringMatching(/^(pending|done)$/) });
+    await settleTurns(r.id);
+    expect(await status(r)).toBe('awaiting_confirmation');
+  });
+
+  it('a device result with cancelled gives abandoned', async () => {
+    const r = await runningTask([call('request_handoff', HANDOFF)]);
+    const block = await nextDelivery(r.client);
+    await exchange(r.client, deviceResult(r.task_id, block.id, { outcome: 'cancelled', user_ms: 0 }), ['tool_result_ack']);
+    expect(await status(r)).toBe('abandoned');
+    await settleTurns(r.id);
+  });
+
+  it('abort_task fails the task with its code and the model gets AbortTaskResult', async () => {
+    const r = await runningTask([call('abort_task', { code: 'out_of_stock', reason: 'Every store is out of stock.' })]);
+    await waitForCalls(r.calls, 2);
+    expect(await taskOf(r.id, r.task_id)).toMatchObject({ status: 'failed', failure_code: 'out_of_stock' });
+    const abort = await inChat(r.id, (ctx) => new CallLedger(ctx.storage).listAll().find((row) => row.tool_name === 'abort_task'));
+    expect(toolMessages(r.calls[1])).toContain('\\"task_status\\":\\"failed\\"');
+    await settleTurns(r.id);
+    expect(await inChat(r.id, (ctx) => new ChatStore(ctx.storage).getTurnRun(DRIVING_RUN)?.status)).toBe('completed');
+  });
+
+  it('a device call on a task that is not running closes no_running_task', async () => {
+    const outcomes = await inChat(`device-gate-${Date.now()}`, (ctx) => {
+      const run = seedTaskRun(ctx, 'device-gate', {});
+      const hooks = createBuyingHooks(ctx, env);
+      const store = new ChatStore(ctx.storage);
+      const browserStep: ValidCall = { tool_use_id: 'tu_9_0', tool_index: 0, name: 'browser_step', capability_kind: 'device', continuation: 'same_run', valid: true, role: 'device', input: CALL_A as unknown as Record<string, unknown> };
+      setTask(ctx, { status: 'needs_user' });
+      const held = hooks.admitWait(store, run.turn_id, browserStep, null, Date.now());
+      setTask(ctx, { status: 'running', connection_id: null });
+      const unbound = hooks.admitWait(store, run.turn_id, browserStep, null, Date.now());
+      return { held, unbound, task: new TaskStore(ctx.storage).get(TASK_ID) };
+    });
+    expect(outcomes.held).toEqual({ ok: false, cause: 'no_running_task', paths: [] });
+    expect(outcomes.unbound).toEqual({ ok: false, cause: 'executor_unavailable', paths: [] });
+    expect(outcomes.task?.status).toBe('running');
+  });
+});
+
+describe('the gate fix (N14-D22)', () => {
+  it('a reconnect during a handoff redispatches the open call', async () => {
+    const r = await runningTask([call('request_handoff', HANDOFF)]);
+    const block = await nextDelivery(r.client);
+    expect(await status(r)).toBe('needs_user');
+    r.client.ws.close(1000, 'bye');
+    const again = await phone(r.id, r.user);
+    await again.waitFor(() => deliveries(again).length > 0);
+    expect(deliveries(again)[0]).toMatchObject({ block: { id: block.id, name: 'request_handoff' }, pending: true });
+    const ready = again.frames.find((f) => f['type'] === 'session_ready');
+    expect((await taskOf(r.id, r.task_id))?.connection_id).toBe(ready?.['connection_id']);
+  });
+
+  it('an expired handoff resumes the run and the task becomes expired', async () => {
+    const r = await runningTask([call('request_handoff', HANDOFF)]);
+    await nextDelivery(r.client);
+    await inChat(r.id, (ctx) => {
+      ctx.storage.sql.exec('UPDATE turn_runs SET expires_at = ? WHERE turn_id = ?', Date.now() - 1, DRIVING_RUN);
+      return ctx.storage.setAlarm(Date.now() + 60_000);
+    });
+    await runDurableObjectAlarm(stubOf(r.id));
+    await waitForCalls(r.calls, 2);
+    expect(r.calls[1]?.metadata['turn_id']).toBe(DRIVING_RUN);
+    expect(await status(r)).toBe('expired');
+    await settleTurns(r.id);
+  });
+});

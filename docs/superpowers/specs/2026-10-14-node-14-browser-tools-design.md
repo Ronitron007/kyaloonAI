@@ -753,3 +753,8 @@ Each question has the default that the implementation applies.
 - U6: Any buying-ready owner socket can answer `cancelled` to a Start that has no grant (I12 `cancel_start`). Any other result for that Start gets `executor_mismatch`, and an identity failure of a granted Start gets `executor_mismatch` on a negotiated socket.
 - U6: The grant compensation arms the release again only for a task that no longer holds the lock (`TaskStore.armRelease`). A task that still holds the lock keeps the reservation, because its key is the task id.
 - U6: `handleTaskStart` returns true when a grant commits. `chat-direct.ts` then arms the alarm, so the `task_state` send of the grant runs.
+- U7: `screenCall` runs I08 only on a `browser_step` of a running task that this run drives. A failure keeps the input and carries the error paths of `validateBrowserStepForTask`.
+- U7: `admitWait` writes `guard_verdict` from its guard argument. `commitBatch` still passes null, so the verdict arrives with U9.
+- U7: `rebindExecutor` moves a task to the new connection only when the executor id of the task matches (`TaskStore.bindConnection`).
+- U7: `abortTaskForRun(storage, run_id, input, now)` runs its own transaction. With no running task for the run, it throws a `ToolCallError`, so the model reads text and no task changes.
+- U7: A repeat of an invalid device result replays the stored `rejected` ACK (node 07 receipts). It is not `duplicate`. The call still closes once.

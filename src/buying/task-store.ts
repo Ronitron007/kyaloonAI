@@ -95,6 +95,13 @@ export class TaskStore {
     return next;
   }
 
+  /** Spec 10: a new connection of the bound executor takes over the task. Another executor never does. */
+  bindConnection(task_id: string, executor_id: string, connection_id: string): boolean {
+    return this.db.update(buyingTasks).set({ connection_id })
+      .where(and(eq(buyingTasks.task_id, task_id), eq(buyingTasks.executor_id, executor_id)))
+      .returning({ id: buyingTasks.task_id }).all().length === 1;
+  }
+
   /** Charges an admitted step at its reserve. A crash before the settle leaves the reserve charged. */
   admitStep(task_id: string, kind: 'step' | 'closing', reserve_micro_usd: number, now: number): void {
     this.db.update(buyingTasks).set({

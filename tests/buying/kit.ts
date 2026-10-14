@@ -161,3 +161,78 @@ export function modelSaysDone() {
 export function framesOf(client: Client, type: string): Array<Record<string, unknown>> {
   return client.frames.filter((frame) => frame['type'] === type);
 }
+
+export interface ModelCall {
+  input: { messages: Array<{ role: string; content?: unknown; tool_call_id?: string }>; tools: Array<{ function: { name: string } }> };
+  metadata: Record<string, unknown>;
+}
+
+/** The model answers the runs of chat `id` from `replies` in order, then with plain text. Other chats get plain text. */
+export function routeModel(id: string, replies: Array<() => ReadableStream<Uint8Array>>): ModelCall[] {
+  const calls: ModelCall[] = [];
+  vi.spyOn(env.AI, 'run').mockImplementation(async (_model, input, options) => {
+    const metadata = (options as { gateway?: { metadata?: Record<string, unknown> } } | undefined)?.gateway?.metadata ?? {};
+    if (metadata['chat_id'] !== id) return textReply('done') as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+    calls.push({ input: input as unknown as ModelCall['input'], metadata });
+    const next = replies.shift() ?? (() => textReply('done'));
+    return next() as unknown as Awaited<ReturnType<typeof env.AI.run>>;
+  });
+  return calls;
+}
+
+/** Sends a frame and returns the first later frame of one of `types`. */
+export async function exchange(client: Client, frame: unknown, types: readonly string[]): Promise<Record<string, unknown>> {
+  const before = client.frames.length;
+  client.send(frame);
+  await client.waitFor(() => client.frames.slice(before).some((f) => types.includes(String(f['type']))));
+  return client.frames.slice(before).find((f) => types.includes(String(f['type'])))!;
+}
+
+export const DRIVING_RUN = '26fd2706-8baf-433b-82eb-8c7fada847da';
+
+export interface RunningTask {
+  id: string;
+  user: string;
+  client: Client;
+  task: StartedTask;
+  task_id: string;
+  calls: ModelCall[];
+}
+
+/**
+ * A granted Start that the phone answered `started`. The alarm then claims the driving run, and the
+ * model answers it from `replies`.
+ */
+export async function runningTask(replies: Array<() => ReadableStream<Uint8Array>>, beforeStart?: (id: string, user: string) => Promise<void>): Promise<RunningTask> {
+  const { id, user } = fresh();
+  await buyingChat(id, user);
+  const client = await phone(id, user);
+  await beforeStart?.(id, user);
+  const task = await startTask(id, user);
+  const task_id = task.task?.task_id;
+  if (task_id === undefined) throw new Error('no task');
+  const granted = await exchange(client, taskStart(task), ['task_start_granted', 'error']);
+  if (granted['type'] !== 'task_start_granted') throw new Error(`no grant: ${JSON.stringify(granted)}`);
+  const calls = routeModel(id, replies);
+  const ack = await exchange(client, startResult(task, DRIVING_RUN), ['tool_result_ack', 'error']);
+  if (ack['disposition'] !== 'accepted') throw new Error(`Start not accepted: ${JSON.stringify(ack)}`);
+  return { id, user, client, task, task_id, calls };
+}
+
+/** The raw device calls that reached this socket. */
+export function deliveries(client: Client): Array<{ block: { id: string; name: string; input: unknown }; pending?: boolean }> {
+  return client.frames.filter((f) => f['type'] === 'tool_use' && 'agent' in f) as unknown as Array<{ block: { id: string; name: string; input: unknown }; pending?: boolean }>;
+}
+
+export async function nextDelivery(client: Client, count = 1): Promise<{ id: string; name: string; input: unknown }> {
+  await client.waitFor(() => deliveries(client).length >= count);
+  return deliveries(client)[count - 1]!.block;
+}
+
+/** A device result frame for `tool_use_id`, under a fresh submission id. */
+export function deviceResult(task_id: string, tool_use_id: string, json: Record<string, unknown>, executor = EXEC) {
+  return {
+    type: 'tool_result', turn_id: crypto.randomUUID(), tool_use_id, agent: { task_id, executor_id: executor },
+    content: [{ type: 'tool_result', tool_use_id, content: [{ type: 'json', json: { ...json, source: 'phone', tool_use_id } }] }],
+  };
+}
