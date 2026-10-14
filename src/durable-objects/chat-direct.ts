@@ -29,7 +29,7 @@ import { admitToolResult } from '../direct/results';
 import { agentContract, bindingFor, heartbeat, redispatchPending } from '../direct/agent';
 import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
-import { handleTaskStart } from '../buying/start-grant';
+import { handleTaskStart, readySocket } from '../buying/start-grant';
 import { currentTaskState } from '../buying/task-store';
 import { scheduleNextAlarm } from '../direct/scheduler';
 import { isHumanInputTool } from '../llm/tool_specs';
@@ -200,7 +200,9 @@ export async function onDirectMessage(
     return;
   }
   if (frame.type === 'task_start') {
-    if (await handleTaskStart(ctx, env, ws, att, frame)) await scheduleNextAlarm(ctx, hooks);
+    const socket = readySocket(ctx, ws, att);
+    if (socket === null) safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
+    else if (await handleTaskStart(ctx, env, socket, frame)) await scheduleNextAlarm(ctx, hooks);
     return;
   }
   if (frame.type === 'user_msg') {

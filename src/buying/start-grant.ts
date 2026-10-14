@@ -13,9 +13,8 @@ import {
 import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import type { TaskRow } from '../database/schemas/chat';
-import type { DirectAttachment } from '../direct/attachment';
-import { safeClose, sendTo } from '../direct/broadcast';
-import { CLOSE_NOT_OWNER } from '../direct/frames';
+import type { AgentBinding, DirectAttachment } from '../direct/attachment';
+import { sendTo } from '../direct/broadcast';
 import { boundedAwait } from '../llm/bounded';
 import { sha256Tagged } from '../llm/hashing';
 import { logEvent } from '../llm/log';
@@ -35,10 +34,22 @@ export interface StartFacts {
   expires_at: number | null;
 }
 
-export interface SocketFacts {
-  executor_id: string;
-  connection_id: string;
-  contracts_hash: string;
+declare const READY: unique symbol;
+
+export interface ReadySocket {
+  readonly ws: WebSocket;
+  readonly att: DirectAttachment;
+  readonly agent: AgentBinding;
+  readonly owner: string;
+  readonly [READY]: true;
+}
+
+export function readySocket(ctx: DurableObjectState, ws: WebSocket, att: DirectAttachment): ReadySocket | null {
+  const owner = new ChatStore(ctx.storage).getMeta()?.owner_user_id;
+  const agent = att.agent;
+  if (owner !== att.user_id || agent?.ready !== true || att.resume_pending) return null;
+  const socket: Omit<ReadySocket, typeof READY> = { ws, att, agent, owner };
+  return socket as ReadySocket;
 }
 
 const COPY: Readonly<Record<GrantErrorCode, string>> = {
@@ -72,10 +83,10 @@ function grantedFrame(row: TaskRow, expires_at: number, replayed: boolean): Task
   };
 }
 
-export function decideGrant(row: TaskRow | undefined, start: StartFacts, req: TaskStartRequest, socket: SocketFacts, digest: string, now: number): GrantDecision {
+export function decideGrant(row: TaskRow | undefined, start: StartFacts, req: TaskStartRequest, socket: ReadySocket, digest: string, now: number): GrantDecision {
   if (row === undefined || row.start_tool_use_id !== req.tool_use_id) return error('task_not_running');
-  if (normalizeUuid(req.executor_id) !== normalizeUuid(socket.executor_id)) return error('executor_mismatch');
-  if (req.contracts.hash !== socket.contracts_hash || req.contracts.hash !== row.contracts_hash) return error('contract_mismatch');
+  if (normalizeUuid(req.executor_id) !== normalizeUuid(socket.agent.executor_id)) return error('executor_mismatch');
+  if (req.contracts.hash !== socket.agent.contracts_hash || req.contracts.hash !== row.contracts_hash) return error('contract_mismatch');
   const open = row.status === 'created' && start.open && start.expires_at !== null && start.expires_at > now;
   if (row.grant_request_id !== null) {
     if (row.grant_request_id !== normalizeUuid(req.request_id)) return error('task_busy');
@@ -92,7 +103,7 @@ export function decideGrant(row: TaskRow | undefined, start: StartFacts, req: Ta
     expires_at: start.expires_at,
     grant: {
       request_id: normalizeUuid(req.request_id), digest, target_id: req.target_id,
-      executor_id: normalizeUuid(socket.executor_id), connection_id: socket.connection_id, settings: req.settings,
+      executor_id: normalizeUuid(socket.agent.executor_id), connection_id: socket.att.connection_id, settings: req.settings,
     },
   };
 }
@@ -120,16 +131,11 @@ function errorFrame(code: GrantErrorCode, req: TaskStartRequest, row: TaskRow | 
   };
 }
 
-export async function handleTaskStart(ctx: DurableObjectState, env: Env, ws: WebSocket, att: DirectAttachment, req: TaskStartRequest): Promise<boolean> {
+export async function handleTaskStart(ctx: DurableObjectState, env: Env, socket: ReadySocket, req: TaskStartRequest): Promise<boolean> {
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
   const tasks = new TaskStore(ctx.storage);
-  const owner = store.getMeta()?.owner_user_id;
-  if (owner !== att.user_id || att.agent?.ready !== true) {
-    safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
-    return false;
-  }
-  const socket: SocketFacts = { executor_id: att.agent.executor_id, connection_id: att.connection_id, contracts_hash: att.agent.contracts_hash };
+  const { ws, att, owner } = socket;
   const digest = await sha256Tagged(canonicalJson(req));
   await drainReleases(ctx, env, Date.now());
   const decide = (): { row: TaskRow | undefined; decision: GrantDecision } => {
