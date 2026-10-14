@@ -762,3 +762,8 @@ Each question has the default that the implementation applies.
 - U8: Compaction numbers the device results of the whole chat in history order, because the translator has no task id. One live task per chat keeps the ordinals of a first task equal to its step numbers.
 - U8: A compacted line also holds the `cause` of a synthetic result and the `rejected` reason of a step. Both are enum values, so the line still holds no page text.
 - U8: Device and Start results keep the frame content and replace only the `json` value with its model copy. An MCQ answer keeps the raw frame content.
+- U9: A denied call comes back from `admitWait` as `invalid_input` with paths `[]` and its pin. So the row keeps `deny:<code>`, and the task gets no issue event. A denied `stop_at_payment` leaves the task `running`.
+- U9: A guard throw gives `deny:guard_error`. A timeout of `GUARD_TIMEOUT_MS` (5 s) gives `deny:guard_timeout`.
+- U9: The seam reads the task with `taskFacts(surface.task_id)`. With no driven task, the review does not run, and `admitWait` closes the call `no_running_task` as before.
+- U9: `guard_denied` logs after the commit. The ChatDO gains `protected turnDeps` in U9, not U10, so a test can put a guard on the real alarm path.
+- U9: The node 07 fixture `seedDeviceWait` in `tests/direct/agent.test.ts` now writes `guard_verdict: 'allow'`, because every issued device call passes the seam.

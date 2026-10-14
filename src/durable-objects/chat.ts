@@ -7,7 +7,7 @@ import {
 import { CallLedger } from '../database/call-ledger';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
-import { runTurn, type ClaimedRun, type RunTurnOutcome } from '../llm/tool_loop';
+import { runTurn, type ClaimedRun, type RunTurnOutcome, type TurnDeps } from '../llm/tool_loop';
 import { announceRunEnd, applyRunOutcome } from '../llm/run-outcome';
 import { adoptLegacyWaitFor, runRecovery } from '../llm/recovery';
 import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
@@ -85,6 +85,8 @@ function maxCloneSeq(messages: CloneMessage[]): number {
 export class ChatDO extends DurableObject<Env> {
   /** Nodes 10 and 14 plug in here. Tests set a fake inside runInDurableObject. */
   protected hooks: BuyingHooks = NO_BUYING;
+  /** Tests pass a model fetch or a guard here. */
+  protected turnDeps: Omit<TurnDeps, 'hooks'> = {};
 
   /** Node 06 section 9.1: the buying advertisement. Tests turn it on for one instance. */
   protected agentGate(): boolean {
@@ -307,7 +309,7 @@ export class ChatDO extends DurableObject<Env> {
     await scheduleNextAlarm(this.ctx, this.hooks);
     let outcome: RunTurnOutcome;
     try {
-      outcome = await runTurn(this.ctx, this.env, run, { hooks: this.hooks });
+      outcome = await runTurn(this.ctx, this.env, run, { ...this.turnDeps, hooks: this.hooks });
     } catch {
       outcome = { status: 'infra_failed', code: 'internal_error' };
     }

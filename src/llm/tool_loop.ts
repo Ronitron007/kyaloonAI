@@ -2,7 +2,8 @@
 // run server calls one at a time with a commit after each, save a wait before its request goes
 // out, and return a typed outcome. Every write proves the run generation first.
 import { DEVICE_WAIT_MS, HUMAN_WAIT_MS } from '../agent-contracts';
-import { NO_BUYING, type BuyingHooks, type StepAdmission, type TaskFacts, type WaitAdmission } from '../buying/hooks';
+import { ALLOW_ALL, GUARD_TIMEOUT_MS, reviewDeviceCall, type DeviceCallGuard } from '../buying/guard';
+import { NO_BUYING, type BuyingHooks, type GuardVerdict, type StepAdmission, type TaskFacts, type WaitAdmission } from '../buying/hooks';
 import { chargedUsage, priceMicroUsd, projectedUsage } from '../buying/meter';
 import { abortTaskForRun } from '../buying/runtime';
 import { createCatalogDb, type CatalogDb } from '../catalog/db';
@@ -62,6 +63,9 @@ export interface TurnDeps {
   now?: () => number;
   toolRoutes?: ToolRoutes;
   hooks?: BuyingHooks;
+  /** Node 18 plugs the Jev check in here. The default allows every call. */
+  guard?: DeviceCallGuard;
+  guardTimeoutMs?: number;
   streamLimits?: Partial<StreamLimits>;
   serverCallTimeoutMs?: number;
   setupCallTimeoutMs?: number;
@@ -202,7 +206,9 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     }
     const plan = planBatch(checked);
     const blocks = assistantBlocks(result, checked);
-    const committed = commitBatch(ctx, fence, hooks, { seq, checked, digests, plan, blocks });
+    const guard = await reviewWait(ctx, store, hooks, deps, surface.task_id, checked, plan);
+    const committed = commitBatch(ctx, fence, hooks, { seq, checked, digests, plan, blocks, guard });
+    if (guard?.decision === 'deny') logEvent('guard_denied', { chat_id: run.chat_id, run_id: run.turn_id, task_id: surface.task_id, tool_use_id: plan.wait, code: guard.code });
     await scheduleNextAlarm(ctx, hooks);
     for (const block of blocks) {
       if (block.type === 'thinking' || block.type === 'text') sink.emit({ type: 'block_end', seq, block });
@@ -230,6 +236,16 @@ function assistantBlocks(result: Extract<ModelStepResult, { kind: 'completed' }>
   return redactPersistedToolInputs(blocks);
 }
 
+/** N14-D18: only the wait call is reviewed, and only when it is a device call of the task. */
+async function reviewWait(
+  ctx: DurableObjectState, store: ChatStore, hooks: BuyingHooks, deps: TurnDeps, task_id: string | null, checked: readonly CheckedCall[], plan: BatchPlan,
+): Promise<GuardVerdict | null> {
+  const wait = checked.find((call): call is ValidCall => call.valid && call.tool_use_id === plan.wait);
+  const task = wait?.role === 'device' && task_id !== null ? hooks.taskFacts(store, task_id) : null;
+  if (wait === undefined || task === null) return null;
+  return reviewDeviceCall(deps.guard ?? ALLOW_ALL, { name: wait.name, input: wait.input }, task, deps.guardTimeoutMs ?? GUARD_TIMEOUT_MS, () => closeLapsedDirectSockets(ctx, Date.now()));
+}
+
 interface Committed {
   wait: { tool_use_id: string; role: 'human' | 'device' } | null;
   device: { task: TaskFacts; block: ToolUseBlock } | null;
@@ -243,6 +259,7 @@ interface Batch {
   digests: readonly string[];
   plan: BatchPlan;
   blocks: readonly ContentBlock[];
+  guard: GuardVerdict | null;
 }
 
 /** Spec 5.1: one transaction saves the response, a ledger row for every call, and every decision. */
@@ -258,8 +275,8 @@ function commitBatch(ctx: DurableObjectState, fence: Fence, hooks: BuyingHooks, 
     const waitId = batch.plan.wait;
     const waitCall = waitId === null ? undefined : byId.get(waitId);
     const wait = waitCall?.valid === true ? waitCall : undefined;
-    const admission: WaitAdmission | null = wait === undefined ? null : hooks.admitWait(store, run.turn_id, wait, null, now);
-    const pin = admission?.ok === true ? admission.pin : null;
+    const admission: WaitAdmission | null = wait === undefined ? null : hooks.admitWait(store, run.turn_id, wait, batch.guard, now);
+    const pin = admission?.pin ?? null;
     ledger.insertCalls(batch.checked.map((call, i) => {
       const pinned = pin !== null && call.tool_use_id === wait?.tool_use_id;
       return {

@@ -52,7 +52,7 @@ export interface CallPin {
 
 export type WaitAdmission =
   | { ok: true; pin: CallPin | null; device: TaskFacts | null }
-  | { ok: false; cause: 'no_targets' | 'no_running_task' | 'executor_unavailable' | 'invalid_input'; paths: string[] };
+  | { ok: false; cause: 'no_targets' | 'no_running_task' | 'executor_unavailable' | 'invalid_input'; paths: string[]; pin?: CallPin };
 
 /** How a Start or device call closed. The payload is the validated phone result. */
 export type CallClosure =

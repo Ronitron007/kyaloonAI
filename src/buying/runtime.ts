@@ -62,9 +62,12 @@ function admitDevice(tasks: TaskStore, run_id: string, call: ValidCall, guard: G
   const task = tasks.forRun(run_id);
   if (task?.status !== 'running') return { ok: false, cause: 'no_running_task', paths: [] };
   if (task.executor_id === null || task.connection_id === null) return { ok: false, cause: 'executor_unavailable', paths: [] };
+  const pin = { task_id: task.task_id, executor_id: task.executor_id, contracts_hash: task.contracts_hash, guard_verdict: verdictOf(guard) };
+  // N14-D19: a denied call keeps its verdict on the row and moves no task.
+  if (guard?.decision === 'deny') return { ok: false, cause: 'invalid_input', paths: [], pin };
   const issue = eventForIssue(call.name, call.input);
   if (issue !== null) tasks.apply(task.task_id, { type: issue }, now);
-  return { ok: true, pin: { task_id: task.task_id, executor_id: task.executor_id, contracts_hash: task.contracts_hash, guard_verdict: verdictOf(guard) }, device: factsOf(task) };
+  return { ok: true, pin, device: factsOf(task) };
 }
 
 function factsOf(row: TaskRow): TaskFacts {
