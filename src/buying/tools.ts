@@ -207,7 +207,10 @@ export const BUYING_DEFINITIONS: CapabilityDefinition[] = [
     executor: 'worker',
     idempotency: 'non_idempotent',
     parallelism: 'serialize_by_run',
-    description: 'End the running purchase task when it cannot go on. Give a code and a short reason, then tell the user. Result: the task status and the code.',
+    description:
+      'End the running purchase task when it cannot go on. Give a code and a short reason. ' +
+      'When the signals show out_of_stock=true, call it with code out_of_stock. Do not ask the user in text first. ' +
+      'After the result, tell the user and offer other products. Result: the task status and the code.',
     inputSchema: toModelSchema(AbortTaskInput),
   },
 ];

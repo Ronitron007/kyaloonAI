@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
 import {
+  AbortTaskCode,
   ActionType,
   ApprovalKind,
   BROWSER_ACTION_CONTRACTS,
@@ -188,6 +189,11 @@ describe('derived tool schemas (node 14 Q7)', () => {
     });
     expect(takesRef).toEqual([{ kind: 'cart_cta' }, { kind: 'stuck' }, { kind: 'approval', approval: 'commit_method_selected' }]);
     expect(specOf('request_handoff').description).toContain('Give target_ref only with kind cart_cta, kind stuck, or approval commit_method_selected.');
+  });
+
+  it('the abort_task description sends an out-of-stock page to a code of the contract', () => {
+    expect(AbortTaskCode.options).toContain('out_of_stock');
+    expect(specOf('abort_task').description).toContain('When the signals show out_of_stock=true, call it with code out_of_stock. Do not ask the user in text first.');
   });
 
   it('the buying tool specs stay under 24 KB', () => {
