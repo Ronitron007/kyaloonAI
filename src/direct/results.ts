@@ -220,6 +220,7 @@ function closePending(store: TxChatStore, ledger: CallLedger, hooks: BuyingHooks
     : { kind: 'resume_run', run_id: call.run_id };
   const out = closeCall(store, ledger, { tool_use_id: call.tool_use_id, outcome, result_turn_id: human && valid ? s.turnId : null, continuation, now: s.now });
   if (!out.closed) throw new Error('the open call closed inside its own transaction');
+  if (human && valid && call.tool_name !== 'start_purchase_task') hooks.onRunContinued(store, call.run_id, s.turnId, s.now);
   if (call.capability_kind === 'device' || call.tool_name === 'start_purchase_task') {
     const closed = ledger.get(call.tool_use_id);
     const closure: CallClosure = valid

@@ -17,6 +17,7 @@ const EXPECTED: Record<TaskEvent['type'], Partial<Record<TaskStatus, string>>> =
   user_turn: { running: 'needs_user' },
   payment_opened: { running: 'at_payment' },
   device_returned: { running: 'running', needs_user: 'running', at_payment: 'running' },
+  run_continued: { running: 'running', at_payment: 'at_payment' },
   payment_claimed: { at_payment: 'awaiting_confirmation', user_paying: 'awaiting_confirmation' },
   payment_started: { at_payment: 'user_paying' },
   device_lost: { running: 'expired', needs_user: 'expired', at_payment: 'expired', user_paying: 'expired' },
@@ -34,6 +35,7 @@ function event(type: TaskEvent['type']): TaskEvent {
   switch (type) {
     case 'grant': return { type, grant: GRANT };
     case 'started': return { type, run_id: 'run-2', settings: SETTINGS };
+    case 'run_continued': return { type, run_id: 'run-3' };
     case 'model_aborted': return { type, code: 'site_blocked' };
     default: return { type };
   }
@@ -167,5 +169,12 @@ describe('the event mapping functions (node 14 Q2)', () => {
     expect(eventForClosure('browser_step', { kind: 'synthetic', cause: 'cancel_timeout' })).toEqual({ type: 'stopped' });
     expect(eventForClosure('browser_step', { kind: 'synthetic', cause: 'no_running_task' })).toBeNull();
     expect(eventForClosure('search_products', { kind: 'synthetic', cause: 'no_response' })).toBeNull();
+  });
+});
+
+describe('run_continued (review 2026-10-15 item 1)', () => {
+  it('moves the driving run and keeps the status and the meters', () => {
+    const running = grantedRow({ status: 'running', active_run_id: 'run-2', step_count: 3, revision: 4 });
+    expect(transition(running, { type: 'run_continued', run_id: 'run-3' }, 50)).toMatchObject({ status: 'running', active_run_id: 'run-3', step_count: 3, revision: 5, release_state: 'none' });
   });
 });

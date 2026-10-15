@@ -286,3 +286,25 @@ describe('the wall-clock deadline with an open device wait (N14-D47, W1)', () =>
     expect(await inChat(r.id, (ctx) => new ChatStore(ctx.storage).getTurnRun(DRIVING_RUN)?.expires_at)).toBe(soon);
   });
 });
+
+describe('a chat question inside a task run (review 2026-10-15 item 1)', () => {
+  it('a valid answer hands the task to the new run, so the task stays running and the new run gets the task tools', async () => {
+    const question = { title: 'Pick a flavour', questions: [{ question_text: 'Which flavour?', options: ['Chocolate', 'Vanilla'] }] };
+    const r = await runningTask([call('show_multiple_choice_questions', question), step(CALL_A)]);
+    const isQuestion = (f: Record<string, unknown>) => f['type'] === 'tool_use' && (f['block'] as { name?: string } | undefined)?.name === 'show_multiple_choice_questions';
+    await r.client.waitFor(() => r.client.frames.some(isQuestion));
+    const asked = r.client.frames.find(isQuestion) as unknown as { block: { id: string } };
+    const answer_run = crypto.randomUUID();
+    const ack = await exchange(r.client, {
+      type: 'tool_result', turn_id: answer_run, tool_use_id: asked.block.id,
+      content: [{ type: 'tool_result', tool_use_id: asked.block.id, content: [{ type: 'json', json: { answers: [{ question_text: 'Which flavour?', selected: ['Chocolate'] }] } }] }],
+    }, ['tool_result_ack', 'error']);
+    expect(ack).toMatchObject({ disposition: 'accepted' });
+    await nextDelivery(r.client);
+    expect(r.calls[1]?.metadata['turn_id']).toBe(answer_run);
+    expect(r.calls[1]?.input.tools.map((t) => t.function.name)).toEqual(expect.arrayContaining(['browser_step', 'stop_at_payment', 'abort_task']));
+    await runDurableObjectAlarm(stubOf(r.id));
+    expect(await taskOf(r.id, r.task_id)).toMatchObject({ status: 'running', active_run_id: answer_run });
+    await settleTurns(r.id);
+  });
+});

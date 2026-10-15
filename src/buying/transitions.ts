@@ -15,6 +15,7 @@ export interface GrantRecord {
 export type TaskEvent =
   | { type: 'grant'; grant: GrantRecord }
   | { type: 'started'; run_id: string; settings: TaskSettings }
+  | { type: 'run_continued'; run_id: string }
   | { type: 'model_aborted'; code: AbortTaskCode }
   | {
       type: 'user_cancelled' | 'payment_abandoned' | 'start_mismatch' | 'start_invalid' | 'expired'
@@ -56,6 +57,7 @@ export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<
     user_turn: { to: 'needs_user' },
     payment_opened: { to: 'at_payment' },
     device_returned: RUNNING,
+    run_continued: RUNNING,
     device_lost: EXPIRED,
     stopped: ABORTED,
     model_aborted: { to: 'failed', failure: 'from_event' },
@@ -80,6 +82,7 @@ export const TRANSITIONS: { readonly [S in TaskStatus]: Readonly<Partial<Record<
     device_returned: RUNNING,
     payment_claimed: { to: 'awaiting_confirmation' },
     payment_started: { to: 'user_paying' },
+    run_continued: { to: 'at_payment' },
     device_lost: EXPIRED,
     stopped: ABORTED,
     model_aborted: { to: 'failed', failure: 'from_event' },
@@ -128,6 +131,7 @@ export function transition(row: TaskRow, event: TaskEvent, now: number): TaskRow
     ...(event.type === 'grant' ? { ...grantFields(event.grant), deadline_at: now + TASK_WALL_MS } : {}),
     ...(event.type === 'payment_claimed' ? { deadline_at: now + CONFIRMATION_WAIT_MS } : {}),
     ...(event.type === 'started' ? { active_run_id: event.run_id, settings_json: JSON.stringify(event.settings), running_since: now } : {}),
+    ...(event.type === 'run_continued' ? { active_run_id: event.run_id } : {}),
     ...(leavesLock ? { release_state: 'pending', release_attempts: 0, release_next_at: now } as const : {}),
     status: edge.to,
     failure_code: failureCode(edge, event),

@@ -68,6 +68,8 @@ export interface BuyingHooks {
   /** Node 14: the task transition when a Start or device call closes. */
   onCallClosed(store: TxChatStore, call: LedgerCall, closure: CallClosure, now: number): void;
   onRunEnded(store: TxChatStore, run_id: string, end: RunEndKind, now: number): void;
+  /** Node 14: a human answer ends the run of its call and starts a new run, which drives the task from now on. */
+  onRunContinued(store: TxChatStore, run_id: string, next_run_id: string, now: number): void;
   /** Node 14: the facts of a task, or null for an unknown task. */
   taskFacts(store: ChatStore, task_id: string): TaskFacts | null;
   /** Node 14: attach an owned task to a new connection of the same executor after resume. */
@@ -91,6 +93,7 @@ export const NO_BUYING: BuyingHooks = {
   controlFacts: () => ({}),
   onCallClosed: () => {},
   onRunEnded: () => {},
+  onRunContinued: () => {},
   taskFacts: () => null,
   rebindExecutor: () => false,
   cancellation: () => null,

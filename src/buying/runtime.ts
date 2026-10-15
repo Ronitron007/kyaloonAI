@@ -191,6 +191,11 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       if (event !== null && !readAtPayment) tasks.apply(call.task_id, event, now);
     },
 
+    onRunContinued(_store: TxChatStore, run_id: string, next_run_id: string, now: number): void {
+      const task = tasks.forRun(run_id);
+      if (task !== undefined && (task.status === 'running' || task.status === 'at_payment')) tasks.apply(task.task_id, { type: 'run_continued', run_id: next_run_id }, now);
+    },
+
     taskFacts(_store: ChatStore, task_id: string): TaskFacts | null {
       const task = tasks.get(task_id);
       return task === undefined ? null : factsOf(task);
