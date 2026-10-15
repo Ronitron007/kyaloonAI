@@ -1,6 +1,6 @@
 # Spec · Contract release 5: the answer card · 2026-10-15
 
-- Status: draft for owner review.
+- Status: the coordinator ruled on R1, R3, R6, the display rule (section 2.1) and the pull request base on 2026-10-15. The other decisions wait for owner review.
 - Build unit: `build.answer_card_contract` (RealDose `docs/superpowers/specs/2026-10-11-answer-engine-first-principles/11-build-plan.md`).
 - Repo: kyaloonAI (canonical contract). Mirrors: RealDose, kyaloon-app.
 - Base: `agent-contracts@1`, release 4, commit `e13c35c`, hash `sha256:09043be2…`. Spec: `2026-10-04-node-06-shared-contracts-design.md` (node 06 spec v2). This document changes that spec only where it says so.
@@ -53,18 +53,24 @@ flowchart LR
 
 Code builds the card and sends it. The model never calls `render_answer_card`.
 
+### 2.1 What the app shows from the card
+
+The app follows `render_products`. It gets the name, the brand and the image of each product by `product_id`, through its existing product fetch.
+
+The price, the lane, the health results and the claims of an item are gated values. The app shows them from the card only, never from its own fetch. A fetched price can differ from the gated price, and the gate checked the card values (coordinator ruling, 2026-10-15).
+
 ## 3. Decisions made in this spec
 
-The owner has not reviewed these. Each one has its reason and the rejected option.
+Each decision has its reason and the rejected option. The coordinator confirmed R1, R3 and R6 on 2026-10-15.
 
 | ID | Decision | Reason | Rejected |
 |---|---|---|---|
 | R1 | The row is `render_answer_card`, and its input schema is `RenderAnswerCardInput`. | The unified product rendering design replaces the `show_product_*` tools with `render_products`. The new name follows that tool. | `show_answer_card` |
 | R2 | `TOOL_SPECS` does not offer `render_answer_card`. Code sends the card after the gate. | The gate checks every claim before the card goes out. A model call would skip the gate. `checkCall` refuses an unoffered name. | A tool that the model can call |
-| R3 | A claim carries `comparator` as well as `attribute`, `label`, `value` and `unit`. | `src/answer` writes each claim from its fact, and a fact has a comparator. "Under 1 g sugar" is `lt` 1 g. Without the comparator, the app shows "1 g". | The four claim fields of the `AnswerCard` sketch |
+| R3 | A claim carries `comparator` as well as `attribute`, `label`, `value` and `unit`. The RealDose spec `AnswerCard` takes the same field. | `src/answer` writes each claim from its fact, and a fact has a comparator. "At least 25 g" and "25 g" are different claims. Without the comparator, the app shows "25 g" for both. | The four claim fields of the first `AnswerCard` sketch |
 | R4 | `src/answer` matches the contract. A type test locks the two: `AnswerCard` without its brands is exactly `RenderAnswerCardInput`. | `AnswerCard` is built from the types that the gate copies. So the test also fails when one of those types changes the card. | Derive `AnswerCard` from the contract (section 3.1) |
 | R5 | The value rules copy `src/answer`. They take its ID patterns and its value shapes. A headline or a note is one line of 1..200 units. A card has at most 3 notes and 5 items, and an item has at most 8 claims. | The contract must accept every card that the gate builds. A test parses real gate output. | Wider or narrower rules |
-| R6 | Three item rules: `rank` is the position plus 1, a product occurs once, and an attribute occurs once in the claims of an item. They are structural rules of `RenderAnswerCardInput`. | The app orders items by rank, keys items by product and keys claims by attribute. The gate holds the same rules for the model input. The contract holds them for every producer. | No item rules, or a new invariant ID |
+| R6 | The schema holds three structural item rules. The ranks are 1 to n in order. A product occurs once. An attribute occurs once in the claims of an item. The semantic rules stay in the gate: a claim must be a fact on its card, and each number must be a stored value. | The app orders items by rank, keys items by product and keys claims by attribute. The contract holds the structural rules for every producer. The semantic rules need the stored result, which only the gate has. | No item rules, all rules in the contract, or a new invariant ID |
 | R7 | `paise` is an integer of 0..100,000,000. `age_h` is a number of at least 0, or null. A left-out `count` is an integer of at least 1. | Node 06 spec 4 limits INR to 0..1,000,000. A reason with no product left out is not a left-out reason. | No upper bound on `paise` |
 | R8 | The row has the release tag `chat_v1`. | The card is ordinary chat, not buying. A per-run flag (`build.worker_tools`) turns the new path on, not contract negotiation. | A new release tag |
 | R9 | No new invariant. `INVARIANTS` stays `I01` to `I17`. | Every rule of the card is inside one object. | A card invariant |
@@ -164,11 +170,11 @@ The fixtures go in `src/contracts/examples/tool-inputs.json`.
 
 ## 7. Release and adoption
 
-1. kyaloonAI: commit the authored inputs, run `pnpm contracts:generate -- --source-commit <input-sha>`, and commit the generated files (node 06 spec 3.3). C1, C2, C3 and C5 pass.
+1. kyaloonAI: commit the authored inputs, run `pnpm contracts:generate -- --source-commit <input-sha>`, and commit the generated files (node 06 spec 3.3). C1, C2, C3 and C5 pass. The pull request has the base `rohan/answer-engine-core` (#44), so its diff shows release 5 only. After #44 merges, the coordinator changes the base to `staging`.
 
 2. RealDose: run `pnpm contracts:sync -- --source-ref <release-sha> --realdose <checkout> --write` from kyaloonAI. Pin `AGENT_CONTRACTS_RELEASE` in `.github/workflows/agent-contracts.yml`. RealDose reads no answer card.
 
-3. kyaloon-app: sync the mirror in the same way with `--app <checkout>`, and pin the release. `build.app_card` adds `render_answer_card` to `RENDER_TOOL_MAP` and draws the card.
+3. kyaloon-app: sync the mirror in the same way with `--app <checkout>`, and pin the release. `build.app_card` adds `render_answer_card` to `RENDER_TOOL_MAP` and draws the card as section 2.1 says.
 
 4. The Worker can deploy release 5 at once. Nothing sends a card until `build.worker_tools` lands behind its flag. An app on release 4 skips the unknown display name.
 

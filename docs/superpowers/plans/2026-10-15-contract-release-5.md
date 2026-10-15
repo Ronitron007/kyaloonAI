@@ -53,7 +53,7 @@
 
 - [ ] **Step 2: Write the schema tests.** In `chat-v1.test.ts`, `describe('public tool inputs')`, add `it('render_answer_card takes the gated answer card')`:
   - `parseContract('RenderAnswerCardInput', ANSWER_CARD)` equals `{ ok: true, value: ANSWER_CARD }`.
-  - With no `outcome`, the errors contain `{ code: 'invalid_type', path: '/outcome', rule: 'shape.RenderAnswerCardInput.outcome' }`.
+  - With no `outcome`, the errors contain `{ code: 'invalid_format', path: '/outcome', rule: 'shape.RenderAnswerCardInput.outcome' }`. Zod reads a missing key as undefined, and undefined is not a member of the enum, so the code is `invalid_format`.
   - With lane `excluded`, the errors contain `{ code: 'invalid_format', path: '/items/0/lane', rule: 'shape.RenderAnswerCardInput.items.lane' }`.
   - With a claim that has no `attribute`, the errors contain `{ code: 'invalid_type', path: '/items/0/claims/0/attribute', rule: 'shape.RenderAnswerCardInput.items.claims.attribute' }`.
 
@@ -121,11 +121,12 @@
 
 ## Execution order
 
-Tasks 1 to 5 are one kyaloonAI pull request. It sits on pull request #44 (`src/answer`), so it merges after #44. Task 6 starts after it merges, because the mirrors pin its release commit.
+Tasks 1 to 5 are one kyaloonAI pull request. It sits on pull request #44 (`src/answer`), so its base is `rohan/answer-engine-core` and its diff shows release 5 only. After #44 merges, the coordinator changes the base to `staging`. If the #44 fix round changes `AnswerCard`, merge the new head of `rohan/answer-engine-core` into this branch (never force-push) and keep the type lock green. Task 6 starts after this pull request merges, because the mirrors pin its release commit.
 
-## Unresolved questions
+## Answered questions (coordinator, 2026-10-15)
 
-1. Claim `comparator` (R3): keep? The spec sketch has no comparator.
-2. Name `render_answer_card`: ok?
-3. Items have no name, brand or pack size. Should the app fetch them by `product_id`, as `render_products` does, or should the card carry them?
-4. Item rules (R6) in the contract, or in the gate only?
+1. Claim `comparator` (R3): keep it. The RealDose spec `AnswerCard` takes it too.
+2. Name `render_answer_card`: yes.
+3. Name, brand and image: the app fetches them by `product_id`, as for `render_products`. Price, lane, health and claims come from the card only (spec section 2.1).
+4. Item rules (R6): the structural rules go in the contract schema. The semantic rules stay in the gate.
+5. Pull request base: `rohan/answer-engine-core`. The coordinator changes it to `staging` after #44 merges.
