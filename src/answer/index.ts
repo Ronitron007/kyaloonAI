@@ -6,4 +6,4 @@ export { checkConstraint, type Implication } from './check';
 export { applyTilts, checkPlan, MAX_TILT_TOTAL, type WeightBounds } from './plan';
 export { buildCard, type AttributeMeta, type ProductRow } from './card';
 export { outcomeOf, toFindProductsResult } from './result';
-export { fallbackAnswer, FALLBACK_ITEMS, gateAnswer, withBlocks, type GateFailure, type GateRule } from './gate';
+export { fallbackAnswer, FALLBACK_ITEMS, gateAnswer, parseAnswerCard, withBlocks, type GateFailure, type GateRule } from './gate';

@@ -148,10 +148,10 @@ The schema registers one name, `RenderAnswerCardInput`. Its parts are not export
 ## 5. Notes for the producer (`build.worker_tools`)
 
 - Build the card with `gateAnswer`, Jev, then `withBlocks`, or with `fallbackAnswer`.
-- Check the card with `validateToolInput('render_answer_card', card)` before the send.
+- Log each error in `dropped` of the gate result. The gate parses its card with the contract. It leaves out each claim, price or left-out entry that the contract refuses, and returns the errors in `dropped`. So one bad stored value cannot stop the card or the fallback. A left-out entry with the count 0 is one of these.
+- The gate clamps `age_h` at 0. A database clock ahead of the Worker clock gives a small negative age.
+- Check the finished card with `parseAnswerCard(card)` before the send.
 - Send it as a `tool_use` block with the name `render_answer_card` and the card as `input`.
-- Clamp `age_h` at 0. A database clock ahead of the Worker clock gives a small negative age, and the contract refuses it.
-- Keep each left-out reason and each attribute label at 1..200 units, and each left-out count at 1 or more. `src/answer` does not limit these values, so the producer must.
 
 ## 6. Fixtures
 

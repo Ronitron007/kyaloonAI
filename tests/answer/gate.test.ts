@@ -66,6 +66,7 @@ describe('gateAnswer: a clean answer', () => {
         left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 1 }],
         notes: ['Brand C Whey 100% has 25.5 g protein, but its label does not say if it is vegetarian.', '4 more are over budget.'],
       },
+      dropped: [],
     });
   });
 
