@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { NO_BUYING } from '../../src/buying/hooks';
+import { TaskStore } from '../../src/buying/task-store';
+import { newTask } from '../buying/fixtures';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore, RUN_LEASE_MS } from '../../src/database/chat-store';
 import { scheduleNextAlarm, workDeadlines } from '../../src/direct/scheduler';
@@ -89,6 +91,30 @@ describe('the constructor restores the earliest deadline', () => {
       }, { timeout: 2000, interval: 5 });
     });
     expect(alarm).not.toBeNull();
+  });
+});
+
+describe('the constructor restores a buying deadline (review 2026-10-15 nit 9)', () => {
+  it('with the gate on, a pending task release sets the alarm', async () => {
+    const id = 'deadline-ctor-buying';
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName(id));
+    await stub.fetch(new Request('http://x/'));
+    const due = Date.now() + 60_000;
+    await runInDurableObject(stub, async (_, ctx) => {
+      new TaskStore(ctx.storage).create(newTask({ chat_id: id, user_id: 'u' }), Date.now());
+      ctx.storage.sql.exec(`UPDATE buying_tasks SET status = 'expired', finished_at = ?, release_state = 'pending', release_next_at = ?, announced_revision = revision`, Date.now(), due);
+      await ctx.storage.deleteAlarm();
+    });
+    const { ChatDO } = await import('../../src/durable-objects/chat');
+    const alarm = await runInDurableObject(stub, async (_, ctx) => {
+      new ChatDO(ctx, { ...env, BUYING_AGENT_ENABLED: 'true' } as unknown as Env);
+      return vi.waitFor(async () => {
+        const at = await ctx.storage.getAlarm();
+        if (at === null) throw new Error('the constructor set no alarm');
+        return at;
+      }, { timeout: 2000, interval: 5 });
+    });
+    expect(alarm).toBe(due);
   });
 });
 

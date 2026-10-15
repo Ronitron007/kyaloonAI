@@ -114,7 +114,7 @@ export class ChatDO extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(async () => {
       applyMigrations(ctx, migrations);
       // Spec 9.1: restore the earliest deadline when no alarm exists. Never replace an earlier alarm.
-      if ((await ctx.storage.getAlarm()) === null) await scheduleNextAlarm(ctx);
+      if ((await ctx.storage.getAlarm()) === null) await scheduleNextAlarm(ctx, this.hooks);
     });
   }
 
