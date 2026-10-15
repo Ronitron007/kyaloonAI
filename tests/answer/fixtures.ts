@@ -51,6 +51,7 @@ export function wheyContext(): CategoryContext {
         { code: crit('communication'), weight: 0.1 },
       ],
       related: [
+        { id: coll('type:protein-supplements'), name: 'Protein Supplements', relation: 'parent' },
         { id: coll('type:yeast-protein'), name: 'Yeast Protein', relation: 'sibling' },
         { id: coll('ingredient:whey-protein'), name: 'Any product with whey', relation: 'ingredient' },
       ],
@@ -66,6 +67,7 @@ const gramsFact = (attribute: string, label: string, num: number, comparator: 'e
 export function wheyResult(): FindResult {
   return {
     find_id: findId('find_1'),
+    context: wheyContext(),
     request: {
       collections: [{ id: coll('type:whey-protein'), need: 'must' }],
       constraints: [
@@ -127,6 +129,5 @@ export function wheyResult(): FindResult {
       },
     ],
     left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 1 }],
-    related: [],
   };
 }

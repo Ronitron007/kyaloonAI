@@ -1,10 +1,11 @@
-import { ratioInCanonicalUnit, type AttributeCode, type Bound, type Constraint, type Op, type UnitCode } from './schema';
-import type { ChoiceValue, ConstraintResult, FactState, Shape, Stated, Tri, UnknownReason } from './types';
+import { ratioIn, type AttributeCode, type Bound, type Constraint, type Op, type UnitCode } from './schema';
+import type { ChoiceValue, ConstraintResult, FactState, Shape, Stated, UnknownReason } from './stored';
+import type { Tri } from './types';
+import { DAY } from './units';
 
 export type Implication = { flag: AttributeCode; implies: AttributeCode };
 
 type Interval = { lo: number; hi: number; lo_open: boolean; hi_open: boolean };
-type Numeric = { iv: Interval; unit: UnitCode | null };
 type Verdict = Tri | 'unit_mismatch' | 'shape_mismatch';
 
 const allAtLeast = (iv: Interval, t: number) => iv.lo >= t;
@@ -43,24 +44,29 @@ const BOUND_OF: Record<'eq' | 'gte' | 'lte' | 'gt' | 'lt', (x: number) => Interv
   lt: (x) => ({ lo: -Infinity, hi: x, lo_open: true, hi_open: true }),
 };
 
-function numeric(stated: Stated): Numeric | null {
-  switch (stated.comparator) {
-    case 'between':
-      return { iv: { lo: stated.value.low ?? -Infinity, hi: stated.value.high ?? Infinity, lo_open: false, hi_open: false }, unit: stated.value.unit };
-    case 'eq':
-    case 'gte':
-    case 'gt':
-    case 'lte':
-    case 'lt': {
-      if (stated.value.shape === 'flag' || stated.value.shape === 'choice' || stated.value.shape === 'step') return null;
-      const value = stated.value;
-      const x = value.shape === 'amount' ? value.num : value.shape === 'ratio' ? ratioInCanonicalUnit(value) : value.days;
-      return { iv: BOUND_OF[stated.comparator](x), unit: value.shape === 'amount' ? value.unit : null };
+/** The fact as an interval in `unit`, the unit of the bound that it is compared with. */
+function intervalIn(stated: Stated, unit: UnitCode | null): Interval | Exclude<Verdict, Tri> {
+  if (stated.comparator === 'between') {
+    const { low, high } = stated.value;
+    return stated.value.unit === unit ? { lo: low ?? -Infinity, hi: high ?? Infinity, lo_open: false, hi_open: false } : 'unit_mismatch';
+  }
+  const boundOf = BOUND_OF[stated.comparator];
+  const value = stated.value;
+  switch (value.shape) {
+    case 'amount':
+      return value.unit === unit ? boundOf(value.num) : 'unit_mismatch';
+    case 'ratio': {
+      const x = ratioIn(value, unit);
+      return x === null ? 'unit_mismatch' : boundOf(x);
     }
+    case 'span':
+      return unit === DAY ? boundOf(value.days) : 'unit_mismatch';
+    case 'flag':
+    case 'choice':
+    case 'step':
+      return 'shape_mismatch';
   }
 }
-
-const sameUnit = (fact: UnitCode | null, bound: UnitCode | null) => fact === null || bound === null || fact === bound;
 
 const codesOf = (value: ChoiceValue): readonly string[] => ('codes' in value ? value.codes : [value.code]);
 
@@ -84,25 +90,21 @@ function compare(constraint: Constraint, stated: Stated): Verdict {
         case 'amount':
         case 'ratio':
         case 'span': {
-          const fact = numeric(stated);
-          if (fact === null) return 'shape_mismatch';
-          const unit = bound.shape === 'amount' ? bound.unit : null;
-          if (!sameUnit(fact.unit, unit)) return 'unit_mismatch';
-          const target = bound.shape === 'amount' ? bound.num : bound.shape === 'ratio' ? ratioInCanonicalUnit(bound) : bound.days;
-          return AGAINST[constraint.op](fact.iv, target);
+          const fact = intervalIn(stated, bound.shape === 'ratio' ? null : bound.unit);
+          const target = bound.shape === 'ratio' ? bound.a / bound.b : bound.num;
+          return typeof fact === 'string' ? fact : AGAINST[constraint.op](fact, target);
         }
       }
     }
     case 'between': {
-      const fact = numeric(stated);
-      if (fact === null) return 'shape_mismatch';
-      if (!sameUnit(fact.unit, constraint.value.unit)) return 'unit_mismatch';
-      return within(fact.iv, constraint.value.low, constraint.value.high);
+      const fact = intervalIn(stated, constraint.value.unit);
+      return typeof fact === 'string' ? fact : within(fact, constraint.value.low, constraint.value.high);
     }
     case 'in': {
       if (stated.value.shape !== 'choice') return 'shape_mismatch';
       const allowed = new Set(constraint.value.codes);
-      return codesOf(stated.value).every((code) => allowed.has(code)) ? 'meets' : 'fails';
+      const codes = codesOf(stated.value);
+      return codes.length > 0 && codes.every((code) => allowed.has(code)) ? 'meets' : 'fails';
     }
     case 'contains':
       if (stated.value.shape !== 'choice') return 'shape_mismatch';
@@ -110,22 +112,32 @@ function compare(constraint: Constraint, stated: Stated): Verdict {
   }
 }
 
-function impliers(attribute: AttributeCode, implications: readonly Implication[]): AttributeCode[] {
+/** Every attribute that `start` reaches through the edges, nearest first. */
+function reach(start: AttributeCode, edges: readonly (readonly [AttributeCode, AttributeCode])[]): AttributeCode[] {
   const found: AttributeCode[] = [];
-  const queue = [attribute];
+  const queue = [start];
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    const target = next;
-    for (const { flag } of implications.filter((implication) => implication.implies === target)) {
-      if (flag !== attribute && !found.includes(flag)) {
-        found.push(flag);
-        queue.push(flag);
+    for (const [from, to] of edges) {
+      if (from === next && to !== start && !found.includes(to)) {
+        found.push(to);
+        queue.push(to);
       }
     }
   }
   return found;
 }
 
-const isTrueFlag = (fact: FactState | undefined) => fact?.state === 'valid' && fact.value.shape === 'flag' && fact.value.on;
+const validFlag = (fact: FactState | undefined) => (fact?.state === 'valid' && fact.value.shape === 'flag' ? fact.value.on : undefined);
+
+/** The other valid flags that set `attribute` both ways: a true implier sets it on, and a false implied flag sets it off. */
+function settingFlags(attribute: AttributeCode, facts: ReadonlyMap<AttributeCode, FactState>, implications: readonly Implication[]) {
+  const impliers = reach(attribute, implications.map(({ flag, implies }) => [implies, flag] as const));
+  const implied = reach(attribute, implications.map(({ flag, implies }) => [flag, implies] as const));
+  return {
+    onBy: impliers.find((source) => validFlag(facts.get(source)) === true),
+    offBy: implied.find((target) => validFlag(facts.get(target)) === false),
+  };
+}
 
 function result(attribute: AttributeCode, verdict: Verdict, via?: AttributeCode): ConstraintResult {
   if (verdict === 'meets' || verdict === 'fails') return via === undefined ? { attribute, outcome: verdict } : { attribute, outcome: verdict, reason: `implied_by:${via}` };
@@ -142,11 +154,14 @@ export function checkConstraint(input: {
   const { constraint, facts, implications } = input;
   const { attribute } = constraint;
   const own = facts.get(attribute);
-  if (constraint.value.shape === 'flag') {
-    const implier = impliers(attribute, implications).find((source) => isTrueFlag(facts.get(source)));
-    if (implier !== undefined) {
-      if (own?.state === 'valid' && own.value.shape === 'flag' && !own.value.on) return unknown(attribute, 'conflict');
-      if (own?.state !== 'valid') return result(attribute, compare(constraint, { value: { shape: 'flag', on: true }, comparator: 'eq' }), implier);
+  if (constraint.value.shape === 'flag' && own?.state !== 'conflict') {
+    const { onBy, offBy } = settingFlags(attribute, facts, implications);
+    const ownFlag = validFlag(own);
+    if ((ownFlag === true && offBy !== undefined) || (ownFlag === false && onBy !== undefined)) return unknown(attribute, 'conflicting_flag_facts');
+    if (own?.state !== 'valid') {
+      if (onBy !== undefined && offBy !== undefined) return unknown(attribute, 'conflict');
+      const via = onBy ?? offBy;
+      if (via !== undefined) return result(attribute, compare(constraint, { value: { shape: 'flag', on: onBy !== undefined }, comparator: 'eq' }), via);
     }
   }
   if (own === undefined) return unknown(attribute, 'no_fact');

@@ -69,6 +69,14 @@ describe('parseFindProductsArgs', () => {
     expect(parseFindProductsArgs(range({ shape: 'range', low: 30, high: 20, unit: 'g' })).ok).toBe(false);
   });
 
+  it('refuses an in with no codes, so no later step holds an empty in', () => {
+    const empty = { ...plan, constraints: [{ attribute: 'whey_form', op: 'in', value: { shape: 'choice', codes: [] }, need: 'must' }] };
+    expect(parseFindProductsArgs(empty)).toEqual({
+      ok: false,
+      errors: [{ path: '/constraints/0/value/codes', message: 'Too small: expected array to have >=1 items' }],
+    });
+  });
+
   it('refuses an id that does not have the id format', () => {
     expect(parseFindProductsArgs({ ...plan, collections: [{ id: 'whey', need: 'must' }] }).ok).toBe(false);
     expect(parseFindProductsArgs({ ...plan, mentions: ['prod_acme'] }).ok).toBe(false);

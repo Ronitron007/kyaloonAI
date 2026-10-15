@@ -1,6 +1,8 @@
 import { BOUNDS } from './check';
 import { AttributeCode, type ArgError, type CollectionId, type Constraint, type CriterionCode, type FindProductsArgs, type Tilt } from './schema';
-import type { CategoryContext, ContextField, ResolvedRequest, SearchProfile } from './types';
+import type { CategoryContext, ContextField, ResolvedRequest } from './stored';
+import type { SearchProfile } from './types';
+import { DAY, toCanonical, writtenUnitsOf } from './units';
 
 export const MAX_TILT_TOTAL = 0.2;
 
@@ -22,7 +24,10 @@ function indexContext(context: CategoryContext): Index {
     fields.set(field.code, seen === undefined ? field : filtersOrRanksIfAnyCollectionSays(seen, field));
   }
   return {
-    collections: [...new Set([...context.map((entry) => entry.collection.id), ...context.flatMap((entry) => entry.related.map((related) => related.id))])],
+    collections: [...new Set([
+      ...context.flatMap(({ collection }) => (collection.parent === undefined ? [collection.id] : [collection.id, collection.parent])),
+      ...context.flatMap((entry) => entry.related.map((related) => related.id)),
+    ])],
     fields,
     criteria: [...new Set(context.flatMap((entry) => entry.criteria.map((criterion) => criterion.code)))],
   };
@@ -33,16 +38,53 @@ const withArticle = (word: string) => `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${w
 const codesWhere = (fields: Map<AttributeCode, ContextField>, flag: 'filterable' | 'comparable') =>
   listOf([...fields.values()].filter((field) => field[flag]).map((field) => field.code));
 
-function checkField(constraint: Constraint, at: string, index: Index, errors: ArgError[]): void {
+const listOr = (items: readonly string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`);
+
+function inCanonicalUnit(constraint: Constraint, field: ContextField, at: string, errors: ArgError[]): Constraint {
+  const canonical = field.unit ?? (field.kind === 'span' ? DAY : undefined);
+  const value = constraint.value;
+  if (canonical === undefined || (value.shape !== 'amount' && value.shape !== 'range' && value.shape !== 'span')) return constraint;
+  const written = writtenUnitsOf(canonical);
+  if (!written.includes(value.unit)) {
+    errors.push({ path: `${at}/value/unit`, message: `"${constraint.attribute}" is in ${canonical}. Write the value in ${listOr(written)}.` });
+    return constraint;
+  }
+  const convert = (num: number, key: string) => {
+    const converted = toCanonical(num, value.unit, canonical);
+    if (converted === null) errors.push({ path: `${at}/value/${key}`, message: `"${constraint.attribute}" needs a value of 0 or more.` });
+    return converted ?? num;
+  };
+  switch (constraint.op) {
+    case 'between': {
+      const { low, high } = constraint.value;
+      return {
+        ...constraint,
+        value: { shape: 'range', ...(low === undefined ? {} : { low: convert(low, 'low') }), ...(high === undefined ? {} : { high: convert(high, 'high') }), unit: canonical },
+      };
+    }
+    case 'eq':
+    case 'gte':
+    case 'lte': {
+      const bound = constraint.value;
+      if (bound.shape !== 'amount' && bound.shape !== 'span') return constraint;
+      return { ...constraint, value: { shape: bound.shape, num: convert(bound.num, 'num'), unit: canonical } };
+    }
+    case 'in':
+    case 'contains':
+      return constraint;
+  }
+}
+
+function resolveConstraint(constraint: Constraint, at: string, index: Index, errors: ArgError[]): Constraint {
   const field = index.fields.get(constraint.attribute);
   const filterable = codesWhere(index.fields, 'filterable');
   if (field === undefined) {
     errors.push({ path: `${at}/attribute`, message: `"${constraint.attribute}" is not a field of the category context. Use one of these fields: ${filterable}.` });
-    return;
+    return constraint;
   }
   if (!field.filterable) {
     errors.push({ path: `${at}/attribute`, message: `"${constraint.attribute}" is not filterable. Use one of these fields: ${filterable}.` });
-    return;
+    return constraint;
   }
   const expected = BOUNDS[field.kind][constraint.op];
   if (expected === undefined) {
@@ -53,15 +95,12 @@ function checkField(constraint: Constraint, at: string, index: Index, errors: Ar
         ? `"${constraint.attribute}" is a ${field.kind} field and takes no constraint.`
         : `Op ${constraint.op} does not apply to "${constraint.attribute}", ${withArticle(field.kind)} field. Use one of these ops: ${listOf(ops)}.`,
     });
-    return;
+    return constraint;
   }
   const value = constraint.value;
   if (value.shape !== expected) {
     errors.push({ path: `${at}/value/shape`, message: `"${constraint.attribute}" with op ${constraint.op} needs ${withArticle(expected)} value.` });
-    return;
-  }
-  if ((value.shape === 'amount' || value.shape === 'range') && field.unit !== undefined && value.unit !== field.unit) {
-    errors.push({ path: `${at}/value/unit`, message: `"${constraint.attribute}" is in ${field.unit}. Write the value in ${field.unit}.` });
+    return constraint;
   }
   if (value.shape === 'choice' && field.values !== undefined) {
     const allowed = field.values;
@@ -70,6 +109,7 @@ function checkField(constraint: Constraint, at: string, index: Index, errors: Ar
       if (!allowed.includes(code)) errors.push({ path, message: `"${code}" is not a value of "${constraint.attribute}". Use one of these values: ${listOf(allowed)}.` });
     }
   }
+  return inCanonicalUnit(constraint, field, at, errors);
 }
 
 type FlagConstraint = Constraint & { op: 'eq'; value: { shape: 'flag'; on: boolean } };
@@ -102,17 +142,51 @@ function scaleTiltsToLimit(tilts: readonly Tilt[]): Tilt[] {
   return tilts.map((tilt) => ({ ...tilt, delta: tilt.delta * factor }));
 }
 
-export function applyTilts(weights: ReadonlyMap<CriterionCode, number>, tilts: readonly Tilt[]): Map<CriterionCode, number> {
-  const delta = new Map(tilts.map((tilt) => [tilt.criterion, tilt.delta]));
-  const moved = [...weights].map(([criterion, weight]) => [criterion, Math.max(0, weight + (delta.get(criterion) ?? 0))] as const);
-  const total = moved.reduce((sum, [, weight]) => sum + weight, 0);
-  return new Map(moved.map(([criterion, weight]) => [criterion, total > 0 ? weight / total : 0]));
+export type WeightBounds = { min: number; max: number };
+type Share = { criterion: CriterionCode; share: number } & WeightBounds;
+
+const SUM_TOLERANCE = 1e-9;
+const held = (row: Share, scale: number) => Math.min(row.max, Math.max(row.min, scale * row.share));
+const totalAt = (rows: readonly Share[], scale: number) => rows.reduce((sum, row) => sum + held(row, scale), 0);
+
+// Each weight is its share times one common scale, held inside its bounds. The total only grows with the
+// scale, so one scale gives a total of 1. On the segment between two breakpoints, the same rows are free,
+// so that scale has an exact solution there.
+function withinBounds(rows: readonly Share[]): Map<CriterionCode, number> | null {
+  const breakpoints = [0, ...rows.flatMap((row) => (row.share > 0 ? [row.min / row.share, row.max / row.share] : []))].sort((a, b) => a - b);
+  const end = breakpoints.findIndex((scale) => totalAt(rows, scale) >= 1 - SUM_TOLERANCE);
+  const high = breakpoints[end];
+  if (high === undefined || totalAt(rows, 0) > 1 + SUM_TOLERANCE) return null;
+  const middle = ((breakpoints[end - 1] ?? high) + high) / 2;
+  const free = rows.filter((row) => row.share > 0 && row.min < middle * row.share && middle * row.share < row.max);
+  const fixed = rows.filter((row) => !free.includes(row)).reduce((sum, row) => sum + held(row, middle), 0);
+  const scale = (1 - fixed) / free.reduce((sum, row) => sum + row.share, 0);
+  return new Map(rows.map((row) => [row.criterion, free.includes(row) ? scale * row.share : held(row, middle)]));
+}
+
+export function applyTilts(input: {
+  weights: ReadonlyMap<CriterionCode, number>;
+  tilts: readonly Tilt[];
+  bounds: ReadonlyMap<CriterionCode, WeightBounds>;
+}): { ok: true; weights: Map<CriterionCode, number> } | { ok: false; reason: string } {
+  const delta = new Map(input.tilts.map((tilt) => [tilt.criterion, tilt.delta]));
+  const moved = [...input.weights].map(([criterion, weight]) => ({ criterion, weight: Math.max(0, weight + (delta.get(criterion) ?? 0)) }));
+  const total = moved.reduce((sum, { weight }) => sum + weight, 0);
+  const rows = moved.map(({ criterion, weight }) => ({ criterion, share: total > 0 ? weight / total : 0, ...(input.bounds.get(criterion) ?? { min: 0, max: 1 }) }));
+  const invalid = rows.find((row) => !(row.min >= 0 && row.min <= row.max && row.max <= 1));
+  if (invalid !== undefined) return { ok: false, reason: `The bounds of "${invalid.criterion}" need 0 ≤ min ≤ max ≤ 1.` };
+  const weights = withinBounds(rows);
+  return weights === null ? { ok: false, reason: 'The bounds of the criteria cannot give weights that sum to 1.' } : { ok: true, weights };
 }
 
 export function checkPlan(input: { args: FindProductsArgs; context: CategoryContext; profile: SearchProfile }): Checked {
   const { args, profile } = input;
   const index = indexContext(input.context);
   const errors: ArgError[] = [];
+
+  if (args.collections.length === 0 && args.text === null && args.mentions.length === 0) {
+    errors.push({ path: '', message: 'The plan names nothing to search. Add a collection from the category context, a text query or a mentioned product.' });
+  }
 
   const seenCollections = new Set<CollectionId>();
   args.collections.forEach(({ id }, i) => {
@@ -124,7 +198,7 @@ export function checkPlan(input: { args: FindProductsArgs; context: CategoryCont
     seenCollections.add(id);
   });
 
-  args.constraints.forEach((constraint, i) => checkField(constraint, `/constraints/${i}`, index, errors));
+  const resolved = args.constraints.map((constraint, i) => resolveConstraint(constraint, `/constraints/${i}`, index, errors));
   const needOf = new Map<AttributeCode, Constraint['need']>();
   args.constraints.forEach((constraint, i) => {
     const need = needOf.get(constraint.attribute);
@@ -133,7 +207,7 @@ export function checkPlan(input: { args: FindProductsArgs; context: CategoryCont
     }
     needOf.set(constraint.attribute, need ?? constraint.need);
   });
-  const constraints = withProfile(args.constraints, profile, errors);
+  const constraints = withProfile(resolved, profile, errors);
 
   if (args.objective.kind !== 'best_fit') {
     const field = index.fields.get(args.objective.attribute);

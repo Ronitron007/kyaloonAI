@@ -33,7 +33,7 @@ export type ScaleId = z.infer<typeof ScaleId>;
 export const VocabularyId = z.string().regex(SLUG).brand<'VocabularyId'>();
 export type VocabularyId = z.infer<typeof VocabularyId>;
 
-const VALUE_CODE = z.string().regex(SLUG);
+export const ValueCode = z.string().regex(SLUG);
 const LINE_SEPARATOR = /[\p{Zl}\p{Zp}]/u;
 
 function line(max: number) {
@@ -55,22 +55,28 @@ export const RangeValue = z.strictObject({ shape: z.literal('range'), low: z.num
 export type RangeValue = z.infer<typeof RangeValue>;
 export const RatioValue = z.strictObject({ shape: z.literal('ratio'), a: z.number(), b: z.number().positive() });
 export type RatioValue = z.infer<typeof RatioValue>;
-export const ratioInCanonicalUnit = (ratio: RatioValue) => ratio.a / ratio.b;
+/** The ratio as one number in `unit`: 100 × a ÷ b in %, a ÷ b with no unit or in 1, and null in any other unit. */
+export function ratioIn(ratio: RatioValue, unit: string | null): number | null {
+  if (unit === '%') return (100 * ratio.a) / ratio.b;
+  return unit === null || unit === '1' ? ratio.a / ratio.b : null;
+}
 export const SpanValue = z.strictObject({ shape: z.literal('span'), days: z.number().min(0) });
 export type SpanValue = z.infer<typeof SpanValue>;
+export const SpanBound = z.strictObject({ shape: z.literal('span'), num: z.number().min(0), unit: UnitCode });
+export type SpanBound = z.infer<typeof SpanBound>;
 export const FlagValue = z.strictObject({ shape: z.literal('flag'), on: z.boolean() });
 export type FlagValue = z.infer<typeof FlagValue>;
 
-export const StepBound = z.strictObject({ shape: z.literal('step'), step: VALUE_CODE });
+export const StepBound = z.strictObject({ shape: z.literal('step'), step: ValueCode });
 export type StepBound = z.infer<typeof StepBound>;
-export const ChoiceBound = z.strictObject({ shape: z.literal('choice'), code: VALUE_CODE });
+export const ChoiceBound = z.strictObject({ shape: z.literal('choice'), code: ValueCode });
 export type ChoiceBound = z.infer<typeof ChoiceBound>;
-export const ChoicesBound = z.strictObject({ shape: z.literal('choice'), codes: z.array(VALUE_CODE).min(1).max(20) });
+export const ChoicesBound = z.strictObject({ shape: z.literal('choice'), codes: z.array(ValueCode).min(1).max(20) });
 export type ChoicesBound = z.infer<typeof ChoicesBound>;
 
 const constraintKeys = { attribute: AttributeCode, need: Need };
-const EQ_VALUES = [AmountValue, RatioValue, SpanValue, FlagValue, StepBound, ChoiceBound] as const;
-const ORDER_VALUES = [AmountValue, RatioValue, SpanValue] as const;
+const EQ_VALUES = [AmountValue, RatioValue, SpanBound, FlagValue, StepBound, ChoiceBound] as const;
+const ORDER_VALUES = [AmountValue, RatioValue, SpanBound] as const;
 
 function shapeNames(options: readonly { shape: { shape: { value: string } } }[]): string {
   return options.map((option) => option.shape.shape.value).join(', ');
@@ -126,7 +132,7 @@ export interface ArgError {
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; errors: ArgError[] };
 
-function parseWith<T>(schema: z.ZodType<T>, input: unknown): Parsed<T> {
+export function parseWith<T>(schema: z.ZodType<T>, input: unknown): Parsed<T> {
   const result = schema.safeParse(input);
   if (result.success) return { ok: true, value: result.data };
   return {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { outcomeOf, toFindProductsResult, type FindResult } from '../../src/answer';
-import { attr, product, wheyResult } from './fixtures';
+import { attr, coll, product, wheyResult } from './fixtures';
 
 type Item = FindResult['ranked'][number];
 
@@ -14,8 +14,12 @@ describe('outcomeOf', () => {
     expect(outcomeOf(wheyResult())).toBe('matches');
   });
 
-  it('matches with a weak-lane card too, since the lane is not a constraint', () => {
-    expect(outcomeOf(only(([acme]) => (acme === undefined ? [] : [{ ...acme, card: { ...acme.card, lane: 'weak' } }])))).toBe('matches');
+  it('no_fit with weak-lane cards alone, even when they meet every must constraint', () => {
+    expect(outcomeOf(only(([acme]) => (acme === undefined ? [] : [{ ...acme, card: { ...acme.card, lane: 'weak' } }])))).toBe('no_fit');
+  });
+
+  it('matches needs the card that meets every must constraint to be in the match lane', () => {
+    expect(outcomeOf(only(([acme]) => (acme === undefined ? [] : [{ ...acme, card: { ...acme.card, lane: 'unknown' } }])))).toBe('unknown');
   });
 
   it('unknown: no card meets every must constraint, and some card could not be checked', () => {
@@ -43,7 +47,7 @@ describe('outcomeOf', () => {
 });
 
 describe('toFindProductsResult', () => {
-  it('gives the model the cards in code\'s order, with the outcome that code computed', () => {
+  it('gives the model the cards in code\'s order, with the outcome that code computed, and no related collections on a match', () => {
     const result = wheyResult();
     expect(toFindProductsResult(result)).toEqual({
       find_id: 'find_1',
@@ -52,5 +56,42 @@ describe('toFindProductsResult', () => {
       left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 1 }],
       related: [],
     });
+  });
+
+  it('fills related with the parent and sibling collections of the stored context when the outcome is not matches', () => {
+    const weakOnly = only((items) => items.map((item) => ({ ...item, card: { ...item.card, lane: 'weak' as const } })));
+    expect(toFindProductsResult(weakOnly)).toMatchObject({
+      outcome: 'no_fit',
+      related: [
+        { id: 'type:protein-supplements', name: 'Protein Supplements', relation: 'parent' },
+        { id: 'type:yeast-protein', name: 'Yeast Protein', relation: 'sibling' },
+      ],
+    });
+  });
+
+  it('offers the parent that the context names only in collection.parent, as the spec example does', () => {
+    const result = wheyResult();
+    const specContext = result.context.map((entry) => ({ ...entry, related: entry.related.filter((related) => related.relation !== 'parent') }));
+    const weakOnly = { ...result, context: specContext, ranked: result.ranked.map((item) => ({ ...item, card: { ...item.card, lane: 'weak' as const } })) };
+    expect(toFindProductsResult(weakOnly).related).toEqual([
+      { id: 'type:protein-supplements', name: 'Protein supplements', relation: 'parent' },
+      { id: 'type:yeast-protein', name: 'Yeast Protein', relation: 'sibling' },
+    ]);
+  });
+
+  it('names the parent with the name of its own context entry when the context has one', () => {
+    const result = wheyResult();
+    const [whey] = result.context;
+    if (whey === undefined) throw new Error('fixture has no context');
+    const parentEntry = { ...whey, collection: { id: coll('type:protein-supplements'), kind: 'type' as const, name: 'Protein Supplements', description: 'Protein powders and bars.' }, related: [] };
+    const renamed = { ...whey, related: whey.related.map((related) => (related.relation === 'parent' ? { ...related, name: 'protein stuff' } : related)) };
+    const weakOnly = { ...result, context: [renamed, parentEntry], ranked: result.ranked.map((item) => ({ ...item, card: { ...item.card, lane: 'weak' as const } })) };
+    expect(toFindProductsResult(weakOnly).related[0]).toEqual({ id: 'type:protein-supplements', name: 'Protein Supplements', relation: 'parent' });
+  });
+
+  it('leaves a collection that the request already chose out of related', () => {
+    const result = only(() => []);
+    const chose = { ...result, request: { ...result.request, collections: [...result.request.collections, { id: coll('type:yeast-protein'), need: 'prefer' as const }] } };
+    expect(toFindProductsResult(chose).related).toEqual([{ id: 'type:protein-supplements', name: 'Protein Supplements', relation: 'parent' }]);
   });
 });
