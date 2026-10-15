@@ -4,9 +4,9 @@
 //   pnpm check:catalog-contract
 //
 // Env: CATALOG_CONTRACT_DATABASE_URL — the chat_catalog_staging login on the
-// Supabase session pooler (GitHub runners are IPv4-only). For each view it runs
-// SELECT <contract columns> ... LIMIT 0. A missing column or a lost grant on
-// chat_catalog_read fails the query, and the script exits 1.
+// Supabase session pooler (GitHub runners are IPv4-only). For each relation it
+// runs SELECT <contract columns> ... LIMIT 0. A missing column or a lost grant
+// on chat_catalog_read fails the query, and the script exits 1.
 
 import pg from 'pg';
 import { CATALOG_CONTRACT, selectList } from '../src/catalog/contract';

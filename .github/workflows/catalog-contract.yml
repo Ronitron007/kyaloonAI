@@ -1,9 +1,10 @@
 name: catalog-contract
 
 # Spec 2026-10-03-chat-tools-remove-tool-rpc-design.md §7, check 3. The Worker
-# reads llm_products and llm_evaluations as a login in role chat_catalog_read.
-# This job runs SELECT <contract columns> ... LIMIT 0 as that login, so a
-# dropped column or a lost grant fails here before it fails a chat.
+# reads the catalog as a login in role chat_catalog_read. This job runs
+# SELECT <contract columns> ... LIMIT 0 as that login for each relation of
+# src/catalog/contract.ts, so a dropped column or a lost grant fails here
+# before it fails a chat.
 
 on:
     pull_request:

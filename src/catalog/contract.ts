@@ -1,9 +1,10 @@
-// Every column the Worker selects, filters, or sorts on in the two catalog
-// views. The consumer owns this contract (spec 2026-10-03 §7): a RealDose
-// migration that drops, renames, or retypes one of these columns, or
-// re-creates either view, must read this file first. The SQL builders take
-// their column names from here only, so a query cannot use a column that the
-// contract does not name. scripts/check-catalog-contract.ts checks it live.
+// Every column the Worker selects, filters, or sorts on in the catalog. The
+// consumer owns this contract (spec 2026-10-03 §7): a RealDose migration that
+// drops, renames, or retypes one of these columns, or re-creates a view, must
+// read this file first. A query cannot use a column that the contract does
+// not name: the view builders quote each column through quoteColumn, and a
+// test reads each alias.column of the answer-engine SQL.
+// scripts/check-catalog-contract.ts checks the contract live.
 
 // = RealDose api/src/tools/executors.ts SEARCH_PRODUCTS_SELECT (89e2ad46).
 export const SEARCH_PRODUCT_COLUMNS = [
@@ -109,21 +110,43 @@ export const PRODUCT_FILTER_COLUMNS = [
 
 export const EVALUATION_FILTER_COLUMNS = ['product_id'] as const;
 
+// The stored price and the brand of an answer-engine card (retrieval.rulings, prices).
+export const ANSWER_PRODUCT_COLUMNS = ['id', 'brand_name', 'brand_slug', 'price_inr', 'price_status', 'variant_axes'] as const;
+
+// The answer-engine reads of get_category_context and find_products, on the tables of RealDose
+// migrations 20261015120000 (vocabulary) and 20261015130000 (facts). chat_catalog_read reads
+// products through column grants only.
+export const ANSWER_CONTRACT = {
+  products: ['id', 'product_name', 'home_node_id', 'current_eval_id', 'brand_id', 'search_vector'],
+  category_nodes: ['id', 'parent_id', 'slug', 'path', 'name', 'description', 'status'],
+  collections: ['id', 'kind', 'name', 'description'],
+  search_aliases: ['normalized', 'node_slug', 'family_slug', 'set_key', 'brand_slug', 'source', 'reviewed', 'status'],
+  attributes: ['id', 'key', 'label', 'shape', 'canonical_unit', 'denominator', 'enum_values', 'many', 'source', 'status'],
+  node_attributes: ['node_id', 'attribute_id', 'filterable', 'comparable', 'displayed', 'status'],
+  diet_implies: ['diet', 'implies', 'status'],
+  facts: [
+    'product_id', 'attribute_id', 'state', 'comparator', 'num', 'num_upper', 'bool', 'enum_value', 'set_value',
+    'absent_reason', 'claims', 'updated_at',
+  ],
+  criterion_scores: ['eval_id', 'product_id', 'set_key', 'criterion_id', 'effective_level', 'pack_weight'],
+  population_rules: ['population_key', 'node_id', 'active_slug', 'rule', 'threshold', 'reviewed', 'status'],
+} as const satisfies Record<string, readonly string[]>;
+
 function unique(columns: readonly string[]): readonly string[] {
   return [...new Set(columns)];
 }
 
-export const CATALOG_CONTRACT: { llm_products: readonly string[]; llm_evaluations: readonly string[] } = {
-  llm_products: unique([...SEARCH_PRODUCT_COLUMNS, ...DETAIL_PRODUCT_COLUMNS, ...PRODUCT_FILTER_COLUMNS]),
+export const CATALOG_CONTRACT = {
+  llm_products: unique([...SEARCH_PRODUCT_COLUMNS, ...DETAIL_PRODUCT_COLUMNS, ...PRODUCT_FILTER_COLUMNS, ...ANSWER_PRODUCT_COLUMNS]),
   llm_evaluations: unique([...EVALUATION_COLUMNS, ...EVALUATION_FILTER_COLUMNS]),
-};
+  ...ANSWER_CONTRACT,
+} satisfies Record<string, readonly string[]>;
 
-const CONTRACT_COLUMNS: ReadonlySet<string> = new Set([
-  ...CATALOG_CONTRACT.llm_products,
-  ...CATALOG_CONTRACT.llm_evaluations,
-]);
+export type CatalogRelation = keyof typeof CATALOG_CONTRACT;
 
-// The only way a column name reaches SQL text.
+const CONTRACT_COLUMNS: ReadonlySet<string> = new Set(Object.values(CATALOG_CONTRACT).flat());
+
+// The only way a column name reaches the SQL text of the view builders.
 export function quoteColumn(column: string): string {
   if (!CONTRACT_COLUMNS.has(column)) {
     throw new Error(`column ${JSON.stringify(column)} is not in the catalog contract`);

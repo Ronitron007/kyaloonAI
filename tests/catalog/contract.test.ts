@@ -47,7 +47,7 @@ describe('catalog contract', () => {
   });
 
   it('builds one deduplicated column list per view', () => {
-    const products = new Set([...SEARCH_PRODUCT_COLUMNS, ...DETAIL_PRODUCT_COLUMNS, ...PRODUCT_FILTER_COLUMNS]);
+    const products = new Set([...SEARCH_PRODUCT_COLUMNS, ...DETAIL_PRODUCT_COLUMNS, ...PRODUCT_FILTER_COLUMNS, 'price_status']);
     expect(new Set(CATALOG_CONTRACT.llm_products)).toEqual(products);
     expect(CATALOG_CONTRACT.llm_products).toHaveLength(products.size);
     expect(new Set(CATALOG_CONTRACT.llm_evaluations)).toEqual(new Set([...EVALUATION_COLUMNS, 'product_id']));
@@ -56,6 +56,7 @@ describe('catalog contract', () => {
   it('quotes contract columns and rejects any other name', () => {
     expect(quoteColumn('final_score')).toBe('"final_score"');
     expect(quoteColumn('product_id')).toBe('"product_id"');
+    expect(quoteColumn('home_node_id')).toBe('"home_node_id"');
     expect(() => quoteColumn('raw_eval')).toThrow(/not in the catalog contract/);
     expect(() => quoteColumn('id"; DROP TABLE x; --')).toThrow(/not in the catalog contract/);
   });
