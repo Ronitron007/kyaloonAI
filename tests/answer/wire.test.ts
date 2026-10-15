@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod/v4';
 import { parseContract, type RenderAnswerCardInput } from '../../src/agent-contracts';
 import {
-  fallbackAnswer, gateAnswer, withBlocks, type AnswerCard, type BlockId, type FindId, type FindResult, type ProductId, type PublishAnswerArgs,
+  fallbackAnswer, gateAnswer, withBlocks, type AnswerCard, type BlockId, type FindId, type FindResult, type ProductId, type PublishAnswerArgs, type UnitCode,
 } from '../../src/answer';
 import { ANSWER_CARD } from '../contracts/samples';
 import { attr, block, findId, product, wheyResult } from './fixtures';
@@ -13,7 +13,7 @@ type Plain<T> = T extends z.core.$brand
   : T extends readonly (infer U)[]
     ? Plain<U>[]
     : T extends object
-      ? { [K in keyof T]: Plain<Exclude<T[K], undefined>> }
+      ? { [K in keyof T]: Plain<{} extends Pick<T, K> ? Exclude<T[K], undefined> : T[K]> }
       : T;
 
 const CLEAN_ANSWER: PublishAnswerArgs = {
@@ -31,6 +31,11 @@ const storedOnly = (result: FindResult) => (id: FindId) => (id === result.find_i
 describe('the answer card on the wire (release 5)', () => {
   it('AnswerCard is the release 5 wire shape', () => {
     expectTypeOf<Plain<AnswerCard>>().toEqualTypeOf<Plain<RenderAnswerCardInput>>();
+  });
+
+  it('the lock refuses undefined on a required key, and ignores the undefined that zod adds to an optional key', () => {
+    expectTypeOf<Plain<{ block: BlockId | null | undefined }>>().not.toEqualTypeOf<Plain<{ block: string | null }>>();
+    expectTypeOf<Plain<{ unit?: UnitCode | undefined }>>().toEqualTypeOf<Plain<{ unit?: string }>>();
   });
 
   it('the gated card passes the contract unchanged', () => {
