@@ -80,10 +80,6 @@ export function bindingFor(gate: boolean, hello: AgentHello): { agreement: Agent
   };
 }
 
-/**
- * Node 21 N21-D50: each negotiated resume moves the live task of the same executor to this
- * connection, also when no device call is open. A new executor ID never takes over.
- */
 export function rebindOnResume(ctx: DurableObjectState, att: DirectAttachment, task: TaskState | null, hooks: BuyingHooks): boolean {
   const agent = att.agent;
   if (agent?.ready !== true || task === null) return false;
