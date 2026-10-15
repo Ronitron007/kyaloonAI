@@ -959,15 +959,10 @@ function unitCode() {
   return z.string().regex(/^[!-~]{1,16}$/);
 }
 
-/** A choice or step code, a scale or a vocabulary. */
 function valueCode() {
   return z.string().regex(/^[a-z0-9][a-z0-9+._-]{0,63}$/);
 }
 
-/**
- * One fact of an answer card. The three branches group the value shapes as `Stated` in
- * kyaloonAI src/answer does. kyaloonAI tests/answer/wire.test.ts fails when the two differ.
- */
 function answerClaim() {
   const keys = () => ({ attribute: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), label: text(1, MAX_DISPLAY_LABEL), unit: unitCode().optional() });
   return z.union([
@@ -1002,7 +997,7 @@ function answerClaim() {
 }
 
 /**
- * The gated answer card (release 5). The app gets name, brand and image by product_id, as for
+ * The gated answer card. The app gets name, brand and image by product_id, as for
  * render_products. It shows price, lane, health and claims from this card only, because the gate
  * checked these values.
  */
@@ -1026,7 +1021,6 @@ export const RenderAnswerCardInput = displayInput({
   left_out: z.array(obj({ reason: text(1, MAX_DISPLAY_LABEL), count: int(1) })),
   notes: z.array(line(1, MAX_DISPLAY_LABEL)).max(3),
 }).superRefine((card, ctx) => {
-  // The app orders items by rank, keys items by product and keys claims by attribute (release 5 spec R6).
   const products = new Set<string>();
   card.items.forEach((item, i) => {
     if (item.rank !== i + 1) issue(ctx, 'invalid_format', ['items', i, 'rank']);
@@ -1136,7 +1130,6 @@ const SERVER_TOOL_NAMES = [
 export const CAPABILITY_CONTRACTS: readonly CapabilityContract[] = Object.freeze([
   ...SERVER_TOOL_NAMES.map((name) => serverTool(name)),
   displayTool('render_products', 'RenderProductsInput'),
-  // Code sends this card after the publish_answer gate, and TOOL_SPECS never offers it.
   displayTool('render_answer_card', 'RenderAnswerCardInput'),
   displayTool('show_product_recommendations', 'ShowProductRecommendationsInput'),
   displayTool('show_product_detail', 'ShowProductDetailInput'),
