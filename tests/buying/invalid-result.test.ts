@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CallLedger } from '../../src/database/call-ledger';
 import { callsReply } from '../llm/loop-kit';
 import { settleTurns } from '../direct/kit';
-import { CALL_A, RESULT_A } from '../contracts/samples';
+import { CALL_A, CALL_D, RESULT_A, RESULT_D } from '../contracts/samples';
 import { DRIVING_RUN, deviceResult, exchange, inChat, nextDelivery, runningTask, taskOf, type ModelCall, type RunningTask } from './kit';
 
 afterEach(() => vi.restoreAllMocks());
@@ -73,6 +73,23 @@ describe('invalid device results (spec 7.5, Notion test 5)', () => {
     expect(await nextDelivery(r.client, 2)).toMatchObject({ name: 'stop_at_payment' });
     const steps = await inChat(r.id, (ctx) => new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'browser_step'));
     expect(steps).toEqual([expect.objectContaining({ status: 'closed', outcome_cause: 'no_running_task', issued_at: null })]);
+    expect((await taskOf(r.id, r.task_id))?.status).toBe('at_payment');
+    await settleTurns(r.id);
+  });
+
+  it('after an invalid stop_at_payment result, a read-only browser_step issues, the task stays at_payment and a click after it is refused (N14-D52)', async () => {
+    const READ = () => callsReply([{ name: 'browser_step', args: CALL_D }]);
+    const r = await runningTask([PAY, READ, STEP, PAY]);
+    const pay = await nextDelivery(r.client);
+    await exchange(r.client, deviceResult(r.task_id, pay.id, { outcome: 'maybe_paid' }), ['tool_result_ack', 'error']);
+    const read = await nextDelivery(r.client, 2);
+    expect(read).toMatchObject({ name: 'browser_step', input: CALL_D });
+    expect((await taskOf(r.id, r.task_id))?.status).toBe('at_payment');
+    const ack = await exchange(r.client, deviceResult(r.task_id, read.id, RESULT_D), ['tool_result_ack', 'error']);
+    expect(ack).toMatchObject({ type: 'tool_result_ack', disposition: 'accepted' });
+    expect(await nextDelivery(r.client, 3)).toMatchObject({ name: 'stop_at_payment' });
+    const steps = await inChat(r.id, (ctx) => new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'browser_step'));
+    expect(steps.map((row) => row.outcome_cause ?? null)).toEqual([null, 'no_running_task']);
     expect((await taskOf(r.id, r.task_id))?.status).toBe('at_payment');
     await settleTurns(r.id);
   });
