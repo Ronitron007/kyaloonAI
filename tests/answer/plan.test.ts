@@ -138,7 +138,7 @@ describe('checkPlan: each error names its path and how to fix it', () => {
   it('a collection that is not in the context', () => {
     expect(errorsOf(plan({ collections: [{ id: coll('type:wey'), need: 'must' }] }))).toEqual([{
       path: '/collections/0/id',
-      message: '"type:wey" is not in the category context. Use one of these collections: type:whey-protein, type:yeast-protein, ingredient:whey-protein.',
+      message: '"type:wey" is not in the category context. Use one of these collections: type:whey-protein, type:protein-supplements, type:yeast-protein, ingredient:whey-protein.',
     }]);
   });
 

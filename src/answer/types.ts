@@ -116,12 +116,12 @@ export type LeftOut = { reason: string; count: number };
 
 export type FindResult = {
   find_id: FindId;
+  context: CategoryContext;
   request: ResolvedRequest;
   complete: boolean;
   unfound_mentions: ProductId[];
   ranked: { card: Card; candidate_blocks: BlockId[] }[];
   left_out: LeftOut[];
-  related: Related[];
 };
 
 export type AnswerOutcome = 'matches' | 'no_fit' | 'unknown' | 'unresolved_identity' | 'failure';

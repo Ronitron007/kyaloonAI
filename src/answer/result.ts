@@ -1,5 +1,5 @@
-import type { AttributeCode } from './schema';
-import type { AnswerOutcome, Card, FindProductsResult, FindResult, Tri } from './types';
+import type { AttributeCode, CollectionId } from './schema';
+import type { AnswerOutcome, Card, FindProductsResult, FindResult, Related, Tri } from './types';
 
 function verdictOf(card: Card, musts: readonly AttributeCode[]): Tri {
   let unknown = false;
@@ -15,17 +15,27 @@ export function outcomeOf(result: FindResult): AnswerOutcome {
   if (!result.complete) return 'failure';
   if (result.unfound_mentions.length > 0) return 'unresolved_identity';
   const musts = [...new Set(result.request.constraints.filter((constraint) => constraint.need === 'must').map((constraint) => constraint.attribute))];
-  const verdicts = result.ranked.map(({ card }) => verdictOf(card, musts));
-  if (verdicts.includes('meets')) return 'matches';
-  return verdicts.includes('unknown') ? 'unknown' : 'no_fit';
+  const checked = result.ranked.flatMap(({ card }) => (card.lane === 'weak' ? [] : [{ lane: card.lane, verdict: verdictOf(card, musts) }]));
+  if (checked.some(({ lane, verdict }) => lane === 'match' && verdict === 'meets')) return 'matches';
+  return checked.some(({ verdict }) => verdict !== 'fails') ? 'unknown' : 'no_fit';
+}
+
+function relatedOf(result: FindResult): Related[] {
+  const chosen = new Set<CollectionId>(result.request.collections.map(({ id }) => id));
+  const related = new Map<CollectionId, Related>();
+  for (const entry of result.context.flatMap((context) => context.related)) {
+    if ((entry.relation === 'parent' || entry.relation === 'sibling') && !chosen.has(entry.id) && !related.has(entry.id)) related.set(entry.id, entry);
+  }
+  return [...related.values()];
 }
 
 export function toFindProductsResult(result: FindResult): FindProductsResult {
+  const outcome = outcomeOf(result);
   return {
     find_id: result.find_id,
-    outcome: outcomeOf(result),
+    outcome,
     cards: result.ranked.map((item) => item.card),
     left_out: result.left_out,
-    related: result.related,
+    related: outcome === 'matches' ? [] : relatedOf(result),
   };
 }
