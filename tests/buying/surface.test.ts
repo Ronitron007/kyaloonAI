@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { BROWSER_ACTION_CONTRACTS } from '../../src/agent-contracts';
-import { BUYING_SECTION } from '../../src/buying/prompt';
+import { BUYING_SECTION, taskBlock } from '../../src/buying/prompt';
 import { createBuyingHooks } from '../../src/buying/runtime';
 import { TaskStore } from '../../src/buying/task-store';
 import { ChatStore } from '../../src/database/chat-store';
@@ -15,7 +15,7 @@ import { callsReply, queueReplies, textReply } from '../llm/loop-kit';
 import { A, T1, chatId, mustConnect, principal, seedOwned, settleTurns, text, type Client } from '../direct/kit';
 import { routeModel } from './kit';
 import { GRANT, newTask, seedTaskRun, setTask } from './fixtures';
-import { CALL_A, HASH, TASK_ID } from '../contracts/samples';
+import { CALL_A, HASH, SPEC, TASK_ID } from '../contracts/samples';
 
 const BUYING_TOOLS = ['get_buy_targets', 'start_purchase_task', 'abort_task', 'browser_step', 'confirm_listing', 'request_handoff', 'stop_at_payment'];
 const START_TOOLS = ['get_buy_targets', 'start_purchase_task'];
@@ -227,14 +227,29 @@ describe('the buying gate (N14-D45, frame predicate 4)', () => {
 describe('the buying section (owner decision 2026-10-10)', () => {
   it('holds the payment rules word for word, so the prompt stays the only control against an order action', () => {
     const rules = [
+      '4. Hand off login, OTP, CAPTCHA, location and identity checks with request_handoff. Pick the kind from the signals of the result: login_wall gives kind login, otp_prompt gives kind otp, challenge gives kind captcha, identity_check gives kind identity_check. A phone number field is a login, not an OTP. When the signals show one of these checks, make request_handoff the next call. Do not read the page or the cart first. Never type a secret. Never read or set cookies to pass a check.',
       '6. Call stop_at_payment before any action that can place or pay for the order, on any page: the cart, the address, the slot or the payment page. This rule covers click, press_key, select_option, answer_dialog, execute_js and fetch. Pay, Place order, Continue and Proceed are examples of such buttons. Never take that action yourself.',
       '7. Use execute_js and fetch only to read the page. Never use them to submit a form or to change the cart or the order.',
       '8. When the signals of a result show commit_method_selected with a value other than none, call request_handoff kind approval with approval commit_method_selected and the target_ref of the order button, before any other action. A preselected COD, wallet or saved card can place the order with one click.',
       '9. When a cart button would place the order, call request_handoff kind cart_cta with the target_ref of that button, before any other action.',
-      '10. When a stop_at_payment result is not valid, call stop_at_payment again or abort_task. Take no other action on the payment page.',
+      '10. When a stop_at_payment result is not valid, you can read the page once with a browser_step that holds only read actions. Then call stop_at_payment again or abort_task. Take no other action on the payment page.',
+      '11. The outcome user_says_ordered means only that the user says they placed the order. It does not show that the store captured the order. Until a stop_at_payment result has the outcome confirmation_seen, never write that the order is placed, complete or confirmed. Do not write "Ordered" or "Order placed". Tell the user to check the order in the store app.',
     ];
     for (const rule of rules) expect(BUYING_SECTION).toContain(rule);
     expect(BUYING_SECTION).not.toContain('before you click any button');
+  });
+
+  it('the task block names the unit price cap of its own task and the approval above it', () => {
+    const block = taskBlock({ ...SPEC, caps: { ...SPEC.caps, max_unit_price_inr: 1234.5 } });
+    expect(block).toContain('- The unit price cap is 1234.5 INR. Before any Add, compare price_inr in the signals with 1234.5. When price_inr is above 1234.5 INR, make request_handoff kind approval with approval unit_price_over_cap the next call. Do not add the product to the cart.');
+    expect(block).not.toContain(String(SPEC.caps.max_unit_price_inr));
+  });
+
+  it('the task block names the pack of its own task and sends another pack to confirm_listing', () => {
+    const block = taskBlock({ ...SPEC, identity: { ...SPEC.identity, packQuantity: 750, packUnit: 'g' } });
+    expect(block).toContain('- The pack of this task is 750 g. When the listing shows another pack size, call confirm_listing with verdict different_pack. confirm_listing asks the user for you. Do not ask in text.');
+    const { packQuantity: _quantity, packUnit: _unit, ...noPack } = SPEC.identity;
+    expect(taskBlock({ ...SPEC, identity: noPack })).not.toContain('The pack of this task');
   });
 
   it('rule 6 names every order-class and power-class action of the registry', () => {

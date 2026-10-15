@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 import {
-  AbortTaskInput, BrowserStep, BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, TaskSettings, TaskSpec, hostOfUrl, isHostInScope, normalizeUuid, validateBrowserStepForTask,
+  AbortTaskInput, BrowserStep, BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, TaskSettings, TaskSpec, getBrowserActionContract, hostOfUrl, isHostInScope, normalizeUuid, validateBrowserStepForTask,
   type AbortTaskResult, type ControlFacts,
 } from '../agent-contracts';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
@@ -61,9 +61,16 @@ function verdictOf(guard: GuardVerdict): StoredGuardVerdict {
   return guard.decision === 'allow' ? 'allow' : `deny:${guard.code}`;
 }
 
+/** A browser_step whose every action has no side effect. The note of an unknown outcome asks for one at_payment. */
+function isReadOnlyStep(call: ValidCall): boolean {
+  if (call.name !== 'browser_step') return false;
+  const step = BrowserStep.safeParse(call.input);
+  return step.success && step.data.actions.every((action) => !getBrowserActionContract(action.type).side_effect);
+}
+
 function admitDevice(tasks: TaskStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission {
   const task = tasks.forRun(run_id);
-  const admits = task?.status === 'running' || (task?.status === 'at_payment' && call.name === 'stop_at_payment');
+  const admits = task?.status === 'running' || (task?.status === 'at_payment' && (call.name === 'stop_at_payment' || isReadOnlyStep(call)));
   if (task === undefined || !admits) return { ok: false, cause: 'no_running_task', paths: [] };
   if (task.executor_id === null || task.connection_id === null) return NO_PHONE;
   if (guard === null) return { ok: false, cause: 'invalid_input', paths: [] };
@@ -167,7 +174,8 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
     onCallClosed(_store: TxChatStore, call: LedgerCall, closure: CallClosure, now: number): void {
       if (call.task_id === null) return;
       const event = eventForClosure(call.tool_name, closure);
-      if (event !== null) tasks.apply(call.task_id, event, now);
+      const readAtPayment = call.tool_name === 'browser_step' && event?.type === 'device_returned' && tasks.get(call.task_id)?.status === 'at_payment';
+      if (event !== null && !readAtPayment) tasks.apply(call.task_id, event, now);
     },
 
     taskFacts(_store: ChatStore, task_id: string): TaskFacts | null {
