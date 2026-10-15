@@ -9,6 +9,9 @@ This record goes with `2026-10-04-node-06-shared-contracts.md`. It lists the rel
 | `9468d65f1e94ee4c1db90cf6044480d47a51b54e` | `sha256:019c03b2…` | `1bff0d8` | Replaced before any merge |
 | `ea0e0dd0842432fd02d4f297f797c5d7fcf12afb` | `sha256:e4dc7f9d1ad3f4696a87d843359e263c52a314794d54f64de2cb7f43ed830ff6` | `8e86dcd` | Replaced before any merge |
 | `4a67737f7a0967dfa40b0f8f2fada8addf74c872` | `sha256:97d0563381f7d851291d82266f25c3a8ef77e3c6d756ccfdc9a50b56dcc6332e` | `0046fdd` | Pinned by kyaloon-app and RealDose |
+| `e13c35cf6182bc46c942d107e4f34236b0241405` | `sha256:09043be24cefc11bac563a8326a9bacbb8ed95f290881639bb44591127d17076` | `a5565f0` | Release 4 (`2026-10-10-contract-release-4-design.md`). Pinned by kyaloon-app and RealDose |
+| `1939f0776ad15a4c1b0ac5dd4b757da0cfa8dd1a` | `sha256:840522abf4a32f211bdc12eb5b36131b0de3cf409d13d75dc0145956b78c5cc4` | `27b8779` | Release 5, first cut. Replaced before any merge |
+| `e6c41426d503fcc1b60dc15c77f144930221735b` | `sha256:0f16d87ca736a227c7516a880228e61d63f342d546a2298d99f335e0d6579f5c` | `3036a25` | Release 5 (`2026-10-15-contract-release-5-design.md`). In kyaloonAI #45. The mirrors pin it after the merge |
 
 ## Decisions made during the build
 

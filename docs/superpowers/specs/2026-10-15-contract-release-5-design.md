@@ -176,7 +176,7 @@ The fixtures go in `src/contracts/examples/tool-inputs.json`.
 
 ## 7. Release and adoption
 
-1. kyaloonAI: commit the authored inputs, run `pnpm contracts:generate -- --source-commit <input-sha>`, and commit the generated files (node 06 spec 3.3). C1, C2, C3 and C5 pass. The pull request has the base `rohan/answer-engine-core` (#44), so its diff shows release 5 only. After #44 merges, the coordinator changes the base to `staging`.
+1. kyaloonAI: commit the authored inputs, run `pnpm contracts:generate -- --source-commit <input-sha>`, and commit the generated files (node 06 spec 3.3). C1, C2, C3 and C5 pass. #44 merged into `staging` as `8c841a7`, so the pull request base is `staging`. The node 06 record lists each release commit.
 
 2. RealDose: run `pnpm contracts:sync -- --source-ref <release-sha> --realdose <checkout> --write` from kyaloonAI. Pin `AGENT_CONTRACTS_RELEASE` in `.github/workflows/agent-contracts.yml`. RealDose reads no answer card.
 
