@@ -15,6 +15,7 @@ import {
   type Target,
   type TaskSpec,
 } from '../../src/agent-contracts';
+import { ANSWER_CARD } from './samples';
 
 function errorsOf(name: SchemaName, value: unknown) {
   const result = parseContract(name, value);
@@ -120,6 +121,20 @@ describe('capability registry (spec 6.1)', () => {
       ok: false,
       errors: [{ code: 'invalid_format', path: '/name', rule: 'shape.ToolUseBlock.name' }],
     });
+  });
+
+  it('render_answer_card is a chat v1 display row for the gated answer card', () => {
+    expect(getCapabilityContract('render_answer_card')).toEqual({
+      name: 'render_answer_card',
+      role: 'display',
+      release: 'chat_v1',
+      input: 'RenderAnswerCardInput',
+      result: null,
+      continuation: 'ack_only',
+      projection: 'card',
+      wait: { kind: 'none' },
+    });
+    expect(validateToolInput('render_answer_card', ANSWER_CARD)).toEqual({ ok: true, value: ANSWER_CARD });
   });
 });
 

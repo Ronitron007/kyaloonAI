@@ -24,10 +24,11 @@ describe('JSON values', () => {
   });
 
   it('a nested record refuses constructor and prototype keys', () => {
-    expect(errorsOf('JsonValue', { a: [{ constructor: 1 }] })).toEqual([
+    // No schema declares a field named "record key", so the error path stops before it.
+    expect(errorsOf('JsonValue', { 'record key': [{ constructor: 1 }] })).toEqual([
       { code: 'unknown_key', path: '', rule: 'shape.JsonValue.$' },
     ]);
-    expect(parseContract('JsonValue', { a: [{ prototype: 1 }] }).ok).toBe(false);
+    expect(parseContract('JsonValue', { 'record key': [{ prototype: 1 }] }).ok).toBe(false);
   });
 
   it('JSON depth 9 fails and depth 8 passes', () => {

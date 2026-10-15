@@ -3,6 +3,7 @@ name: agent-contracts
 # Node 06 shared contracts. Spec: docs/superpowers/specs/2026-10-04-node-06-shared-contracts-design.md §3.3.
 # C1: the content hash matches the lock. C2: every fixture and invariant passes.
 # C3: regeneration from the lock's source commit is byte-identical. C5: the Worker typecheck passes.
+# tests/answer parses the cards of the answer gate with the contract (release 5).
 # The mirrors in kyaloon-app and RealDose run C4 against a pinned release commit.
 
 on:
@@ -37,6 +38,9 @@ jobs:
 
             - name: C2 (fixtures and invariants)
               run: pnpm vitest run tests/contracts
+
+            - name: Answer cards against the contract
+              run: pnpm vitest run tests/answer
 
             - name: C5 (Worker typecheck)
               run: pnpm typecheck

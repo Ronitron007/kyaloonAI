@@ -951,6 +951,88 @@ export const MultipleChoiceQuestionsInput = displayInput({
 });
 export type MultipleChoiceQuestionsInput = z.infer<typeof MultipleChoiceQuestionsInput>;
 
+const LOWERCASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MAX_ANSWER_ITEMS = 5;
+
+/** A UCUM code such as `g`, `ug`, `[IU]` or `%`, or `paise`. */
+function unitCode() {
+  return z.string().regex(/^[!-~]{1,16}$/);
+}
+
+function valueCode() {
+  return z.string().regex(/^[a-z0-9][a-z0-9+._-]{0,63}$/);
+}
+
+function answerClaim() {
+  const keys = () => ({ attribute: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), label: line(1, MAX_DISPLAY_LABEL), unit: unitCode().optional() });
+  const amount = () => obj({ shape: z.literal('amount'), num: z.number(), unit: unitCode() });
+  const ratio = () => obj({ shape: z.literal('ratio'), a: z.number(), b: z.number().gt(0) });
+  const span = () => obj({ shape: z.literal('span'), days: z.number().min(0) });
+  return z.discriminatedUnion('comparator', [
+    obj({
+      ...keys(),
+      comparator: z.literal('eq'),
+      value: z.union([
+        amount(),
+        ratio(),
+        span(),
+        obj({ shape: z.literal('flag'), on: z.boolean() }),
+        obj({ shape: z.literal('step'), scale: valueCode(), step: valueCode() }),
+        obj({ shape: z.literal('choice'), code: valueCode(), of: valueCode() }),
+        obj({ shape: z.literal('choice'), codes: z.array(valueCode()).min(1).max(20), of: valueCode() }),
+      ]),
+    }),
+    obj({ ...keys(), comparator: z.enum(['gte', 'lte', 'gt', 'lt']), value: z.discriminatedUnion('shape', [amount(), ratio(), span()]) }),
+    obj({
+      ...keys(),
+      comparator: z.literal('between'),
+      value: obj({ shape: z.literal('range'), low: z.number().optional(), high: z.number().optional(), unit: unitCode() }).superRefine((range, ctx) => {
+        const { low, high } = range;
+        if ((low === undefined && high === undefined) || (low !== undefined && high !== undefined && low > high)) issue(ctx, 'invalid_format');
+      }),
+    }),
+  ]);
+}
+
+/**
+ * The gated answer card. The app gets name, brand and image by product_id, as for
+ * render_products. It shows price, lane, health and claims from this card only, because the gate
+ * checked these values.
+ */
+export const RenderAnswerCardInput = displayInput({
+  find_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  outcome: z.enum(['matches', 'no_fit', 'unknown', 'unresolved_identity', 'failure']),
+  headline: line(1, MAX_DISPLAY_LABEL),
+  items: z
+    .array(
+      obj({
+        product_id: z.string().regex(LOWERCASE_UUID),
+        rank: int(1, MAX_ANSWER_ITEMS),
+        lane: z.enum(['match', 'unknown', 'weak']),
+        price: obj({ paise: int(0, toPaise(1_000_000)), status: z.enum(['ok', 'stale', 'unresolved', 'delisted']), age_h: z.number().min(0).nullable() }).nullable(),
+        health: z.array(obj({ population: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/), result: z.enum(['caution', 'passes', 'not_assessed']) })),
+        claims: z.array(answerClaim()).max(8),
+        block: z.string().regex(LOWERCASE_UUID).nullable(),
+      }),
+    )
+    .max(MAX_ANSWER_ITEMS),
+  left_out: z.array(obj({ reason: line(1, MAX_DISPLAY_LABEL), count: int(1) })),
+  notes: z.array(line(1, MAX_DISPLAY_LABEL)).max(3),
+}).superRefine((card, ctx) => {
+  const products = new Set<string>();
+  card.items.forEach((item, i) => {
+    if (item.rank !== i + 1) issue(ctx, 'invalid_format', ['items', i, 'rank']);
+    if (products.has(item.product_id)) issue(ctx, 'invalid_format', ['items', i, 'product_id']);
+    products.add(item.product_id);
+    const attributes = new Set<string>();
+    item.claims.forEach((claim, j) => {
+      if (attributes.has(claim.attribute)) issue(ctx, 'invalid_format', ['items', i, 'claims', j, 'attribute']);
+      attributes.add(claim.attribute);
+    });
+  });
+});
+export type RenderAnswerCardInput = z.infer<typeof RenderAnswerCardInput>;
+
 /** Model input of a server tool: internal data, bounded JSON of 32 KiB at most. */
 export const ServerToolInput = boundedJsonObject(MAX_TOOL_INPUT_BYTES);
 export type ServerToolInput = z.infer<typeof ServerToolInput>;
@@ -1046,6 +1128,7 @@ const SERVER_TOOL_NAMES = [
 export const CAPABILITY_CONTRACTS: readonly CapabilityContract[] = Object.freeze([
   ...SERVER_TOOL_NAMES.map((name) => serverTool(name)),
   displayTool('render_products', 'RenderProductsInput'),
+  displayTool('render_answer_card', 'RenderAnswerCardInput'),
   displayTool('show_product_recommendations', 'ShowProductRecommendationsInput'),
   displayTool('show_product_detail', 'ShowProductDetailInput'),
   displayTool('show_product_comparison', 'ShowProductComparisonInput'),
@@ -4566,6 +4649,7 @@ const SCHEMA_TABLE = {
   HistoricalToolUse,
   Highlight,
   RenderProductsInput,
+  RenderAnswerCardInput,
   ShowProductRecommendationsInput,
   ShowProductDetailInput,
   ShowProductComparisonInput,

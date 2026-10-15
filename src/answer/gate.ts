@@ -1,8 +1,9 @@
+import { parseContract, type ContractError, type ContractResult, type RenderAnswerCardInput } from '../agent-contracts';
 import { rupeesOf } from './money';
 import { numbersIn, type NumberRead } from './numbers';
 import { outcomeOf } from './result';
 import { ratioIn, type AttributeCode, type BlockId, type Bound, type FindId, type ProductId, type PublishAnswerArgs, type UnitCode } from './schema';
-import type { Card, CardFact, FindResult } from './stored';
+import { MAX_CARD_FACTS, type Card, type FindResult } from './stored';
 import type { AnswerCard, AnswerOutcome, GatedAnswer, Value } from './types';
 import { DAY, displayed, INR, PRODUCTS, type Displayed } from './units';
 
@@ -35,25 +36,25 @@ function valuesOf(value: Value | Bound, unit: UnitCode | null): Displayed[] {
   }
 }
 
-type Allowed = { inUnit: ReadonlyMap<string, ReadonlySet<number>>; any: ReadonlySet<number> };
+type Allowed = { inUnit: ReadonlyMap<string, ReadonlySet<number>>; counts: ReadonlySet<number> };
 
 const asDisplayed = (number: NumberRead): Displayed => ({ value: number.value, unit: number.kind === 'unit' ? number.unit : null });
 
 function allowedValues(result: FindResult, shown: readonly Card[]): Allowed {
   const fieldUnits = new Map(result.context.flatMap((entry) => entry.fields.flatMap((field) => (field.unit === undefined ? [] : [[field.code, field.unit] as const]))));
-  const values: Displayed[] = [{ value: shown.length, unit: PRODUCTS }];
+  const counts = [shown.length, ...result.left_out.map((left) => left.count)];
+  const values: Displayed[] = counts.map((count) => ({ value: count, unit: PRODUCTS }));
   for (const card of shown) {
     for (const fact of card.facts) values.push(...valuesOf(fact.value, fact.unit ?? null));
     if (card.price !== null) values.push({ value: rupeesOf(card.price.paise), unit: INR });
     if (card.pack !== null) values.push(...numbersIn(card.pack.size).numbers.map(asDisplayed));
   }
-  for (const left of result.left_out) values.push({ value: left.count, unit: null }, { value: left.count, unit: PRODUCTS });
   for (const constraint of result.request.constraints) values.push(...valuesOf(constraint.value, fieldUnits.get(constraint.attribute) ?? null));
   const inUnit = new Map<string, Set<number>>();
   for (const { value, unit } of values) {
     if (unit !== null) inUnit.set(unit, (inUnit.get(unit) ?? new Set<number>()).add(atDisplayPrecision(value)));
   }
-  return { inUnit, any: new Set(values.map(({ value }) => atDisplayPrecision(value))) };
+  return { inUnit, counts: new Set(counts.map(atDisplayPrecision)) };
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -71,12 +72,12 @@ const withoutNames = (text: string, names: readonly string[]) =>
 
 const NUMBER_FORMAT = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 6 });
 
-/** Only a number with no unit word may equal any value, the count of products shown included. */
+/** A number with no unit word may only be a count: the products shown, or a count left out. */
 function isAllowed(number: NumberRead, allowed: Allowed): boolean {
   const key = atDisplayPrecision(number.value);
   switch (number.kind) {
     case 'bare':
-      return allowed.any.has(key);
+      return allowed.counts.has(key);
     case 'unit':
       return allowed.inUnit.get(number.unit)?.has(key) === true;
     case 'unknown_unit':
@@ -89,7 +90,7 @@ function failureOf(where: string, number: NumberRead): GateFailure {
     case 'bare':
       return {
         rule: 'number',
-        detail: `${where} has the number ${NUMBER_FORMAT.format(number.value)}, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, the number of products shown, or the request.`,
+        detail: `${where} has the number ${NUMBER_FORMAT.format(number.value)}, with no unit. A number with no unit may only be the number of products shown or a count left out. Write a price, an amount or a limit with its unit, such as ₹2,000 or 25 g.`,
       };
     case 'unit':
       return {
@@ -116,10 +117,36 @@ function checkNumbers(where: string, text: string, names: readonly string[], all
   }
 }
 
+export function parseAnswerCard(card: AnswerCard): ContractResult<RenderAnswerCardInput> {
+  return parseContract('RenderAnswerCardInput', card);
+}
+
+const CARD_PART = /^\/(?:items\/\d+\/(?:price|claims\/\d+)|left_out\/\d+)(?=\/|$)/;
+
+/** One bad stored value leaves out its claim, price or left-out entry, not the card. The errors say why. */
+function withoutRefusedParts(answer: GatedAnswer): { answer: GatedAnswer; dropped: ContractError[] } {
+  const parsed = parseAnswerCard(withBlocks(answer, new Map()));
+  if (parsed.ok) return { answer, dropped: [] };
+  const dropped = parsed.errors.filter((error) => CARD_PART.test(error.path));
+  const refused = new Set(dropped.map((error) => CARD_PART.exec(error.path)?.[0]));
+  return {
+    answer: {
+      ...answer,
+      items: answer.items.map((item, i) => ({
+        ...item,
+        price: refused.has(`/items/${i}/price`) ? null : item.price,
+        claims: item.claims.filter((_, j) => !refused.has(`/items/${i}/claims/${j}`)),
+      })),
+      left_out: answer.left_out.filter((_, k) => !refused.has(`/left_out/${k}`)),
+    },
+    dropped,
+  };
+}
+
 export function gateAnswer(input: {
   args: PublishAnswerArgs;
   storedInThisChat: (find_id: FindId) => FindResult | undefined;
-}): { ok: true; answer: GatedAnswer } | { ok: false; failures: GateFailure[] } {
+}): { ok: true; answer: GatedAnswer; dropped: ContractError[] } | { ok: false; failures: GateFailure[] } {
   const { args } = input;
   const result = input.storedInThisChat(args.find_id);
   if (result === undefined) {
@@ -176,7 +203,7 @@ export function gateAnswer(input: {
 
   return {
     ok: true,
-    answer: {
+    ...withoutRefusedParts({
       find_id: result.find_id,
       outcome: outcomeOf(result),
       headline: args.headline,
@@ -184,13 +211,14 @@ export function gateAnswer(input: {
         product_id: card.product_id,
         rank: i + 1,
         lane: card.lane,
-        price: card.price,
+        // A database clock ahead of the Worker clock gives a small negative age.
+        price: card.price === null ? null : { ...card.price, age_h: card.price.age_h === null ? null : Math.max(0, card.price.age_h) },
         health: card.health,
-        claims: claims.flatMap((claim): CardFact[] => card.facts.filter((fact) => fact.attribute === claim)),
+        claims: claims.flatMap((claim) => card.facts.find((fact) => fact.attribute === claim) ?? []),
       })),
       left_out: result.left_out,
       notes: args.notes,
-    },
+    }),
   };
 }
 
@@ -210,10 +238,14 @@ const FALLBACK_HEADLINE: Record<AnswerOutcome, string> = {
 export const FALLBACK_ITEMS = 5;
 
 export function fallbackAnswer(result: FindResult): PublishAnswerArgs {
+  const cards = [...new Map(result.ranked.map(({ card }) => [card.product_id, card])).values()];
   return {
     find_id: result.find_id,
     headline: FALLBACK_HEADLINE[outcomeOf(result)],
-    items: result.ranked.slice(0, FALLBACK_ITEMS).map(({ card }) => ({ product_id: card.product_id, claims: card.facts.map((fact) => fact.attribute) })),
+    items: cards.slice(0, FALLBACK_ITEMS).map((card) => ({
+      product_id: card.product_id,
+      claims: [...new Set(card.facts.map((fact) => fact.attribute))].slice(0, MAX_CARD_FACTS),
+    })),
     notes: [],
   };
 }

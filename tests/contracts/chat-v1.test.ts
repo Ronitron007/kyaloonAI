@@ -7,6 +7,7 @@ import {
   type MultipleChoiceQuestionsInput,
   type SchemaName,
 } from '../../src/agent-contracts';
+import { ANSWER_CARD } from './samples';
 
 function errorsOf(name: SchemaName, value: unknown) {
   const result = parseContract(name, value);
@@ -18,6 +19,12 @@ const TEXT = { type: 'text', text: 'Which whey is best?' } as const;
 const M1 = { id: 'p1', type: 'product', label: 'Example Whey' } as const;
 const MENTIONS = { type: 'mentions', v: 1, items: [M1] } as const;
 const HASH = `sha256:${'b'.repeat(64)}`;
+const PROTEIN = { attribute: 'protein_per_serving_g', label: 'Protein per serving', unit: 'g', value: { shape: 'amount', num: 27, unit: 'g' }, comparator: 'eq' } as const;
+
+const cardWithItem = (index: number, change: object) => ({
+  ...ANSWER_CARD,
+  items: ANSWER_CARD.items.map((item, i) => (i === index ? { ...item, ...change } : item)),
+});
 
 describe('direct v1 client frames', () => {
   it('accepts a user message with text and one mentions block', () => {
@@ -220,5 +227,55 @@ describe('public tool inputs', () => {
   it('a server tool input is a bounded JSON object', () => {
     expect(parseContract('ServerToolInput', { category: 'whey-protein', limit: 5 }).ok).toBe(true);
     expect(parseContract('ServerToolInput', ['not', 'an', 'object']).ok).toBe(false);
+  });
+
+  it('render_answer_card takes the gated answer card', () => {
+    expect(parseContract('RenderAnswerCardInput', ANSWER_CARD)).toEqual({ ok: true, value: ANSWER_CARD });
+    const { outcome: _outcome, ...noOutcome } = ANSWER_CARD;
+    // Zod reads a missing key as undefined, and undefined is not a member of the enum.
+    expect(errorsOf('RenderAnswerCardInput', noOutcome)).toContainEqual(
+      { code: 'invalid_format', path: '/outcome', rule: 'shape.RenderAnswerCardInput.outcome' },
+    );
+    expect(errorsOf('RenderAnswerCardInput', cardWithItem(0, { lane: 'excluded' }))).toContainEqual(
+      { code: 'invalid_format', path: '/items/0/lane', rule: 'shape.RenderAnswerCardInput.items.lane' },
+    );
+    const { attribute: _attribute, ...noAttribute } = PROTEIN;
+    expect(errorsOf('RenderAnswerCardInput', cardWithItem(0, { claims: [noAttribute] }))).toContainEqual(
+      { code: 'invalid_type', path: '/items/0/claims/0/attribute', rule: 'shape.RenderAnswerCardInput.items.claims.attribute' },
+    );
+  });
+
+  it('the items of an answer card keep their rank, product and claim rules', () => {
+    expect(errorsOf('RenderAnswerCardInput', cardWithItem(1, { rank: 3 }))).toEqual([
+      { code: 'invalid_format', path: '/items/1/rank', rule: 'shape.RenderAnswerCardInput.items.rank' },
+    ]);
+    expect(errorsOf('RenderAnswerCardInput', cardWithItem(1, { product_id: '1a000000-0000-4000-8000-000000000001' }))).toEqual([
+      { code: 'invalid_format', path: '/items/1/product_id', rule: 'shape.RenderAnswerCardInput.items.product_id' },
+    ]);
+    expect(errorsOf('RenderAnswerCardInput', cardWithItem(0, { claims: [PROTEIN, { ...PROTEIN, label: 'Protein' }] }))).toEqual([
+      { code: 'invalid_format', path: '/items/0/claims/1/attribute', rule: 'shape.RenderAnswerCardInput.items.claims.attribute' },
+    ]);
+  });
+
+  it('a bad value in an eq claim reports at the value, not at the claim', () => {
+    const claimError = (value: object, at: string, code: string) => {
+      expect(errorsOf('RenderAnswerCardInput', cardWithItem(0, { claims: [{ attribute: 'whey_form', label: 'Whey form', value, comparator: 'eq' }] }))).toEqual([
+        { code, path: `/items/0/claims/0/value/${at}`, rule: `shape.RenderAnswerCardInput.items.claims.value.${at}` },
+      ]);
+    };
+    claimError({ shape: 'flag', on: 'yes' }, 'on', 'invalid_type');
+    claimError({ shape: 'choice', code: 'Isolate', of: 'whey_form' }, 'code', 'invalid_format');
+    claimError({ shape: 'step', scale: 'testing', step: 'Batch tested' }, 'step', 'invalid_format');
+  });
+
+  it('a claim label and a left-out reason are one non-blank line', () => {
+    for (const bad of ['   ', 'Protein\nper serving', 'Protein\u0000']) {
+      expect(errorsOf('RenderAnswerCardInput', cardWithItem(0, { claims: [{ ...PROTEIN, label: bad }] }))).toEqual([
+        { code: 'invalid_format', path: '/items/0/claims/0/label', rule: 'shape.RenderAnswerCardInput.items.claims.label' },
+      ]);
+      expect(errorsOf('RenderAnswerCardInput', { ...ANSWER_CARD, left_out: [{ reason: bad, count: 4 }] })).toEqual([
+        { code: 'invalid_format', path: '/left_out/0/reason', rule: 'shape.RenderAnswerCardInput.left_out.reason' },
+      ]);
+    }
   });
 });

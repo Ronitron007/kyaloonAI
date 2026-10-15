@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TOOL_SPECS, type ToolSpec } from '../../src/llm/tool_specs';
 import { checkCall, inputDigest } from '../../src/llm/validate-call';
+import { ANSWER_CARD } from '../contracts/samples';
 
 const OFFERED: ReadonlyMap<string, ToolSpec> = new Map(TOOL_SPECS.map((spec) => [spec.name, spec]));
 const call = (name: string, args: string, index = 0) => ({ tool_index: index, tool_use_id: `tu_9_${index}`, name, arguments: args });
@@ -25,6 +26,14 @@ describe('checkCall (spec 5.1)', () => {
     expect(checkCall(call('browser_step', '{}'), OFFERED)).toMatchObject({ valid: false, reason: 'unoffered_tool', capability_kind: 'device' });
     const withoutSearch = new Map([...OFFERED].filter(([name]) => name !== 'search_products'));
     expect(checkCall(call('search_products', '{}'), withoutSearch)).toMatchObject({ valid: false, reason: 'unoffered_tool' });
+  });
+
+  it('refuses a model call to render_answer_card, because code sends that card after the gate', () => {
+    expect(checkCall(call('render_answer_card', JSON.stringify(ANSWER_CARD)), OFFERED)).toMatchObject({
+      valid: false,
+      reason: 'unoffered_tool',
+      capability_kind: 'display',
+    });
   });
 
   it('refuses an input over 32 KiB', () => {
