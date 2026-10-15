@@ -37,6 +37,10 @@ const withUnit = (where: string, text: string) => ({
   rule: 'number',
   detail: `${where} has "${text}", which is not a value of this result in that unit. Use only values from the shown cards (facts, price, pack size) or the request, each in its own unit.`,
 });
+const unknownUnit = (where: string, text: string, word: string) => ({
+  rule: 'number',
+  detail: `${where} has "${text}", with the unknown unit "${word}". Write each value in a unit that the cards show, such as g, mg, %, days or ₹.`,
+});
 
 describe('gateAnswer: a clean answer', () => {
   it('passes, and code writes the outcome, lanes, prices, health, claims and counts', () => {
@@ -154,12 +158,12 @@ describe('gateAnswer: the numbers that may appear', () => {
     expect(failuresIn('Acme Raw Whey Isolate has 27 kg protein for ₹27.')).toEqual([withUnit('The headline', '27 kg'), withUnit('The headline', '₹27')]);
   });
 
-  it('a bare number may equal the count of products shown, but a rank gives no pass', () => {
+  function fiveCreatineCards(): FindResult {
     const base = wheyResult();
     const [acme] = base.ranked;
     if (acme === undefined) throw new Error('fixture has no card');
     const creatine = { attribute: attr('creatine_g'), label: 'Creatine per serving', unit: unit('g'), value: amount(24, 'g'), comparator: 'eq' as const };
-    const five: FindResult = {
+    return {
       ...base,
       left_out: [{ reason: 'over ₹2,000', count: 7 }],
       ranked: [1, 2, 3, 4, 5].map((n) => ({
@@ -167,11 +171,41 @@ describe('gateAnswer: the numbers that may appear', () => {
         card: { ...acme.card, product_id: product(n), name: `Creatine ${n}`, brand: 'Acme', pack: { id: pack(n), size: '250 g' }, facts: [creatine] },
       })),
     };
-    const items = [1, 2, 3, 4, 5].map((n) => ({ product_id: product(n), claims: [] }));
-    const failuresFor = (headline: string) => failuresOf(answer({ headline, items, notes: [] }), five);
-    expect(failuresFor('Each has 5 g creatine.')).toEqual([withUnit('The headline', '5 g')]);
-    expect(failuresFor('The top 5 picks.')).toEqual([]);
-    expect(failuresFor('#2 is the best value.')).toEqual([bare('The headline', '2')]);
+  }
+  const allFive = [1, 2, 3, 4, 5].map((n) => ({ product_id: product(n), claims: [] }));
+  const failuresForFive = (headline: string) => failuresOf(answer({ headline, items: allFive, notes: [] }), fiveCreatineCards());
+
+  it('a bare number may equal the count of products shown, but a rank gives no pass', () => {
+    expect(failuresForFive('Each has 5 g creatine.')).toEqual([withUnit('The headline', '5 g')]);
+    expect(failuresForFive('The top 5 picks.')).toEqual([]);
+    expect(failuresForFive('#2 is the best value.')).toEqual([bare('The headline', '2')]);
+  });
+
+  it('a number before a word that names no known unit is refused, even when it equals the count of products', () => {
+    expect(failuresIn('Acme Raw Whey Isolate is 1 lb, or 2 oz, with 5 gr of sugar.')).toEqual([
+      unknownUnit('The headline', '1 lb', 'lb'), unknownUnit('The headline', '2 oz', 'oz'), unknownUnit('The headline', '5 gr', 'gr'),
+    ]);
+    expect(failuresForFive('The top 5 tubs.')).toEqual([unknownUnit('The headline', '5 tubs', 'tubs')]);
+  });
+
+  it('a range carries its unit to both ends, so the 5 in "5-24 g" is 5 g, not the count of 5 products', () => {
+    expect(failuresForFive('Each has 5-24 g creatine.')).toEqual([withUnit('The headline', '5-24 g')]);
+  });
+
+  it('a pack count and a CFU amount must be values in their own units', () => {
+    expect(failuresForFive('Each has 24 capsules and 5 billion CFU.')).toEqual([withUnit('The headline', '24 capsules'), withUnit('The headline', '5 billion CFU')]);
+    const cfu = { attribute: attr('cfu_per_serving'), label: 'CFU per serving', unit: unit('[CFU]'), value: amount(5e9, '[CFU]'), comparator: 'eq' as const };
+    const capsules = withFirstFact(cfu);
+    const [first, ...rest] = capsules.ranked;
+    if (first === undefined) throw new Error('fixture has no card');
+    const sized = { ...capsules, ranked: [{ ...first, card: { ...first.card, pack: { id: pack(1), size: '60 capsules (30 servings)' } } }, ...rest] };
+    expect(failuresIn('Acme Raw Whey Isolate has 60 capsules, 30 servings and 5 billion CFU.', sized)).toEqual([]);
+  });
+
+  it('reads "2k" as 2000, a bare number, and any run of spaces as one space', () => {
+    expect(failuresIn('All are under 2k.')).toEqual([]);
+    expect(failuresIn('All are under 3k.')).toEqual([bare('The headline', '3,000')]);
+    expect(failuresIn('Acme Raw Whey Isolate has 27  g protein, not 5  g.')).toEqual([withUnit('The headline', '5 g')]);
   });
 
   it('a span in weeks or months is read in days', () => {

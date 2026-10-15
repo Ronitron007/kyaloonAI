@@ -1,31 +1,53 @@
-import { INR, TEXT_UNITS } from './units';
+import { INR, MULTIPLIERS, TEXT_UNITS } from './units';
 
 const DIGITS = String.raw`\d+(?:,\d+)*(?:\.\d+)?|\.\d+`;
 const NOT_CUT_SHORT = String.raw`(?!\d|[,.]\d)`;
 // A currency word before a price, glued to the digits or not: "₹999", "Rs.999", "INR999".
-const CURRENCY = String.raw`(?<currency>₹|(?<![\p{L}\p{N}])(?:rs\.?|inr))\s?`;
+const CURRENCY = String.raw`(?<currency>₹|(?<![\p{L}\p{N}])(?:rs\.?|inr)) ?`;
 // Other digits start a number only outside a word, so "B12", "CoQ10" and "Omega-3" are names. An abbreviation dot also starts one: "No.2".
 const START = String.raw`(?<![\p{L}\p{N}.,])(?<!\p{L}-)|(?<=\p{L}\.)`;
 const NUMBER = new RegExp(`(?:${CURRENCY}|${START})(?<number>${DIGITS})${NOT_CUT_SHORT}`, 'giu');
+const MULTIPLIER = new RegExp(String.raw`^ ?(${[...MULTIPLIERS.keys()].join('|')})(?![\p{L}\p{N}])`, 'iu');
+const WORD_AFTER = /^ ?(?:- ?)?(%|\p{L}+)/u;
+const RANGE_DASH = /^ ?[-–] ?$/u;
 const INDIAN_GROUPS = /^\d{1,2}(?:,\d{2})*,\d{3}$/;
 const WESTERN_GROUPS = /^\d{1,3}(?:,\d{3})+$/;
 const FOREIGN_DIGIT = /(?![0-9])\p{Nd}/u;
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const UNIT_WORDS = [...TEXT_UNITS.keys()].filter((word) => /\p{L}/u.test(word)).sort((a, b) => b.length - a.length).map(escapeRegExp);
-const UNIT_AFTER = new RegExp(String.raw`^[\s-]?(?:%|(?:${UNIT_WORDS.join('|')})(?![\p{L}\p{N}]))`, 'iu');
+// Words that can follow a number without naming what it measures: "4 more", "1 is held", "3 of them", "the 2nd".
+// Every other word after a number names its unit, so a word that is no known unit refuses the number.
+const NOT_A_UNIT = new Set([
+  'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'am', 'has', 'have', 'had', 'do', 'does', 'did',
+  'can', 'could', 'will', 'would', 'shall', 'should', 'may', 'might', 'must', 'of', 'to', 'in', 'on', 'at', 'by', 'for',
+  'from', 'with', 'without', 'within', 'into', 'onto', 'out', 'over', 'under', 'above', 'below', 'per', 'than', 'as',
+  'after', 'before', 'between', 'among', 'across', 'through', 'about', 'around', 'near', 'off', 'up', 'down', 'via', 'vs',
+  'versus', 'like', 'plus', 'minus', 'and', 'or', 'but', 'nor', 'so', 'yet', 'if', 'then', 'because', 'while', 'when',
+  'where', 'more', 'less', 'fewer', 'most', 'least', 'other', 'others', 'another', 'extra', 'each', 'every', 'all', 'both',
+  'either', 'neither', 'some', 'any', 'no', 'not', 'only', 'just', 'same', 'such', 'this', 'that', 'these', 'those',
+  'which', 'what', 'who', 'whose', 'it', 'its', 'they', 'them', 'their', 'we', 'us', 'our', 'you', 'your', 'he', 'she',
+  'his', 'her', 'i', 'me', 'my', 'also', 'still', 'too', 'very', 'now', 'here', 'there', 'again', 'already', 'even',
+  'st', 'nd', 'rd', 'th',
+]);
 
-/** One number as the text writes it. `unit` is the unit that a card shows, with the value in it: "3 months" is 90 in d. */
-export type NumberRead = { value: number; unit: string | null; text: string };
+type Reading = { kind: 'bare' } | { kind: 'unit'; unit: string; factor: number } | { kind: 'unknown_unit'; word: string };
+
+/** One number as the text writes it. A unit holds the value in the unit that a card shows: "3 months" is 90 in d. */
+export type NumberRead = { value: number; text: string } & (
+  | { kind: 'bare' }
+  | { kind: 'unit'; unit: string }
+  | { kind: 'unknown_unit'; word: string }
+);
 
 export interface NumbersRead {
   numbers: NumberRead[];
   foreign_digits: boolean;
 }
 
-function valuesOf(token: string): { value: number; part: string }[] {
-  const [whole = '', fraction] = token.split('.');
-  if (!whole.includes(',') || INDIAN_GROUPS.test(whole) || WESTERN_GROUPS.test(whole)) return [{ value: Number(token.replaceAll(',', '')), part: token }];
+type Found = { start: number; numberEnd: number; end: number; digits: string; multiplier: number; reading: Reading };
+
+function valuesOf(digits: string): { value: number; part: string }[] {
+  const [whole = '', fraction] = digits.split('.');
+  if (!whole.includes(',') || INDIAN_GROUPS.test(whole) || WESTERN_GROUPS.test(whole)) return [{ value: Number(digits.replaceAll(',', '')), part: digits }];
   const parts = whole.split(',');
   return parts.map((part, index) => {
     const written = index === parts.length - 1 && fraction !== undefined ? `${part}.${fraction}` : part;
@@ -33,22 +55,55 @@ function valuesOf(token: string): { value: number; part: string }[] {
   });
 }
 
-export function numbersIn(text: string): NumbersRead {
-  const numbers: NumberRead[] = [];
-  for (const match of text.matchAll(NUMBER)) {
-    const end = match.index + match[0].length;
-    const priced = match.groups?.['currency'] !== undefined;
-    const after = priced ? null : UNIT_AFTER.exec(text.slice(end));
-    const unit = priced ? { unit: INR, factor: 1 } : after === null ? undefined : TEXT_UNITS.get(after[0].replace(/^[\s-]/, '').toLowerCase());
-    const source = text.slice(match.index, end + (after?.[0].length ?? 0));
-    const values = valuesOf(match.groups?.['number'] ?? '');
-    for (const { value, part } of values) {
-      numbers.push({
-        value: unit === undefined ? value : value * unit.factor,
-        unit: unit?.unit ?? null,
-        text: values.length === 1 ? source : part,
-      });
-    }
-  }
-  return { numbers, foreign_digits: FOREIGN_DIGIT.test(text) };
+function find(text: string, match: RegExpExecArray): Found {
+  const numberEnd = match.index + match[0].length;
+  const multiplied = MULTIPLIER.exec(text.slice(numberEnd));
+  const multiplier = multiplied?.[1] === undefined ? 1 : (MULTIPLIERS.get(multiplied[1].toLowerCase()) ?? 1);
+  const afterMultiplier = numberEnd + (multiplied?.[0].length ?? 0);
+  const base = { start: match.index, numberEnd, digits: match.groups?.['number'] ?? '', multiplier };
+  if (match.groups?.['currency'] !== undefined) return { ...base, end: afterMultiplier, reading: { kind: 'unit', unit: INR, factor: 1 } };
+  const word = WORD_AFTER.exec(text.slice(afterMultiplier));
+  const written = word?.[1];
+  if (word === null || written === undefined || NOT_A_UNIT.has(written.toLowerCase())) return { ...base, end: afterMultiplier, reading: { kind: 'bare' } };
+  const unit = TEXT_UNITS.get(written.toLowerCase());
+  const end = afterMultiplier + word[0].length;
+  return { ...base, end, reading: unit === undefined ? { kind: 'unknown_unit', word: written } : { kind: 'unit', ...unit } };
+}
+
+/** A range such as "5-24 g" or "₹1,500-2,000" reads both ends in the unit and multiplier that one end names. */
+function joinRanges(text: string, found: Found[]): Map<Found, string> {
+  const rangeText = new Map<Found, string>();
+  found.forEach((low, i) => {
+    const high = found[i + 1];
+    if (high === undefined || !RANGE_DASH.test(text.slice(low.end, high.start))) return;
+    if (low.reading.kind === 'bare') low.reading = high.reading;
+    else if (high.reading.kind === 'bare') high.reading = low.reading;
+    if (low.multiplier === 1) low.multiplier = high.multiplier;
+    const both = text.slice(low.start, high.end);
+    rangeText.set(low, both);
+    rangeText.set(high, both);
+  });
+  return rangeText;
+}
+
+export function numbersIn(raw: string): NumbersRead {
+  const text = raw.replace(/\s+/gu, ' ');
+  const found = [...text.matchAll(NUMBER)].map((match) => find(text, match));
+  const rangeText = joinRanges(text, found);
+  const numbers = found.flatMap((each): NumberRead[] => {
+    const values = valuesOf(each.digits);
+    return values.map(({ value, part }) => {
+      const scaled = value * each.multiplier;
+      const written = rangeText.get(each) ?? (values.length === 1 ? text.slice(each.start, each.end) : part);
+      switch (each.reading.kind) {
+        case 'bare':
+          return { kind: 'bare', value: scaled, text: written };
+        case 'unit':
+          return { kind: 'unit', value: scaled * each.reading.factor, unit: each.reading.unit, text: written };
+        case 'unknown_unit':
+          return { kind: 'unknown_unit', value: scaled, word: each.reading.word, text: written };
+      }
+    });
+  });
+  return { numbers, foreign_digits: FOREIGN_DIGIT.test(raw) };
 }
