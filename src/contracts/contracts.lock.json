@@ -1,10 +1,10 @@
 {
   "name": "agent-contracts",
   "major": 1,
-  "hash": "sha256:840522abf4a32f211bdc12eb5b36131b0de3cf409d13d75dc0145956b78c5cc4",
+  "hash": "sha256:0f16d87ca736a227c7516a880228e61d63f342d546a2298d99f335e0d6579f5c",
   "files": {
-    "agent-contracts.schema.json": "3e5b0bda6e432f8333ae6902239da72ab5c94d7d69db549cf170cfd2d89dcde4",
-    "agent-contracts.ts": "44b067eef23687be0c44a122119ac0364d46ed3919b0c1aa3b24e7f9e8aaae94",
+    "agent-contracts.schema.json": "1a698e05841804f8bf6ba9f9689a8a02dbad51b27ed2b0369aa42e6fc5182ede",
+    "agent-contracts.ts": "509761e3b8ada9029b8edf554a618c98421ba7cbd4203334783b8eab787c189d",
     "examples/browser-actions.json": "859862a1607c8966bae88fcb98c33f47deb4cbe310d9025b21141cf7f2126da0",
     "examples/browser-results.json": "1b088ecdf634ebed4c6524e786d1f61b68cffc82ff511668a42c616119c35a4e",
     "examples/buying-data.json": "1bfaf85aca71b2a547657645dd74337158be558e542532fe8ec7162cec791da4",
@@ -16,11 +16,11 @@
     "examples/negotiation.json": "12651287a21438e35476e7e8ee64ffaaa32a0e18452db045a9cd2aabce745554",
     "examples/observation.json": "e2ab20639fb47883929c7b98a2baa05420023808e45c8bff0020f7ebc228b2d5",
     "examples/primitives.json": "1a4f9e3375e625b33ac0e674af98bc4629077c9c57d17d75bf8b7322041ebc71",
-    "examples/tool-inputs.json": "feb6a7a367b54c78776846a8cb9204a3b873948d9ec78a9aa0d45b3b8e58c042",
+    "examples/tool-inputs.json": "222cd00a5dc26cf0b535e29f07a84fd8e740b932199ac683a5d2b2da750e4b87",
     "invariants.json": "bb378638ecf8ec1f509a8f5229abbc74815d9c45692edf99a31830eb369a8bad",
     "observation-v2.ebnf": "ef241996716c1efc140dc5c6c030ad3daac87d953f6e8a9fb202756f9b5db82e"
   },
   "zod": "3.25.76",
   "schema_draft": "2020-12",
-  "source_commit": "27b877965926e50c8ff478fc14f4b4b71e0872a1"
+  "source_commit": "3036a25548ba10cd167cfca6c78aad2588edfbcd"
 }

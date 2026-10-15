@@ -6568,6 +6568,201 @@
                           "type": "string",
                           "pattern": "^[!-~]{1,16}$"
                         },
+                        "comparator": {
+                          "type": "string",
+                          "const": "eq"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "shape": {
+                                  "type": "string",
+                                  "const": "amount"
+                                },
+                                "num": {
+                                  "type": "number"
+                                },
+                                "unit": {
+                                  "type": "string",
+                                  "pattern": "^[!-~]{1,16}$"
+                                }
+                              },
+                              "required": [
+                                "shape",
+                                "num",
+                                "unit"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "shape": {
+                                  "type": "string",
+                                  "const": "ratio"
+                                },
+                                "a": {
+                                  "type": "number"
+                                },
+                                "b": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0
+                                }
+                              },
+                              "required": [
+                                "shape",
+                                "a",
+                                "b"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "shape": {
+                                  "type": "string",
+                                  "const": "span"
+                                },
+                                "days": {
+                                  "type": "number",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "shape",
+                                "days"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "shape": {
+                                  "type": "string",
+                                  "const": "flag"
+                                },
+                                "on": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "shape",
+                                "on"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "shape": {
+                                  "type": "string",
+                                  "const": "step"
+                                },
+                                "scale": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
+                                },
+                                "step": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
+                                }
+                              },
+                              "required": [
+                                "shape",
+                                "scale",
+                                "step"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "shape": {
+                                  "type": "string",
+                                  "const": "choice"
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
+                                },
+                                "of": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
+                                }
+                              },
+                              "required": [
+                                "shape",
+                                "code",
+                                "of"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "shape": {
+                                  "type": "string",
+                                  "const": "choice"
+                                },
+                                "codes": {
+                                  "minItems": 1,
+                                  "maxItems": 20,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
+                                  }
+                                },
+                                "of": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
+                                }
+                              },
+                              "required": [
+                                "shape",
+                                "codes",
+                                "of"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "attribute",
+                        "label",
+                        "comparator",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "attribute": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "unit": {
+                          "type": "string",
+                          "pattern": "^[!-~]{1,16}$"
+                        },
+                        "comparator": {
+                          "type": "string",
+                          "enum": [
+                            "gte",
+                            "lte",
+                            "gt",
+                            "lt"
+                          ]
+                        },
                         "value": {
                           "anyOf": [
                             {
@@ -6633,23 +6828,13 @@
                               "additionalProperties": false
                             }
                           ]
-                        },
-                        "comparator": {
-                          "type": "string",
-                          "enum": [
-                            "eq",
-                            "gte",
-                            "lte",
-                            "gt",
-                            "lt"
-                          ]
                         }
                       },
                       "required": [
                         "attribute",
                         "label",
-                        "value",
-                        "comparator"
+                        "comparator",
+                        "value"
                       ],
                       "additionalProperties": false
                     },
@@ -6668,6 +6853,10 @@
                         "unit": {
                           "type": "string",
                           "pattern": "^[!-~]{1,16}$"
+                        },
+                        "comparator": {
+                          "type": "string",
+                          "const": "between"
                         },
                         "value": {
                           "type": "object",
@@ -6692,141 +6881,13 @@
                             "unit"
                           ],
                           "additionalProperties": false
-                        },
-                        "comparator": {
-                          "type": "string",
-                          "const": "between"
                         }
                       },
                       "required": [
                         "attribute",
                         "label",
-                        "value",
-                        "comparator"
-                      ],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "attribute": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9_]{0,63}$"
-                        },
-                        "label": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        },
-                        "unit": {
-                          "type": "string",
-                          "pattern": "^[!-~]{1,16}$"
-                        },
-                        "value": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "shape": {
-                                  "type": "string",
-                                  "const": "flag"
-                                },
-                                "on": {
-                                  "type": "boolean"
-                                }
-                              },
-                              "required": [
-                                "shape",
-                                "on"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "shape": {
-                                  "type": "string",
-                                  "const": "choice"
-                                },
-                                "code": {
-                                  "type": "string",
-                                  "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
-                                },
-                                "of": {
-                                  "type": "string",
-                                  "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
-                                }
-                              },
-                              "required": [
-                                "shape",
-                                "code",
-                                "of"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "shape": {
-                                  "type": "string",
-                                  "const": "choice"
-                                },
-                                "codes": {
-                                  "minItems": 1,
-                                  "maxItems": 20,
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string",
-                                    "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
-                                  }
-                                },
-                                "of": {
-                                  "type": "string",
-                                  "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
-                                }
-                              },
-                              "required": [
-                                "shape",
-                                "codes",
-                                "of"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "shape": {
-                                  "type": "string",
-                                  "const": "step"
-                                },
-                                "scale": {
-                                  "type": "string",
-                                  "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
-                                },
-                                "step": {
-                                  "type": "string",
-                                  "pattern": "^[a-z0-9][a-z0-9+._-]{0,63}$"
-                                }
-                              },
-                              "required": [
-                                "shape",
-                                "scale",
-                                "step"
-                              ],
-                              "additionalProperties": false
-                            }
-                          ]
-                        },
-                        "comparator": {
-                          "type": "string",
-                          "const": "eq"
-                        }
-                      },
-                      "required": [
-                        "attribute",
-                        "label",
-                        "value",
-                        "comparator"
+                        "comparator",
+                        "value"
                       ],
                       "additionalProperties": false
                     }
