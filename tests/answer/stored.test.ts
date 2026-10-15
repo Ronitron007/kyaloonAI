@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkPlan, parseFactState, parseFindProductsArgs, parseFindResult } from '../../src/answer';
-import { amount, attr, wheyResult } from './fixtures';
+import { CategoryContext, checkPlan, parseFactState, parseFindProductsArgs, parseFindResult } from '../../src/answer';
+import { amount, attr, wheyContext, wheyResult } from './fixtures';
 
 const asStored = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
@@ -74,5 +74,14 @@ describe('parseFactState', () => {
       },
       { ok: false, errors: [{ path: '', message: 'Unrecognized key: "reason"' }] },
     ]);
+  });
+});
+
+describe('CategoryContext', () => {
+  it('reads a field per day, a denominator of the seed vocabulary', () => {
+    const [whey] = wheyContext();
+    const field = { code: 'protein_per_day_g', label: 'Protein per day', kind: 'amount', unit: 'g', per: 'per_day', filterable: true, comparable: true };
+    const parsed = CategoryContext.safeParse(whey === undefined ? [] : [{ ...whey, fields: [field] }]);
+    expect(parsed.success && parsed.data[0]?.fields).toEqual([field]);
   });
 });

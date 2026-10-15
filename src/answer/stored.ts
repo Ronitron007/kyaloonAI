@@ -93,7 +93,7 @@ export const Card = z.strictObject({
 });
 export type Card = z.infer<typeof Card>;
 
-export const Denominator = z.enum(['per_serving', 'per_100g', 'per_100ml', 'per_size', 'per_unit', 'none']);
+export const Denominator = z.enum(['per_serving', 'per_day', 'per_100g', 'per_100ml', 'per_size', 'per_unit', 'none']);
 export type Denominator = z.infer<typeof Denominator>;
 export const CollectionKind = z.enum(['type', 'ingredient', 'combo', 'brand']);
 export type CollectionKind = z.infer<typeof CollectionKind>;
