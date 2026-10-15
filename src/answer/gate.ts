@@ -10,6 +10,10 @@ export type GateFailure = { rule: GateRule; detail: string };
 
 const DISPLAY_DIVISOR: Readonly<Record<string, number>> = { paise: 100 };
 const display = (num: number, unit: UnitCode | null) => num / (unit === null ? 1 : DISPLAY_DIVISOR[unit] ?? 1);
+
+// A card shows a number with at most 2 decimals, as a price shows whole paise, so both sides compare at that precision.
+const DISPLAY_DECIMALS = 2;
+const atDisplayPrecision = (n: number) => Math.round(n * 10 ** DISPLAY_DECIMALS);
 const NUMERIC_CODE = /^\d+(?:\.\d+)?$/;
 
 function numbersOf(value: Value | Bound, unit: UnitCode | null): number[] {
@@ -34,16 +38,16 @@ function numbersOf(value: Value | Bound, unit: UnitCode | null): number[] {
 }
 
 function allowedNumbers(result: FindResult, shown: readonly Card[]): Set<number> {
-  const allowed = new Set<number>();
+  const values: number[] = [];
   for (const card of shown) {
-    for (const fact of card.facts) for (const n of numbersOf(fact.value, fact.unit ?? null)) allowed.add(n);
-    if (card.price !== null) allowed.add(rupeesOf(card.price.paise));
-    if (card.pack !== null) for (const n of numbersIn(card.pack.size).numbers) allowed.add(n);
+    for (const fact of card.facts) values.push(...numbersOf(fact.value, fact.unit ?? null));
+    if (card.price !== null) values.push(rupeesOf(card.price.paise));
+    if (card.pack !== null) values.push(...numbersIn(card.pack.size).numbers);
   }
-  for (const left of result.left_out) allowed.add(left.count);
-  for (const constraint of result.request.constraints) for (const n of numbersOf(constraint.value, null)) allowed.add(n);
-  for (let rank = 1; rank <= shown.length; rank += 1) allowed.add(rank);
-  return allowed;
+  for (const left of result.left_out) values.push(left.count);
+  for (const constraint of result.request.constraints) values.push(...numbersOf(constraint.value, null));
+  for (let rank = 1; rank <= shown.length; rank += 1) values.push(rank);
+  return new Set(values.map(atDisplayPrecision));
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -65,7 +69,7 @@ function checkNumbers(where: string, text: string, names: readonly string[], all
   const read = numbersIn(withoutNames(text, names));
   if (read.foreign_digits) failures.push({ rule: 'number', detail: `${where} has digits outside 0 to 9. Write each number with the digits 0 to 9.` });
   for (const n of new Set(read.numbers)) {
-    if (allowed.has(n)) continue;
+    if (allowed.has(atDisplayPrecision(n))) continue;
     failures.push({
       rule: 'number',
       detail: `${where} has the number ${NUMBER_FORMAT.format(n)}, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.`,

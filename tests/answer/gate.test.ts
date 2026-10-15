@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fallbackAnswer, gateAnswer, withBlocks, type FindResult, type PublishAnswerArgs } from '../../src/answer';
-import { attr, block, coll, findId, product, unit, wheyResult } from './fixtures';
+import { amount, attr, block, coll, findId, product, unit, wheyResult } from './fixtures';
 
 function lookupOf(...results: FindResult[]) {
   const stored = new Map(results.map((result) => [result.find_id, result]));
@@ -150,6 +150,15 @@ describe('gateAnswer: the numbers that may appear', () => {
     const share = { attribute: attr('protein_share_of_powder'), label: 'Protein share of the powder', unit: unit('%'), value: { shape: 'ratio' as const, a: 80, b: 100 }, comparator: 'eq' as const };
     const withShare = { ...result, ranked: [{ ...acme, card: { ...acme.card, facts: [...acme.card.facts, share] } }, ...rest] };
     expect(failuresOf(answer({ headline: 'Acme Raw Whey Isolate is 80% protein.', notes: [] }), withShare)).toEqual([]);
+  });
+
+  it('a computed value matches at the display precision, so ₹56.03 is the price per serving of ₹1,849 over 33 servings', () => {
+    const result = wheyResult();
+    const [acme, ...rest] = result.ranked;
+    if (acme === undefined) throw new Error('fixture has no card');
+    const perServing = { attribute: attr('price_per_serving'), label: 'Price per serving', unit: unit('paise'), value: amount(184900 / 33, 'paise'), comparator: 'eq' as const };
+    const withPerServing = { ...result, ranked: [{ ...acme, card: { ...acme.card, facts: [...acme.card.facts, perServing] } }, ...rest] };
+    expect(failuresOf(answer({ headline: 'Acme Raw Whey Isolate costs ₹56.03 a serving.', notes: [] }), withPerServing)).toEqual([]);
   });
 
   it('a rounded price is a different number', () => {
