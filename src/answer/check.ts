@@ -102,7 +102,8 @@ function compare(constraint: Constraint, stated: Stated): Verdict {
     case 'in': {
       if (stated.value.shape !== 'choice') return 'shape_mismatch';
       const allowed = new Set(constraint.value.codes);
-      return codesOf(stated.value).every((code) => allowed.has(code)) ? 'meets' : 'fails';
+      const codes = codesOf(stated.value);
+      return codes.length > 0 && codes.every((code) => allowed.has(code)) ? 'meets' : 'fails';
     }
     case 'contains':
       if (stated.value.shape !== 'choice') return 'shape_mismatch';

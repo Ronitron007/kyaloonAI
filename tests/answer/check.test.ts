@@ -158,6 +158,12 @@ describe('checkConstraint: each op on each shape', () => {
     expect(outcome({ op: 'in', value: { shape: 'choice', codes: ['lgg'] } })).toBe('fails');
     expect(outcome({ op: 'eq', value: { shape: 'choice', code: 'lgg' } })).toBe('fails');
   });
+
+  it('choice with no codes: in fails, because an empty set holds none of the asked codes', () => {
+    const none = valid({ value: { shape: 'choice', codes: [], of: vocab('strains') }, comparator: 'eq' });
+    expect(check({ attribute: STRAINS, op: 'in', value: { shape: 'choice', codes: ['lgg', 'bb12'] } }, none)).toEqual({ attribute: STRAINS, outcome: 'fails' });
+    expect(check({ attribute: STRAINS, op: 'contains', value: { shape: 'choice', code: 'lgg' } }, none)).toEqual({ attribute: STRAINS, outcome: 'fails' });
+  });
 });
 
 describe('checkConstraint: only a valid fact decides', () => {
