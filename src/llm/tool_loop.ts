@@ -3,7 +3,7 @@
 // out, and return a typed outcome. Every write proves the run generation first.
 import { DEVICE_WAIT_MS, HUMAN_WAIT_MS } from '../agent-contracts';
 import { GUARD_TIMEOUT_MS, reviewDeviceCall, type DeviceCallGuard } from '../buying/guard';
-import { NO_BUYING, type BuyingHooks, type GuardVerdict, type StepAdmission, type TaskFacts, type WaitAdmission } from '../buying/hooks';
+import { NO_BUYING, NO_SURFACE, type BuyingHooks, type BuyingSurface, type GuardVerdict, type StepAdmission, type TaskFacts, type WaitAdmission } from '../buying/hooks';
 import { chargedUsage, priceMicroUsd, projectedUsage } from '../buying/meter';
 import { abortTaskForRun } from '../buying/runtime';
 import { createCatalogDb, type CatalogDb } from '../catalog/db';
@@ -31,7 +31,7 @@ import { synthesizeResult } from './server-outcomes';
 import { createSink, type StreamSink } from './stream';
 import { COMPLETE_SYSTEM_PROMPT } from './system_prompt';
 import { TOOL_SPECS, getCapabilityDefinition, isInternalTool, isServerDataTool, type ToolSpec } from './tool_specs';
-import { DEFAULT_TOOL_ROUTES, disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
+import { DEFAULT_TOOL_ROUTES, buyingSwitchedOff, disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
 import { toOpenAI, toOpenAITools } from './translator';
 import { checkCall, inputDigest, type CheckedCall, type ValidCall } from './validate-call';
 
@@ -132,6 +132,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** The kill switch: a driving run keeps its task block, so the model can tell the user, but gets no buying tool. */
+function switchedOff(surface: BuyingSurface): BuyingSurface {
+  return surface.task_id === null ? NO_SURFACE : { ...surface, tools: [] };
+}
+
 async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: TurnDeps, hooks: BuyingHooks, sink: StreamSink): Promise<RunTurnOutcome> {
   const run = fence.run;
   const store = new ChatStore(ctx.storage);
@@ -139,6 +144,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const setupMs = deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS;
   const routes = deps.toolRoutes ?? await readToolRoutes(env, setupMs);
   const disabled = new Set(disabledTools(routes));
+  const buyingOff = buyingSwitchedOff(routes);
   const chatSpecs = TOOL_SPECS.filter((spec) => !disabled.has(spec.name));
   const serverTools = buildServerToolDeps(env, routes, deps, new Set(chatSpecs.map((spec) => spec.name)));
   let profile = EMPTY_PROFILE;
@@ -152,8 +158,8 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const thinking = String(env.THINKING_ENABLED) === 'true';
 
   for (;;) {
-    const surface = hooks.surface(store, run.turn_id);
-    const offeredSpecs: ToolSpec[] = [...chatSpecs, ...surface.tools.filter((spec) => !disabled.has(spec.name))];
+    const surface = buyingOff ? switchedOff(hooks.surface(store, run.turn_id)) : hooks.surface(store, run.turn_id);
+    const offeredSpecs: ToolSpec[] = [...chatSpecs, ...surface.tools];
     const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
     const tools = toOpenAITools(offeredSpecs);
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };

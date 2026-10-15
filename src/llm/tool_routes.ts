@@ -4,6 +4,7 @@ import { logEvent } from './log';
 //   worker   — a catalog tool runs in the Worker (catalog tools only)
 //   http     — the tool runs on RealDose /internal/chat-tools/<tool>
 //   disabled — the tool leaves the model's tool list for the turn
+//              (get_buy_targets: every buying tool and the buying section)
 // A missing key, or a bad entry, falls back to the defaults below.
 
 export type ToolRoute = 'worker' | 'http' | 'disabled';
@@ -65,6 +66,11 @@ export async function loadToolRoutes(kv: KVNamespace): Promise<ToolRoutes> {
     logEvent('tool_routes_invalid', { count: problems.length });
   }
   return routes;
+}
+
+/** `get_buy_targets: disabled` switches off the whole buying surface: every buying tool and the buying section. */
+export function buyingSwitchedOff(routes: ToolRoutes): boolean {
+  return routes['get_buy_targets'] === 'disabled';
 }
 
 export function disabledTools(routes: ToolRoutes): string[] {

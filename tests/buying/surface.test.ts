@@ -8,7 +8,7 @@ import { ChatStore } from '../../src/database/chat-store';
 import { agentContract } from '../../src/direct/agent';
 import { ChatDO } from '../../src/durable-objects/chat';
 import { NO_BUYING, type BuyingHooks } from '../../src/buying/hooks';
-import { START_TOOLS as START_SPECS } from '../../src/buying/tools';
+import { START_TOOLS as START_SPECS, TASK_TOOLS as TASK_SPECS } from '../../src/buying/tools';
 import { runTurn } from '../../src/llm/tool_loop';
 import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
 import { callsReply, queueReplies, textReply } from '../llm/loop-kit';
@@ -153,17 +153,28 @@ function systemText(request: ModelRequest): string {
   return String(request.messages.find((m) => m.role === 'system')?.content ?? '');
 }
 
-describe('the tool_routes kill switch', () => {
-  it('a disabled buying tool leaves the model tool list even when the surface offers it', async () => {
+describe('the tool_routes kill switch (review 2026-10-15 item 4)', () => {
+  async function offered(surface: BuyingHooks['surface']): Promise<{ tools: string[]; system: string }> {
     const ai = queueReplies(() => textReply('Done.'));
-    const hooks: BuyingHooks = { ...NO_BUYING, surface: () => ({ tools: [...START_SPECS], systemSuffix: '', task_id: null }) };
+    const hooks: BuyingHooks = { ...NO_BUYING, surface };
     await runInDurableObject(stubOf(nextChat()), async (_, ctx) => {
       const run = seedTaskRun(ctx, 'routes-kill');
       await runTurn(ctx, env, run, { hooks, toolRoutes: { ...DEFAULT_TOOL_ROUTES, get_buy_targets: 'disabled' } });
     });
-    const sent = (ai.mock.calls[0]?.[1] as { tools: Array<{ function: { name: string } }> }).tools.map((t) => t.function.name);
-    expect(sent).toContain('start_purchase_task');
-    expect(sent).not.toContain('get_buy_targets');
+    const request = ai.mock.calls[0]?.[1] as unknown as ModelRequest;
+    return { tools: request.tools.map((t) => t.function.name), system: systemText(request) };
+  }
+
+  it('get_buy_targets disabled removes both Start tools and the buying section, so no Start from an older lookup', async () => {
+    const out = await offered(() => ({ tools: [...START_SPECS], systemSuffix: '\n\nBUYING SECTION', task_id: null }));
+    expect(out.tools.filter((name) => BUYING_TOOLS.includes(name))).toEqual([]);
+    expect(out.system).not.toContain('BUYING SECTION');
+  });
+
+  it('get_buy_targets disabled removes the task tools from a driving run and keeps its task block', async () => {
+    const out = await offered(() => ({ tools: [...TASK_SPECS], systemSuffix: '\n\nTASK BLOCK', task_id: TASK_ID }));
+    expect(out.tools.filter((name) => BUYING_TOOLS.includes(name))).toEqual([]);
+    expect(out.system).toContain('TASK BLOCK');
   });
 });
 
