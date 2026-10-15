@@ -138,11 +138,41 @@ function scaleTiltsToLimit(tilts: readonly Tilt[]): Tilt[] {
   return tilts.map((tilt) => ({ ...tilt, delta: tilt.delta * factor }));
 }
 
-export function applyTilts(weights: ReadonlyMap<CriterionCode, number>, tilts: readonly Tilt[]): Map<CriterionCode, number> {
-  const delta = new Map(tilts.map((tilt) => [tilt.criterion, tilt.delta]));
-  const moved = [...weights].map(([criterion, weight]) => [criterion, Math.max(0, weight + (delta.get(criterion) ?? 0))] as const);
-  const total = moved.reduce((sum, [, weight]) => sum + weight, 0);
-  return new Map(moved.map(([criterion, weight]) => [criterion, total > 0 ? weight / total : 0]));
+export type WeightBounds = { min: number; max: number };
+type Share = { criterion: CriterionCode; share: number } & WeightBounds;
+
+const SUM_TOLERANCE = 1e-9;
+const held = (row: Share, scale: number) => Math.min(row.max, Math.max(row.min, scale * row.share));
+const totalAt = (rows: readonly Share[], scale: number) => rows.reduce((sum, row) => sum + held(row, scale), 0);
+
+// Each weight is its share times one common scale, held inside its bounds. The total only grows with the
+// scale, so one scale gives a total of 1. On the segment between two breakpoints, the same rows are free,
+// so that scale has an exact solution there.
+function withinBounds(rows: readonly Share[]): Map<CriterionCode, number> | null {
+  const breakpoints = [0, ...rows.flatMap((row) => (row.share > 0 ? [row.min / row.share, row.max / row.share] : []))].sort((a, b) => a - b);
+  const end = breakpoints.findIndex((scale) => totalAt(rows, scale) >= 1 - SUM_TOLERANCE);
+  const high = breakpoints[end];
+  if (high === undefined || totalAt(rows, 0) > 1 + SUM_TOLERANCE) return null;
+  const middle = ((breakpoints[end - 1] ?? high) + high) / 2;
+  const free = rows.filter((row) => row.share > 0 && row.min < middle * row.share && middle * row.share < row.max);
+  const fixed = rows.filter((row) => !free.includes(row)).reduce((sum, row) => sum + held(row, middle), 0);
+  const scale = (1 - fixed) / free.reduce((sum, row) => sum + row.share, 0);
+  return new Map(rows.map((row) => [row.criterion, free.includes(row) ? scale * row.share : held(row, middle)]));
+}
+
+export function applyTilts(input: {
+  weights: ReadonlyMap<CriterionCode, number>;
+  tilts: readonly Tilt[];
+  bounds: ReadonlyMap<CriterionCode, WeightBounds>;
+}): { ok: true; weights: Map<CriterionCode, number> } | { ok: false; reason: string } {
+  const delta = new Map(input.tilts.map((tilt) => [tilt.criterion, tilt.delta]));
+  const moved = [...input.weights].map(([criterion, weight]) => ({ criterion, weight: Math.max(0, weight + (delta.get(criterion) ?? 0)) }));
+  const total = moved.reduce((sum, { weight }) => sum + weight, 0);
+  const rows = moved.map(({ criterion, weight }) => ({ criterion, share: total > 0 ? weight / total : 0, ...(input.bounds.get(criterion) ?? { min: 0, max: 1 }) }));
+  const invalid = rows.find((row) => !(row.min >= 0 && row.min <= row.max && row.max <= 1));
+  if (invalid !== undefined) return { ok: false, reason: `The bounds of "${invalid.criterion}" need 0 ≤ min ≤ max ≤ 1.` };
+  const weights = withinBounds(rows);
+  return weights === null ? { ok: false, reason: 'The bounds of the criteria cannot give weights that sum to 1.' } : { ok: true, weights };
 }
 
 export function checkPlan(input: { args: FindProductsArgs; context: CategoryContext; profile: SearchProfile }): Checked {

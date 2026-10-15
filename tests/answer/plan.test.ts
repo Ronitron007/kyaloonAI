@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTilts, checkPlan, type CategoryContext, type FindProductsArgs, type SearchProfile } from '../../src/answer';
+import { applyTilts, checkPlan, type CategoryContext, type CriterionCode, type FindProductsArgs, type SearchProfile, type WeightBounds } from '../../src/answer';
 import { allergen, amount, attr, coll, crit, diet, pop, product, range, unit, wheyContext } from './fixtures';
 
 const NO_PROFILE: SearchProfile = { populations: [], dietary_preferences: [], allergies: [] };
@@ -246,19 +246,86 @@ describe('tilts: at most 0.20 in total, then the weights sum to 1', () => {
   });
 
   const whey = new Map(wheyContext()[0]?.criteria.map((criterion) => [criterion.code, criterion.weight]));
+  const NO_BOUNDS = new Map<CriterionCode, WeightBounds>();
+  const rounded = (tilted: ReturnType<typeof applyTilts>) =>
+    (tilted.ok ? { ok: true, weights: Object.fromEntries([...tilted.weights].map(([criterion, weight]) => [criterion, Number(weight.toFixed(6))])) } : tilted);
 
   it('adds the deltas to the weights', () => {
-    const weights = applyTilts(whey, [{ criterion: crit('dosage'), delta: 0.05, reason: 'request' }, { criterion: crit('communication'), delta: -0.05, reason: 'request' }]);
-    expect(weights.get(crit('dosage'))).toBeCloseTo(0.37, 12);
-    expect(weights.get(crit('communication'))).toBeCloseTo(0.05, 12);
-    expect(weights.get(crit('form'))).toBeCloseTo(0.2, 12);
+    expect(rounded(applyTilts({
+      weights: whey,
+      tilts: [{ criterion: crit('dosage'), delta: 0.05, reason: 'request' }, { criterion: crit('communication'), delta: -0.05, reason: 'request' }],
+      bounds: NO_BOUNDS,
+    }))).toEqual({
+      ok: true,
+      weights: { dosage: 0.37, form: 0.2, safety_interactions: 0.16, formulation_cofactors: 0.12, additive_profile: 0.1, communication: 0.05 },
+    });
   });
 
   it('floors a weight at 0, then renormalizes so the weights sum to 1', () => {
-    const weights = applyTilts(whey, [{ criterion: crit('communication'), delta: -0.15, reason: 'request' }, { criterion: crit('dosage'), delta: 0.05, reason: 'request' }]);
-    expect(weights.get(crit('communication'))).toBe(0);
-    expect(weights.get(crit('dosage'))).toBeCloseTo(0.37 / 0.95, 12);
-    expect(weights.get(crit('form'))).toBeCloseTo(0.2 / 0.95, 12);
-    expect([...weights.values()].reduce((sum, weight) => sum + weight, 0)).toBeCloseTo(1, 12);
+    expect(rounded(applyTilts({
+      weights: whey,
+      tilts: [{ criterion: crit('communication'), delta: -0.15, reason: 'request' }, { criterion: crit('dosage'), delta: 0.05, reason: 'request' }],
+      bounds: NO_BOUNDS,
+    }))).toEqual({
+      ok: true,
+      weights: { dosage: 0.389474, form: 0.210526, safety_interactions: 0.168421, formulation_cofactors: 0.126316, additive_profile: 0.105263, communication: 0 },
+    });
+  });
+
+  it('then holds each weight inside its bounds, and moves the rest to the other criteria in proportion', () => {
+    const cap = new Map([[crit('communication'), { min: 0, max: 0.1 }]]);
+    expect(rounded(applyTilts({ weights: whey, tilts: [{ criterion: crit('dosage'), delta: -0.1, reason: 'request' }], bounds: cap }))).toEqual({
+      ok: true,
+      weights: { dosage: 0.2475, form: 0.225, safety_interactions: 0.18, formulation_cofactors: 0.135, additive_profile: 0.1125, communication: 0.1 },
+    });
+  });
+
+  it('raises a weight to its minimum, and takes that mass from the others in proportion', () => {
+    const floor = new Map([[crit('communication'), { min: 0.08, max: 0.1 }]]);
+    expect(rounded(applyTilts({ weights: whey, tilts: [{ criterion: crit('communication'), delta: -0.1, reason: 'request' }], bounds: floor }))).toEqual({
+      ok: true,
+      weights: { dosage: 0.327111, form: 0.204444, safety_interactions: 0.163556, formulation_cofactors: 0.122667, additive_profile: 0.102222, communication: 0.08 },
+    });
+  });
+
+  it('gives weights inside their bounds that sum to 1, on 500 seeded packs, bounds and tilts', () => {
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    const codes = [...whey.keys()];
+    const broken: string[] = [];
+    for (let run = 0; run < 500; run += 1) {
+      const raw = codes.map(() => 0.05 + random());
+      const sum = raw.reduce((total, weight) => total + weight, 0);
+      const weights = new Map(codes.map((code, i) => [code, (raw[i] ?? 0) / sum]));
+      const bounds = new Map([...weights].map(([code, weight]) => [code, {
+        min: random() < 0.3 ? weight * random() : 0,
+        max: random() < 0.3 ? Math.min(1, weight * (1 + random())) : 1,
+      }]));
+      const deltas = codes.map(() => random() - 0.5);
+      const scale = 0.2 / deltas.reduce((total, delta) => total + Math.abs(delta), 0);
+      const tilts = codes.map((criterion, i) => ({ criterion, delta: (deltas[i] ?? 0) * scale, reason: 'request' as const }));
+      const tilted = applyTilts({ weights, tilts, bounds });
+      if (!tilted.ok) {
+        broken.push(`run ${run}: ${tilted.reason}`);
+        continue;
+      }
+      const total = [...tilted.weights.values()].reduce((sum, weight) => sum + weight, 0);
+      if (Math.abs(total - 1) > 1e-9) broken.push(`run ${run}: the weights sum to ${total}`);
+      for (const [code, weight] of tilted.weights) {
+        const bound = bounds.get(code) ?? { min: 0, max: 1 };
+        if (weight < bound.min - 1e-9 || weight > bound.max + 1e-9) broken.push(`run ${run}: ${code} is ${weight}, outside ${bound.min} to ${bound.max}`);
+      }
+    }
+    expect(broken).toEqual([]);
+  });
+
+  it('refuses bounds that cannot give weights that sum to 1, and a bound outside 0 to 1', () => {
+    const tight = new Map([...whey.keys()].map((criterion) => [criterion, { min: 0, max: 0.1 }]));
+    expect(applyTilts({ weights: whey, tilts: [], bounds: tight })).toEqual({ ok: false, reason: 'The bounds of the criteria cannot give weights that sum to 1.' });
+    expect(applyTilts({ weights: whey, tilts: [], bounds: new Map([[crit('form'), { min: 0.3, max: 0.2 }]]) }))
+      .toEqual({ ok: false, reason: 'The bounds of "form" need 0 ≤ min ≤ max ≤ 1.' });
   });
 });
