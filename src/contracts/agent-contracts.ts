@@ -966,7 +966,7 @@ function valueCode() {
 
 /**
  * One fact of an answer card. The three branches group the value shapes as `Stated` in
- * src/answer does. A type test in tests/answer/wire.test.ts fails when the two differ.
+ * kyaloonAI src/answer does. kyaloonAI tests/answer/wire.test.ts fails when the two differ.
  */
 function answerClaim() {
   const keys = () => ({ attribute: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), label: text(1, MAX_DISPLAY_LABEL), unit: unitCode().optional() });
@@ -1001,6 +1001,11 @@ function answerClaim() {
   ]);
 }
 
+/**
+ * The gated answer card (release 5). The app gets name, brand and image by product_id, as for
+ * render_products. It shows price, lane, health and claims from this card only, because the gate
+ * checked these values.
+ */
 export const RenderAnswerCardInput = displayInput({
   find_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
   outcome: z.enum(['matches', 'no_fit', 'unknown', 'unresolved_identity', 'failure']),

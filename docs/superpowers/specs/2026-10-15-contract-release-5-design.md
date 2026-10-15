@@ -149,6 +149,7 @@ The schema registers one name, `RenderAnswerCardInput`. Its parts are not export
 - Check the card with `validateToolInput('render_answer_card', card)` before the send.
 - Send it as a `tool_use` block with the name `render_answer_card` and the card as `input`.
 - Clamp `age_h` at 0. A database clock ahead of the Worker clock gives a small negative age, and the contract refuses it.
+- Keep each left-out reason and each attribute label at 1..200 units, and each left-out count at 1 or more. `src/answer` does not limit these values, so the producer must.
 
 ## 6. Fixtures
 
