@@ -626,6 +626,127 @@
     }
   },
   {
+    "fixture_id": "input-answer-card-claim-value",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [
+            {
+              "attribute": "whey_form",
+              "label": "Whey form",
+              "value": {
+                "shape": "choice",
+                "code": "Isolate",
+                "of": "whey_form"
+              },
+              "comparator": "eq"
+            }
+          ],
+          "block": null
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/claims/0/value/code",
+      "rule": "shape.RenderAnswerCardInput.items.claims.value.code"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-label-line-break",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [
+            {
+              "attribute": "protein_per_serving_g",
+              "label": "Protein per\nserving",
+              "unit": "g",
+              "value": {
+                "shape": "amount",
+                "num": 27,
+                "unit": "g"
+              },
+              "comparator": "eq"
+            }
+          ],
+          "block": null
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/claims/0/label",
+      "rule": "shape.RenderAnswerCardInput.items.claims.label"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-blank-reason",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [
+            {
+              "attribute": "protein_per_serving_g",
+              "label": "Protein per serving",
+              "unit": "g",
+              "value": {
+                "shape": "amount",
+                "num": 27,
+                "unit": "g"
+              },
+              "comparator": "eq"
+            }
+          ],
+          "block": null
+        }
+      ],
+      "left_out": [
+        {
+          "reason": "   ",
+          "count": 4
+        }
+      ],
+      "notes": []
+    },
+    "error": {
+      "path": "/left_out/0/reason",
+      "rule": "shape.RenderAnswerCardInput.left_out.reason"
+    }
+  },
+  {
     "fixture_id": "input-recommendations",
     "schema": "ShowProductRecommendationsInput",
     "valid": true,

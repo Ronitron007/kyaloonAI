@@ -964,34 +964,32 @@ function valueCode() {
 }
 
 function answerClaim() {
-  const keys = () => ({ attribute: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), label: text(1, MAX_DISPLAY_LABEL), unit: unitCode().optional() });
-  return z.union([
+  const keys = () => ({ attribute: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), label: line(1, MAX_DISPLAY_LABEL), unit: unitCode().optional() });
+  const amount = () => obj({ shape: z.literal('amount'), num: z.number(), unit: unitCode() });
+  const ratio = () => obj({ shape: z.literal('ratio'), a: z.number(), b: z.number().gt(0) });
+  const span = () => obj({ shape: z.literal('span'), days: z.number().min(0) });
+  return z.discriminatedUnion('comparator', [
     obj({
       ...keys(),
+      comparator: z.literal('eq'),
       value: z.union([
-        obj({ shape: z.literal('amount'), num: z.number(), unit: unitCode() }),
-        obj({ shape: z.literal('ratio'), a: z.number(), b: z.number().gt(0) }),
-        obj({ shape: z.literal('span'), days: z.number().min(0) }),
+        amount(),
+        ratio(),
+        span(),
+        obj({ shape: z.literal('flag'), on: z.boolean() }),
+        obj({ shape: z.literal('step'), scale: valueCode(), step: valueCode() }),
+        obj({ shape: z.literal('choice'), code: valueCode(), of: valueCode() }),
+        obj({ shape: z.literal('choice'), codes: z.array(valueCode()).min(1).max(20), of: valueCode() }),
       ]),
-      comparator: z.enum(['eq', 'gte', 'lte', 'gt', 'lt']),
     }),
+    obj({ ...keys(), comparator: z.enum(['gte', 'lte', 'gt', 'lt']), value: z.discriminatedUnion('shape', [amount(), ratio(), span()]) }),
     obj({
       ...keys(),
+      comparator: z.literal('between'),
       value: obj({ shape: z.literal('range'), low: z.number().optional(), high: z.number().optional(), unit: unitCode() }).superRefine((range, ctx) => {
         const { low, high } = range;
         if ((low === undefined && high === undefined) || (low !== undefined && high !== undefined && low > high)) issue(ctx, 'invalid_format');
       }),
-      comparator: z.literal('between'),
-    }),
-    obj({
-      ...keys(),
-      value: z.union([
-        obj({ shape: z.literal('flag'), on: z.boolean() }),
-        obj({ shape: z.literal('choice'), code: valueCode(), of: valueCode() }),
-        obj({ shape: z.literal('choice'), codes: z.array(valueCode()).min(1).max(20), of: valueCode() }),
-        obj({ shape: z.literal('step'), scale: valueCode(), step: valueCode() }),
-      ]),
-      comparator: z.literal('eq'),
     }),
   ]);
 }
@@ -1018,7 +1016,7 @@ export const RenderAnswerCardInput = displayInput({
       }),
     )
     .max(MAX_ANSWER_ITEMS),
-  left_out: z.array(obj({ reason: text(1, MAX_DISPLAY_LABEL), count: int(1) })),
+  left_out: z.array(obj({ reason: line(1, MAX_DISPLAY_LABEL), count: int(1) })),
   notes: z.array(line(1, MAX_DISPLAY_LABEL)).max(3),
 }).superRefine((card, ctx) => {
   const products = new Set<string>();

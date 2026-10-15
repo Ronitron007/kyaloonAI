@@ -256,4 +256,26 @@ describe('public tool inputs', () => {
       { code: 'invalid_format', path: '/items/0/claims/1/attribute', rule: 'shape.RenderAnswerCardInput.items.claims.attribute' },
     ]);
   });
+
+  it('a bad value in an eq claim reports at the value, not at the claim', () => {
+    const claimError = (value: object, at: string, code: string) => {
+      expect(errorsOf('RenderAnswerCardInput', cardWithItem(0, { claims: [{ attribute: 'whey_form', label: 'Whey form', value, comparator: 'eq' }] }))).toEqual([
+        { code, path: `/items/0/claims/0/value/${at}`, rule: `shape.RenderAnswerCardInput.items.claims.value.${at}` },
+      ]);
+    };
+    claimError({ shape: 'flag', on: 'yes' }, 'on', 'invalid_type');
+    claimError({ shape: 'choice', code: 'Isolate', of: 'whey_form' }, 'code', 'invalid_format');
+    claimError({ shape: 'step', scale: 'testing', step: 'Batch tested' }, 'step', 'invalid_format');
+  });
+
+  it('a claim label and a left-out reason are one non-blank line', () => {
+    for (const bad of ['   ', 'Protein\nper serving', 'Protein\u0000']) {
+      expect(errorsOf('RenderAnswerCardInput', cardWithItem(0, { claims: [{ ...PROTEIN, label: bad }] }))).toEqual([
+        { code: 'invalid_format', path: '/items/0/claims/0/label', rule: 'shape.RenderAnswerCardInput.items.claims.label' },
+      ]);
+      expect(errorsOf('RenderAnswerCardInput', { ...ANSWER_CARD, left_out: [{ reason: bad, count: 4 }] })).toEqual([
+        { code: 'invalid_format', path: '/left_out/0/reason', rule: 'shape.RenderAnswerCardInput.left_out.reason' },
+      ]);
+    }
+  });
 });

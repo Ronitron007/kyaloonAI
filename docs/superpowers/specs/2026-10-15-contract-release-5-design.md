@@ -69,7 +69,7 @@ Each decision has its reason and the rejected option. The coordinator confirmed 
 | R2 | `TOOL_SPECS` does not offer `render_answer_card`. Code sends the card after the gate. | The gate checks every claim before the card goes out. A model call would skip the gate. `checkCall` refuses an unoffered name. | A tool that the model can call |
 | R3 | A claim carries `comparator` as well as `attribute`, `label`, `value` and `unit`. The RealDose spec `AnswerCard` takes the same field. | `src/answer` writes each claim from its fact, and a fact has a comparator. "At least 25 g" and "25 g" are different claims. Without the comparator, the app shows "25 g" for both. | The four claim fields of the first `AnswerCard` sketch |
 | R4 | `src/answer` matches the contract. A type test locks the two: `AnswerCard` without its brands is exactly `RenderAnswerCardInput`. | `AnswerCard` is built from the types that the gate copies. So the test also fails when one of those types changes the card. | Derive `AnswerCard` from the contract (section 3.1) |
-| R5 | The value rules copy `src/answer`. They take its ID patterns and its value shapes. A headline or a note is one line of 1..200 units. A card has at most 3 notes and 5 items, and an item has at most 8 claims. | The contract must accept every card that the gate builds. A test parses real gate output. | Wider or narrower rules |
+| R5 | The value rules copy `src/answer`. They take its ID patterns and its value shapes. A headline, a note, a claim label and a left-out reason are each one line of 1..200 units. A card has at most 3 notes and 5 items, and an item has at most 8 claims. | The contract must accept every card that the gate builds. A test parses real gate output. | Wider or narrower rules |
 | R6 | The schema holds three structural item rules. The ranks are 1 to n in order. A product occurs once. An attribute occurs once in the claims of an item. The semantic rules stay in the gate: a claim must be a fact on its card, and each number must be a stored value. | The app orders items by rank, keys items by product and keys claims by attribute. The contract holds the structural rules for every producer. The semantic rules need the stored result, which only the gate has. | No item rules, all rules in the contract, or a new invariant ID |
 | R7 | `paise` is an integer of 0..100,000,000. `age_h` is a number of at least 0, or null. A left-out `count` is an integer of at least 1. | Node 06 spec 4 limits INR to 0..1,000,000. A reason with no product left out is not a left-out reason. | No upper bound on `paise` |
 | R8 | The row has the release tag `chat_v1`. | The card is ordinary chat, not buying. A per-run flag (`build.worker_tools`) turns the new path on, not contract negotiation. | A new release tag |
@@ -94,10 +94,10 @@ A second test parses the real output of `gateAnswer` with `withBlocks`, and of `
 ## 4. The schema
 
 ```typescript
-type AnswerClaim = { attribute: AttributeCode; label: string /* 1..200 */; unit?: UnitCode } & (
-  | { value: AmountValue | RatioValue | SpanValue; comparator: 'eq' | 'gte' | 'lte' | 'gt' | 'lt' }
-  | { value: RangeValue; comparator: 'between' }
-  | { value: FlagValue | ChoiceValue | StepValue; comparator: 'eq' }
+type AnswerClaim = { attribute: AttributeCode; label: string /* one line, 1..200 */; unit?: UnitCode } & (
+  | { comparator: 'eq'; value: AmountValue | RatioValue | SpanValue | FlagValue | StepValue | ChoiceValue }
+  | { comparator: 'gte' | 'lte' | 'gt' | 'lt'; value: AmountValue | RatioValue | SpanValue }
+  | { comparator: 'between'; value: RangeValue }
 );
 
 type AmountValue = { shape: 'amount'; num: number; unit: UnitCode };
@@ -123,7 +123,7 @@ type RenderAnswerCardInput = {
     claims: AnswerClaim[];             // 0..8, one per attribute
     block: BlockId | null;
   }[];
-  left_out: { reason: string /* 1..200 */; count: number /* integer >= 1 */ }[];
+  left_out: { reason: string /* one line, 1..200 */; count: number /* integer >= 1 */ }[];
   notes: string[];                     // 0..3, each one line of 1..200
 };
 ```
@@ -139,7 +139,9 @@ The patterns come from `src/answer/schema.ts`:
 | `Population` | `^[a-z][a-z0-9_-]{0,63}$` |
 | `ValueCode` (choice and step codes, scales, vocabularies) | `^[a-z0-9][a-z0-9+._-]{0,63}$` |
 
-A `label` and a `reason` are well-formed text of 1..200 units, as `Highlight.label` is. The `health` and `left_out` lists have no count limit of their own. The 32 KiB input cap limits them.
+A `label` and a `reason` are one non-blank line of 1..200 units, as the headline is. A line has no control character, no U+2028 and no U+2029. The `health` and `left_out` lists have no count limit of their own. The 32 KiB input cap limits them.
+
+The claim has the three branches of `stated()` in `src/answer/stored.ts`. The comparator selects the branch. The branches are `eq`, an order (`gte`, `lte`, `gt` or `lt`) and `between`. The type lock of R4 needs the same branches on both sides. Because the comparator selects one branch, an error in a value reports at the value, not at the claim.
 
 The schema registers one name, `RenderAnswerCardInput`. Its parts are not exported, so they need no fixtures of their own.
 
@@ -168,6 +170,9 @@ The fixtures go in `src/contracts/examples/tool-inputs.json`.
 | One attribute twice in an item | `shape.RenderAnswerCardInput.items.claims.attribute` at `/items/0/claims/1/attribute` |
 | A range with `low` above `high` | `shape.RenderAnswerCardInput.items.claims.value` at `/items/0/claims/0/value` |
 | Six items | `shape.RenderAnswerCardInput.items` at `/items` |
+| An `eq` claim with the choice code `Isolate` | `shape.RenderAnswerCardInput.items.claims.value.code` at `/items/0/claims/0/value/code` |
+| A claim label with a line break | `shape.RenderAnswerCardInput.items.claims.label` at `/items/0/claims/0/label` |
+| A blank left-out reason | `shape.RenderAnswerCardInput.left_out.reason` at `/left_out/0/reason` |
 
 ## 7. Release and adoption
 
