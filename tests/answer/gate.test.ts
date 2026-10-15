@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fallbackAnswer, gateAnswer, withBlocks, type FindResult, type PublishAnswerArgs } from '../../src/answer';
-import { attr, block, coll, findId, product, wheyResult } from './fixtures';
+import { attr, block, coll, findId, product, unit, wheyResult } from './fixtures';
 
 function lookupOf(...results: FindResult[]) {
   const stored = new Map(results.map((result) => [result.find_id, result]));
@@ -141,6 +141,15 @@ describe('gateAnswer: the numbers that may appear', () => {
     expect(failuresOf(answer({ headline: 'Two 5-HTP picks, each a 30-day supply.', notes: [] }), fiveHtp)).toEqual([
       { rule: 'number', detail: 'The headline has the number 30, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.' },
     ]);
+  });
+
+  it('a ratio fact in % shows as 100 × a ÷ b, so 80/100 is the number 80', () => {
+    const result = wheyResult();
+    const [acme, ...rest] = result.ranked;
+    if (acme === undefined) throw new Error('fixture has no card');
+    const share = { attribute: attr('protein_share_of_powder'), label: 'Protein share of the powder', unit: unit('%'), value: { shape: 'ratio' as const, a: 80, b: 100 }, comparator: 'eq' as const };
+    const withShare = { ...result, ranked: [{ ...acme, card: { ...acme.card, facts: [...acme.card.facts, share] } }, ...rest] };
+    expect(failuresOf(answer({ headline: 'Acme Raw Whey Isolate is 80% protein.', notes: [] }), withShare)).toEqual([]);
   });
 
   it('a rounded price is a different number', () => {

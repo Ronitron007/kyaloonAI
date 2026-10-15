@@ -55,7 +55,11 @@ export const RangeValue = z.strictObject({ shape: z.literal('range'), low: z.num
 export type RangeValue = z.infer<typeof RangeValue>;
 export const RatioValue = z.strictObject({ shape: z.literal('ratio'), a: z.number(), b: z.number().positive() });
 export type RatioValue = z.infer<typeof RatioValue>;
-export const ratioInCanonicalUnit = (ratio: RatioValue) => ratio.a / ratio.b;
+/** The ratio as one number in `unit`: 100 × a ÷ b in %, a ÷ b with no unit or in 1, and null in any other unit. */
+export function ratioIn(ratio: RatioValue, unit: string | null): number | null {
+  if (unit === '%') return (100 * ratio.a) / ratio.b;
+  return unit === null || unit === '1' ? ratio.a / ratio.b : null;
+}
 export const SpanValue = z.strictObject({ shape: z.literal('span'), days: z.number().min(0) });
 export type SpanValue = z.infer<typeof SpanValue>;
 export const SpanBound = z.strictObject({ shape: z.literal('span'), num: z.number().min(0), unit: UnitCode });

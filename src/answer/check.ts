@@ -1,11 +1,10 @@
-import { ratioInCanonicalUnit, type AttributeCode, type Bound, type Constraint, type Op, type UnitCode } from './schema';
+import { ratioIn, type AttributeCode, type Bound, type Constraint, type Op, type UnitCode } from './schema';
 import type { ChoiceValue, ConstraintResult, FactState, Shape, Stated, Tri, UnknownReason } from './types';
 import { DAY } from './units';
 
 export type Implication = { flag: AttributeCode; implies: AttributeCode };
 
 type Interval = { lo: number; hi: number; lo_open: boolean; hi_open: boolean };
-type Numeric = { iv: Interval; unit: UnitCode | null };
 type Verdict = Tri | 'unit_mismatch' | 'shape_mismatch';
 
 const allAtLeast = (iv: Interval, t: number) => iv.lo >= t;
@@ -44,30 +43,29 @@ const BOUND_OF: Record<'eq' | 'gte' | 'lte' | 'gt' | 'lt', (x: number) => Interv
   lt: (x) => ({ lo: -Infinity, hi: x, lo_open: true, hi_open: true }),
 };
 
-function numeric(stated: Stated): Numeric | null {
-  switch (stated.comparator) {
-    case 'between':
-      return { iv: { lo: stated.value.low ?? -Infinity, hi: stated.value.high ?? Infinity, lo_open: false, hi_open: false }, unit: stated.value.unit };
-    case 'eq':
-    case 'gte':
-    case 'gt':
-    case 'lte':
-    case 'lt': {
-      if (stated.value.shape === 'flag' || stated.value.shape === 'choice' || stated.value.shape === 'step') return null;
-      const value = stated.value;
-      switch (value.shape) {
-        case 'amount':
-          return { iv: BOUND_OF[stated.comparator](value.num), unit: value.unit };
-        case 'ratio':
-          return { iv: BOUND_OF[stated.comparator](ratioInCanonicalUnit(value)), unit: null };
-        case 'span':
-          return { iv: BOUND_OF[stated.comparator](value.days), unit: DAY };
-      }
+/** The fact as an interval in `unit`, the unit of the bound that it is compared with. */
+function intervalIn(stated: Stated, unit: UnitCode | null): Interval | Exclude<Verdict, Tri> {
+  if (stated.comparator === 'between') {
+    const { low, high } = stated.value;
+    return stated.value.unit === unit ? { lo: low ?? -Infinity, hi: high ?? Infinity, lo_open: false, hi_open: false } : 'unit_mismatch';
+  }
+  const boundOf = BOUND_OF[stated.comparator];
+  const value = stated.value;
+  switch (value.shape) {
+    case 'amount':
+      return value.unit === unit ? boundOf(value.num) : 'unit_mismatch';
+    case 'ratio': {
+      const x = ratioIn(value, unit);
+      return x === null ? 'unit_mismatch' : boundOf(x);
     }
+    case 'span':
+      return unit === DAY ? boundOf(value.days) : 'unit_mismatch';
+    case 'flag':
+    case 'choice':
+    case 'step':
+      return 'shape_mismatch';
   }
 }
-
-const sameUnit = (fact: UnitCode | null, bound: UnitCode | null) => fact === null || bound === null || fact === bound;
 
 const codesOf = (value: ChoiceValue): readonly string[] => ('codes' in value ? value.codes : [value.code]);
 
@@ -91,20 +89,15 @@ function compare(constraint: Constraint, stated: Stated): Verdict {
         case 'amount':
         case 'ratio':
         case 'span': {
-          const fact = numeric(stated);
-          if (fact === null) return 'shape_mismatch';
-          const unit = bound.shape === 'ratio' ? null : bound.unit;
-          if (!sameUnit(fact.unit, unit)) return 'unit_mismatch';
-          const target = bound.shape === 'ratio' ? ratioInCanonicalUnit(bound) : bound.num;
-          return AGAINST[constraint.op](fact.iv, target);
+          const fact = intervalIn(stated, bound.shape === 'ratio' ? null : bound.unit);
+          const target = bound.shape === 'ratio' ? bound.a / bound.b : bound.num;
+          return typeof fact === 'string' ? fact : AGAINST[constraint.op](fact, target);
         }
       }
     }
     case 'between': {
-      const fact = numeric(stated);
-      if (fact === null) return 'shape_mismatch';
-      if (!sameUnit(fact.unit, constraint.value.unit)) return 'unit_mismatch';
-      return within(fact.iv, constraint.value.low, constraint.value.high);
+      const fact = intervalIn(stated, constraint.value.unit);
+      return typeof fact === 'string' ? fact : within(fact, constraint.value.low, constraint.value.high);
     }
     case 'in': {
       if (stated.value.shape !== 'choice') return 'shape_mismatch';

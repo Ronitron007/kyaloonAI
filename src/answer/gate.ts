@@ -1,7 +1,7 @@
 import { rupeesOf } from './money';
 import { numbersIn } from './numbers';
 import { outcomeOf } from './result';
-import { ratioInCanonicalUnit, type AttributeCode, type BlockId, type Bound, type FindId, type ProductId, type PublishAnswerArgs, type UnitCode } from './schema';
+import { ratioIn, type AttributeCode, type BlockId, type Bound, type FindId, type ProductId, type PublishAnswerArgs, type UnitCode } from './schema';
 import type { AnswerCard, AnswerOutcome, Card, CardFact, FindResult, GatedAnswer, Value } from './types';
 
 export type GateRule = 'find_id' | 'item_on_result' | 'claim_on_card' | 'number' | 'items_empty';
@@ -11,14 +11,16 @@ const DISPLAY_DIVISOR: Readonly<Record<string, number>> = { paise: 100 };
 const display = (num: number, unit: UnitCode | null) => num / (unit === null ? 1 : DISPLAY_DIVISOR[unit] ?? 1);
 const NUMERIC_CODE = /^\d+(?:\.\d+)?$/;
 
-function numbersOf(value: Value | Bound): number[] {
+function numbersOf(value: Value | Bound, unit: UnitCode | null): number[] {
   switch (value.shape) {
     case 'amount':
       return [display(value.num, value.unit)];
     case 'range':
       return [value.low, value.high].filter((end) => end !== undefined).map((end) => display(end, value.unit));
-    case 'ratio':
-      return [ratioInCanonicalUnit(value)];
+    case 'ratio': {
+      const n = ratioIn(value, unit);
+      return n === null ? [] : [n];
+    }
     case 'span':
       return ['days' in value ? value.days : value.num];
     case 'step':
@@ -33,12 +35,12 @@ function numbersOf(value: Value | Bound): number[] {
 function allowedNumbers(result: FindResult, shown: readonly Card[]): Set<number> {
   const allowed = new Set<number>();
   for (const card of shown) {
-    for (const fact of card.facts) for (const n of numbersOf(fact.value)) allowed.add(n);
+    for (const fact of card.facts) for (const n of numbersOf(fact.value, fact.unit ?? null)) allowed.add(n);
     if (card.price !== null) allowed.add(rupeesOf(card.price.paise));
     if (card.pack !== null) for (const n of numbersIn(card.pack.size).numbers) allowed.add(n);
   }
   for (const left of result.left_out) allowed.add(left.count);
-  for (const constraint of result.request.constraints) for (const n of numbersOf(constraint.value)) allowed.add(n);
+  for (const constraint of result.request.constraints) for (const n of numbersOf(constraint.value, null)) allowed.add(n);
   for (let rank = 1; rank <= shown.length; rank += 1) allowed.add(rank);
   return allowed;
 }

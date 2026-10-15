@@ -141,7 +141,7 @@ describe('checkPlan: each error names its path and how to fix it', () => {
   });
 
   it('a field that cannot filter', () => {
-    expect(errorsOf(plan({ constraints: [{ attribute: attr('protein_share_of_powder'), op: 'gte', value: { shape: 'ratio', a: 80, b: 1 }, need: 'must' }] }))).toEqual([{
+    expect(errorsOf(plan({ constraints: [{ attribute: attr('protein_share_of_powder'), op: 'gte', value: { shape: 'ratio', a: 80, b: 100 }, need: 'must' }] }))).toEqual([{
       path: '/constraints/0/attribute',
       message: '"protein_share_of_powder" is not filterable. Use one of these fields: price_per_pack, price_per_serving, protein_per_serving_g, whey_form, diet_vegetarian, allergen_milk.',
     }]);

@@ -48,22 +48,28 @@ describe('checkConstraint: each op on each shape', () => {
     expect(check({ attribute: PROTEIN, op: 'gte', value: amount(0.5, 'g') }, lessThanOne)).toEqual({ attribute: PROTEIN, outcome: 'unknown', reason: 'range_spans' });
   });
 
-  const share = valid({ value: { shape: 'ratio', a: 80, b: 1 }, comparator: 'eq' });
+  const share = valid({ value: { shape: 'ratio', a: 80, b: 100 }, comparator: 'eq' });
   it.each([
-    ['eq meets (a ÷ b, not a and b)', { op: 'eq', value: { shape: 'ratio', a: 160, b: 2 } }, share, 'meets'],
-    ['eq fails', { op: 'eq', value: { shape: 'ratio', a: 4, b: 5 } }, share, 'fails'],
-    ['eq unknown on a bound', { op: 'eq', value: { shape: 'ratio', a: 80, b: 1 } }, valid({ value: { shape: 'ratio', a: 80, b: 1 }, comparator: 'gte' }), 'unknown'],
-    ['gte meets', { op: 'gte', value: { shape: 'ratio', a: 70, b: 1 } }, share, 'meets'],
-    ['gte fails', { op: 'gte', value: { shape: 'ratio', a: 90, b: 1 } }, share, 'fails'],
-    ['gte unknown', { op: 'gte', value: { shape: 'ratio', a: 70, b: 1 } }, valid({ value: { shape: 'ratio', a: 80, b: 1 }, comparator: 'lte' }), 'unknown'],
-    ['lte meets', { op: 'lte', value: { shape: 'ratio', a: 90, b: 1 } }, share, 'meets'],
-    ['lte fails', { op: 'lte', value: { shape: 'ratio', a: 70, b: 1 } }, share, 'fails'],
-    ['lte unknown', { op: 'lte', value: { shape: 'ratio', a: 90, b: 1 } }, valid({ value: { shape: 'ratio', a: 80, b: 1 }, comparator: 'gte' }), 'unknown'],
+    ['eq meets (a ÷ b, not a and b)', { op: 'eq', value: { shape: 'ratio', a: 4, b: 5 } }, share, 'meets'],
+    ['eq fails', { op: 'eq', value: { shape: 'ratio', a: 9, b: 10 } }, share, 'fails'],
+    ['eq unknown on a bound', { op: 'eq', value: { shape: 'ratio', a: 80, b: 100 } }, valid({ value: { shape: 'ratio', a: 80, b: 100 }, comparator: 'gte' }), 'unknown'],
+    ['gte meets', { op: 'gte', value: { shape: 'ratio', a: 70, b: 100 } }, share, 'meets'],
+    ['gte fails', { op: 'gte', value: { shape: 'ratio', a: 90, b: 100 } }, share, 'fails'],
+    ['gte unknown', { op: 'gte', value: { shape: 'ratio', a: 70, b: 100 } }, valid({ value: { shape: 'ratio', a: 80, b: 100 }, comparator: 'lte' }), 'unknown'],
+    ['lte meets', { op: 'lte', value: { shape: 'ratio', a: 90, b: 100 } }, share, 'meets'],
+    ['lte fails', { op: 'lte', value: { shape: 'ratio', a: 70, b: 100 } }, share, 'fails'],
+    ['lte unknown', { op: 'lte', value: { shape: 'ratio', a: 90, b: 100 } }, valid({ value: { shape: 'ratio', a: 80, b: 100 }, comparator: 'gte' }), 'unknown'],
     ['between meets', { op: 'between', value: range(70, 90, '%') }, share, 'meets'],
     ['between fails', { op: 'between', value: range(85, 95, '%') }, share, 'fails'],
-    ['between unknown', { op: 'between', value: range(70, 90, '%') }, valid({ value: { shape: 'ratio', a: 75, b: 1 }, comparator: 'gte' }), 'unknown'],
+    ['between unknown', { op: 'between', value: range(70, 90, '%') }, valid({ value: { shape: 'ratio', a: 75, b: 100 }, comparator: 'gte' }), 'unknown'],
   ] as const)('ratio: %s', (_name, rule, fact, outcome) => {
     expect(check({ attribute: SHARE, ...rule } as Omit<Constraint, 'need'>, fact).outcome).toBe(outcome);
+  });
+
+  it('ratio: a/b in the unit % is 100 × a ÷ b, so 80/100 is 80, not 0.8', () => {
+    expect(check({ attribute: SHARE, op: 'between', value: range(79, 81, '%') }, share)).toEqual({ attribute: SHARE, outcome: 'meets' });
+    expect(check({ attribute: SHARE, op: 'between', value: range(0.7, 0.9, '%') }, share)).toEqual({ attribute: SHARE, outcome: 'fails' });
+    expect(check({ attribute: SHARE, op: 'between', value: range(70, 90, 'g') }, share)).toEqual({ attribute: SHARE, outcome: 'unknown', reason: 'unit_mismatch' });
   });
 
   const shelf = valid({ value: { shape: 'span', days: 30 }, comparator: 'eq' });
@@ -212,7 +218,7 @@ describe('checkConstraint: the shape table and the check agree', () => {
   const FACTS: Record<Shape, FactState | null> = {
     amount: valid({ value: amount(24, 'g'), comparator: 'eq' }),
     range: valid({ value: range(20, 30, 'g'), comparator: 'between' }),
-    ratio: valid({ value: { shape: 'ratio', a: 80, b: 1 }, comparator: 'eq' }),
+    ratio: valid({ value: { shape: 'ratio', a: 80, b: 100 }, comparator: 'eq' }),
     span: valid({ value: { shape: 'span', days: 30 }, comparator: 'eq' }),
     step: valid({ value: { shape: 'step', scale: scale('grade'), step: 'b' }, comparator: 'eq' }),
     flag: valid({ value: { shape: 'flag', on: true }, comparator: 'eq' }),
@@ -222,7 +228,7 @@ describe('checkConstraint: the shape table and the check agree', () => {
   const VALUES: Record<Bound['shape'], Bound> = {
     amount: amount(24, 'g'),
     range: range(20, 30, 'g'),
-    ratio: { shape: 'ratio', a: 80, b: 1 },
+    ratio: { shape: 'ratio', a: 80, b: 100 },
     span: { shape: 'span', num: 30, unit: unit('d') },
     step: { shape: 'step', step: 'b' },
     flag: { shape: 'flag', on: true },
