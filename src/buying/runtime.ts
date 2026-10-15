@@ -1,7 +1,7 @@
 import { z } from 'zod/v4';
 import {
-  AbortTaskInput, BrowserStep, BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, TaskSettings, TaskSpec, getBrowserActionContract, hostOfUrl, isHostInScope, normalizeUuid, validateBrowserStepForTask,
-  type AbortTaskResult, type ControlFacts,
+  AbortTaskInput, BrowserStep, BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, StopAtPaymentInput, TaskSettings, TaskSpec, getBrowserActionContract, hostOfUrl, isHostInScope, normalizeUuid, toPaise, validateBrowserStepForTask,
+  type AbortTaskResult, type ControlFacts, type TaskCaps,
 } from '../agent-contracts';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
 import type { ChatStore, TxChatStore } from '../database/chat-store';
@@ -90,6 +90,24 @@ function fetchOutsideScope(step: BrowserStep, spec: TaskSpec): string[] {
   });
 }
 
+function paymentOverCaps(payment: StopAtPaymentInput, caps: TaskCaps): string[] {
+  const lines = payment.lines.flatMap((line, i) => (toPaise(line.unit_price_inr) > toPaise(caps.max_unit_price_inr) ? [`/lines/${i}/unit_price_inr`] : []));
+  return toPaise(payment.total_inr) > toPaise(caps.max_total_inr) ? [...lines, '/total_inr'] : lines;
+}
+
+function screenPaths(task: TaskRow | undefined, call: ValidCall): string[] {
+  if (task === undefined) return [];
+  if (call.name === 'stop_at_payment') {
+    const payment = StopAtPaymentInput.safeParse(call.input);
+    return payment.success ? paymentOverCaps(payment.data, TaskSpec.parse(JSON.parse(task.spec_json)).caps) : [];
+  }
+  if (call.name !== 'browser_step' || task.status !== 'running') return [];
+  const step = BrowserStep.safeParse(call.input);
+  if (!step.success) return [];
+  const spec = TaskSpec.parse(JSON.parse(task.spec_json));
+  return [...validateBrowserStepForTask(step.data, spec).map((error) => error.path), ...fetchOutsideScope(step.data, spec)];
+}
+
 function factsOf(row: TaskRow): TaskFacts {
   return { task_id: row.task_id, status: row.status, executor_id: row.executor_id, connection_id: row.connection_id, contracts_hash: row.contracts_hash };
 }
@@ -130,12 +148,7 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
     },
 
     screenCall(_store: ChatStore, run_id: string, call: ValidCall): CheckedCall {
-      if (call.name !== 'browser_step') return call;
-      const task = tasks.forRun(run_id);
-      const step = BrowserStep.safeParse(call.input);
-      if (task?.status !== 'running' || !step.success) return call;
-      const spec = TaskSpec.parse(JSON.parse(task.spec_json));
-      const paths = [...validateBrowserStepForTask(step.data, spec).map((error) => error.path), ...fetchOutsideScope(step.data, spec)];
+      const paths = screenPaths(tasks.forRun(run_id), call);
       if (paths.length === 0) return call;
       const { valid: _valid, role: _role, ...base } = call;
       return { ...base, valid: false, reason: 'invalid_input', paths };

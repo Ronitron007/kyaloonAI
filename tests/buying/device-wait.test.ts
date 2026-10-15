@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runDurableObjectAlarm } from 'cloudflare:test';
+import { TaskSpec } from '../../src/agent-contracts';
 import { abortTaskForRun, createBuyingHooks } from '../../src/buying/runtime';
+import { maxTotalInrFor } from '../../src/buying/task-spec';
 import { TaskStore } from '../../src/buying/task-store';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
@@ -9,7 +11,7 @@ import { callsReply } from '../llm/loop-kit';
 import { settleTurns, type Client } from '../direct/kit';
 import { CALL_A, RESULT_A } from '../contracts/samples';
 import {
-  DRIVING_RUN, EXEC, OTHER_EXEC, PAGE, deliveries, deviceResult, exchange, inChat, nextDelivery, phone, plainSocket, runningTask, stubOf, taskOf,
+  BUY_TARGETS, DRIVING_RUN, EXEC, OTHER_EXEC, PAGE, deliveries, deviceResult, exchange, inChat, nextDelivery, phone, plainSocket, runningTask, stubOf, taskOf,
   type ModelCall, type RunningTask,
 } from './kit';
 import { seedTaskRun, setTask } from './fixtures';
@@ -111,6 +113,47 @@ describe('I08 before issue (N14-D17)', () => {
   it('a fetch url inside the task scope is sent', async () => {
     const r = await runningTask([step({ status_line: 'Reading the cart', actions: [{ type: 'fetch', url: 'https://checkout.example/api/cart' }] })]);
     expect(await nextDelivery(r.client)).toMatchObject({ name: 'browser_step' });
+    await settleTurns(r.id);
+  });
+});
+
+describe('the server caps on stop_at_payment (N14-D53)', () => {
+  const UNIT_CAP = BUY_TARGETS.maxUnitPriceInr;
+  const TOTAL_CAP = maxTotalInrFor(UNIT_CAP, 1);
+
+  function payment(unit_price_inr: number, total_inr: number) {
+    return { summary_line: 'Ready for you to pay', lines: [{ ...PAY_LINE, unit_price_inr, line_total_inr: unit_price_inr }], total_inr };
+  }
+
+  async function expectRefused(input: unknown, path: string): Promise<void> {
+    const r = await runningTask([call('stop_at_payment', input), step(CALL_A)]);
+    expect(await nextDelivery(r.client)).toMatchObject({ name: 'browser_step' });
+    const rows = await inChat(r.id, (ctx) => new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'stop_at_payment'));
+    expect(rows).toEqual([expect.objectContaining({ status: 'closed', outcome_kind: 'synthetic', outcome_cause: 'invalid_input', dispatch_state: 'prepared' })]);
+    expect(toolMessages(r.calls[1])).toContain(path);
+    expect(deliveries(r.client).map((d) => d.block.name)).toEqual(['browser_step']);
+    expect(await status(r)).toBe('running');
+  }
+
+  it('the task caps are the ones these tests use', async () => {
+    const r = await runningTask([]);
+    const spec = TaskSpec.parse(JSON.parse((await taskOf(r.id, r.task_id))?.spec_json ?? 'null'));
+    expect(spec.caps).toMatchObject({ quantity: 1, max_unit_price_inr: UNIT_CAP, max_total_inr: TOTAL_CAP });
+    await settleTurns(r.id);
+  });
+
+  it('a line with a unit price above the cap closes invalid_input with its path and is never sent', async () => {
+    await expectRefused(payment(UNIT_CAP + 0.01, UNIT_CAP + 0.01), '/lines/0/unit_price_inr');
+  });
+
+  it('a total above the cap closes invalid_input with its path and is never sent', async () => {
+    await expectRefused(payment(UNIT_CAP, TOTAL_CAP + 1), '/total_inr');
+  });
+
+  it('a line at the unit price cap and a total at the total cap are sent', async () => {
+    const r = await runningTask([call('stop_at_payment', payment(UNIT_CAP, TOTAL_CAP))]);
+    expect(await nextDelivery(r.client)).toMatchObject({ name: 'stop_at_payment' });
+    expect(await status(r)).toBe('at_payment');
     await settleTurns(r.id);
   });
 });
