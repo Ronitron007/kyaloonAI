@@ -9,12 +9,12 @@ import { ChatStore } from '../../src/database/chat-store';
 import { drainReleases } from '../../src/buying/effects';
 import { runRecovery } from '../../src/llm/recovery';
 import { NOTES } from '../../src/llm/server-outcomes';
-import { TARGET, TASK_ID } from '../contracts/samples';
+import { CALL_A, TARGET, TASK_ID } from '../contracts/samples';
 import {
-  BUY_TARGETS, EXEC, OTHER_EXEC, buyingChat, framesOf, fresh, inChat, modelSaysDone, phone, plainSocket, reservationOf, startResult, startTask,
+  BUY_TARGETS, EXEC, OTHER_EXEC, buyingChat, framesOf, fresh, inChat, modelSaysDone, nextDelivery, phone, plainSocket, reservationOf, routeModel, startResult, startTask,
   taskOf, taskStart, type StartedTask,
 } from './kit';
-import { textReply } from '../llm/loop-kit';
+import { callsReply, textReply } from '../llm/loop-kit';
 import { settleTurns, type Client } from '../direct/kit';
 
 afterEach(() => vi.restoreAllMocks());
@@ -331,8 +331,9 @@ describe('a Start across a reconnect (N21-D2, N21-D50)', () => {
     const connection = framesOf(second, 'session_ready')[0]?.['connection_id'];
     expect(connection).not.toBe(first['connection_id']);
     expect(await grant(second, task)).toMatchObject({ type: 'task_start_granted', replayed: true, request_id: first['request_id'], connection_id: connection });
-    modelSaysDone();
+    routeModel(id, [() => callsReply([{ name: 'browser_step', args: CALL_A }])]);
     expect(await answer(second, startResult(task, TURN_2))).toMatchObject({ type: 'tool_result_ack', disposition: 'accepted' });
+    expect(await nextDelivery(second)).toMatchObject({ name: 'browser_step' });
     expect(await taskOf(id, taskId(task))).toMatchObject({ status: 'running', connection_id: connection });
     await settleTurns(id);
   });
