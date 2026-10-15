@@ -126,6 +126,15 @@ describe('checkPlan: the model writes the display unit, and code converts it to 
 });
 
 describe('checkPlan: each error names its path and how to fix it', () => {
+  it('a plan with no collection, no text and no mention, which names nothing to search', () => {
+    expect(errorsOf(plan({ collections: [], text: null, mentions: [] }))).toEqual([{
+      path: '',
+      message: 'The plan names nothing to search. Add a collection from the category context, a text query or a mentioned product.',
+    }]);
+    expect(errorsOf(plan({ collections: [], text: { query: 'chocolate', need: 'must' }, mentions: [] }))).toEqual([]);
+    expect(errorsOf(plan({ collections: [], text: null, mentions: [product(1)] }))).toEqual([]);
+  });
+
   it('a collection that is not in the context', () => {
     expect(errorsOf(plan({ collections: [{ id: coll('type:wey'), need: 'must' }] }))).toEqual([{
       path: '/collections/0/id',

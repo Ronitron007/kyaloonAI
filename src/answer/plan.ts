@@ -150,6 +150,10 @@ export function checkPlan(input: { args: FindProductsArgs; context: CategoryCont
   const index = indexContext(input.context);
   const errors: ArgError[] = [];
 
+  if (args.collections.length === 0 && args.text === null && args.mentions.length === 0) {
+    errors.push({ path: '', message: 'The plan names nothing to search. Add a collection from the category context, a text query or a mentioned product.' });
+  }
+
   const seenCollections = new Set<CollectionId>();
   args.collections.forEach(({ id }, i) => {
     if (!index.collections.includes(id)) {
