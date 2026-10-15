@@ -205,8 +205,8 @@ describe('checkConstraint: flag implications come in as data', () => {
   it('an own valid fact that a related valid fact contradicts gives unknown, in both directions', () => {
     const contradictory = new Map([[VEGAN, flag(true)], [VEG, flag(false)]]);
     const vegan = { attribute: VEGAN, op: 'eq', value: { shape: 'flag', on: true }, need: 'must' } as Constraint;
-    expect(checkConstraint({ constraint: vegan, implications, facts: contradictory })).toEqual({ attribute: VEGAN, outcome: 'unknown', reason: 'conflicting_diet_facts' });
-    expect(checkConstraint({ ...vegetarian, facts: contradictory })).toEqual({ attribute: VEG, outcome: 'unknown', reason: 'conflicting_diet_facts' });
+    expect(checkConstraint({ constraint: vegan, implications, facts: contradictory })).toEqual({ attribute: VEGAN, outcome: 'unknown', reason: 'conflicting_flag_facts' });
+    expect(checkConstraint({ ...vegetarian, facts: contradictory })).toEqual({ attribute: VEG, outcome: 'unknown', reason: 'conflicting_flag_facts' });
   });
 
   it('the product\'s own valid fact decides when its related facts agree with it', () => {

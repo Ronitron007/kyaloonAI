@@ -54,7 +54,7 @@ export const FactState = z.discriminatedUnion('state', [
 ]);
 export type FactState = z.infer<typeof FactState>;
 
-export const UnknownReason = z.enum(['no_fact', 'stale', 'conflict', 'conflicting_diet_facts', ...AbsentReason.options, 'range_spans', 'unit_mismatch', 'shape_mismatch']);
+export const UnknownReason = z.enum(['no_fact', 'stale', 'conflict', 'conflicting_flag_facts', ...AbsentReason.options, 'range_spans', 'unit_mismatch', 'shape_mismatch']);
 export type UnknownReason = z.infer<typeof UnknownReason>;
 
 export const ConstraintResult = z.discriminatedUnion('outcome', [

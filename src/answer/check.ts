@@ -157,7 +157,7 @@ export function checkConstraint(input: {
   if (constraint.value.shape === 'flag' && own?.state !== 'conflict') {
     const { onBy, offBy } = settingFlags(attribute, facts, implications);
     const ownFlag = validFlag(own);
-    if ((ownFlag === true && offBy !== undefined) || (ownFlag === false && onBy !== undefined)) return unknown(attribute, 'conflicting_diet_facts');
+    if ((ownFlag === true && offBy !== undefined) || (ownFlag === false && onBy !== undefined)) return unknown(attribute, 'conflicting_flag_facts');
     if (own?.state !== 'valid') {
       if (onBy !== undefined && offBy !== undefined) return unknown(attribute, 'conflict');
       const via = onBy ?? offBy;
