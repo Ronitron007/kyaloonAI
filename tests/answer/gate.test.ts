@@ -104,6 +104,13 @@ describe('gateAnswer: each rule refuses its case', () => {
     ]);
   });
 
+  it('rule 4: a price after Rs. or INR, and a decimal with no leading zero, are numbers too', () => {
+    expect(failuresOf(answer({ headline: 'Acme Raw Whey Isolate costs Rs.999, or INR999.', notes: ['Each scoop has .5 g sugar.'] }))).toEqual([
+      { rule: 'number', detail: 'The headline has the number 999, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.' },
+      { rule: 'number', detail: 'Note 1 has the number 0.5, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.' },
+    ]);
+  });
+
   it('rule 4: digits outside 0 to 9 cannot be checked', () => {
     expect(failuresOf(answer({ notes: ['₹२,००० से कम'] }))).toEqual([
       { rule: 'number', detail: 'Note 1 has digits outside 0 to 9. Write each number with the digits 0 to 9.' },

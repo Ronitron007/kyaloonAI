@@ -21,6 +21,17 @@ describe('numbersIn', () => {
     expect(numbersIn('Vitamin B12, D3, CoQ10, Omega-3 and vitamin B-12')).toEqual({ numbers: [], foreign_digits: false });
   });
 
+  it('reads a price after a currency word, glued to the digits or not, and a decimal with no leading zero', () => {
+    expect(numbersIn('Rs.999, INR999, rs 1,849, INR 2,000, ₹56.03, Rs. 1,849.50 and a .5 g scoop')).toEqual({
+      numbers: [999, 999, 1849, 2000, 56.03, 1849.5, 0.5],
+      foreign_digits: false,
+    });
+  });
+
+  it('reads a number after an abbreviation dot, but not a currency word inside another word', () => {
+    expect(numbersIn('No.2 pick, approx.5 g, 24 hours 6 days')).toEqual({ numbers: [2, 5, 24, 6], foreign_digits: false });
+  });
+
   it('reads a number before a hyphen, because "30-day" is a quantity', () => {
     expect(numbersIn('a 30-day supply of 5-HTP')).toEqual({ numbers: [30, 5], foreign_digits: false });
   });
