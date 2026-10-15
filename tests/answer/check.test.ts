@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OPS, checkConstraint, type Bound, type Constraint, type FactState, type Implication, type Op, type Shape } from '../../src/answer';
 import { BOUNDS } from '../../src/answer/check';
-import { amount, attr, range, scale, vocab } from './fixtures';
+import { amount, attr, range, scale, unit, vocab } from './fixtures';
 
 const NO_IMPLICATIONS: Implication[] = [];
 
@@ -69,20 +69,27 @@ describe('checkConstraint: each op on each shape', () => {
   const shelf = valid({ value: { shape: 'span', days: 30 }, comparator: 'eq' });
   const shelfAtLeast = valid({ value: { shape: 'span', days: 30 }, comparator: 'gte' });
   it.each([
-    ['eq meets', { op: 'eq', value: { shape: 'span', days: 30 } }, shelf, 'meets'],
-    ['eq fails', { op: 'eq', value: { shape: 'span', days: 60 } }, shelf, 'fails'],
-    ['eq unknown', { op: 'eq', value: { shape: 'span', days: 30 } }, shelfAtLeast, 'unknown'],
-    ['gte meets', { op: 'gte', value: { shape: 'span', days: 20 } }, shelf, 'meets'],
-    ['gte fails', { op: 'gte', value: { shape: 'span', days: 60 } }, shelf, 'fails'],
-    ['gte unknown', { op: 'gte', value: { shape: 'span', days: 60 } }, shelfAtLeast, 'unknown'],
-    ['lte meets', { op: 'lte', value: { shape: 'span', days: 60 } }, shelf, 'meets'],
-    ['lte fails', { op: 'lte', value: { shape: 'span', days: 20 } }, shelf, 'fails'],
-    ['lte unknown', { op: 'lte', value: { shape: 'span', days: 60 } }, shelfAtLeast, 'unknown'],
+    ['eq meets', { op: 'eq', value: { shape: 'span', num: 30, unit: unit('d') } }, shelf, 'meets'],
+    ['eq fails', { op: 'eq', value: { shape: 'span', num: 60, unit: unit('d') } }, shelf, 'fails'],
+    ['eq unknown', { op: 'eq', value: { shape: 'span', num: 30, unit: unit('d') } }, shelfAtLeast, 'unknown'],
+    ['gte meets', { op: 'gte', value: { shape: 'span', num: 20, unit: unit('d') } }, shelf, 'meets'],
+    ['gte fails', { op: 'gte', value: { shape: 'span', num: 60, unit: unit('d') } }, shelf, 'fails'],
+    ['gte unknown', { op: 'gte', value: { shape: 'span', num: 60, unit: unit('d') } }, shelfAtLeast, 'unknown'],
+    ['lte meets', { op: 'lte', value: { shape: 'span', num: 60, unit: unit('d') } }, shelf, 'meets'],
+    ['lte fails', { op: 'lte', value: { shape: 'span', num: 20, unit: unit('d') } }, shelf, 'fails'],
+    ['lte unknown', { op: 'lte', value: { shape: 'span', num: 60, unit: unit('d') } }, shelfAtLeast, 'unknown'],
     ['between meets', { op: 'between', value: range(20, 40, 'd') }, shelf, 'meets'],
     ['between fails', { op: 'between', value: range(40, 90, 'd') }, shelf, 'fails'],
     ['between unknown', { op: 'between', value: range(20, 40, 'd') }, shelfAtLeast, 'unknown'],
   ] as const)('span: %s', (_name, rule, fact, outcome) => {
     expect(check({ attribute: SHELF, ...rule } as Omit<Constraint, 'need'>, fact).outcome).toBe(outcome);
+  });
+
+  it('span: a fact is in days, so a bound in weeks or months decides nothing until the plan check converts it', () => {
+    expect(check({ attribute: SHELF, op: 'gte', value: { shape: 'span', num: 4, unit: unit('wk') } }, shelf))
+      .toEqual({ attribute: SHELF, outcome: 'unknown', reason: 'unit_mismatch' });
+    expect(check({ attribute: SHELF, op: 'between', value: range(1, 2, 'mo') }, shelf))
+      .toEqual({ attribute: SHELF, outcome: 'unknown', reason: 'unit_mismatch' });
   });
 
   const perDay = valid({ value: range(20, 30, 'g'), comparator: 'between' });
@@ -216,7 +223,7 @@ describe('checkConstraint: the shape table and the check agree', () => {
     amount: amount(24, 'g'),
     range: range(20, 30, 'g'),
     ratio: { shape: 'ratio', a: 80, b: 1 },
-    span: { shape: 'span', days: 30 },
+    span: { shape: 'span', num: 30, unit: unit('d') },
     step: { shape: 'step', step: 'b' },
     flag: { shape: 'flag', on: true },
     choice: { shape: 'choice', code: 'isolate' },

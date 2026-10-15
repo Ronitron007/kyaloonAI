@@ -1,6 +1,7 @@
 import { BOUNDS } from './check';
 import { AttributeCode, type ArgError, type CollectionId, type Constraint, type CriterionCode, type FindProductsArgs, type Tilt } from './schema';
 import type { CategoryContext, ContextField, ResolvedRequest, SearchProfile } from './types';
+import { DAY, toCanonical, writtenUnitsOf } from './units';
 
 export const MAX_TILT_TOTAL = 0.2;
 
@@ -33,16 +34,53 @@ const withArticle = (word: string) => `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${w
 const codesWhere = (fields: Map<AttributeCode, ContextField>, flag: 'filterable' | 'comparable') =>
   listOf([...fields.values()].filter((field) => field[flag]).map((field) => field.code));
 
-function checkField(constraint: Constraint, at: string, index: Index, errors: ArgError[]): void {
+const listOr = (items: readonly string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} or ${items.at(-1)}`);
+
+function inCanonicalUnit(constraint: Constraint, field: ContextField, at: string, errors: ArgError[]): Constraint {
+  const canonical = field.unit ?? (field.kind === 'span' ? DAY : undefined);
+  const value = constraint.value;
+  if (canonical === undefined || (value.shape !== 'amount' && value.shape !== 'range' && value.shape !== 'span')) return constraint;
+  const written = writtenUnitsOf(canonical);
+  if (!written.includes(value.unit)) {
+    errors.push({ path: `${at}/value/unit`, message: `"${constraint.attribute}" is in ${canonical}. Write the value in ${listOr(written)}.` });
+    return constraint;
+  }
+  const convert = (num: number, key: string) => {
+    const converted = toCanonical(num, value.unit, canonical);
+    if (converted === null) errors.push({ path: `${at}/value/${key}`, message: `"${constraint.attribute}" needs a value of 0 or more.` });
+    return converted ?? num;
+  };
+  switch (constraint.op) {
+    case 'between': {
+      const { low, high } = constraint.value;
+      return {
+        ...constraint,
+        value: { shape: 'range', ...(low === undefined ? {} : { low: convert(low, 'low') }), ...(high === undefined ? {} : { high: convert(high, 'high') }), unit: canonical },
+      };
+    }
+    case 'eq':
+    case 'gte':
+    case 'lte': {
+      const bound = constraint.value;
+      if (bound.shape !== 'amount' && bound.shape !== 'span') return constraint;
+      return { ...constraint, value: { shape: bound.shape, num: convert(bound.num, 'num'), unit: canonical } };
+    }
+    case 'in':
+    case 'contains':
+      return constraint;
+  }
+}
+
+function resolveConstraint(constraint: Constraint, at: string, index: Index, errors: ArgError[]): Constraint {
   const field = index.fields.get(constraint.attribute);
   const filterable = codesWhere(index.fields, 'filterable');
   if (field === undefined) {
     errors.push({ path: `${at}/attribute`, message: `"${constraint.attribute}" is not a field of the category context. Use one of these fields: ${filterable}.` });
-    return;
+    return constraint;
   }
   if (!field.filterable) {
     errors.push({ path: `${at}/attribute`, message: `"${constraint.attribute}" is not filterable. Use one of these fields: ${filterable}.` });
-    return;
+    return constraint;
   }
   const expected = BOUNDS[field.kind][constraint.op];
   if (expected === undefined) {
@@ -53,15 +91,12 @@ function checkField(constraint: Constraint, at: string, index: Index, errors: Ar
         ? `"${constraint.attribute}" is a ${field.kind} field and takes no constraint.`
         : `Op ${constraint.op} does not apply to "${constraint.attribute}", ${withArticle(field.kind)} field. Use one of these ops: ${listOf(ops)}.`,
     });
-    return;
+    return constraint;
   }
   const value = constraint.value;
   if (value.shape !== expected) {
     errors.push({ path: `${at}/value/shape`, message: `"${constraint.attribute}" with op ${constraint.op} needs ${withArticle(expected)} value.` });
-    return;
-  }
-  if ((value.shape === 'amount' || value.shape === 'range') && field.unit !== undefined && value.unit !== field.unit) {
-    errors.push({ path: `${at}/value/unit`, message: `"${constraint.attribute}" is in ${field.unit}. Write the value in ${field.unit}.` });
+    return constraint;
   }
   if (value.shape === 'choice' && field.values !== undefined) {
     const allowed = field.values;
@@ -70,6 +105,7 @@ function checkField(constraint: Constraint, at: string, index: Index, errors: Ar
       if (!allowed.includes(code)) errors.push({ path, message: `"${code}" is not a value of "${constraint.attribute}". Use one of these values: ${listOf(allowed)}.` });
     }
   }
+  return inCanonicalUnit(constraint, field, at, errors);
 }
 
 type FlagConstraint = Constraint & { op: 'eq'; value: { shape: 'flag'; on: boolean } };
@@ -124,7 +160,7 @@ export function checkPlan(input: { args: FindProductsArgs; context: CategoryCont
     seenCollections.add(id);
   });
 
-  args.constraints.forEach((constraint, i) => checkField(constraint, `/constraints/${i}`, index, errors));
+  const resolved = args.constraints.map((constraint, i) => resolveConstraint(constraint, `/constraints/${i}`, index, errors));
   const needOf = new Map<AttributeCode, Constraint['need']>();
   args.constraints.forEach((constraint, i) => {
     const need = needOf.get(constraint.attribute);
@@ -133,7 +169,7 @@ export function checkPlan(input: { args: FindProductsArgs; context: CategoryCont
     }
     needOf.set(constraint.attribute, need ?? constraint.need);
   });
-  const constraints = withProfile(args.constraints, profile, errors);
+  const constraints = withProfile(resolved, profile, errors);
 
   if (args.objective.kind !== 'best_fit') {
     const field = index.fields.get(args.objective.attribute);

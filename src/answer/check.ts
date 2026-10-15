@@ -1,5 +1,6 @@
 import { ratioInCanonicalUnit, type AttributeCode, type Bound, type Constraint, type Op, type UnitCode } from './schema';
 import type { ChoiceValue, ConstraintResult, FactState, Shape, Stated, Tri, UnknownReason } from './types';
+import { DAY } from './units';
 
 export type Implication = { flag: AttributeCode; implies: AttributeCode };
 
@@ -54,8 +55,14 @@ function numeric(stated: Stated): Numeric | null {
     case 'lt': {
       if (stated.value.shape === 'flag' || stated.value.shape === 'choice' || stated.value.shape === 'step') return null;
       const value = stated.value;
-      const x = value.shape === 'amount' ? value.num : value.shape === 'ratio' ? ratioInCanonicalUnit(value) : value.days;
-      return { iv: BOUND_OF[stated.comparator](x), unit: value.shape === 'amount' ? value.unit : null };
+      switch (value.shape) {
+        case 'amount':
+          return { iv: BOUND_OF[stated.comparator](value.num), unit: value.unit };
+        case 'ratio':
+          return { iv: BOUND_OF[stated.comparator](ratioInCanonicalUnit(value)), unit: null };
+        case 'span':
+          return { iv: BOUND_OF[stated.comparator](value.days), unit: DAY };
+      }
     }
   }
 }
@@ -86,9 +93,9 @@ function compare(constraint: Constraint, stated: Stated): Verdict {
         case 'span': {
           const fact = numeric(stated);
           if (fact === null) return 'shape_mismatch';
-          const unit = bound.shape === 'amount' ? bound.unit : null;
+          const unit = bound.shape === 'ratio' ? null : bound.unit;
           if (!sameUnit(fact.unit, unit)) return 'unit_mismatch';
-          const target = bound.shape === 'amount' ? bound.num : bound.shape === 'ratio' ? ratioInCanonicalUnit(bound) : bound.days;
+          const target = bound.shape === 'ratio' ? ratioInCanonicalUnit(bound) : bound.num;
           return AGAINST[constraint.op](fact.iv, target);
         }
       }

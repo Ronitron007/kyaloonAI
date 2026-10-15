@@ -20,7 +20,7 @@ function numbersOf(value: Value | Bound): number[] {
     case 'ratio':
       return [ratioInCanonicalUnit(value)];
     case 'span':
-      return [value.days];
+      return ['days' in value ? value.days : value.num];
     case 'step':
       return NUMERIC_CODE.test(value.step) ? [Number(value.step)] : [];
     case 'flag':

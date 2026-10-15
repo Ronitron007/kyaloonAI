@@ -58,6 +58,8 @@ export type RatioValue = z.infer<typeof RatioValue>;
 export const ratioInCanonicalUnit = (ratio: RatioValue) => ratio.a / ratio.b;
 export const SpanValue = z.strictObject({ shape: z.literal('span'), days: z.number().min(0) });
 export type SpanValue = z.infer<typeof SpanValue>;
+export const SpanBound = z.strictObject({ shape: z.literal('span'), num: z.number().min(0), unit: UnitCode });
+export type SpanBound = z.infer<typeof SpanBound>;
 export const FlagValue = z.strictObject({ shape: z.literal('flag'), on: z.boolean() });
 export type FlagValue = z.infer<typeof FlagValue>;
 
@@ -69,8 +71,8 @@ export const ChoicesBound = z.strictObject({ shape: z.literal('choice'), codes: 
 export type ChoicesBound = z.infer<typeof ChoicesBound>;
 
 const constraintKeys = { attribute: AttributeCode, need: Need };
-const EQ_VALUES = [AmountValue, RatioValue, SpanValue, FlagValue, StepBound, ChoiceBound] as const;
-const ORDER_VALUES = [AmountValue, RatioValue, SpanValue] as const;
+const EQ_VALUES = [AmountValue, RatioValue, SpanBound, FlagValue, StepBound, ChoiceBound] as const;
+const ORDER_VALUES = [AmountValue, RatioValue, SpanBound] as const;
 
 function shapeNames(options: readonly { shape: { shape: { value: string } } }[]): string {
   return options.map((option) => option.shape.shape.value).join(', ');

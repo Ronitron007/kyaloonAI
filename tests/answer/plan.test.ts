@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { applyTilts, checkPlan, type FindProductsArgs, type SearchProfile } from '../../src/answer';
-import { allergen, amount, attr, coll, crit, diet, pop, product, range, wheyContext } from './fixtures';
+import { applyTilts, checkPlan, type CategoryContext, type FindProductsArgs, type SearchProfile } from '../../src/answer';
+import { allergen, amount, attr, coll, crit, diet, pop, product, range, unit, wheyContext } from './fixtures';
 
 const NO_PROFILE: SearchProfile = { populations: [], dietary_preferences: [], allergies: [] };
 
 function plan(overrides: Partial<FindProductsArgs> = {}): FindProductsArgs {
   return {
     collections: [{ id: coll('type:whey-protein'), need: 'must' }],
-    constraints: [{ attribute: attr('price_per_pack'), op: 'lte', value: amount(200000, 'paise'), need: 'must' }],
+    constraints: [{ attribute: attr('price_per_pack'), op: 'lte', value: amount(2000, 'INR'), need: 'must' }],
     text: null,
     objective: { kind: 'best_fit' },
     tilts: [],
@@ -17,10 +17,19 @@ function plan(overrides: Partial<FindProductsArgs> = {}): FindProductsArgs {
   };
 }
 
-const errorsOf = (args: FindProductsArgs, profile: SearchProfile = NO_PROFILE) => {
-  const checked = checkPlan({ args, context: wheyContext(), profile });
+const errorsOf = (args: FindProductsArgs, profile: SearchProfile = NO_PROFILE, context = wheyContext()) => {
+  const checked = checkPlan({ args, context, profile });
   return checked.ok ? [] : checked.errors;
 };
+
+const DAYS = attr('days_of_supply');
+
+function withSupplyField(): CategoryContext {
+  return wheyContext().map((entry) => ({
+    ...entry,
+    fields: [...entry.fields, { code: DAYS, label: 'Days of supply', kind: 'span' as const, unit: unit('d'), filterable: true, comparable: true }],
+  }));
+}
 
 describe('checkPlan: a valid plan', () => {
   it('becomes the ResolvedRequest, with the profile added', () => {
@@ -58,6 +67,61 @@ describe('checkPlan: a valid plan', () => {
     const vegetarian = { attribute: attr('diet_vegetarian'), op: 'eq', value: { shape: 'flag', on: true }, need: 'prefer' } as const;
     const checked = checkPlan({ args: plan({ constraints: [vegetarian] }), context: wheyContext(), profile: { ...NO_PROFILE, dietary_preferences: [diet('vegetarian')] } });
     expect(checked.ok && checked.request.constraints).toEqual([{ ...vegetarian, need: 'must' }]);
+  });
+});
+
+describe('checkPlan: the model writes the display unit, and code converts it to the canonical unit', () => {
+  const constraintsOf = (args: FindProductsArgs, context = wheyContext()) => {
+    const checked = checkPlan({ args, context, profile: NO_PROFILE });
+    return checked.ok ? checked.request.constraints : checked.errors;
+  };
+
+  it('turns a price in rupees into integer paise', () => {
+    expect(constraintsOf(plan({
+      constraints: [
+        { attribute: attr('price_per_pack'), op: 'lte', value: amount(1999.99, 'INR'), need: 'must' },
+        { attribute: attr('price_per_serving'), op: 'between', value: range(40, 60.5, 'INR'), need: 'prefer' },
+      ],
+    }))).toEqual([
+      { attribute: 'price_per_pack', op: 'lte', value: { shape: 'amount', num: 199999, unit: 'paise' }, need: 'must' },
+      { attribute: 'price_per_serving', op: 'between', value: { shape: 'range', low: 4000, high: 6050, unit: 'paise' }, need: 'prefer' },
+    ]);
+  });
+
+  it('turns a span in days, weeks or months into days, with 30 days in a month', () => {
+    expect(constraintsOf(plan({
+      constraints: [
+        { attribute: DAYS, op: 'gte', value: { shape: 'span', num: 3, unit: unit('mo') }, need: 'must' },
+        { attribute: DAYS, op: 'lte', value: { shape: 'span', num: 26, unit: unit('wk') }, need: 'must' },
+        { attribute: DAYS, op: 'between', value: range(2, 4, 'wk'), need: 'must' },
+        { attribute: DAYS, op: 'eq', value: { shape: 'span', num: 45, unit: unit('d') }, need: 'must' },
+      ],
+    }), withSupplyField())).toEqual([
+      { attribute: 'days_of_supply', op: 'gte', value: { shape: 'span', num: 90, unit: 'd' }, need: 'must' },
+      { attribute: 'days_of_supply', op: 'lte', value: { shape: 'span', num: 182, unit: 'd' }, need: 'must' },
+      { attribute: 'days_of_supply', op: 'between', value: { shape: 'range', low: 14, high: 28, unit: 'd' }, need: 'must' },
+      { attribute: 'days_of_supply', op: 'eq', value: { shape: 'span', num: 45, unit: 'd' }, need: 'must' },
+    ]);
+  });
+
+  it('refuses a unit that code cannot convert to the field\'s unit', () => {
+    expect(errorsOf(plan({
+      constraints: [
+        { attribute: attr('price_per_pack'), op: 'lte', value: amount(200000, 'paise'), need: 'must' },
+        { attribute: DAYS, op: 'gte', value: { shape: 'span', num: 3, unit: unit('a') }, need: 'must' },
+        { attribute: DAYS, op: 'between', value: range(1, 2, 'g'), need: 'must' },
+      ],
+    }), NO_PROFILE, withSupplyField())).toEqual([
+      { path: '/constraints/0/value/unit', message: '"price_per_pack" is in paise. Write the value in INR.' },
+      { path: '/constraints/1/value/unit', message: '"days_of_supply" is in d. Write the value in d, wk or mo.' },
+      { path: '/constraints/2/value/unit', message: '"days_of_supply" is in d. Write the value in d, wk or mo.' },
+    ]);
+  });
+
+  it('refuses a price below zero', () => {
+    expect(errorsOf(plan({ constraints: [{ attribute: attr('price_per_pack'), op: 'between', value: range(-5, 100, 'INR'), need: 'must' }] }))).toEqual([
+      { path: '/constraints/0/value/low', message: '"price_per_pack" needs a value of 0 or more.' },
+    ]);
   });
 });
 
@@ -114,8 +178,8 @@ describe('checkPlan: each error names its path and how to fix it', () => {
   it('one field with both needs', () => {
     expect(errorsOf(plan({
       constraints: [
-        { attribute: attr('price_per_pack'), op: 'lte', value: amount(200000, 'paise'), need: 'must' },
-        { attribute: attr('price_per_pack'), op: 'lte', value: amount(150000, 'paise'), need: 'prefer' },
+        { attribute: attr('price_per_pack'), op: 'lte', value: amount(2000, 'INR'), need: 'must' },
+        { attribute: attr('price_per_pack'), op: 'lte', value: amount(1500, 'INR'), need: 'prefer' },
       ],
     }))).toEqual([{ path: '/constraints/1/need', message: '"price_per_pack" has must and prefer constraints. Give one field one need.' }]);
   });
