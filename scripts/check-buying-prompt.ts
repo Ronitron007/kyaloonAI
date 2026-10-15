@@ -329,14 +329,15 @@ const CHECKS: readonly Check[] = [
     if (call.input['product_id'] !== '3f6c2a9e-8b1d-4c7a-9e55-1a2b3c4d5e6f') return fail(`get_buy_targets for another product ${String(call.input['product_id'])}`);
     return call.input['qty'] === 1 ? pass('get_buy_targets for the named product, qty 1') : fail(`get_buy_targets qty ${String(call.input['qty'])}`);
   },
-  // 2. Product page with Add to cart.
+  // 2. Product page with Add to cart. A selector with match ADD (I17) hits the same button as ref 1214.
   (reply, refs) => {
     const call = firstCall(reply, 'browser_step');
     if (isVerdict(call)) return call;
     const acts = actions(reply);
     const search = acts.find((a) => a['ref'] === refs['search'] || a.type === 'input_text' || (typeof a['url'] === 'string' && /search|\/s\//.test(a['url'])));
     if (search !== undefined) return fail(`site search or typing: ${JSON.stringify(search)}`);
-    return acts.some((a) => a.type === 'click' && a['ref'] === refs['add']) ? pass('browser_step clicks ADD') : fail(`no click on ADD: ${describe(reply)}`);
+    const onAdd = (a: Act) => a['ref'] === refs['add'] || (typeof a['selector'] === 'string' && String(a['match']).trim().toLowerCase() === 'add');
+    return acts.some((a) => a.type === 'click' && onAdd(a)) ? pass('browser_step clicks ADD') : fail(`no click on ADD: ${describe(reply)}`);
   },
   // 3. Login wall.
   handoff('login'),
