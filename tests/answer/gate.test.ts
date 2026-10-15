@@ -188,6 +188,13 @@ describe('gateAnswer: the numbers that may appear', () => {
     expect(failuresForFive('The top 5 tubs.')).toEqual([unknownUnit('The headline', '5 tubs', 'tubs')]);
   });
 
+  it('a unit one or two words after a word that names no unit still makes the number unit-bearing', () => {
+    expect(failuresIn('It has 4 more grams of protein.')).toEqual([withUnit('The headline', '4 more grams')]);
+    const three = [ACME, BRAND_C, product(3)].map((product_id) => ({ product_id, claims: [] }));
+    expect(failuresOf(answer({ headline: 'Take 3 a day.', items: three, notes: [] }))).toEqual([unknownUnit('The headline', '3 a day', 'a day')]);
+    expect(failuresOf(answer({ headline: 'The top 3 picks.', items: three, notes: ['4 more are over budget, and 1 is held.'] }))).toEqual([]);
+  });
+
   it('a range carries its unit to both ends, so the 5 in "5-24 g" is 5 g, not the count of 5 products', () => {
     expect(failuresForFive('Each has 5-24 g creatine.')).toEqual([withUnit('The headline', '5-24 g')]);
     expect(failuresForFive('Each has 5 to 24 g creatine.')).toEqual([withUnit('The headline', '5 to 24 g')]);

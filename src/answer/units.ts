@@ -52,7 +52,7 @@ const TEXT_UNIT_WORDS: readonly (readonly [readonly string[], string, number])[]
   [['mo', 'mos', 'month', 'months'], DAY, DAYS_PER_MONTH],
   [['rs', 'inr', 'rupee', 'rupees'], INR, 1],
   [['cfu'], '[CFU]', 1],
-  [['capsule', 'capsules', 'cap', 'caps', 'tablet', 'tablets', 'tab', 'tabs', 'softgel', 'softgels', 'gummy', 'gummies', 'sachet', 'sachets', 'lozenge', 'lozenges'], '{count}', 1],
+  [['capsule', 'capsules', 'caps', 'tablet', 'tablets', 'tab', 'tabs', 'softgel', 'softgels', 'gummy', 'gummies', 'sachet', 'sachets', 'lozenge', 'lozenges'], '{count}', 1],
   [['serving', 'servings', 'scoop', 'scoops', 'dose', 'doses'], '{serving}', 1],
   [['product', 'products', 'pick', 'picks', 'option', 'options', 'item', 'items', 'choice', 'choices', 'result', 'results'], PRODUCTS, 1],
 ];

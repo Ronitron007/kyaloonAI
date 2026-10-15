@@ -31,6 +31,16 @@ const NOT_A_UNIT = new Set([
   'st', 'nd', 'rd', 'th',
 ]);
 
+// A word that names no unit can still come before one: "4 more grams" is 4 g. After a rate word, a unit or a time
+// word makes a rate that no card value has: "3 a day", "2 per serving".
+const NEXT_WORD = /^ (\p{L}+)/u;
+const RATE_WORDS = new Set(['a', 'an', 'per', 'each', 'every']);
+const TIME_WORDS = new Set([
+  'daily', 'weekly', 'monthly', 'yearly', 'nightly', 'hourly', 'hour', 'hours', 'night', 'nights', 'morning', 'mornings', 'evening', 'evenings',
+  'year', 'years',
+]);
+const LOOK_AHEAD_WORDS = 2;
+
 type Reading = { kind: 'bare' } | { kind: 'unit'; unit: string; factor: number } | { kind: 'unknown_unit'; word: string };
 
 /** One number as the text writes it. A unit holds the value in the unit that a card shows: "3 months" is 90 in d. */
@@ -66,10 +76,33 @@ function find(text: string, match: RegExpExecArray): Found {
   if (match.groups?.['currency'] !== undefined) return { ...base, end: afterMultiplier, reading: { kind: 'unit', unit: INR, factor: 1 } };
   const word = WORD_AFTER.exec(text.slice(afterMultiplier));
   const written = word?.[1];
-  if (word === null || written === undefined || NOT_A_UNIT.has(written.toLowerCase())) return { ...base, end: afterMultiplier, reading: { kind: 'bare' } };
-  const unit = TEXT_UNITS.get(written.toLowerCase());
+  if (word === null || written === undefined) return { ...base, end: afterMultiplier, reading: { kind: 'bare' } };
   const end = afterMultiplier + word[0].length;
+  if (NOT_A_UNIT.has(written.toLowerCase())) {
+    const later = unitLater(text, end, written);
+    return later === null ? { ...base, end: afterMultiplier, reading: { kind: 'bare' } } : { ...base, ...later };
+  }
+  const unit = TEXT_UNITS.get(written.toLowerCase());
   return { ...base, end, reading: unit === undefined ? { kind: 'unknown_unit', word: written } : { kind: 'unit', ...unit } };
+}
+
+/** The unit or rate that one or two words after `first`, a word that names no unit, give to the number. */
+function unitLater(text: string, from: number, first: string): { end: number; reading: Reading } | null {
+  const words = [first];
+  let end = from;
+  for (let step = 0; step < LOOK_AHEAD_WORDS; step += 1) {
+    const next = NEXT_WORD.exec(text.slice(end));
+    const written = next?.[1];
+    if (next === null || written === undefined) return null;
+    end += next[0].length;
+    words.push(written);
+    const lower = written.toLowerCase();
+    const unit = TEXT_UNITS.get(lower);
+    if ((unit !== undefined && RATE_WORDS.has(first.toLowerCase())) || TIME_WORDS.has(lower)) return { end, reading: { kind: 'unknown_unit', word: words.join(' ') } };
+    if (unit !== undefined) return { end, reading: { kind: 'unit', ...unit } };
+    if (!NOT_A_UNIT.has(lower)) return null;
+  }
+  return null;
 }
 
 /**

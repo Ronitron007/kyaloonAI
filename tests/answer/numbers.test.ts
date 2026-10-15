@@ -37,6 +37,13 @@ describe('numbersIn', () => {
     expect(read('4 more are over budget, 1 is held, 3 of them, the 2nd one')).toEqual([[4, null, '4'], [1, null, '1'], [3, null, '3'], [2, null, '2']]);
   });
 
+  it('looks one or two words past a word that names no unit, for a unit or a time word', () => {
+    expect(read('It has 4 more grams, take 3 a day, 2 per day, 1 each morning, 4 more days, 6 more of the g')).toEqual([
+      [4, 'g', '4 more grams'], [3, 'unknown:a day', '3 a day'], [2, 'unknown:per day', '2 per day'], [1, 'unknown:each morning', '1 each morning'],
+      [4, 'd', '4 more days'], [6, null, '6'],
+    ]);
+  });
+
   it('reads k, lakh, million and billion as multipliers', () => {
     expect(read('under 2k, ₹1.5 lakh, 2 million, 3K is the cap')).toEqual([[2000, null, '2k'], [150000, 'INR', '₹1.5 lakh'], [2000000, null, '2 million'], [3000, null, '3K']]);
   });
