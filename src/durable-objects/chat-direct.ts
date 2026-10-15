@@ -9,7 +9,7 @@ import {
   type DirectAttachment,
 } from '../direct/attachment';
 import type { DirectPrincipal } from '../direct/auth';
-import { broadcastFrame, safeClose, sendTo } from '../direct/broadcast';
+import { broadcastFrame, safeClose, sendSettledTurnEnd, sendTo } from '../direct/broadcast';
 import {
   CLOSE_AUTH_EXPIRED,
   CLOSE_INVALID_FRAME,
@@ -281,7 +281,7 @@ function answerRepeatedTurn(
   }
   const status = directTurnStatus(store, ledger, turnId);
   if (status === 'completed' || status === 'failed' || status === 'waiting_input') {
-    sendTo(ws, att, { type: 'turn_end', turn_id: turnId, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, 'live', owner, now);
+    sendSettledTurnEnd(ws, att, { type: 'turn_end', turn_id: turnId, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, status, owner, now);
   }
 }
 
@@ -379,8 +379,8 @@ async function handleDirectToolResult(ctx: DurableObjectState, ws: WebSocket, at
   // Spec 7: the ACK is a control reply to the submitting socket. It does not move the resume cursor.
   if (reply.ack !== null) sendTo(ws, att, reply.ack, 'control', meta.owner_user_id, now);
   if (reply.error !== null) sendTo(ws, att, { type: 'error', code: reply.error.code, message: reply.error.message, turn_id: frame.turn_id } as OutboundFrame, 'control', meta.owner_user_id, now);
-  if (reply.turnEnd) {
-    sendTo(ws, att, { type: 'turn_end', turn_id: frame.turn_id, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, 'live', meta.owner_user_id, now);
+  if (reply.turnEnd !== null) {
+    sendSettledTurnEnd(ws, att, { type: 'turn_end', turn_id: frame.turn_id, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, reply.turnEnd, meta.owner_user_id, now);
   }
   if (reply.close !== null) safeClose(ws, reply.close, 'invalid_frame');
   if (reply.arm) await scheduleNextAlarm(ctx, hooks);

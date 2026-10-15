@@ -100,10 +100,29 @@ export function broadcastToBuyingReady(ctx: DurableObjectState, frame: OutboundF
   for (const { ws, att } of buyingReadySockets(ctx)) sendTo(ws, att, frame, 'live', ownerUserId, nowMs);
 }
 
+type TurnEnd = { type: 'turn_end'; turn_id: string; seq: number; resume_seq: number };
+
 /** A negotiated socket gets the node 06 turn_end with its reason. A v1 socket gets the v1 shape. */
+function withReason(att: DirectAttachment, frame: TurnEnd, reason: AgentTurnEndFrame['reason']): OutboundFrame {
+  return att.agent?.ready === true ? { ...frame, reason } : frame;
+}
+
+export type SettledTurnStatus = 'completed' | 'failed' | 'waiting_input';
+
+const SETTLED_REASON: Readonly<Record<SettledTurnStatus, AgentTurnEndFrame['reason']>> = {
+  completed: 'completed',
+  failed: 'error',
+  waiting_input: 'waiting_tool',
+};
+
+/** The turn_end of a repeated submission whose turn already settled, to the submitting socket. */
+export function sendSettledTurnEnd(ws: WebSocket, att: DirectAttachment, frame: TurnEnd, status: SettledTurnStatus, ownerUserId: string | undefined, nowMs: number): void {
+  sendTo(ws, att, withReason(att, frame, SETTLED_REASON[status]), 'live', ownerUserId, nowMs);
+}
+
 export function broadcastTurnEnd(
   ctx: DurableObjectState,
-  frame: { type: 'turn_end'; turn_id: string; seq: number; resume_seq: number },
+  frame: TurnEnd,
   reason: AgentTurnEndFrame['reason'],
 ): void {
   const ownerUserId = new ChatStore(ctx.storage).getMeta()?.owner_user_id;
@@ -111,6 +130,6 @@ export function broadcastTurnEnd(
   for (const ws of ctx.getWebSockets()) {
     const att = readAttachment(ws.deserializeAttachment());
     if (att === null || att.mode !== 'direct') continue;
-    sendTo(ws, att, att.agent?.ready === true ? { ...frame, reason } : frame, 'live', ownerUserId, nowMs);
+    sendTo(ws, att, withReason(att, frame, reason), 'live', ownerUserId, nowMs);
   }
 }

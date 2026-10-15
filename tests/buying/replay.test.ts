@@ -5,7 +5,7 @@ import { ChatStore } from '../../src/database/chat-store';
 import { callsReply } from '../llm/loop-kit';
 import { settleTurns } from '../direct/kit';
 import { CALL_A, RESULT_A } from '../contracts/samples';
-import { DRIVING_RUN, deliveries, deviceResult, exchange, inChat, nextDelivery, phone, runningTask, taskOf, type RunningTask } from './kit';
+import { DRIVING_RUN, buyingChat, deliveries, deviceResult, exchange, fresh, inChat, modelSaysDone, nextDelivery, phone, runningTask, startResult, taskOf, type RunningTask } from './kit';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -74,5 +74,37 @@ describe('a replayed click (Notion review focus: reconnect and replay)', () => {
     const submissions = new Set([frame.turn_id, newSubmission['turn_id']]);
     expect(r.client.frames.filter((f) => f['type'] === 'turn_end' && submissions.has(String(f['turn_id'])))).toEqual([]);
     expect(r.client.frames.filter((f) => f['type'] === 'turn_end' && !AgentTurnEndFrame.safeParse(f).success)).toEqual([]);
+  });
+});
+
+describe('turn_end on a repeat (review 2026-10-15 item 7)', () => {
+  it('a repeated Start result sends no turn_end for the driving run', async () => {
+    const r = await runningTask([step]);
+    await nextDelivery(r.client);
+    const before = r.client.frames.length;
+    const resent = await exchange(r.client, startResult(r.task, DRIVING_RUN), ['tool_result_ack', 'error']);
+    expect(resent).toMatchObject({ type: 'tool_result_ack', disposition: 'duplicate' });
+    const late = await exchange(r.client, startResult(r.task, crypto.randomUUID()), ['tool_result_ack', 'error']);
+    expect(late).toMatchObject({ type: 'tool_result_ack' });
+    await quiet();
+    expect(r.client.frames.slice(before).filter((f) => f['type'] === 'turn_end')).toEqual([]);
+    await settleTurns(r.id);
+  });
+
+  it('a repeated user_msg on a negotiated socket gets a turn_end with a reason', async () => {
+    const { id, user } = fresh();
+    await buyingChat(id, user);
+    const client = await phone(id, user);
+    modelSaysDone();
+    const msg = { type: 'user_msg', turn_id: crypto.randomUUID(), content: [{ type: 'text', text: 'hello' }] };
+    client.send(msg);
+    await client.waitFor(() => client.frames.some((f) => f['type'] === 'turn_end' && f['turn_id'] === msg.turn_id));
+    await settleTurns(id);
+    const before = client.frames.length;
+    client.send(msg);
+    await client.waitFor(() => client.frames.slice(before).some((f) => f['type'] === 'turn_end'));
+    const ends = client.frames.slice(before).filter((f) => f['type'] === 'turn_end');
+    expect(ends).toEqual([expect.objectContaining({ turn_id: msg.turn_id, reason: 'completed' })]);
+    expect(ends.filter((f) => !AgentTurnEndFrame.safeParse(f).success)).toEqual([]);
   });
 });
