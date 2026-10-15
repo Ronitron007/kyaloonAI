@@ -202,9 +202,39 @@ describe('checkConstraint: flag implications come in as data', () => {
     expect(checkConstraint({ ...vegetarian, facts })).toEqual({ attribute: VEG, outcome: 'unknown', reason: 'no_fact' });
   });
 
-  it('the product\'s own valid false and an implying true disagree, so neither decides', () => {
+  it('the product\'s own valid fact decides, so an implication applies only without one', () => {
     const facts = new Map([[VEG, flag(false)], [VEGAN, flag(true)]]);
+    expect(checkConstraint({ ...vegetarian, facts })).toEqual({ attribute: VEG, outcome: 'fails' });
+  });
+
+  it('the product\'s own conflict gives unknown, and a true implier never overrides it', () => {
+    const facts = new Map([[VEG, { state: 'conflict', claims: [] } as FactState], [VEGAN, flag(true)]]);
     expect(checkConstraint({ ...vegetarian, facts })).toEqual({ attribute: VEG, outcome: 'unknown', reason: 'conflict' });
+  });
+
+  it('a stale own fact is not valid, so an implication still applies', () => {
+    const facts = new Map([[VEG, { state: 'stale', as_of: '2026-08-01T00:00:00Z', value: { shape: 'flag', on: false }, comparator: 'eq' } as FactState], [VEGAN, flag(true)]]);
+    expect(checkConstraint({ ...vegetarian, facts })).toEqual({ attribute: VEG, outcome: 'meets', reason: 'implied_by:diet_vegan' });
+  });
+
+  it('reads a relation both ways: a valid false implied flag fails the implying one, so a vegan does not see fish oil as unknown', () => {
+    const vegan = { attribute: VEGAN, op: 'eq', value: { shape: 'flag', on: true }, need: 'must' } as Constraint;
+    expect(checkConstraint({ constraint: vegan, implications, facts: new Map([[VEG, flag(false)]]) }))
+      .toEqual({ attribute: VEGAN, outcome: 'fails', reason: 'implied_by:diet_vegetarian' });
+    expect(checkConstraint({ constraint: vegan, implications, facts: new Map([[VEG, flag(false)], [VEGAN, { state: 'conflict', claims: [] } as FactState]]) }))
+      .toEqual({ attribute: VEGAN, outcome: 'unknown', reason: 'conflict' });
+    expect(checkConstraint({ constraint: vegan, implications, facts: new Map([[VEG, flag(true)]]) }))
+      .toEqual({ attribute: VEGAN, outcome: 'unknown', reason: 'no_fact' });
+  });
+
+  it('a true implier and a false implied flag disagree, so neither decides', () => {
+    const EGG = attr('diet_eggetarian');
+    const chain: Implication[] = [{ flag: VEGAN, implies: VEG }, { flag: VEG, implies: EGG }];
+    const facts = new Map([[VEGAN, flag(true)], [EGG, flag(false)]]);
+    expect(checkConstraint({ constraint: vegetarian.constraint, implications: chain, facts })).toEqual({ attribute: VEG, outcome: 'unknown', reason: 'conflict' });
+    const vegan = { attribute: VEGAN, op: 'eq', value: { shape: 'flag', on: true }, need: 'must' } as Constraint;
+    expect(checkConstraint({ constraint: vegan, implications: chain, facts: new Map([[EGG, flag(false)]]) }))
+      .toEqual({ attribute: VEGAN, outcome: 'fails', reason: 'implied_by:diet_eggetarian' });
   });
 
   it('implications chain', () => {

@@ -111,22 +111,33 @@ function compare(constraint: Constraint, stated: Stated): Verdict {
   }
 }
 
-function impliers(attribute: AttributeCode, implications: readonly Implication[]): AttributeCode[] {
+/** Every attribute that `start` reaches through the edges, nearest first. */
+function reach(start: AttributeCode, edges: readonly (readonly [AttributeCode, AttributeCode])[]): AttributeCode[] {
   const found: AttributeCode[] = [];
-  const queue = [attribute];
+  const queue = [start];
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    const target = next;
-    for (const { flag } of implications.filter((implication) => implication.implies === target)) {
-      if (flag !== attribute && !found.includes(flag)) {
-        found.push(flag);
-        queue.push(flag);
+    for (const [from, to] of edges) {
+      if (from === next && to !== start && !found.includes(to)) {
+        found.push(to);
+        queue.push(to);
       }
     }
   }
   return found;
 }
 
-const isTrueFlag = (fact: FactState | undefined) => fact?.state === 'valid' && fact.value.shape === 'flag' && fact.value.on;
+const validFlag = (fact: FactState | undefined) => (fact?.state === 'valid' && fact.value.shape === 'flag' ? fact.value.on : undefined);
+
+/** The flag that the product's other valid flags imply for `attribute`, read both ways along the implications. */
+function impliedFlag(attribute: AttributeCode, facts: ReadonlyMap<AttributeCode, FactState>, implications: readonly Implication[]) {
+  const impliers = reach(attribute, implications.map(({ flag, implies }) => [implies, flag] as const));
+  const implied = reach(attribute, implications.map(({ flag, implies }) => [flag, implies] as const));
+  const onBy = impliers.find((source) => validFlag(facts.get(source)) === true);
+  const offBy = implied.find((target) => validFlag(facts.get(target)) === false);
+  if (onBy !== undefined && offBy !== undefined) return 'conflict';
+  if (onBy !== undefined) return { on: true, via: onBy };
+  return offBy === undefined ? null : { on: false, via: offBy };
+}
 
 function result(attribute: AttributeCode, verdict: Verdict, via?: AttributeCode): ConstraintResult {
   if (verdict === 'meets' || verdict === 'fails') return via === undefined ? { attribute, outcome: verdict } : { attribute, outcome: verdict, reason: `implied_by:${via}` };
@@ -143,12 +154,10 @@ export function checkConstraint(input: {
   const { constraint, facts, implications } = input;
   const { attribute } = constraint;
   const own = facts.get(attribute);
-  if (constraint.value.shape === 'flag') {
-    const implier = impliers(attribute, implications).find((source) => isTrueFlag(facts.get(source)));
-    if (implier !== undefined) {
-      if (own?.state === 'valid' && own.value.shape === 'flag' && !own.value.on) return unknown(attribute, 'conflict');
-      if (own?.state !== 'valid') return result(attribute, compare(constraint, { value: { shape: 'flag', on: true }, comparator: 'eq' }), implier);
-    }
+  if (constraint.value.shape === 'flag' && own?.state !== 'valid' && own?.state !== 'conflict') {
+    const implied = impliedFlag(attribute, facts, implications);
+    if (implied === 'conflict') return unknown(attribute, 'conflict');
+    if (implied !== null) return result(attribute, compare(constraint, { value: { shape: 'flag', on: implied.on }, comparator: 'eq' }), implied.via);
   }
   if (own === undefined) return unknown(attribute, 'no_fact');
   switch (own.state) {
