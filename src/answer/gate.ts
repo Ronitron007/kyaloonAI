@@ -36,25 +36,25 @@ function valuesOf(value: Value | Bound, unit: UnitCode | null): Displayed[] {
   }
 }
 
-type Allowed = { inUnit: ReadonlyMap<string, ReadonlySet<number>>; any: ReadonlySet<number> };
+type Allowed = { inUnit: ReadonlyMap<string, ReadonlySet<number>>; counts: ReadonlySet<number> };
 
 const asDisplayed = (number: NumberRead): Displayed => ({ value: number.value, unit: number.kind === 'unit' ? number.unit : null });
 
 function allowedValues(result: FindResult, shown: readonly Card[]): Allowed {
   const fieldUnits = new Map(result.context.flatMap((entry) => entry.fields.flatMap((field) => (field.unit === undefined ? [] : [[field.code, field.unit] as const]))));
-  const values: Displayed[] = [{ value: shown.length, unit: PRODUCTS }];
+  const counts = [shown.length, ...result.left_out.map((left) => left.count)];
+  const values: Displayed[] = counts.map((count) => ({ value: count, unit: PRODUCTS }));
   for (const card of shown) {
     for (const fact of card.facts) values.push(...valuesOf(fact.value, fact.unit ?? null));
     if (card.price !== null) values.push({ value: rupeesOf(card.price.paise), unit: INR });
     if (card.pack !== null) values.push(...numbersIn(card.pack.size).numbers.map(asDisplayed));
   }
-  for (const left of result.left_out) values.push({ value: left.count, unit: null }, { value: left.count, unit: PRODUCTS });
   for (const constraint of result.request.constraints) values.push(...valuesOf(constraint.value, fieldUnits.get(constraint.attribute) ?? null));
   const inUnit = new Map<string, Set<number>>();
   for (const { value, unit } of values) {
     if (unit !== null) inUnit.set(unit, (inUnit.get(unit) ?? new Set<number>()).add(atDisplayPrecision(value)));
   }
-  return { inUnit, any: new Set(values.map(({ value }) => atDisplayPrecision(value))) };
+  return { inUnit, counts: new Set(counts.map(atDisplayPrecision)) };
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -72,12 +72,12 @@ const withoutNames = (text: string, names: readonly string[]) =>
 
 const NUMBER_FORMAT = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 6 });
 
-/** Only a number with no unit word may equal any value, the count of products shown included. */
+/** A number with no unit word may only be a count: the products shown, or a count left out. */
 function isAllowed(number: NumberRead, allowed: Allowed): boolean {
   const key = atDisplayPrecision(number.value);
   switch (number.kind) {
     case 'bare':
-      return allowed.any.has(key);
+      return allowed.counts.has(key);
     case 'unit':
       return allowed.inUnit.get(number.unit)?.has(key) === true;
     case 'unknown_unit':
@@ -90,7 +90,7 @@ function failureOf(where: string, number: NumberRead): GateFailure {
     case 'bare':
       return {
         rule: 'number',
-        detail: `${where} has the number ${NUMBER_FORMAT.format(number.value)}, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, the number of products shown, or the request.`,
+        detail: `${where} has the number ${NUMBER_FORMAT.format(number.value)}, with no unit. A number with no unit may only be the number of products shown or a count left out. Write a price, an amount or a limit with its unit, such as ₹2,000 or 25 g.`,
       };
     case 'unit':
       return {

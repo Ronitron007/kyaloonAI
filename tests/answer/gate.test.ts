@@ -31,7 +31,7 @@ const failuresOf = (args: PublishAnswerArgs, result?: FindResult) => {
 
 const bare = (where: string, number: string) => ({
   rule: 'number',
-  detail: `${where} has the number ${number}, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, the number of products shown, or the request.`,
+  detail: `${where} has the number ${number}, with no unit. A number with no unit may only be the number of products shown or a count left out. Write a price, an amount or a limit with its unit, such as ₹2,000 or 25 g.`,
 });
 const withUnit = (where: string, text: string) => ({
   rule: 'number',
@@ -212,10 +212,17 @@ describe('gateAnswer: the numbers that may appear', () => {
     expect(failuresIn('Acme Raw Whey Isolate has 60 capsules, 30 servings and 5 billion CFU.', sized)).toEqual([]);
   });
 
-  it('reads "2k" as 2000, a bare number, and any run of spaces as one space', () => {
-    expect(failuresIn('All are under 2k.')).toEqual([]);
-    expect(failuresIn('All are under 3k.')).toEqual([bare('The headline', '3,000')]);
+  it('reads "2k" as 2000, and any run of spaces as one space', () => {
+    expect(failuresIn('All are under ₹2k.')).toEqual([]);
+    expect(failuresIn('All are under ₹3k.')).toEqual([withUnit('The headline', '₹3k')]);
     expect(failuresIn('Acme Raw Whey Isolate has 27  g protein, not 5  g.')).toEqual([withUnit('The headline', '5 g')]);
+  });
+
+  it('a number with no unit may only be a count, so a price, an amount or a request bound needs its unit (RealDose #419)', () => {
+    expect(failuresIn('Acme Raw Whey Isolate costs 2,000, and its protein is 25.')).toEqual([bare('The headline', '2,000'), bare('The headline', '25')]);
+    expect(failuresIn('All are under 2k.')).toEqual([bare('The headline', '2,000')]);
+    expect(failuresIn('Acme Raw Whey Isolate costs 1,849 and has 27.')).toEqual([bare('The headline', '1,849'), bare('The headline', '27')]);
+    expect(failuresIn('These 2 are the best. 4 more are over ₹2,000, and 1 is held.')).toEqual([]);
   });
 
   it('a span in weeks or months is read in days', () => {
