@@ -202,7 +202,7 @@ export async function onDirectMessage(
   if (frame.type === 'task_start') {
     const socket = readySocket(ctx, ws, att);
     if (socket === null) safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
-    else if (await handleTaskStart(ctx, env, socket, frame)) await scheduleNextAlarm(ctx, hooks);
+    else await handleTaskStart(ctx, env, socket, frame, hooks);
     return;
   }
   if (frame.type === 'user_msg') {

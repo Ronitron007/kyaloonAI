@@ -15,10 +15,12 @@ import { ChatStore } from '../database/chat-store';
 import type { TaskRow } from '../database/schemas/chat';
 import type { AgentBinding, DirectAttachment } from '../direct/attachment';
 import { sendTo } from '../direct/broadcast';
+import { scheduleNextAlarm } from '../direct/scheduler';
 import { boundedAwait } from '../llm/bounded';
 import { sha256Tagged } from '../llm/hashing';
 import { logEvent } from '../llm/log';
 import { PROBE_TIMEOUT_MS, drainReleases } from './effects';
+import type { BuyingHooks } from './hooks';
 import { TaskStore } from './task-store';
 import { holdsLock, type GrantRecord } from './transitions';
 
@@ -146,7 +148,8 @@ function rebindReplay(
   });
 }
 
-export async function handleTaskStart(ctx: DurableObjectState, env: Env, socket: ReadySocket, req: TaskStartRequest): Promise<boolean> {
+/** Arms the alarm on every outcome: a grant sends task_state, and a compensation can arm a release again. */
+export async function handleTaskStart(ctx: DurableObjectState, env: Env, socket: ReadySocket, req: TaskStartRequest, hooks: BuyingHooks): Promise<void> {
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
   const tasks = new TaskStore(ctx.storage);
@@ -179,5 +182,5 @@ export async function handleTaskStart(ctx: DurableObjectState, env: Env, socket:
     const granted = row === undefined ? null : grantedFrame(row, decision.expires_at, false);
     if (granted !== null) sendTo(ws, att, granted, 'control', owner, now);
   }
-  return decision.kind === 'grant';
+  await scheduleNextAlarm(ctx, hooks);
 }

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { HUMAN_WAIT_MS, TaskStateFrame, validateTaskSpec, validateTaskState } from '../../src/agent-contracts';
+import { HUMAN_WAIT_MS, TaskStartRequest, TaskStateFrame, validateTaskSpec, validateTaskState } from '../../src/agent-contracts';
+import { handleTaskStart, readySocket } from '../../src/buying/start-grant';
+import { TaskStore } from '../../src/buying/task-store';
+import { readAttachment } from '../../src/direct/attachment';
 import { LOOKUP_MAX_AGE_MS, createBuyingHooks } from '../../src/buying/runtime';
 import type { ValidCall } from '../../src/llm/validate-call';
 import { buildTaskSpec, maxTotalInrFor, mintTaskId } from '../../src/buying/task-spec';
@@ -373,6 +376,38 @@ describe('a resume during the reserve await (review 2026-10-15 item 5)', () => {
     const other = await phone(id, user, OTHER_EXEC);
     expect(await grant(other, task, { executor_id: OTHER_EXEC })).toMatchObject({ type: 'error', code: 'request_conflict' });
     expect((await taskOf(id, taskId(task)))?.connection_id).toBe(first['connection_id']);
+  });
+});
+
+describe('the alarm after a task_start (review 2026-10-15 nit 8)', () => {
+  it('a release that the grant compensation arms again also arms the alarm', async () => {
+    const { id, task } = await started();
+    const out = await inChat(id, async (ctx) => {
+      const ws = ctx.getWebSockets()[0]!;
+      const att = readAttachment(ws.deserializeAttachment());
+      const socket = att?.mode === 'direct' ? readySocket(ctx, ws, att) : null;
+      if (socket === null) throw new Error('no ready socket');
+      // The task ends during the reserve await, after its first release went out.
+      const raceEnv = {
+        ...env,
+        USER_DO: {
+          idFromName: (name: string) => env.USER_DO.idFromName(name),
+          get: () => ({
+            reserveTask: async () => {
+              ctx.storage.sql.exec(`UPDATE buying_tasks SET status = 'expired', finished_at = ?, release_state = 'done', announced_revision = revision`, Date.now());
+              return { kind: 'reserved' };
+            },
+            releaseTask: async () => {},
+          }),
+        },
+      } as unknown as Env;
+      await ctx.storage.deleteAlarm();
+      const setAlarm = vi.spyOn(ctx.storage, 'setAlarm');
+      await handleTaskStart(ctx, raceEnv, socket, TaskStartRequest.parse(taskStart(task)), createBuyingHooks(ctx));
+      return { release: new TaskStore(ctx.storage).get(taskId(task))?.release_state, armed: setAlarm.mock.calls.length };
+    });
+    expect(out.release).toBe('pending');
+    expect(out.armed).toBeGreaterThan(0);
   });
 });
 
