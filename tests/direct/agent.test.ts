@@ -58,6 +58,11 @@ async function seedDeviceWait(id: string, sent = true): Promise<void> {
   });
 }
 
+/** Waits until the ChatDO sees this many OPEN sockets, so a closed socket no longer holds its task. */
+async function openSockets(id: string, count: number): Promise<void> {
+  await vi.waitFor(async () => expect(await sql(id, (ctx) => ctx.getWebSockets().filter((ws) => ws.readyState === 1).length)).toBe(count), { timeout: 3000 });
+}
+
 function taskHooks(state: { task: TaskFacts }, rebinds: string[] = []): BuyingHooks {
   return {
     ...NO_BUYING,
@@ -132,6 +137,8 @@ describe('pending redispatch (spec 10, case 8 and 16)', () => {
     expect(first.frames.find((f) => f['type'] === 'tool_use')).toMatchObject({ block: { id: STEP_ID } });
     expect(first.frames.find((f) => f['type'] === 'tool_use')).not.toHaveProperty('pending');
     expect((await sql(id, (ctx) => new CallLedger(ctx.storage).get(STEP_ID)))?.sent_at).toEqual(expect.any(Number));
+    first.ws.close();
+    await openSockets(id, 0);
     const second = await mustConnect(id, principal(A));
     await negotiate(second, EXEC, 2);
     await second.waitFor(() => second.frames.some((f) => f['type'] === 'tool_use'));
@@ -207,6 +214,36 @@ describe('rebind on resume (N21-D2, N21-D50)', () => {
     const mine = await negotiated(id);
     expect(mine.connection).not.toBe(CONNECTION);
     expect(mine.task).toMatchObject({ task_id: TASK_ID, status: 'running', executor: { executor_id: EXEC, connection_id: mine.connection } });
+  });
+
+  it('a second OPEN socket of the same executor ID takes no live task and gets no device call (review item 6)', async () => {
+    const id = chatId(916);
+    await seedRunningTask(id);
+    await realHooks(id);
+    const mine = await negotiated(id);
+    expect(await boundConnection(id)).toBe(mine.connection);
+    await seedOwned(id, A, [{ seq: 2, role: 'assistant', content: [{ type: 'tool_use', id: STEP_ID, name: 'browser_step', input: CALL_A }] }]);
+    await sql(id, (ctx) => {
+      const now = Date.now();
+      const ledger = new CallLedger(ctx.storage);
+      ledger.insertCalls([{ tool_use_id: STEP_ID, run_id: T1, assistant_seq: 2, tool_index: 0, tool_name: 'browser_step', capability_kind: 'device', continuation: 'same_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true, contracts_hash: agentContract().hash, task_id: TASK_ID, executor_id: EXEC, grant_ref: null, guard_verdict: 'allow' }], now);
+      ledger.markIssued(STEP_ID, now);
+      ledger.markSent(STEP_ID, now);
+      const store = new ChatStore(ctx.storage);
+      store.enterWait(T1, store.getTurnRun(T1)!.lease_generation, STEP_ID, now + DEVICE_WAIT_MS, now);
+    });
+    const clone = await negotiated(id);
+    expect(clone.connection).not.toBe(mine.connection);
+    expect(await boundConnection(id)).toBe(mine.connection);
+    expect(clone.task).toMatchObject({ executor: { executor_id: EXEC, connection_id: mine.connection } });
+    expect(clone.client.frames.some((f) => f['type'] === 'tool_use')).toBe(false);
+
+    mine.client.ws.close();
+    await openSockets(id, 1);
+    const next = await negotiated(id);
+    expect(await boundConnection(id)).toBe(next.connection);
+    await next.client.waitFor(() => next.client.frames.some((f) => f['type'] === 'tool_use'));
+    expect(next.client.frames.find((f) => f['type'] === 'tool_use')).toMatchObject({ block: { id: STEP_ID }, pending: true });
   });
 
   it('another executor that negotiates rebinds nothing', async () => {

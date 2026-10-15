@@ -82,12 +82,24 @@ export function bindingFor(gate: boolean, hello: AgentHello): { agreement: Agent
   };
 }
 
+const OPEN = 1;
+
+/** A clone of the install (an iCloud restore) shares the executor ID. It never takes a task from a socket that is still open. */
+function heldByOpenSocket(ctx: DurableObjectState, connection_id: string | null, mine: string): boolean {
+  if (connection_id === null || connection_id === mine) return false;
+  return ctx.getWebSockets().some((ws) => {
+    const att = readAttachment(ws.deserializeAttachment());
+    return ws.readyState === OPEN && att?.mode === 'direct' && att.connection_id === connection_id;
+  });
+}
+
 export function rebindOnResume(ctx: DurableObjectState, att: DirectAttachment, task: TaskState | null, hooks: BuyingHooks): boolean {
   const agent = att.agent;
   if (agent?.ready !== true || task === null) return false;
   if (FINAL_TASK_STATUSES.includes(task.status) || task.executor === null) return false;
   if (normalizeUuid(task.executor.executor_id) !== agent.executor_id) return false;
   if (task.executor.connection_id === att.connection_id) return false;
+  if (heldByOpenSocket(ctx, task.executor.connection_id, att.connection_id)) return false;
   const taskId = task.task_id;
   return new ChatStore(ctx.storage).transaction((tx) => hooks.rebindExecutor(tx, taskId, agent.executor_id, att.connection_id));
 }
@@ -107,6 +119,7 @@ export function redispatchPending(ctx: DurableObjectState, att: DirectAttachment
     if (normalizeUuid(call.executor_id) !== agent.executor_id) continue;
     const task = hooks.taskFacts(store, call.task_id);
     if (task === null || FINAL_TASK_STATUSES.includes(task.status)) continue;
+    if (heldByOpenSocket(ctx, task.connection_id, att.connection_id)) continue;
     const taskId = call.task_id;
     const rebound = store.transaction((tx) => hooks.rebindExecutor(tx, taskId, agent.executor_id, att.connection_id));
     if (!rebound) continue;

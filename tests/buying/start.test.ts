@@ -327,8 +327,9 @@ describe('the Start result (node 14 Q2, node 06 I10 and I12)', () => {
   it('a granted Start result from another connection gets executor_mismatch', async () => {
     const { id, user, client, task } = await started();
     await grant(client, task);
-    await phone(id, user);
-    expect(await answer(client, startResult(task, TURN_2))).toMatchObject({ type: 'error', code: 'executor_mismatch' });
+    // The bound socket stays open, so a second socket of the same executor does not take the task (review item 6).
+    const second = await phone(id, user);
+    expect(await answer(second, startResult(task, TURN_2))).toMatchObject({ type: 'error', code: 'executor_mismatch' });
     const otherExecutor = await phone(id, user, OTHER_EXEC);
     expect(await answer(otherExecutor, startResult(task, TURN_2, {}, OTHER_EXEC))).toMatchObject({ type: 'error', code: 'executor_mismatch' });
     expect(await inChat(id, (ctx) => new CallLedger(ctx.storage).get(task.start_id)?.status)).toBe('open');
