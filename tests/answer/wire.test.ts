@@ -83,8 +83,8 @@ describe('the gate builds only cards that the contract takes', () => {
   const gate = (args: PublishAnswerArgs, result: FindResult) => gateAnswer({ args, storedInThisChat: storedOnly(result) });
 
   it('leaves out each claim that the contract refuses, and returns the errors as the reason', () => {
-    const acme = wheyResult().ranked[0]?.card.facts ?? [];
-    const result = withCard(0, { facts: [...acme, ISOLATE, BATCH_TESTED, NO_LABEL] });
+    const acmeFacts = wheyResult().ranked[0]?.card.facts ?? [];
+    const result = withCard(0, { facts: [...acmeFacts, ISOLATE, BATCH_TESTED, NO_LABEL] });
     const claims = [attr('protein_per_serving_g'), attr('whey_form'), attr('testing'), attr('serving_g')];
     const gated = gate({ ...CLEAN_ANSWER, items: [{ product_id: product(1), claims }], notes: [] }, result);
     expect(gated.ok && gated.answer.items.map((item) => item.claims.map((claim) => claim.attribute))).toEqual([['protein_per_serving_g']]);

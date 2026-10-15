@@ -74,7 +74,7 @@ const RESULT: fc.Arbitrary<FindResult> = fc
     left_out,
   }));
 
-/** A model answer that passes the gate: the result's products and a choice of their facts, with no number in the text. */
+/** A model answer that passes the gate. It shows the result's products with a choice of their facts, and its text has no number. */
 function modelAnswer(result: FindResult, picks: readonly boolean[]): PublishAnswerArgs {
   const cards = [...new Map(result.ranked.map(({ card }) => [card.product_id, card])).values()].slice(0, 5);
   return {
