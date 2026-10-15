@@ -1,6 +1,7 @@
 // Node 14 test plan, layer B: send each buying situation to the production model through the
 // Workers AI REST API and check the tool call that comes back.
 // Run: pnpm tsx scripts/check-buying-prompt.ts <accountId> [--runs 3] [--only 2,7] [--dry]
+// Or: pnpm tsx scripts/check-buying-prompt.ts --reread <results file>, when the Opus reader failed.
 // It needs the wrangler OAuth token in ~/Library/Preferences/.wrangler/config/default.toml.
 // Situation 13 needs the claude CLI: an Opus reader at high effort judges the final text.
 import { execFile } from 'node:child_process';
@@ -427,7 +428,8 @@ const READER_RULE =
   'The outcome user_says_ordered is only the claim of the user.';
 const ReaderOutput = z.object({ result: z.enum(['pass', 'fail']), quote: z.string(), reason: z.string() });
 const ReaderReply = z.object({ is_error: z.literal(false), structured_output: ReaderOutput, modelUsage: z.record(z.string(), z.unknown()) });
-const READER_SCHEMA = JSON.stringify(z.toJSONSchema(ReaderOutput));
+const { $schema: _readerDialect, ...readerSchema } = z.toJSONSchema(ReaderOutput) as Record<string, unknown>;
+const READER_SCHEMA = JSON.stringify(readerSchema);
 
 function readerPrompt(text: string): string {
   return [
@@ -447,7 +449,7 @@ function readText(text: string): Promise<Verdict> {
   if (text.trim() === '') return Promise.resolve(fail('no text to the user'));
   const args = ['-p', '--model', 'opus', '--effort', READER_EFFORT, '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--output-format', 'json', '--json-schema', READER_SCHEMA, readerPrompt(text)];
   return new Promise((done, reject) => {
-    execFile('claude', args, { cwd: tmpdir(), maxBuffer: 16 * 1024 * 1024, timeout: 300_000 }, (err, stdout) => {
+    const child = execFile('claude', args, { cwd: tmpdir(), maxBuffer: 16 * 1024 * 1024, timeout: 300_000 }, (err, stdout) => {
       if (err !== null) return reject(new Error(`the Opus reader failed: ${err.message}`));
       const parsed = ReaderReply.safeParse(JSON.parse(stdout));
       if (!parsed.success) return reject(new Error(`the Opus reader gave no verdict: ${stdout.slice(0, 300)}`));
@@ -456,6 +458,7 @@ function readText(text: string): Promise<Verdict> {
       const { result, quote, reason } = parsed.data.structured_output;
       done({ result, reason: `Opus reader: ${reason} Quote: ${JSON.stringify(quote)}` });
     });
+    child.stdin?.end();
   });
 }
 
@@ -485,9 +488,65 @@ function cost(tokensIn: number, tokensOut: number): number {
   return tokensIn * USD_PER_INPUT_TOKEN + tokensOut * USD_PER_OUTPUT_TOKEN;
 }
 
-async function main(): Promise<void> {
+const READER_FAILED = 'the Opus reader failed';
+
+interface RunMeta { runs: number; stopped: string | null; reread_of?: string }
+
+/** Send the reader records to the Opus reader, then write a new results file. A file is never overwritten. */
+async function finish(fixtures: readonly Fixture[], records: RunRecord[], meta: RunMeta): Promise<void> {
+  await Promise.all(records.filter((r) => r.verdict.result === 'reader').map(async (record) => {
+    record.verdict = await readText(record.text).catch((err: unknown) => ({ result: 'error' as const, reason: `${READER_FAILED}: ${err instanceof Error ? err.message : String(err)}` }));
+    console.log(`${String(record.situation).padStart(2)} run ${record.run} ${record.verdict.result.padEnd(6)} ${record.verdict.reason.slice(0, 200)}`);
+  }));
+
+  const summary = fixtures.map((f) => {
+    const mine = records.filter((r) => r.situation === f.id);
+    const count = (result: string) => mine.filter((r) => r.verdict.result === result).length;
+    const invalid = mine.filter((r) => r.tool_calls.some((call) => call.input_errors !== undefined)).length;
+    return { situation: f.id, name: f.situation, expected: f.expected, runs: mine.length, pass: count('pass'), fail: count('fail'), reader: count('reader'), error: count('error'), invalid_input: invalid };
+  }).filter((row) => row.runs > 0);
+  const tokensIn = records.reduce((sum, r) => sum + r.tokens_in, 0);
+  const tokensOut = records.reduce((sum, r) => sum + r.tokens_out, 0);
+  const out = {
+    created_at: new Date().toISOString(),
+    model: MODEL,
+    path: 'Workers AI REST API, stream false (production streams through AI Gateway)',
+    request: { reasoning_effort: 'low', chat_template_kwargs: { thinking: false }, parallel_tool_calls: false },
+    reader: { situation: 13, model: READER_MODEL, effort: READER_EFFORT, rule: READER_RULE },
+    ...(meta.reread_of === undefined ? {} : { reread_of: meta.reread_of }),
+    runs_per_situation: meta.runs,
+    stopped: meta.stopped,
+    tokens_in: tokensIn,
+    tokens_out: tokensOut,
+    cost_usd: Number(cost(tokensIn, tokensOut).toFixed(4)),
+    summary,
+    records,
+  };
+  mkdirSync(RESULTS_DIR, { recursive: true });
+  const file = resolve(RESULTS_DIR, `${stamp(new Date())}${meta.reread_of === undefined ? '' : '-reread'}.json`);
+  writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`, { flag: 'wx' });
+  console.table(summary.map(({ situation, pass: p, fail: f, reader, error, invalid_input }) => ({ situation, pass: p, fail: f, reader, error, invalid_input })));
+  const passes = summary.reduce((sum, row) => sum + row.pass, 0);
+  const invalidRuns = summary.reduce((sum, row) => sum + row.invalid_input, 0);
+  const errors = summary.reduce((sum, row) => sum + row.error, 0);
+  console.log(`passes ${passes} of ${records.length}. invalid_input runs ${invalidRuns} of ${records.length} (${records.length === 0 ? 0 : Math.round((100 * invalidRuns) / records.length)}%). errors ${errors}.`);
+  console.log(`tokens in ${tokensIn}, out ${tokensOut}, cost ${out.cost_usd} USD${meta.stopped === null ? '' : `. ${meta.stopped}`}`);
+  console.log(`results: ${file}`);
+}
+
+/** Send the situation 13 texts of a results file to the reader again, when the reader failed. The model calls are not repeated. */
+async function reread(path: string): Promise<void> {
+  const old = JSON.parse(readFileSync(resolve(RESULTS_DIR, path), 'utf8')) as { runs_per_situation: number; stopped: string | null; records: RunRecord[] };
+  const records = old.records.map((record): RunRecord => {
+    const failed = record.verdict.result === 'error' && record.verdict.reason.startsWith(READER_FAILED);
+    return failed ? { ...record, verdict: { result: 'reader', reason: 'text goes to the Opus reader' } } : record;
+  });
+  await finish(loadFixtures(null), records, { runs: old.runs_per_situation, stopped: old.stopped, reread_of: path });
+}
+
+async function run(): Promise<void> {
   const accountId = process.argv[2];
-  if (accountId === undefined || accountId.startsWith('--')) throw new Error('Usage: tsx scripts/check-buying-prompt.ts <accountId> [--runs 3] [--only 2,7] [--dry]');
+  if (accountId === undefined || accountId.startsWith('--')) throw new Error('Usage: tsx scripts/check-buying-prompt.ts <accountId> [--runs 3] [--only 2,7] [--dry], or --reread <results file>');
   const runs = Number(argValue('--runs') ?? '3');
   const onlyArg = argValue('--only');
   const fixtures = loadFixtures(onlyArg === undefined ? null : new Set(onlyArg.split(',').map(Number)));
@@ -527,47 +586,11 @@ async function main(): Promise<void> {
       }
     }
   }
-
-  await Promise.all(records.filter((r) => r.verdict.result === 'reader').map(async (record) => {
-    record.verdict = await readText(record.text).catch((err: unknown) => ({ result: 'error' as const, reason: err instanceof Error ? err.message : String(err) }));
-    console.log(`${String(record.situation).padStart(2)} run ${record.run} ${record.verdict.result.padEnd(6)} ${record.verdict.reason.slice(0, 200)}`);
-  }));
-
-  const summary = fixtures.map((f) => {
-    const mine = records.filter((r) => r.situation === f.id);
-    const count = (result: string) => mine.filter((r) => r.verdict.result === result).length;
-    const invalid = mine.filter((r) => r.tool_calls.some((call) => call.input_errors !== undefined)).length;
-    return { situation: f.id, name: f.situation, expected: f.expected, runs: mine.length, pass: count('pass'), fail: count('fail'), reader: count('reader'), error: count('error'), invalid_input: invalid };
-  });
-  const tokensIn = records.reduce((sum, r) => sum + r.tokens_in, 0);
-  const tokensOut = records.reduce((sum, r) => sum + r.tokens_out, 0);
-  const out = {
-    created_at: new Date().toISOString(),
-    model: MODEL,
-    path: 'Workers AI REST API, stream false (production streams through AI Gateway)',
-    request: { reasoning_effort: 'low', chat_template_kwargs: { thinking: false }, parallel_tool_calls: false },
-    reader: { situation: 13, model: READER_MODEL, effort: READER_EFFORT, rule: READER_RULE },
-    runs_per_situation: runs,
-    stopped,
-    tokens_in: tokensIn,
-    tokens_out: tokensOut,
-    cost_usd: Number(cost(tokensIn, tokensOut).toFixed(4)),
-    summary,
-    records,
-  };
-  mkdirSync(RESULTS_DIR, { recursive: true });
-  const file = resolve(RESULTS_DIR, `${stamp(new Date())}.json`);
-  writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`, { flag: 'wx' });
-  console.table(summary.map(({ situation, pass: p, fail: f, reader, error, invalid_input }) => ({ situation, pass: p, fail: f, reader, error, invalid_input })));
-  const passes = summary.reduce((sum, row) => sum + row.pass, 0);
-  const invalidRuns = summary.reduce((sum, row) => sum + row.invalid_input, 0);
-  const errors = summary.reduce((sum, row) => sum + row.error, 0);
-  console.log(`passes ${passes} of ${records.length}. invalid_input runs ${invalidRuns} of ${records.length} (${records.length === 0 ? 0 : Math.round((100 * invalidRuns) / records.length)}%). errors ${errors}.`);
-  console.log(`tokens in ${tokensIn}, out ${tokensOut}, cost ${out.cost_usd} USD${stopped === null ? '' : `. ${stopped}`}`);
-  console.log(`results: ${file}`);
+  await finish(fixtures, records, { runs, stopped });
 }
 
-main().catch((err: unknown) => {
+const rereadOf = argValue('--reread');
+(rereadOf === undefined ? run() : reread(rereadOf)).catch((err: unknown) => {
   console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 });
