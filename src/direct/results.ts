@@ -141,7 +141,8 @@ export async function admitToolResult(
   const error = decision.error === null ? null : { code: negotiated ? decision.error : V1_CODE[decision.error], message: COPY[decision.error] };
   const status = directTurnStatus(store, ledger, turnId);
   // A queued continuation ends the turn with its own turn_end, for a late answer as for an accepted one.
-  const turnEnd = (decision.ack === 'late_recorded' || decision.ack === 'duplicate') && status !== 'pending' && status !== 'running';
+  // A device result resumes the run of its call, so its submission ID names no turn to end.
+  const turnEnd = call.capability_kind === 'human' && (decision.ack === 'late_recorded' || decision.ack === 'duplicate') && status !== 'pending' && status !== 'running';
   return { ack, error, close: null, turnEnd, arm: decision.new_row || decision.receipt };
 }
 

@@ -339,5 +339,7 @@ describe('the Stop primitive (spec 10, case 6)', () => {
     const state2 = await sql(id, (ctx) => ({ call: new CallLedger(ctx.storage).get(STEP_ID), runs: ctx.storage.sql.exec(`SELECT COUNT(*) AS c FROM turn_runs`).one()['c'] }));
     expect(state2.call).toMatchObject({ outcome_cause: 'cancel_timeout', late_note_seq: expect.any(Number), late_run_id: null });
     expect(state2.runs).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(original.frames.filter((f) => f['type'] === 'turn_end' && f['turn_id'] === T2)).toEqual([]);
   });
 });
