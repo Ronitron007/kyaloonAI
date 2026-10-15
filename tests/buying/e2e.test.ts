@@ -35,8 +35,18 @@ function isDeviceOrStart(name: unknown): boolean {
   return name === 'start_purchase_task' || getCapabilityContract(String(name))?.role === 'device';
 }
 
-describe('one purchase task end to end through the real loop (U10, frame predicate 3)', () => {
-  it('get_buy_targets, Start, three browser steps and stop_at_payment reach at_payment, then awaiting_confirmation', async () => {
+interface Flow {
+  user_text: string;
+  product_id: string;
+  step: typeof CALL_A;
+  step_result: typeof BLINKIT_STEP;
+  start_page: typeof BLINKIT_PAGE;
+  final_text: string;
+}
+
+const PLAIN: Flow = { user_text: 'Buy the Example Whey on Blinkit', product_id: 'prod_1', step: CALL_A, step_result: BLINKIT_STEP, start_page: BLINKIT_PAGE, final_text: FINAL_TEXT };
+
+async function purchase(flow: Flow) {
     const { id, user } = fresh();
     await buyingChat(id, user);
     const lookups: unknown[] = [];
@@ -48,18 +58,18 @@ describe('one purchase task end to end through the real loop (U10, frame predica
       (instance as unknown as { turnDeps: Partial<TurnDeps> }).turnDeps = { fetch: fetchStub };
     });
     const calls = routeModel(id, [
-      callWithUsage('get_buy_targets', { product_id: 'prod_1', qty: 1 }),
+      callWithUsage('get_buy_targets', { product_id: flow.product_id, qty: 1 }),
       callWithUsage('start_purchase_task', {}),
-      callWithUsage('browser_step', CALL_A),
-      callWithUsage('browser_step', CALL_A),
-      callWithUsage('browser_step', CALL_A),
+      callWithUsage('browser_step', flow.step),
+      callWithUsage('browser_step', flow.step),
+      callWithUsage('browser_step', flow.step),
       callWithUsage('stop_at_payment', PAYMENT),
-      () => replyWithUsage({ content: FINAL_TEXT }, 'stop', USAGE),
+      () => replyWithUsage({ content: flow.final_text }, 'stop', USAGE),
     ]);
     const agentSocket = await phone(id, user);
     const observer = await plainSocket(id, user);
 
-    agentSocket.send({ type: 'user_msg', turn_id: USER_TURN, content: [text('Buy the Example Whey on Blinkit')] });
+    agentSocket.send({ type: 'user_msg', turn_id: USER_TURN, content: [text(flow.user_text)] });
     await agentSocket.waitFor(() => agentSocket.frames.some((f) => f['type'] === 'tool_use' && (f['block'] as { name?: string })?.name === 'start_purchase_task'));
     await agentSocket.waitFor(() => framesOf(agentSocket, 'task_state').length > 0);
     expect(lookups).toHaveLength(1);
@@ -74,7 +84,7 @@ describe('one purchase task end to end through the real loop (U10, frame predica
       contracts: agentContract(), target_id: BLINKIT_TARGET.targetId, settings: SETTINGS,
     }, ['task_start_granted', 'error']);
     expect(granted).toMatchObject({ type: 'task_start_granted', task_id });
-    const startPayload = { source: 'phone', tool_use_id: start_id, status: 'started', contracts: agentContract(), settings: SETTINGS, target_id: BLINKIT_TARGET.targetId, page: BLINKIT_PAGE };
+    const startPayload = { source: 'phone', tool_use_id: start_id, status: 'started', contracts: agentContract(), settings: SETTINGS, target_id: BLINKIT_TARGET.targetId, page: flow.start_page };
     const started = await exchange(agentSocket, {
       type: 'tool_result', turn_id: DRIVING, tool_use_id: start_id, agent: { task_id, executor_id: EXEC },
       content: [{ type: 'tool_result', tool_use_id: start_id, content: [{ type: 'json', json: startPayload }] }],
@@ -83,8 +93,8 @@ describe('one purchase task end to end through the real loop (U10, frame predica
 
     for (let k = 1; k <= 3; k++) {
       const block = await nextDelivery(agentSocket, k);
-      expect(block).toMatchObject({ name: 'browser_step', input: CALL_A });
-      expect(await exchange(agentSocket, deviceResult(task_id, block.id, BLINKIT_STEP), ['tool_result_ack', 'error'])).toMatchObject({ disposition: 'accepted' });
+      expect(block).toMatchObject({ name: 'browser_step', input: flow.step });
+      expect(await exchange(agentSocket, deviceResult(task_id, block.id, flow.step_result), ['tool_result_ack', 'error'])).toMatchObject({ disposition: 'accepted' });
     }
 
     const pay = await nextDelivery(agentSocket, 4);
@@ -93,8 +103,14 @@ describe('one purchase task end to end through the real loop (U10, frame predica
     expect(await inChat(id, (ctx) => new ChatStore(ctx.storage).getTurnRun(DRIVING))).toMatchObject({ status: 'waiting_frontend_tool', pending_tool_use_id: pay.id });
 
     expect(await exchange(agentSocket, deviceResult(task_id, pay.id, { outcome: 'user_says_ordered' }), ['tool_result_ack', 'error'])).toMatchObject({ disposition: 'accepted' });
-    await agentSocket.waitFor(() => agentSocket.frames.some((f) => f['type'] === 'block_end' && (f['block'] as { text?: string })?.text === FINAL_TEXT));
+    await agentSocket.waitFor(() => agentSocket.frames.some((f) => f['type'] === 'block_end' && (f['block'] as { text?: string })?.text === flow.final_text));
     await settleTurns(id);
+  return { id, user, task_id, calls, agentSocket, observer, lookups };
+}
+
+describe('one purchase task end to end through the real loop (U10, frame predicate 3)', () => {
+  it('get_buy_targets, Start, three browser steps and stop_at_payment reach at_payment, then awaiting_confirmation', async () => {
+    const { id, user, task_id, calls, agentSocket, observer } = await purchase(PLAIN);
 
     const task = await taskOf(id, task_id);
     expect(task).toMatchObject({ status: 'awaiting_confirmation', active_run_id: DRIVING });
@@ -132,5 +148,30 @@ describe('one purchase task end to end through the real loop (U10, frame predica
     expect(leaked).toEqual([]);
     expect(observer.frames.some((f) => f['type'] === 'agent_activity')).toBe(true);
     expect(JSON.stringify(observer.frames)).not.toContain('"ref":4102');
+  });
+
+  it('no log line holds page text, tool input or a result value (Notion review focus: a secret leak)', async () => {
+    const lines: string[] = [];
+    for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+        lines.push(args.map(String).join(' '));
+      });
+    }
+    const marked: Flow = {
+      user_text: 'Buy the user-sentinel-7741 whey on Blinkit',
+      product_id: 'prod_input_7741',
+      step: { ...CALL_A, status_line: 'input-sentinel-7741 adding the pack' },
+      step_result: { ...BLINKIT_STEP, observation: BLINKIT_STEP.observation.replace('heading 1 "Example Whey 2 lb"', 'heading 1 "page-sentinel-7741 whey"') },
+      start_page: BLINKIT_PAGE,
+      final_text: 'final-sentinel-7741 You told me you placed the order.',
+    };
+    const { calls, lookups } = await purchase(marked);
+
+    const sentinels = ['user-sentinel-7741', 'prod_input_7741', 'input-sentinel-7741', 'page-sentinel-7741', 'final-sentinel-7741', 'Ready for you to pay', 'Example Whey 2 lb', 'prn/whey'];
+    expect(lines.some((line) => line.includes('"event":"llm_usage"'))).toBe(true);
+    expect(sentinels.flatMap((value) => lines.filter((line) => line.includes(value)).map((line) => `${value}: ${line}`))).toEqual([]);
+
+    expect(JSON.stringify(calls.map((c) => c.input))).toContain('page-sentinel-7741');
+    expect(JSON.stringify(lookups)).toContain('prod_input_7741');
   });
 });

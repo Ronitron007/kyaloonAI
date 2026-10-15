@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { TaskState, validateTaskState, type TaskStatus } from '../../src/agent-contracts';
+import { FINAL_TASK_STATUSES, TaskState, validateTaskState, type TaskStatus } from '../../src/agent-contracts';
 import { CallLedger } from '../../src/database/call-ledger';
 import { TaskStore, currentTaskState } from '../../src/buying/task-store';
 import type { TaskEvent } from '../../src/buying/transitions';
@@ -115,6 +115,30 @@ describe('TaskStore (node 14 Q1)', () => {
       expect(store.apply(TASK_ID, { type: 'user_turn' }, 8)).toBeNull();
       expect(rawRow(ctx)).toMatchObject({ status: 'needs_user', revision: 4, updated_at: 7 });
     });
+  });
+});
+
+describe('the live predicate (N14-D4, W11)', () => {
+  it('hasLiveTask and the partial unique index agree on every status: a live task blocks a second task in the chat, a final one does not', async () => {
+    const rows = await inChat((ctx) => (Object.entries(PATHS) as Array<[TaskStatus, TaskEvent[]]>).map(([status, events], i) => {
+      const chat_id = `live-${i}`;
+      const tasks = new TaskStore(ctx.storage);
+      const task_id = `task_01J9ZQ3W4X5Y6Z7A8B9C0D1E${String(i).padStart(2, '0')}`;
+      tasks.create(newTask({ task_id, chat_id }), Date.now());
+      for (const event of events) tasks.apply(task_id, event, Date.now());
+      ctx.storage.sql.exec('UPDATE buying_tasks SET status = ? WHERE task_id = ?', status, task_id);
+      const live = tasks.hasLiveTask();
+      let second = true;
+      try {
+        tasks.create(newTask({ task_id: `${task_id.slice(0, -1)}Z`, chat_id, start_tool_use_id: 'tu_9_0' }), Date.now());
+      } catch {
+        second = false;
+      }
+      ctx.storage.sql.exec('DELETE FROM buying_tasks');
+      return { status, live, second };
+    }));
+    expect(rows).toEqual(rows.map(({ status }) => ({ status, live: !FINAL_TASK_STATUSES.includes(status), second: FINAL_TASK_STATUSES.includes(status) })));
+    expect(rows.filter((row) => row.live).map((row) => row.status)).toContain('awaiting_confirmation');
   });
 });
 

@@ -174,6 +174,26 @@ describe('one lock-holding task per user (node 14 Q4, Notion test 3)', () => {
     expect(await reservationOf(owner)).toEqual({ task_id: taskX.task?.task_id });
   });
 
+  it('two chats of one user that send task_start at the same time get exactly one grant', async () => {
+    const { id: chatX, user: owner } = fresh();
+    const { id: chatY } = fresh();
+    await buyingChat(chatX, owner);
+    await buyingChat(chatY, owner);
+    const phoneX = await phone(chatX, owner);
+    const phoneY = await phone(chatY, owner);
+    const taskX = await startTask(chatX, owner);
+    const taskY = await startTask(chatY, owner);
+    const replies = await Promise.all([requestStart(phoneX, taskX), requestStart(phoneY, taskY)]);
+    const granted = replies.filter((reply) => reply['type'] === 'task_start_granted');
+    const refused = replies.filter((reply) => reply['type'] === 'error');
+    expect(granted).toHaveLength(1);
+    expect(refused).toEqual([expect.objectContaining({ code: 'task_busy' })]);
+    const winner = String(granted[0]?.['task_id']);
+    expect(await reservationOf(owner)).toEqual({ task_id: winner });
+    const rows = [await taskOf(chatX, taskX.task!.task_id), await taskOf(chatY, taskY.task!.task_id)];
+    expect(rows.filter((row) => row?.grant_request_id !== null).map((row) => row?.task_id)).toEqual([winner]);
+  });
+
   it('after the first task aborts and its release drains, the same request is granted', async () => {
     const { id: chatX, user: owner } = fresh();
     const { id: chatY } = fresh();

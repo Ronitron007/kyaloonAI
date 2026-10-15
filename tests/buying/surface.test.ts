@@ -11,10 +11,11 @@ import { NO_BUYING, type BuyingHooks } from '../../src/buying/hooks';
 import { START_TOOLS as START_SPECS } from '../../src/buying/tools';
 import { runTurn } from '../../src/llm/tool_loop';
 import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
-import { queueReplies, textReply } from '../llm/loop-kit';
-import { A, chatId, mustConnect, principal, seedOwned, type Client } from '../direct/kit';
+import { callsReply, queueReplies, textReply } from '../llm/loop-kit';
+import { A, T1, chatId, mustConnect, principal, seedOwned, settleTurns, text, type Client } from '../direct/kit';
+import { routeModel } from './kit';
 import { GRANT, newTask, seedTaskRun, setTask } from './fixtures';
-import { HASH, TASK_ID } from '../contracts/samples';
+import { CALL_A, HASH, TASK_ID } from '../contracts/samples';
 
 const BUYING_TOOLS = ['get_buy_targets', 'start_purchase_task', 'abort_task', 'browser_step', 'confirm_listing', 'request_handoff', 'stop_at_payment'];
 const START_TOOLS = ['get_buy_targets', 'start_purchase_task'];
@@ -177,6 +178,38 @@ describe('the buying gate (N14-D45, frame predicate 4)', () => {
     expect(names.filter((name) => BUYING_TOOLS.includes(name))).toEqual([]);
     expect(systemText(request)).not.toContain(BUYING_SECTION);
     expect(systemText(request)).not.toContain(TASK_ID);
+  });
+
+  it('with the gate off, no buying frame and no buying tool reach any socket in a full chat turn, even with a task row left from a gate change', async () => {
+    expect(String(env.BUYING_AGENT_ENABLED)).toBe('false');
+    const id = nextChat();
+    await seedOwned(id, A, []);
+    await inChat(id, (ctx) => seedTask(ctx, id, 'running'));
+    const calls = routeModel(id, [
+      () => callsReply([{ name: 'start_purchase_task', args: {} }, { name: 'browser_step', args: CALL_A }]),
+      () => textReply('Here is what I know about whey.'),
+    ]);
+    const sender = await mustConnect(id, principal(A));
+    await sender.resume(0);
+    const observer = await mustConnect(id, principal(A));
+    await observer.resume(0);
+
+    sender.send({ type: 'user_msg', turn_id: T1, content: [text('Buy the Example Whey for me')] });
+    for (const client of [sender, observer]) await client.waitFor(() => client.frames.some((f) => f['type'] === 'turn_end' && f['turn_id'] === T1));
+    await settleTurns(id);
+
+    for (const client of [sender, observer]) {
+      expect(client.frames.filter((f) => ['task_state', 'task_start_granted', 'cancel_step'].includes(String(f['type'])))).toEqual([]);
+      expect(client.frames.filter((f) => 'agent' in f)).toEqual([]);
+      const wire = JSON.stringify(client.frames);
+      expect(BUYING_TOOLS.filter((name) => wire.includes(name))).toEqual([]);
+      expect(wire).not.toContain(TASK_ID);
+    }
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    for (const call of calls) {
+      expect(call.input.tools.map((t) => t.function.name).filter((name) => BUYING_TOOLS.includes(name))).toEqual([]);
+      expect(String(call.input.messages.find((m) => m.role === 'system')?.content)).not.toContain(BUYING_SECTION);
+    }
   });
 
   it('with the gate on, the ChatDO installs the node 14 hooks and the driving run gets the task tools', async () => {

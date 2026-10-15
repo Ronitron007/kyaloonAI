@@ -224,3 +224,22 @@ describe('the gate fix (N14-D22)', () => {
     await settleTurns(r.id);
   });
 });
+
+describe('the wall-clock deadline with an open device wait (N14-D47, W1)', () => {
+  it('after the deadline expires the task, a heartbeat gets task_not_running and the device wait is not renewed', async () => {
+    const r = await runningTask([step(CALL_A)]);
+    await nextDelivery(r.client);
+    const soon = Date.now() + 1000;
+    await inChat(r.id, (ctx) => {
+      ctx.storage.sql.exec('UPDATE buying_tasks SET deadline_at = ? WHERE task_id = ?', Date.now() - 1, r.task_id);
+      ctx.storage.sql.exec('UPDATE turn_runs SET expires_at = ? WHERE turn_id = ?', soon, DRIVING_RUN);
+      return ctx.storage.setAlarm(Date.now() + 60_000);
+    });
+    await runDurableObjectAlarm(stubOf(r.id));
+    expect(await status(r)).toBe('expired');
+
+    const reply = await exchange(r.client, { type: 'heartbeat', task_id: r.task_id }, ['error']);
+    expect(reply).toMatchObject({ type: 'error', code: 'task_not_running' });
+    expect(await inChat(r.id, (ctx) => new ChatStore(ctx.storage).getTurnRun(DRIVING_RUN)?.expires_at)).toBe(soon);
+  });
+});

@@ -105,6 +105,20 @@ describe('Start creates the task (node 14 Q2 create)', () => {
     expect(JSON.stringify(task.requests[2])).toContain(NOTES.no_targets);
   });
 
+  it('Start after a lookup whose result failed the BuyTargets check closes no_targets and never falls back to an older lookup', async () => {
+    const { id, user } = fresh();
+    await buyingChat(id, user);
+    await phone(id, user);
+    const broken = { ...BUY_TARGETS, maxUnitPriceInr: -1 };
+    const task = await startTask(id, user, { lookups: [{ qty: 1, result: BUY_TARGETS }, { qty: 2, result: broken }], after: [() => textReply('Not buyable now.')] });
+    expect(task.task).toBeUndefined();
+    const rows = await inChat(id, (ctx) => new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'get_buy_targets')
+      .map((row) => ({ kind: row.outcome_kind, is_error: (JSON.parse(new ChatStore(ctx.storage).getContentJson(row.result_seq!) ?? '[]') as Array<{ is_error?: boolean }>)[0]?.is_error === true })));
+    expect(rows).toEqual([{ kind: 'accepted', is_error: false }, { kind: 'accepted', is_error: true }]);
+    const start = await inChat(id, (ctx) => new CallLedger(ctx.storage).get(task.start_id));
+    expect(start).toMatchObject({ status: 'closed', outcome_kind: 'synthetic', outcome_cause: 'no_targets' });
+  });
+
   it('Start with no buying-ready socket closes executor_unavailable, and an old lookup closes no_targets', async () => {
     const { id, user } = fresh();
     await buyingChat(id, user);
