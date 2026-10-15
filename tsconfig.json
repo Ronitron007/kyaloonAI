@@ -24,6 +24,7 @@
     "src/**/*",
     "tests/**/*",
     "worker-configuration.d.ts",
+    "scripts/check-buying-prompt.ts",
     "scripts/contracts-release.ts",
     "scripts/generate-contracts.ts",
     "scripts/sync-contracts.ts"
