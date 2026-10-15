@@ -5,6 +5,7 @@ import {
   ActionType,
   BROWSER_ACTION_CONTRACTS,
   ConfirmListingInput,
+  Expect,
   GetBuyTargetsInput,
   RequestHandoffInput,
   StartPurchaseTaskInput,
@@ -109,6 +110,24 @@ function describeAction(row: BrowserActionContract): string {
   return `- ${row.type}: ${traits.join('. ')}.`;
 }
 
+function maxLength(schema: z.ZodType, key: string): number {
+  const properties = jsonSchemaOf(schema)['properties'];
+  const limit = isRecord(properties) && isRecord(properties[key]) ? properties[key]['maxLength'] : undefined;
+  if (typeof limit !== 'number') throw new Error(`no maxLength for ${key}`);
+  return limit;
+}
+
+function expectKinds(): string {
+  return Expect.options
+    .map((branch) => {
+      const properties = jsonSchemaOf(branch)['properties'];
+      const fields = isRecord(properties) ? Object.keys(properties).filter((key) => key !== 'kind') : [];
+      const kind = String(branch.shape.kind.value);
+      return fields.length === 0 ? kind : `${kind} with ${fields.join(' and ')}`;
+    })
+    .join(', ');
+}
+
 const BATCH_RULES = [
   'Batch rules:',
   '- Send 1 to 4 actions in one step.',
@@ -116,6 +135,8 @@ const BATCH_RULES = [
   '- At most 2 actions that read the page. At most one screenshot, one execute_js and one fetch.',
   '- A navigate or new_tab names a target_id of the task, or a url inside the task scope.',
   '- Click, input and select take exactly one target: ref, selector, or x and y.',
+  `- expect is optional. Its kind is one of: ${expectKinds()}. No other kind exists.`,
+  '- settle is optional. Its only value is skip.',
 ];
 
 export function describeBrowserStep(registry: readonly BrowserActionContract[]): string {
@@ -140,12 +161,19 @@ export const DEVICE_TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: 'request_handoff',
-    description: 'Give control to the user for a login, an OTP, a CAPTCHA, a location, an address, an approval or a stuck page. Never type a secret. Result: the outcome and the page.',
+    description:
+      'Give control to the user for a login, an OTP, a CAPTCHA, a location, an address, an approval or a stuck page. Never type a secret. ' +
+      `reason has at most ${maxLength(RequestHandoffInput, 'reason')} characters. ` +
+      'Give target_ref only with kind cart_cta, kind stuck, or approval commit_method_selected. Result: the outcome and the page.',
     inputSchema: toModelSchema(RequestHandoffInput),
   },
   {
     name: 'stop_at_payment',
-    description: 'Stop before any order, pay or place button and show the user the cart. Never press that button. Result: the outcome that the user reports.',
+    description:
+      'Stop before any order, pay or place button and show the user the cart. Never press that button. ' +
+      `summary_line has at most ${maxLength(StopAtPaymentInput, 'summary_line')} characters. ` +
+      `address_label has at most ${maxLength(StopAtPaymentInput, 'address_label')} characters, such as Home. ` +
+      'Leave out coupon when no coupon applies. Result: the outcome that the user reports.',
     inputSchema: toModelSchema(StopAtPaymentInput),
   },
 ];

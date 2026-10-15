@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
 import {
   ActionType,
+  ApprovalKind,
   BROWSER_ACTION_CONTRACTS,
+  Expect,
+  HandoffKind,
   getCapabilityContract,
   maxUnitPriceInrFor,
   utf8ByteLength,
@@ -159,6 +162,32 @@ describe('derived tool schemas (node 14 Q7)', () => {
     for (const type of ActionType.options) expect(lines.filter((line) => line.startsWith(`- ${type}:`)), type).toHaveLength(1);
     expect(first).toMatch(/1 to 4 actions/);
     expect(specOf('browser_step').description).toContain(first);
+  });
+
+  it('the descriptions state the length limits that the schemas enforce', () => {
+    const limit = (tool: string, key: string) => {
+      const field = (specOf(tool).inputSchema.properties as Record<string, { maxLength?: number }>)[key];
+      return field?.maxLength;
+    };
+    expect(specOf('stop_at_payment').description).toContain(`summary_line has at most ${limit('stop_at_payment', 'summary_line')} characters.`);
+    expect(specOf('stop_at_payment').description).toContain(`address_label has at most ${limit('stop_at_payment', 'address_label')} characters`);
+    expect(specOf('request_handoff').description).toContain(`reason has at most ${limit('request_handoff', 'reason')} characters.`);
+  });
+
+  it('the browser_step description names every expect kind of the contract', () => {
+    const named = /expect is optional\. Its kind is one of: (.*)\. No other kind exists\./.exec(specOf('browser_step').description)?.[1] ?? '';
+    const kinds = named.split(', ').map((item) => item.split(' ')[0]);
+    expect(kinds).toEqual(Expect.options.map((branch) => branch.shape.kind.value));
+  });
+
+  it('the request_handoff description names exactly the cases that take target_ref', () => {
+    const cases = [...HandoffKind.options.filter((kind) => kind !== 'approval').map((kind) => ({ kind })), ...ApprovalKind.options.map((approval) => ({ kind: 'approval', approval }))];
+    const takesRef = cases.filter((c) => {
+      const input = { ...HANDOFF, ...c, target_ref: 12, ...(c.kind === 'outside_host' ? { host: 'pay.example' } : {}) };
+      return validateToolInput('request_handoff', input).ok;
+    });
+    expect(takesRef).toEqual([{ kind: 'cart_cta' }, { kind: 'stuck' }, { kind: 'approval', approval: 'commit_method_selected' }]);
+    expect(specOf('request_handoff').description).toContain('Give target_ref only with kind cart_cta, kind stuck, or approval commit_method_selected.');
   });
 
   it('the buying tool specs stay under 24 KB', () => {
