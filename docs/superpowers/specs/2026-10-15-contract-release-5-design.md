@@ -39,7 +39,7 @@ Each part below exists. Release 5 reuses all of them and adds no mechanism.
 | `planBatch`, then `deliverBatch` (`src/llm/tool_loop.ts`) | Sends a display call as a `tool_use` frame, then closes it `ack_only` | No change (`build.worker_tools`) |
 | `AgentToolUseFrame` | On a negotiated socket, a live `tool_use` names a display or human row and passes its input schema | Accepts the card by its row |
 | `projectPublicContent` (`src/wire/public-content.ts`) | Keeps a display `tool_use` in public history | No change |
-| app `RENDER_TOOL_MAP` (`kyaloon-app/src/lib/chat/history-decode.ts`) | Turns a known display name into a card. It skips an unknown name. | `build.app_card` adds one entry |
+| app `RENDER_TOOL_MAP` (`kyaloon-app/src/lib/chat/history-decode.ts`) | Turns a known display name into a card. History replay skips an unknown name. A live `tool_use` frame with an unknown name shows "Unsupported content type." (section 7). | `build.app_card` adds one entry |
 
 ```mermaid
 flowchart LR
@@ -182,7 +182,9 @@ The fixtures go in `src/contracts/examples/tool-inputs.json`.
 
 3. kyaloon-app: sync the mirror in the same way with `--app <checkout>`, and pin the release. `build.app_card` adds `render_answer_card` to `RENDER_TOOL_MAP` and draws the card as section 2.1 says.
 
-4. The Worker can deploy release 5 at once. Nothing sends a card until `build.worker_tools` lands behind its flag. An app on release 4 skips the unknown display name.
+4. The Worker can deploy release 5 at once, because nothing sends a card yet. The unit `build.worker_tools` sends the card behind a per-run flag. The flag stays off until the app draws the card (`build.app_card`).
+
+An old app does not skip a live card. It shows "Unsupported content type." in its place. On kyaloon-app `main` (`fdb9f79`), `src/lib/chat/stream/worker-frames.ts` turns every live `tool_use` frame into a render event. The default case of `src/components/chat/ChatScreen.tsx` prints that text for an unknown name. Only history replay skips an unknown name (`isRenderTool` in `src/lib/chat/history-decode.ts`).
 
 Rollback: pin release 4 again in all three repos. No stored history holds a card until `build.worker_tools` sends one.
 
