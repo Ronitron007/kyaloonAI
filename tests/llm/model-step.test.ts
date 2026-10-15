@@ -261,6 +261,16 @@ describe('runModelStep: usage capture', () => {
     expect(await run).toMatchObject({ kind: 'completed', text: 'ok', usage: { input_tokens: 3, output_tokens: 1, final: true } });
   });
 
+  it('a stream that errors after finish_reason keeps the completed verdict (review 2026-10-15 item 2)', async () => {
+    const { run } = step(async () => new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(enc.encode(chunk({ content: 'ok' }, 'stop', usage(5, 2))));
+        setTimeout(() => controller.error(new Error('network connection lost')), 10);
+      },
+    }));
+    expect(await run).toEqual({ kind: 'completed', text: 'ok', reasoning: '', calls: [], usage: { input_tokens: 5, output_tokens: 2, final: false } });
+  });
+
   it('ignores a usage with a negative or fractional count', async () => {
     const { run } = step(async () => streamOf([
       chunk({ content: 'a' }, null, usage(10, 4)),

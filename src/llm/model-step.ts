@@ -302,7 +302,8 @@ export async function runModelStep(input: ModelStepInput): Promise<ModelStepResu
 
     const graceSignal = new Promise<'grace'>((resolve) => { graceTimer = setTimeout(() => resolve('grace'), USAGE_GRACE_MS); });
     for (;;) {
-      const read = await Promise.race([reader.read(), stopSignal, graceSignal]);
+      const read = await Promise.race([reader.read().catch(() => 'lost' as const), stopSignal, graceSignal]);
+      if (read === 'lost') return assembler.verdict() ?? verdict;
       if (read === null) return stopped === 'cancelled' ? { kind: 'cancelled' } : assembler.verdict() ?? verdict;
       if (read === 'grace') return assembler.verdict() ?? verdict;
       if (read.done) return assembler.end();
