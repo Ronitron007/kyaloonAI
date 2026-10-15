@@ -29,8 +29,8 @@ const nameFromCode = (id: CollectionId) => {
 function relatedOf(result: FindResult): Related[] {
   const chosen = new Set<CollectionId>(result.request.collections.map(({ id }) => id));
   const names = new Map<CollectionId, string>([
-    ...result.context.map(({ collection }) => [collection.id, collection.name] as const),
     ...result.context.flatMap((context) => context.related.map(({ id, name }) => [id, name] as const)),
+    ...result.context.map(({ collection }) => [collection.id, collection.name] as const),
   ]);
   const related = new Map<CollectionId, Related>();
   const offer = (entry: Related) => {

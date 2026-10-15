@@ -79,6 +79,16 @@ describe('toFindProductsResult', () => {
     ]);
   });
 
+  it('names the parent with the name of its own context entry when the context has one', () => {
+    const result = wheyResult();
+    const [whey] = result.context;
+    if (whey === undefined) throw new Error('fixture has no context');
+    const parentEntry = { ...whey, collection: { id: coll('type:protein-supplements'), kind: 'type' as const, name: 'Protein Supplements', description: 'Protein powders and bars.' }, related: [] };
+    const renamed = { ...whey, related: whey.related.map((related) => (related.relation === 'parent' ? { ...related, name: 'protein stuff' } : related)) };
+    const weakOnly = { ...result, context: [renamed, parentEntry], ranked: result.ranked.map((item) => ({ ...item, card: { ...item.card, lane: 'weak' as const } })) };
+    expect(toFindProductsResult(weakOnly).related[0]).toEqual({ id: 'type:protein-supplements', name: 'Protein Supplements', relation: 'parent' });
+  });
+
   it('leaves a collection that the request already chose out of related', () => {
     const result = only(() => []);
     const chose = { ...result, request: { ...result.request, collections: [...result.request.collections, { id: coll('type:yeast-protein'), need: 'prefer' as const }] } };
