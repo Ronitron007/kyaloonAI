@@ -24,7 +24,10 @@ function indexContext(context: CategoryContext): Index {
     fields.set(field.code, seen === undefined ? field : filtersOrRanksIfAnyCollectionSays(seen, field));
   }
   return {
-    collections: [...new Set([...context.map((entry) => entry.collection.id), ...context.flatMap((entry) => entry.related.map((related) => related.id))])],
+    collections: [...new Set([
+      ...context.flatMap(({ collection }) => (collection.parent === undefined ? [collection.id] : [collection.id, collection.parent])),
+      ...context.flatMap((entry) => entry.related.map((related) => related.id)),
+    ])],
     fields,
     criteria: [...new Set(context.flatMap((entry) => entry.criteria.map((criterion) => criterion.code)))],
   };

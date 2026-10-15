@@ -69,6 +69,16 @@ describe('toFindProductsResult', () => {
     });
   });
 
+  it('offers the parent that the context names only in collection.parent, as the spec example does', () => {
+    const result = wheyResult();
+    const specContext = result.context.map((entry) => ({ ...entry, related: entry.related.filter((related) => related.relation !== 'parent') }));
+    const weakOnly = { ...result, context: specContext, ranked: result.ranked.map((item) => ({ ...item, card: { ...item.card, lane: 'weak' as const } })) };
+    expect(toFindProductsResult(weakOnly).related).toEqual([
+      { id: 'type:protein-supplements', name: 'Protein supplements', relation: 'parent' },
+      { id: 'type:yeast-protein', name: 'Yeast Protein', relation: 'sibling' },
+    ]);
+  });
+
   it('leaves a collection that the request already chose out of related', () => {
     const result = only(() => []);
     const chose = { ...result, request: { ...result.request, collections: [...result.request.collections, { id: coll('type:yeast-protein'), need: 'prefer' as const }] } };

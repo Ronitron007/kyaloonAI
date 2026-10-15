@@ -21,11 +21,24 @@ export function outcomeOf(result: FindResult): AnswerOutcome {
   return checked.some(({ verdict }) => verdict !== 'fails') ? 'unknown' : 'no_fit';
 }
 
+const nameFromCode = (id: CollectionId) => {
+  const words = id.slice(id.indexOf(':') + 1).replace(/[-_+.]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
 function relatedOf(result: FindResult): Related[] {
   const chosen = new Set<CollectionId>(result.request.collections.map(({ id }) => id));
+  const names = new Map<CollectionId, string>([
+    ...result.context.map(({ collection }) => [collection.id, collection.name] as const),
+    ...result.context.flatMap((context) => context.related.map(({ id, name }) => [id, name] as const)),
+  ]);
   const related = new Map<CollectionId, Related>();
-  for (const entry of result.context.flatMap((context) => context.related)) {
-    if ((entry.relation === 'parent' || entry.relation === 'sibling') && !chosen.has(entry.id) && !related.has(entry.id)) related.set(entry.id, entry);
+  const offer = (entry: Related) => {
+    if (!chosen.has(entry.id) && !related.has(entry.id)) related.set(entry.id, entry);
+  };
+  for (const { collection, related: listed } of result.context) {
+    if (collection.parent !== undefined) offer({ id: collection.parent, name: names.get(collection.parent) ?? nameFromCode(collection.parent), relation: 'parent' });
+    for (const entry of listed) if (entry.relation === 'parent' || entry.relation === 'sibling') offer(entry);
   }
   return [...related.values()];
 }

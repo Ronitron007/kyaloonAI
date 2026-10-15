@@ -56,6 +56,11 @@ describe('checkPlan: a valid plan', () => {
     expect(errorsOf(plan({ collections: [{ id: coll('type:yeast-protein'), need: 'must' }] }))).toEqual([]);
   });
 
+  it('accepts a follow-up that picks the parent that the context names only in collection.parent', () => {
+    const specContext = wheyContext().map((entry) => ({ ...entry, related: entry.related.filter((related) => related.relation !== 'parent') }));
+    expect(errorsOf(plan({ collections: [{ id: coll('type:protein-supplements'), need: 'must' }] }), NO_PROFILE, specContext)).toEqual([]);
+  });
+
   it('makes a profile allergy a must constraint that the product does not contain it', () => {
     const checked = checkPlan({ args: plan({ constraints: [] }), context: wheyContext(), profile: { ...NO_PROFILE, allergies: [allergen('milk')] } });
     expect(checked.ok && checked.request.constraints).toEqual([
