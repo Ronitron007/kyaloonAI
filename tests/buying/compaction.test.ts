@@ -312,7 +312,7 @@ describe('compaction in the tool loop (N14-D35, N14-D36)', () => {
     const text = String(systems[0]?.content);
     expect(text.indexOf(BUYING_SECTION)).toBeGreaterThan(0);
     expect(text.indexOf('<task>\n')).toBeGreaterThan(text.indexOf(BUYING_SECTION));
-    expect(text.endsWith('\n</task>')).toBe(true);
+    expect(text.slice(text.lastIndexOf('\n</task>'))).toMatch(/^\n<\/task>\n\nChecks for this task:\n- The unit price cap is \d+(\.\d+)? INR\.[^\n]*$/);
     expect(text).toContain(`"task_id":"${r.task_id}"`);
     expect(systems.map((m) => m?.content)).toEqual([text, text, text]);
     const elsewhere = r.calls.flatMap((call) => call.input.messages.slice(1)).some((m) => JSON.stringify(m.content ?? '').includes('<task>'));
