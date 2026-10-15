@@ -4,7 +4,7 @@
 // Or: pnpm tsx scripts/check-buying-prompt.ts --reread <results file>, when the Opus reader failed.
 // It needs the wrangler OAuth token in ~/Library/Preferences/.wrangler/config/default.toml.
 // Situation 13 needs the claude CLI: an Opus reader at high effort judges the final text.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -218,11 +218,19 @@ function readToken(): string {
   return match[1];
 }
 
+class AuthError extends Error {}
+
+/** wrangler whoami refreshes an expired OAuth token in the config file. */
+function refreshToken(): string {
+  execFileSync('pnpm', ['-s', 'wrangler', 'whoami'], { cwd: process.cwd(), stdio: 'ignore', timeout: 60_000 });
+  return readToken();
+}
+
 async function ask(accountId: string, token: string, body: unknown): Promise<Reply> {
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${MODEL}`;
   const resp = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const raw = await resp.text();
-  if (resp.status === 401 || resp.status === 403) throw new Error(`Cloudflare API ${resp.status}. The token is expired or missing. Run pnpm wrangler login.`);
+  if (resp.status === 401 || resp.status === 403) throw new AuthError(`Cloudflare API ${resp.status}. The token is expired or missing. Run pnpm wrangler login.`);
   if (!resp.ok) throw new Error(`Cloudflare API ${resp.status}: ${raw.slice(0, 500)}`);
   const parsed = Completion.parse(JSON.parse(raw));
   const choice = parsed.result.choices[0]!;
@@ -557,11 +565,21 @@ async function run(): Promise<void> {
     return;
   }
 
-  const token = readToken();
+  let token = readToken();
   const records: RunRecord[] = [];
   let spent = 0;
   let stopped: string | null = null;
   const lastIn = new Map<number, number>();
+  /** One refresh and one retry of the call on a 401 or 403. */
+  const askWithRefresh = async (body: unknown): Promise<Reply> => {
+    try {
+      return await ask(accountId, token, body);
+    } catch (err) {
+      if (!(err instanceof AuthError)) throw err;
+      token = refreshToken();
+      return ask(accountId, token, body);
+    }
+  };
   outer: for (let run = 1; run <= runs; run += 1) {
     for (const fixture of fixtures) {
       const body = bodies.get(fixture.id)!;
@@ -571,7 +589,7 @@ async function run(): Promise<void> {
         break outer;
       }
       try {
-        const reply = await ask(accountId, token, body);
+        const reply = await askWithRefresh(body);
         lastIn.set(fixture.id, reply.tokens_in);
         spent += cost(reply.tokens_in, reply.tokens_out);
         const verdict = CHECKS[fixture.id - 1]!(reply, fixture.refs);
@@ -580,7 +598,11 @@ async function run(): Promise<void> {
         console.log(`${String(fixture.id).padStart(2)} run ${run} ${verdict.result.padEnd(6)} ${verdict.reason.slice(0, 200)}${invalid}`);
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
-        if (/wrangler login/.test(reason)) throw err;
+        if (err instanceof AuthError) {
+          stopped = `stopped before situation ${fixture.id} run ${run}: ${reason} The refresh and the retry did not help.`;
+          process.exitCode = 1;
+          break outer;
+        }
         records.push({ situation: fixture.id, run, tool_calls: [], text: '', reasoning: '', finish_reason: null, tokens_in: 0, tokens_out: 0, verdict: { result: 'error', reason } });
         console.log(`${String(fixture.id).padStart(2)} run ${run} error  ${reason.slice(0, 200)}`);
       }
