@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkPlan, parseFactState, parseFindProductsArgs, parseFindResult } from '../../src/answer';
-import { amount, wheyResult } from './fixtures';
+import { amount, attr, wheyResult } from './fixtures';
 
 const asStored = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
@@ -22,6 +22,13 @@ describe('parseFindResult', () => {
     expect(checked?.ok && checked.request.constraints).toEqual([
       { attribute: 'price_per_pack', op: 'lte', value: { shape: 'amount', num: 150000, unit: 'paise' }, need: 'must' },
     ]);
+  });
+
+  it('reads back a request that holds the profile constraints on top of the 20 that the model may write', () => {
+    const result = wheyResult();
+    const constraints = Array.from({ length: 22 }, (_, i) => ({ attribute: attr(`fact_${i}`), op: 'gte' as const, value: amount(i, 'g'), need: 'prefer' as const }));
+    const stored = { ...result, request: { ...result.request, constraints } };
+    expect(parseFindResult(asStored(stored))).toEqual({ ok: true, value: stored });
   });
 
   it('refuses a stored result with a field it does not know, at the path of the field', () => {

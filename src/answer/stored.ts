@@ -2,7 +2,7 @@ import { z } from 'zod/v4';
 import { JsonValue } from '../agent-contracts';
 import { Paise } from './money';
 import {
-  AmountValue, AttributeCode, BlockId, CollectionId, CriterionCode, FindId, FindProductsArgs, FlagValue, PackId, parseWith, Population,
+  AmountValue, AttributeCode, BlockId, CollectionId, Constraint, CriterionCode, FindId, FindProductsArgs, FlagValue, PackId, parseWith, Population,
   ProductId, RangeValue, RatioValue, ScaleId, SpanValue, UnitCode, ValueCode, VocabularyId, type Parsed,
 } from './schema';
 
@@ -127,7 +127,8 @@ export const CategoryContext = z.array(z.strictObject({
 })).max(10);
 export type CategoryContext = z.infer<typeof CategoryContext>;
 
-export const ResolvedRequest = FindProductsArgs.extend({ populations: z.array(Population) });
+/** The plan after the plan check: values in canonical units, and the profile's constraints added to the model's. */
+export const ResolvedRequest = FindProductsArgs.extend({ constraints: z.array(Constraint), populations: z.array(Population) });
 export type ResolvedRequest = z.infer<typeof ResolvedRequest>;
 
 export const LeftOut = z.strictObject({ reason: z.string().min(1), count: z.number().int().min(0) });
