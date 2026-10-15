@@ -131,6 +131,21 @@ function errorFrame(code: GrantErrorCode, req: TaskStartRequest, row: TaskRow | 
   };
 }
 
+/**
+ * A resume during the reserve await finds no executor to rebind, so the grant names the old connection.
+ * The replay moves the task to the asking connection of the same executor, and names it.
+ */
+function rebindReplay(
+  ctx: DurableObjectState, tasks: TaskStore, decide: () => { row: TaskRow | undefined; decision: GrantDecision }, socket: ReadySocket,
+): { row: TaskRow | undefined; decision: GrantDecision } {
+  return ctx.storage.transactionSync(() => {
+    const again = decide();
+    if (again.decision.kind !== 'replay' || again.row === undefined || again.row.connection_id === socket.att.connection_id) return again;
+    if (!tasks.bindConnection(again.row.task_id, normalizeUuid(socket.agent.executor_id), socket.att.connection_id)) return again;
+    return decide();
+  });
+}
+
 export async function handleTaskStart(ctx: DurableObjectState, env: Env, socket: ReadySocket, req: TaskStartRequest): Promise<boolean> {
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
@@ -144,7 +159,7 @@ export async function handleTaskStart(ctx: DurableObjectState, env: Env, socket:
   };
   const first = decide();
   const reserved = first.decision.kind === 'grant' && await reserve(env, att, req);
-  const final = first.decision.kind !== 'grant' ? first : ctx.storage.transactionSync(() => {
+  const final = first.decision.kind === 'replay' ? rebindReplay(ctx, tasks, decide, socket) : first.decision.kind !== 'grant' ? first : ctx.storage.transactionSync(() => {
     const again = decide();
     const decision = reserved ? again.decision : error('task_busy');
     if (decision.kind === 'grant' && again.row !== undefined) {

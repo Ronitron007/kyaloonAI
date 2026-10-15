@@ -353,6 +353,28 @@ describe('a Start across a reconnect (N21-D2, N21-D50)', () => {
   });
 });
 
+describe('a resume during the reserve await (review 2026-10-15 item 5)', () => {
+  it('a task_start replay from a new connection of the same executor rebinds the task and names the new connection', async () => {
+    const { id, user, client, task } = await started();
+    const first = await grant(client, task);
+    client.ws.close();
+    const second = await phone(id, user);
+    const connection = framesOf(second, 'session_ready')[0]?.['connection_id'];
+    // The grant committed after the resume of socket 2, so the resume found no executor and the task still names socket 1.
+    await inChat(id, (ctx) => ctx.storage.sql.exec('UPDATE buying_tasks SET connection_id = ? WHERE task_id = ?', first['connection_id'], taskId(task)));
+    expect(await grant(second, task)).toMatchObject({ type: 'task_start_granted', replayed: true, request_id: first['request_id'], connection_id: connection });
+    expect(await taskOf(id, taskId(task))).toMatchObject({ status: 'created', connection_id: connection });
+  });
+
+  it('the same request id from another executor ID gets no grant and moves nothing', async () => {
+    const { id, user, client, task } = await started();
+    const first = await grant(client, task);
+    const other = await phone(id, user, OTHER_EXEC);
+    expect(await grant(other, task, { executor_id: OTHER_EXEC })).toMatchObject({ type: 'error', code: 'request_conflict' });
+    expect((await taskOf(id, taskId(task)))?.connection_id).toBe(first['connection_id']);
+  });
+});
+
 describe('task snapshots (node 06 section 9.3)', () => {
   it('resume_complete carries the current task state', async () => {
     const { id, user, client, task } = await started();
