@@ -8,8 +8,8 @@ describe('money', () => {
     expect(toPaise(2000)).toBe(200000);
   });
 
-  it('rounds half a paisa up, without the error of a binary multiply', () => {
-    expect([toPaise(1.005), toPaise(4.015), toPaise(10.075)]).toEqual([101, 402, 1008]);
+  it('gives the same paise as the node-06 toPaise, so a price compares the same in both modules', () => {
+    expect([toPaise(1.005), toPaise(4.015), toPaise(10.075), toPaise(2548.55), toPaise(0.29)]).toEqual([100, 401, 1007, 254855, 29]);
   });
 
   it('refuses a negative or non-finite rupee amount', () => {

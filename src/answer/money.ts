@@ -1,10 +1,11 @@
 import { z } from 'zod/v4';
+import { toPaise as roundToPaise } from '../agent-contracts';
 
 export const Paise = z.number().int().min(0).brand<'Paise'>();
 export type Paise = z.infer<typeof Paise>;
 
 export function toPaise(rupees: number): Paise | null {
-  const parsed = Paise.safeParse(Math.round(Number(`${rupees}e2`)));
+  const parsed = Paise.safeParse(roundToPaise(rupees));
   return parsed.success ? parsed.data : null;
 }
 
