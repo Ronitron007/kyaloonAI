@@ -1,6 +1,7 @@
 // Shared test samples: the three observation examples of spec 11.4 and the read example of release 4
-// spec 7.4, each with its structured snapshot, and one task. All names and contact values are synthetic.
-import type { BrowserStep, StepResult, Target, TaskSpec } from '../../src/agent-contracts';
+// spec 7.4, each with its structured snapshot, one task, and the release 5 answer card.
+// All names and contact values are synthetic.
+import type { BrowserStep, RenderAnswerCardInput, StepResult, Target, TaskSpec } from '../../src/agent-contracts';
 
 export const UUID_A = '0f8fad5b-d9cb-469f-a165-70867728950e';
 export const UUID_B = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
@@ -202,3 +203,35 @@ export const BLINKIT_TARGET: Target = {
 export const BLINKIT_SPEC: TaskSpec = { ...SPEC, targets: [BLINKIT_TARGET] };
 
 export const SETTINGS = { max_total_inr: 3000, auto_pick_address: false, auto_apply_coupon: false } as const;
+
+/** The card that gateAnswer and withBlocks make from wheyResult() in tests/answer/gate.test.ts. */
+export const ANSWER_CARD: RenderAnswerCardInput = {
+  find_id: 'find_1',
+  outcome: 'matches',
+  headline: 'Acme Raw Whey Isolate is the best vegetarian whey under ₹2,000, at ₹1,849.',
+  items: [
+    {
+      product_id: '1a000000-0000-4000-8000-000000000001',
+      rank: 1,
+      lane: 'match',
+      price: { paise: 184900, status: 'ok', age_h: 3 },
+      health: [],
+      claims: [
+        { attribute: 'protein_per_serving_g', label: 'Protein per serving', unit: 'g', value: { shape: 'amount', num: 27, unit: 'g' }, comparator: 'eq' },
+        { attribute: 'diet_vegetarian', label: 'diet_vegetarian', value: { shape: 'flag', on: true }, comparator: 'eq' },
+      ],
+      block: '3c000000-0000-4000-8000-000000000002',
+    },
+    {
+      product_id: '1a000000-0000-4000-8000-000000000002',
+      rank: 2,
+      lane: 'unknown',
+      price: { paise: 149900, status: 'ok', age_h: 5 },
+      health: [],
+      claims: [{ attribute: 'protein_per_serving_g', label: 'Protein per serving', unit: 'g', value: { shape: 'amount', num: 25.5, unit: 'g' }, comparator: 'eq' }],
+      block: null,
+    },
+  ],
+  left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 1 }],
+  notes: ['Brand C Whey 100% has 25.5 g protein, but its label does not say if it is vegetarian.', '4 more are over budget.'],
+};

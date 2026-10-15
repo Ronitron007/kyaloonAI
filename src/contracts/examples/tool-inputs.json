@@ -94,6 +94,538 @@
     }
   },
   {
+    "fixture_id": "input-answer-card",
+    "schema": "RenderAnswerCardInput",
+    "valid": true,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate is the best vegetarian whey under ₹2,000, at ₹1,849.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": {
+            "paise": 184900,
+            "status": "ok",
+            "age_h": 3
+          },
+          "health": [],
+          "claims": [
+            {
+              "attribute": "protein_per_serving_g",
+              "label": "Protein per serving",
+              "unit": "g",
+              "value": {
+                "shape": "amount",
+                "num": 27,
+                "unit": "g"
+              },
+              "comparator": "eq"
+            },
+            {
+              "attribute": "diet_vegetarian",
+              "label": "Vegetarian",
+              "value": {
+                "shape": "flag",
+                "on": true
+              },
+              "comparator": "eq"
+            }
+          ],
+          "block": "3c000000-0000-4000-8000-000000000002"
+        },
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000002",
+          "rank": 2,
+          "lane": "unknown",
+          "price": {
+            "paise": 149900,
+            "status": "ok",
+            "age_h": 5
+          },
+          "health": [],
+          "claims": [
+            {
+              "attribute": "protein_per_serving_g",
+              "label": "Protein per serving",
+              "unit": "g",
+              "value": {
+                "shape": "amount",
+                "num": 25.5,
+                "unit": "g"
+              },
+              "comparator": "eq"
+            }
+          ],
+          "block": null
+        }
+      ],
+      "left_out": [
+        {
+          "reason": "over ₹2,000",
+          "count": 4
+        },
+        {
+          "reason": "held for pregnancy",
+          "count": 1
+        }
+      ],
+      "notes": [
+        "Brand C Whey 100% has 25.5 g protein, but its label does not say if it is vegetarian.",
+        "4 more are over budget."
+      ]
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-no-fit",
+    "schema": "RenderAnswerCardInput",
+    "valid": true,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "no_fit",
+      "headline": "No product meets everything you asked for.",
+      "items": [],
+      "left_out": [
+        {
+          "reason": "over ₹2,000",
+          "count": 7
+        }
+      ],
+      "notes": []
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-value-forms",
+    "schema": "RenderAnswerCardInput",
+    "valid": true,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "unknown",
+      "headline": "Brand D Whey might fit, but some facts are not confirmed.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000003",
+          "rank": 1,
+          "lane": "weak",
+          "price": null,
+          "health": [
+            {
+              "population": "pregnant-lactating",
+              "result": "caution"
+            }
+          ],
+          "claims": [
+            {
+              "attribute": "protein_per_serving_g",
+              "label": "Protein per serving",
+              "unit": "g",
+              "value": {
+                "shape": "amount",
+                "num": 24,
+                "unit": "g"
+              },
+              "comparator": "gte"
+            },
+            {
+              "attribute": "sugar_g",
+              "label": "Sugar per serving",
+              "unit": "g",
+              "value": {
+                "shape": "range",
+                "low": 0.5,
+                "high": 1,
+                "unit": "g"
+              },
+              "comparator": "between"
+            },
+            {
+              "attribute": "protein_share_of_powder",
+              "label": "Protein share of the powder",
+              "unit": "%",
+              "value": {
+                "shape": "ratio",
+                "a": 4,
+                "b": 5
+              },
+              "comparator": "gt"
+            },
+            {
+              "attribute": "use_within_days",
+              "label": "Use within",
+              "value": {
+                "shape": "span",
+                "days": 90
+              },
+              "comparator": "lte"
+            },
+            {
+              "attribute": "diet_vegetarian",
+              "label": "Vegetarian",
+              "value": {
+                "shape": "flag",
+                "on": true
+              },
+              "comparator": "eq"
+            },
+            {
+              "attribute": "whey_form",
+              "label": "Whey form",
+              "value": {
+                "shape": "choice",
+                "code": "isolate",
+                "of": "whey_form"
+              },
+              "comparator": "eq"
+            },
+            {
+              "attribute": "flavours",
+              "label": "Flavours",
+              "value": {
+                "shape": "choice",
+                "codes": [
+                  "chocolate",
+                  "vanilla"
+                ],
+                "of": "flavour"
+              },
+              "comparator": "eq"
+            },
+            {
+              "attribute": "lab_testing",
+              "label": "Lab testing",
+              "value": {
+                "shape": "step",
+                "scale": "testing-tier",
+                "step": "batch-tested"
+              },
+              "comparator": "eq"
+            }
+          ],
+          "block": null
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-no-outcome",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "headline": "No product meets everything you asked for.",
+      "items": [],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/outcome",
+      "rule": "shape.RenderAnswerCardInput.outcome"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-lane",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "excluded",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/lane",
+      "rule": "shape.RenderAnswerCardInput.items.lane"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-claim-no-attribute",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [
+            {
+              "label": "Protein per serving",
+              "unit": "g",
+              "value": {
+                "shape": "amount",
+                "num": 27,
+                "unit": "g"
+              },
+              "comparator": "eq"
+            }
+          ],
+          "block": null
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/claims/0/attribute",
+      "rule": "shape.RenderAnswerCardInput.items.claims.attribute"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-rank",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        },
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000002",
+          "rank": 3,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/1/rank",
+      "rule": "shape.RenderAnswerCardInput.items.rank"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-duplicate-product",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        },
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 2,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/1/product_id",
+      "rule": "shape.RenderAnswerCardInput.items.product_id"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-duplicate-claim",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [
+            {
+              "attribute": "protein_per_serving_g",
+              "label": "Protein per serving",
+              "unit": "g",
+              "value": {
+                "shape": "amount",
+                "num": 27,
+                "unit": "g"
+              },
+              "comparator": "eq"
+            },
+            {
+              "attribute": "protein_per_serving_g",
+              "label": "Protein per serving",
+              "unit": "g",
+              "value": {
+                "shape": "amount",
+                "num": 30,
+                "unit": "g"
+              },
+              "comparator": "lt"
+            }
+          ],
+          "block": null
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/claims/1/attribute",
+      "rule": "shape.RenderAnswerCardInput.items.claims.attribute"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-range",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [
+            {
+              "attribute": "sugar_g",
+              "label": "Sugar per serving",
+              "unit": "g",
+              "value": {
+                "shape": "range",
+                "low": 5,
+                "high": 1,
+                "unit": "g"
+              },
+              "comparator": "between"
+            }
+          ],
+          "block": null
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/claims/0/value",
+      "rule": "shape.RenderAnswerCardInput.items.claims.value"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-six-items",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000010",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        },
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000011",
+          "rank": 2,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        },
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000012",
+          "rank": 3,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        },
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000013",
+          "rank": 4,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        },
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000014",
+          "rank": 5,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        },
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000015",
+          "rank": 6,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items",
+      "rule": "shape.RenderAnswerCardInput.items"
+    }
+  },
+  {
     "fixture_id": "input-recommendations",
     "schema": "ShowProductRecommendationsInput",
     "valid": true,
