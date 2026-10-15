@@ -96,6 +96,12 @@ export class CallLedger {
       .returning({ id: toolCalls.tool_use_id }).all().length === 1;
   }
 
+  /** The first send of a device call that reached a socket. A redispatch marks pending only after one. */
+  markSent(tool_use_id: string, now: number): void {
+    this.db.update(toolCalls).set({ sent_at: now })
+      .where(and(eq(toolCalls.tool_use_id, tool_use_id), eq(toolCalls.status, 'open'), isNull(toolCalls.sent_at))).run();
+  }
+
   /** Rule 2: the compare-and-close. False means another path closed the call first. */
   close(tool_use_id: string, fields: CloseFields, now: number): boolean {
     return this.db.update(toolCalls).set({ ...fields, status: 'closed', closed_at: now })

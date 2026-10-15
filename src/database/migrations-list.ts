@@ -198,6 +198,8 @@ CREATE TABLE \`task_reservation\` (
 --> statement-breakpoint
 ALTER TABLE \`tool_calls\` ADD \`guard_verdict\` text;`;
 
+const M0007_TOOL_CALLS_SENT_AT = `ALTER TABLE \`tool_calls\` ADD \`sent_at\` integer;`;
+
 export const migrations: readonly Migration[] = [
   { id: 1, name: '0000_initial', sql: M0000_INITIAL },
   { id: 2, name: '0001_messages_turn_id', sql: M0001_MESSAGES_TURN_ID },
@@ -206,4 +208,5 @@ export const migrations: readonly Migration[] = [
   { id: 5, name: '0004_turn_charges', sql: M0004_TURN_CHARGES },
   { id: 6, name: '0005_tool_call_ledger', sql: M0005_TOOL_CALL_LEDGER },
   { id: 7, name: '0006_buying_tasks', sql: M0006_BUYING_TASKS },
+  { id: 8, name: '0007_tool_calls_sent_at', sql: M0007_TOOL_CALLS_SENT_AT },
 ] as const;

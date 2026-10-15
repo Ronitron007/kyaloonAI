@@ -97,6 +97,7 @@ export const toolCalls = sqliteTable(
     dispatch_state: text('dispatch_state', { enum: ['prepared', 'issued'] }).notNull(),
     opened_at: integer('opened_at').notNull(),
     issued_at: integer('issued_at'),
+    sent_at: integer('sent_at'),
     closed_at: integer('closed_at'),
     outcome_kind: text('outcome_kind', { enum: ['accepted', 'synthetic', 'ack_only'] }),
     outcome_cause: text('outcome_cause'),

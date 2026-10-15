@@ -23,7 +23,7 @@ function insertTask(ctx: DurableObjectState, task_id: string, chat_id: string, s
 describe('migration 7: buying tasks (node 14 Q1)', () => {
   it('registers 0006_buying_tasks as migration 7, after 0005_tool_call_ledger', () => {
     expect(migrations.map((m) => [m.id, m.name])).toContainEqual([6, '0005_tool_call_ledger']);
-    expect(migrations.at(-1)).toMatchObject({ id: 7, name: '0006_buying_tasks' });
+    expect(migrations.map((m) => [m.id, m.name])).toContainEqual([7, '0006_buying_tasks']);
   });
 
   it('migration 7 creates buying_tasks, task_reservation and guard_verdict in the ChatDO and the UserDO', async () => {

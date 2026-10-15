@@ -60,7 +60,9 @@ export function sendDeviceCall(
     if (att === null || att.mode !== 'direct' || att.resume_pending) continue;
     if (att.connection_id !== target.connection_id) continue;
     if (att.agent?.ready !== true || att.agent.executor_id.toLowerCase() !== target.executor_id.toLowerCase()) continue;
-    return sendTo(ws, att, frame, 'live', owner, now);
+    const sent = sendTo(ws, att, frame, 'live', owner, now);
+    if (sent) new CallLedger(ctx.storage).markSent(block.id, now);
+    return sent;
   }
   return false;
 }
@@ -110,7 +112,7 @@ export function redispatchPending(ctx: DurableObjectState, att: DirectAttachment
     if (!rebound) continue;
     const input = store.findToolUseInput(call.assistant_seq, call.tool_use_id) ?? {};
     const target = { task_id: taskId, executor_id: agent.executor_id, connection_id: att.connection_id, contracts_hash: call.contracts_hash ?? task.contracts_hash };
-    if (sendDeviceCall(ctx, target, call.assistant_seq, { type: 'tool_use', id: call.tool_use_id, name: call.tool_name, input: input as object }, true, now)) sent += 1;
+    if (sendDeviceCall(ctx, target, call.assistant_seq, { type: 'tool_use', id: call.tool_use_id, name: call.tool_name, input: input as object }, call.sent_at !== null, now)) sent += 1;
   }
   return sent;
 }

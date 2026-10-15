@@ -54,7 +54,7 @@ describe('the device wait with the real hooks (node 14 Q3, Notion test 1)', () =
     expect(block).toMatchObject({ name: 'browser_step', input: CALL_A });
     const run = await inChat(r.id, (ctx) => new ChatStore(ctx.storage).getTurnRun(DRIVING_RUN));
     expect(run).toMatchObject({ status: 'waiting_frontend_tool', pending_tool_use_id: block.id });
-    expect(await ledgerRow(r, block.id)).toMatchObject({ status: 'open', dispatch_state: 'issued', task_id: r.task_id, executor_id: EXEC });
+    expect(await ledgerRow(r, block.id)).toMatchObject({ status: 'open', dispatch_state: 'issued', task_id: r.task_id, executor_id: EXEC, sent_at: expect.any(Number) });
     const ack = await exchange(r.client, deviceResult(r.task_id, block.id, RESULT_A), ['tool_result_ack', 'error']);
     expect(ack).toMatchObject({ disposition: 'accepted' });
     await waitForCalls(r.calls, 2);

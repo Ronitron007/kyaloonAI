@@ -40,7 +40,7 @@ async function negotiate(client: Client, executor = EXEC, lastSeq = 2): Promise<
   await client.waitFor(() => client.types().includes('resume_complete'));
 }
 
-async function seedDeviceWait(id: string): Promise<void> {
+async function seedDeviceWait(id: string, sent = true): Promise<void> {
   await seedOwned(id, A, [
     { seq: 1, role: 'user', content: [text('buy it')], turn_id: T1 },
     { seq: 2, role: 'assistant', content: [{ type: 'tool_use', id: STEP_ID, name: 'browser_step', input: CALL_A }] },
@@ -53,6 +53,7 @@ async function seedDeviceWait(id: string): Promise<void> {
     const run = store.claimNextRunnable(now)!;
     ledger.insertCalls([{ tool_use_id: STEP_ID, run_id: T1, assistant_seq: 2, tool_index: 0, tool_name: 'browser_step', capability_kind: 'device', continuation: 'same_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true, contracts_hash: agentContract().hash, task_id: TASK_ID, executor_id: EXEC, grant_ref: null, guard_verdict: 'allow' }], now);
     ledger.markIssued(STEP_ID, now);
+    if (sent) ledger.markSent(STEP_ID, now);
     store.enterWait(T1, run.lease_generation, STEP_ID, now + DEVICE_WAIT_MS, now);
   });
 }
@@ -118,6 +119,23 @@ describe('pending redispatch (spec 10, case 8 and 16)', () => {
     expect(mine.frames.find((f) => f['type'] === 'tool_use')).toMatchObject({ seq: 2, block: { id: STEP_ID, name: 'browser_step' }, pending: true });
     expect(other.frames.some((f) => f['type'] === 'tool_use')).toBe(false);
     expect(rebinds).toHaveLength(1);
+  });
+
+  it('a call whose first send reached no socket goes out without pending, records sent_at, and only the next redispatch is pending (review item 3)', async () => {
+    const id = chatId(915);
+    await seedDeviceWait(id, false);
+    const state = { task: { task_id: TASK_ID, status: 'running' as const, executor_id: EXEC, connection_id: null, contracts_hash: agentContract().hash } };
+    await gated(id, taskHooks(state));
+    const first = await mustConnect(id, principal(A));
+    await negotiate(first, EXEC, 2);
+    await first.waitFor(() => first.frames.some((f) => f['type'] === 'tool_use'));
+    expect(first.frames.find((f) => f['type'] === 'tool_use')).toMatchObject({ block: { id: STEP_ID } });
+    expect(first.frames.find((f) => f['type'] === 'tool_use')).not.toHaveProperty('pending');
+    expect((await sql(id, (ctx) => new CallLedger(ctx.storage).get(STEP_ID)))?.sent_at).toEqual(expect.any(Number));
+    const second = await mustConnect(id, principal(A));
+    await negotiate(second, EXEC, 2);
+    await second.waitFor(() => second.frames.some((f) => f['type'] === 'tool_use'));
+    expect(second.frames.find((f) => f['type'] === 'tool_use')).toMatchObject({ block: { id: STEP_ID }, pending: true });
   });
 });
 
