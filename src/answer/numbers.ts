@@ -9,7 +9,9 @@ const START = String.raw`(?<![\p{L}\p{N}.,])(?<!\p{L}-)|(?<=\p{L}\.)`;
 const NUMBER = new RegExp(`(?:${CURRENCY}|${START})(?<number>${DIGITS})${NOT_CUT_SHORT}`, 'giu');
 const MULTIPLIER = new RegExp(String.raw`^ ?(${[...MULTIPLIERS.keys()].join('|')})(?![\p{L}\p{N}])`, 'iu');
 const WORD_AFTER = /^ ?(?:- ?)?(%|\p{L}+)/u;
-const RANGE_DASH = /^ ?[-–] ?$/u;
+const RANGE_DASH_OR_TO = /^(?: ?[-–] ?| to )$/iu;
+const RANGE_AND = /^ and $/iu;
+const BETWEEN_BEFORE = /(?:^|[^\p{L}])between $/iu;
 const INDIAN_GROUPS = /^\d{1,2}(?:,\d{2})*,\d{3}$/;
 const WESTERN_GROUPS = /^\d{1,3}(?:,\d{3})+$/;
 const FOREIGN_DIGIT = /(?![0-9])\p{Nd}/u;
@@ -70,12 +72,20 @@ function find(text: string, match: RegExpExecArray): Found {
   return { ...base, end, reading: unit === undefined ? { kind: 'unknown_unit', word: written } : { kind: 'unit', ...unit } };
 }
 
-/** A range such as "5-24 g" or "₹1,500-2,000" reads both ends in the unit and multiplier that one end names. */
+/**
+ * A range such as "5-24 g", "5 to 24 g", "between 5 and 24 g" or "₹1,500-2,000" reads both ends in the unit and
+ * multiplier that one end names. A plain "and" also joins clauses ("₹2,000 and 1 is held"), so it makes a range
+ * only when the first number is bare and the second names the unit.
+ */
 function joinRanges(text: string, found: Found[]): Map<Found, string> {
   const rangeText = new Map<Found, string>();
   found.forEach((low, i) => {
     const high = found[i + 1];
-    if (high === undefined || !RANGE_DASH.test(text.slice(low.end, high.start))) return;
+    if (high === undefined) return;
+    const joiner = text.slice(low.end, high.start);
+    const and = RANGE_AND.test(joiner);
+    const bothWays = RANGE_DASH_OR_TO.test(joiner) || (and && BETWEEN_BEFORE.test(text.slice(0, low.start)));
+    if (!bothWays && !(and && low.reading.kind === 'bare' && high.reading.kind !== 'bare')) return;
     if (low.reading.kind === 'bare') low.reading = high.reading;
     else if (high.reading.kind === 'bare') high.reading = low.reading;
     if (low.multiplier === 1) low.multiplier = high.multiplier;

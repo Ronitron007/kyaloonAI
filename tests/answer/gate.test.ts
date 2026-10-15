@@ -190,6 +190,8 @@ describe('gateAnswer: the numbers that may appear', () => {
 
   it('a range carries its unit to both ends, so the 5 in "5-24 g" is 5 g, not the count of 5 products', () => {
     expect(failuresForFive('Each has 5-24 g creatine.')).toEqual([withUnit('The headline', '5-24 g')]);
+    expect(failuresForFive('Each has 5 to 24 g creatine.')).toEqual([withUnit('The headline', '5 to 24 g')]);
+    expect(failuresForFive('Each has between 5 and 24 g creatine.')).toEqual([withUnit('The headline', '5 and 24 g')]);
   });
 
   it('a pack count and a CFU amount must be values in their own units', () => {

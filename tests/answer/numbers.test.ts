@@ -52,6 +52,17 @@ describe('numbersIn', () => {
     ]);
   });
 
+  it('reads a range joined by "to" or "between … and" in the unit that one end names, both ways', () => {
+    expect(read('5 to 24 g, between 5 and 24 mg, ₹1,500 to 2,000, between ₹1,500 and 2,000')).toEqual([
+      [5, 'g', '5 to 24 g'], [24, 'g', '5 to 24 g'], [5, 'mg', '5 and 24 mg'], [24, 'mg', '5 and 24 mg'],
+      [1500, 'INR', '₹1,500 to 2,000'], [2000, 'INR', '₹1,500 to 2,000'], [1500, 'INR', '₹1,500 and 2,000'], [2000, 'INR', '₹1,500 and 2,000'],
+    ]);
+  });
+
+  it('reads "and" without "between" as a range only when the second number names the unit', () => {
+    expect(read('5 and 24 g, ₹2,000 and 1 is held')).toEqual([[5, 'g', '5 and 24 g'], [24, 'g', '5 and 24 g'], [2000, 'INR', '₹2,000'], [1, null, '1']]);
+  });
+
   it('reads a price after a currency word, glued to the digits or not, and a decimal with no leading zero', () => {
     expect(read('Rs.999, INR999, rs 1,849, INR 2,000, 999 rupees, Rs. 1,849.50 and a .5 g scoop')).toEqual([
       [999, 'INR', 'Rs.999'], [999, 'INR', 'INR999'], [1849, 'INR', 'rs 1,849'], [2000, 'INR', 'INR 2,000'], [999, 'INR', '999 rupees'],
