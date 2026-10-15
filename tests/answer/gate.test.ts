@@ -224,22 +224,30 @@ describe('fallbackAnswer', () => {
     });
     expect(fallbackAnswer({ ...result, ranked: items })).toEqual({
       find_id: 'find_1',
-      headline: 'These products meet what you asked for. Here are their facts.',
+      headline: 'At least one of these products meets all that you asked for. Each card shows its checks.',
       items: [10, 11, 12, 13, 14].map((n) => ({ product_id: product(n), claims: ['protein_per_serving_g', 'diet_vegetarian', 'sugar_g'] })),
       notes: [],
     });
   });
 
-  it('passes the gate for every outcome', () => {
+  it('passes the gate for every outcome, with a fixed headline that is true of every card it shows', () => {
+    const result = wheyResult();
     const results: FindResult[] = [
-      wheyResult(),
-      { ...wheyResult(), ranked: [] },
-      { ...wheyResult(), unfound_mentions: [product(9)] },
-      { ...wheyResult(), complete: false },
+      result,
+      { ...result, ranked: result.ranked.filter(({ card }) => card.lane === 'unknown') },
+      { ...result, ranked: [] },
+      { ...result, unfound_mentions: [product(9)] },
+      { ...result, complete: false },
     ];
-    expect(results.map((result) => {
-      const gated = gate(fallbackAnswer(result), result);
-      return gated.ok ? gated.answer.outcome : gated.failures;
-    })).toEqual(['matches', 'no_fit', 'unresolved_identity', 'failure']);
+    expect(results.map((each) => {
+      const gated = gate(fallbackAnswer(each), each);
+      return gated.ok ? [gated.answer.outcome, gated.answer.items.map((item) => item.lane), gated.answer.headline] : gated.failures;
+    })).toEqual([
+      ['matches', ['match', 'unknown', 'unknown'], 'At least one of these products meets all that you asked for. Each card shows its checks.'],
+      ['unknown', ['unknown', 'unknown'], 'These products might fit, but some facts are not confirmed.'],
+      ['no_fit', [], 'No product meets all that you asked for.'],
+      ['unresolved_identity', ['match', 'unknown', 'unknown'], 'We could not find a product that you named.'],
+      ['failure', ['match', 'unknown', 'unknown'], 'The search did not finish. Here is what we checked.'],
+    ]);
   });
 });

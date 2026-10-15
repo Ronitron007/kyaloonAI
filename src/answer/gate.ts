@@ -174,10 +174,11 @@ export function withBlocks(answer: GatedAnswer, blocks: ReadonlyMap<ProductId, B
   return { ...answer, items: answer.items.map((item) => ({ ...item, block: blocks.get(item.product_id) ?? null })) };
 }
 
+// The fallback shows code's top cards in any lane, so each headline must be true of every card it shows.
 const FALLBACK_HEADLINE: Record<AnswerOutcome, string> = {
-  matches: 'These products meet what you asked for. Here are their facts.',
+  matches: 'At least one of these products meets all that you asked for. Each card shows its checks.',
   unknown: 'These products might fit, but some facts are not confirmed.',
-  no_fit: 'No product meets everything you asked for.',
+  no_fit: 'No product meets all that you asked for.',
   unresolved_identity: 'We could not find a product that you named.',
   failure: 'The search did not finish. Here is what we checked.',
 };
