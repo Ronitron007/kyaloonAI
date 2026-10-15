@@ -113,7 +113,7 @@ function compare(constraint: Constraint, stated: Stated): Verdict {
 }
 
 /** Every attribute that `start` reaches through the edges, nearest first. */
-function reach(start: AttributeCode, edges: readonly (readonly [AttributeCode, AttributeCode])[]): AttributeCode[] {
+export function reach(start: AttributeCode, edges: readonly (readonly [AttributeCode, AttributeCode])[]): AttributeCode[] {
   const found: AttributeCode[] = [];
   const queue = [start];
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
