@@ -25,7 +25,7 @@ export function taskBlock(spec: TaskSpec): string {
     `<task>\n${canonicalJson(spec as unknown as JsonValue)}\n</task>`,
     '',
     'Checks for this task:',
-    `- The unit price cap is ${cap} INR. When the price of the listing is above ${cap} INR, call request_handoff kind approval with approval unit_price_over_cap. Do not add the product to the cart.`,
+    `- The unit price cap is ${cap} INR. Before any Add, compare price_inr in the signals with ${cap}. When price_inr is above ${cap} INR, make request_handoff kind approval with approval unit_price_over_cap the next call. Do not add the product to the cart.`,
     ...(packQuantity === undefined || packUnit === undefined
       ? []
       : [`- The pack of this task is ${packQuantity} ${packUnit}. When the listing shows another pack size, call confirm_listing with verdict different_pack. confirm_listing asks the user for you. Do not ask in text.`]),

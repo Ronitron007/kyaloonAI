@@ -241,7 +241,7 @@ describe('the buying section (owner decision 2026-10-10)', () => {
 
   it('the task block names the unit price cap of its own task and the approval above it', () => {
     const block = taskBlock({ ...SPEC, caps: { ...SPEC.caps, max_unit_price_inr: 1234.5 } });
-    expect(block).toContain('- The unit price cap is 1234.5 INR. When the price of the listing is above 1234.5 INR, call request_handoff kind approval with approval unit_price_over_cap. Do not add the product to the cart.');
+    expect(block).toContain('- The unit price cap is 1234.5 INR. Before any Add, compare price_inr in the signals with 1234.5. When price_inr is above 1234.5 INR, make request_handoff kind approval with approval unit_price_over_cap the next call. Do not add the product to the cart.');
     expect(block).not.toContain(String(SPEC.caps.max_unit_price_inr));
   });
 
