@@ -245,6 +245,13 @@ describe('the buying section (owner decision 2026-10-10)', () => {
     expect(block).not.toContain(String(SPEC.caps.max_unit_price_inr));
   });
 
+  it('the task block names the pack of its own task and sends another pack to confirm_listing', () => {
+    const block = taskBlock({ ...SPEC, identity: { ...SPEC.identity, packQuantity: 750, packUnit: 'g' } });
+    expect(block).toContain('- The pack of this task is 750 g. When the listing shows another pack size, call confirm_listing with verdict different_pack. confirm_listing asks the user for you. Do not ask in text.');
+    const { packQuantity: _quantity, packUnit: _unit, ...noPack } = SPEC.identity;
+    expect(taskBlock({ ...SPEC, identity: noPack })).not.toContain('The pack of this task');
+  });
+
   it('rule 6 names every order-class and power-class action of the registry', () => {
     const rule = BUYING_SECTION.split('\n').find((line) => line.startsWith('6. ')) ?? '';
     const risky = BROWSER_ACTION_CONTRACTS.filter((row) => row.safety === 'order' || row.safety === 'power').map((row) => row.type);
