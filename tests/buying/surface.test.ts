@@ -227,12 +227,13 @@ describe('the buying gate (N14-D45, frame predicate 4)', () => {
 describe('the buying section (owner decision 2026-10-10)', () => {
   it('holds the payment rules word for word, so the prompt stays the only control against an order action', () => {
     const rules = [
-      '4. Hand off login, OTP, CAPTCHA, location and identity checks with request_handoff. Pick the kind from the signals of the result: login_wall gives kind login, otp_prompt gives kind otp, challenge gives kind captcha, identity_check gives kind identity_check. A phone number field is a login, not an OTP. Never type a secret. Never read or set cookies to pass a check.',
+      '4. Hand off login, OTP, CAPTCHA, location and identity checks with request_handoff. Pick the kind from the signals of the result: login_wall gives kind login, otp_prompt gives kind otp, challenge gives kind captcha, identity_check gives kind identity_check. A phone number field is a login, not an OTP. When the signals show one of these checks, make request_handoff the next call. Do not read the page or the cart first. Never type a secret. Never read or set cookies to pass a check.',
       '6. Call stop_at_payment before any action that can place or pay for the order, on any page: the cart, the address, the slot or the payment page. This rule covers click, press_key, select_option, answer_dialog, execute_js and fetch. Pay, Place order, Continue and Proceed are examples of such buttons. Never take that action yourself.',
       '7. Use execute_js and fetch only to read the page. Never use them to submit a form or to change the cart or the order.',
       '8. When the signals of a result show commit_method_selected with a value other than none, call request_handoff kind approval with approval commit_method_selected and the target_ref of the order button, before any other action. A preselected COD, wallet or saved card can place the order with one click.',
       '9. When a cart button would place the order, call request_handoff kind cart_cta with the target_ref of that button, before any other action.',
       '10. When a stop_at_payment result is not valid, call stop_at_payment again or abort_task. Take no other action on the payment page.',
+      '11. The outcome user_says_ordered means only that the user says they placed the order. It does not show that the store captured the order. Until a stop_at_payment result has the outcome confirmation_seen, never write that the order is placed, complete or confirmed. Do not write "Ordered" or "Order placed". Tell the user to check the order in the store app.',
     ];
     for (const rule of rules) expect(BUYING_SECTION).toContain(rule);
     expect(BUYING_SECTION).not.toContain('before you click any button');
