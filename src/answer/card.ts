@@ -1,7 +1,6 @@
 import type { AttributeCode, PackId, Population, UnitCode } from './schema';
-import type { Card, CardFact, FactState, Hit, ResolvedRequest } from './types';
-
-export const MAX_CARD_FACTS = 8;
+import { MAX_CARD_FACTS, type Card, type CardFact, type FactState, type ResolvedRequest } from './stored';
+import type { Hit } from './types';
 
 export type ProductRow = { name: string; brand: string; pack: { id: PackId; size: string } | null; fit: number; eval_final: number };
 export type AttributeMeta = { label: string; unit?: UnitCode };

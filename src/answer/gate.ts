@@ -2,7 +2,8 @@ import { rupeesOf } from './money';
 import { numbersIn } from './numbers';
 import { outcomeOf } from './result';
 import { ratioIn, type AttributeCode, type BlockId, type Bound, type FindId, type ProductId, type PublishAnswerArgs, type UnitCode } from './schema';
-import type { AnswerCard, AnswerOutcome, Card, CardFact, FindResult, GatedAnswer, Value } from './types';
+import type { Card, CardFact, FindResult } from './stored';
+import type { AnswerCard, AnswerOutcome, GatedAnswer, Value } from './types';
 
 export type GateRule = 'find_id' | 'item_on_result' | 'claim_on_card' | 'number' | 'items_empty';
 export type GateFailure = { rule: GateRule; detail: string };

@@ -1,5 +1,6 @@
 import type { AttributeCode, CollectionId } from './schema';
-import type { AnswerOutcome, Card, FindProductsResult, FindResult, Related, Tri } from './types';
+import type { Card, FindResult, Related } from './stored';
+import type { AnswerOutcome, FindProductsResult, Tri } from './types';
 
 function verdictOf(card: Card, musts: readonly AttributeCode[]): Tri {
   let unknown = false;

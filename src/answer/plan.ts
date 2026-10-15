@@ -1,6 +1,7 @@
 import { BOUNDS } from './check';
 import { AttributeCode, type ArgError, type CollectionId, type Constraint, type CriterionCode, type FindProductsArgs, type Tilt } from './schema';
-import type { CategoryContext, ContextField, ResolvedRequest, SearchProfile } from './types';
+import type { CategoryContext, ContextField, ResolvedRequest } from './stored';
+import type { SearchProfile } from './types';
 import { DAY, toCanonical, writtenUnitsOf } from './units';
 
 export const MAX_TILT_TOTAL = 0.2;

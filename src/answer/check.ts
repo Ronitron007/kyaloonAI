@@ -1,5 +1,6 @@
 import { ratioIn, type AttributeCode, type Bound, type Constraint, type Op, type UnitCode } from './schema';
-import type { ChoiceValue, ConstraintResult, FactState, Shape, Stated, Tri, UnknownReason } from './types';
+import type { ChoiceValue, ConstraintResult, FactState, Shape, Stated, UnknownReason } from './stored';
+import type { Tri } from './types';
 import { DAY } from './units';
 
 export type Implication = { flag: AttributeCode; implies: AttributeCode };
