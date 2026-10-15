@@ -129,15 +129,14 @@ function reach(start: AttributeCode, edges: readonly (readonly [AttributeCode, A
 
 const validFlag = (fact: FactState | undefined) => (fact?.state === 'valid' && fact.value.shape === 'flag' ? fact.value.on : undefined);
 
-/** The flag that the product's other valid flags imply for `attribute`, read both ways along the implications. */
-function impliedFlag(attribute: AttributeCode, facts: ReadonlyMap<AttributeCode, FactState>, implications: readonly Implication[]) {
+/** The other valid flags that set `attribute` both ways: a true implier sets it on, and a false implied flag sets it off. */
+function settingFlags(attribute: AttributeCode, facts: ReadonlyMap<AttributeCode, FactState>, implications: readonly Implication[]) {
   const impliers = reach(attribute, implications.map(({ flag, implies }) => [implies, flag] as const));
   const implied = reach(attribute, implications.map(({ flag, implies }) => [flag, implies] as const));
-  const onBy = impliers.find((source) => validFlag(facts.get(source)) === true);
-  const offBy = implied.find((target) => validFlag(facts.get(target)) === false);
-  if (onBy !== undefined && offBy !== undefined) return 'conflict';
-  if (onBy !== undefined) return { on: true, via: onBy };
-  return offBy === undefined ? null : { on: false, via: offBy };
+  return {
+    onBy: impliers.find((source) => validFlag(facts.get(source)) === true),
+    offBy: implied.find((target) => validFlag(facts.get(target)) === false),
+  };
 }
 
 function result(attribute: AttributeCode, verdict: Verdict, via?: AttributeCode): ConstraintResult {
@@ -155,10 +154,15 @@ export function checkConstraint(input: {
   const { constraint, facts, implications } = input;
   const { attribute } = constraint;
   const own = facts.get(attribute);
-  if (constraint.value.shape === 'flag' && own?.state !== 'valid' && own?.state !== 'conflict') {
-    const implied = impliedFlag(attribute, facts, implications);
-    if (implied === 'conflict') return unknown(attribute, 'conflict');
-    if (implied !== null) return result(attribute, compare(constraint, { value: { shape: 'flag', on: implied.on }, comparator: 'eq' }), implied.via);
+  if (constraint.value.shape === 'flag' && own?.state !== 'conflict') {
+    const { onBy, offBy } = settingFlags(attribute, facts, implications);
+    const ownFlag = validFlag(own);
+    if ((ownFlag === true && offBy !== undefined) || (ownFlag === false && onBy !== undefined)) return unknown(attribute, 'conflicting_diet_facts');
+    if (own?.state !== 'valid') {
+      if (onBy !== undefined && offBy !== undefined) return unknown(attribute, 'conflict');
+      const via = onBy ?? offBy;
+      if (via !== undefined) return result(attribute, compare(constraint, { value: { shape: 'flag', on: onBy !== undefined }, comparator: 'eq' }), via);
+    }
   }
   if (own === undefined) return unknown(attribute, 'no_fact');
   switch (own.state) {
