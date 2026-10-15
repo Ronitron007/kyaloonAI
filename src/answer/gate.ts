@@ -1,35 +1,33 @@
 import { rupeesOf } from './money';
-import { numbersIn } from './numbers';
+import { numbersIn, type NumberRead } from './numbers';
 import { outcomeOf } from './result';
 import { ratioIn, type AttributeCode, type BlockId, type Bound, type FindId, type ProductId, type PublishAnswerArgs, type UnitCode } from './schema';
 import type { Card, CardFact, FindResult } from './stored';
 import type { AnswerCard, AnswerOutcome, GatedAnswer, Value } from './types';
+import { DAY, displayed, INR, type Displayed } from './units';
 
 export type GateRule = 'find_id' | 'item_on_result' | 'claim_on_card' | 'number' | 'items_empty';
 export type GateFailure = { rule: GateRule; detail: string };
-
-const DISPLAY_DIVISOR: Readonly<Record<string, number>> = { paise: 100 };
-const display = (num: number, unit: UnitCode | null) => num / (unit === null ? 1 : DISPLAY_DIVISOR[unit] ?? 1);
 
 // A card shows a number with at most 2 decimals, as a price shows whole paise, so both sides compare at that precision.
 const DISPLAY_DECIMALS = 2;
 const atDisplayPrecision = (n: number) => Math.round(n * 10 ** DISPLAY_DECIMALS);
 const NUMERIC_CODE = /^\d+(?:\.\d+)?$/;
 
-function numbersOf(value: Value | Bound, unit: UnitCode | null): number[] {
+function valuesOf(value: Value | Bound, unit: UnitCode | null): Displayed[] {
   switch (value.shape) {
     case 'amount':
-      return [display(value.num, value.unit)];
+      return [displayed(value.num, value.unit)];
     case 'range':
-      return [value.low, value.high].filter((end) => end !== undefined).map((end) => display(end, value.unit));
+      return [value.low, value.high].filter((end) => end !== undefined).map((end) => displayed(end, value.unit));
     case 'ratio': {
       const n = ratioIn(value, unit);
-      return n === null ? [] : [n];
+      return n === null ? [] : [{ value: n, unit: unit === '%' ? unit : null }];
     }
     case 'span':
-      return ['days' in value ? value.days : value.num];
+      return ['days' in value ? { value: value.days, unit: DAY } : displayed(value.num, value.unit)];
     case 'step':
-      return NUMERIC_CODE.test(value.step) ? [Number(value.step)] : [];
+      return NUMERIC_CODE.test(value.step) ? [{ value: Number(value.step), unit: null }] : [];
     case 'flag':
     case 'choice':
     case 'text':
@@ -37,17 +35,23 @@ function numbersOf(value: Value | Bound, unit: UnitCode | null): number[] {
   }
 }
 
-function allowedNumbers(result: FindResult, shown: readonly Card[]): Set<number> {
-  const values: number[] = [];
+type Allowed = { inUnit: ReadonlyMap<string, ReadonlySet<number>>; any: ReadonlySet<number>; shownCount: number };
+
+function allowedValues(result: FindResult, shown: readonly Card[]): Allowed {
+  const fieldUnits = new Map(result.context.flatMap((entry) => entry.fields.flatMap((field) => (field.unit === undefined ? [] : [[field.code, field.unit] as const]))));
+  const values: Displayed[] = [];
   for (const card of shown) {
-    for (const fact of card.facts) values.push(...numbersOf(fact.value, fact.unit ?? null));
-    if (card.price !== null) values.push(rupeesOf(card.price.paise));
+    for (const fact of card.facts) values.push(...valuesOf(fact.value, fact.unit ?? null));
+    if (card.price !== null) values.push({ value: rupeesOf(card.price.paise), unit: INR });
     if (card.pack !== null) values.push(...numbersIn(card.pack.size).numbers);
   }
-  for (const left of result.left_out) values.push(left.count);
-  for (const constraint of result.request.constraints) values.push(...numbersOf(constraint.value, null));
-  for (let rank = 1; rank <= shown.length; rank += 1) values.push(rank);
-  return new Set(values.map(atDisplayPrecision));
+  for (const left of result.left_out) values.push({ value: left.count, unit: null });
+  for (const constraint of result.request.constraints) values.push(...valuesOf(constraint.value, fieldUnits.get(constraint.attribute) ?? null));
+  const inUnit = new Map<string, Set<number>>();
+  for (const { value, unit } of values) {
+    if (unit !== null) inUnit.set(unit, (inUnit.get(unit) ?? new Set<number>()).add(atDisplayPrecision(value)));
+  }
+  return { inUnit, any: new Set(values.map(({ value }) => atDisplayPrecision(value))), shownCount: shown.length };
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -65,14 +69,25 @@ const withoutNames = (text: string, names: readonly string[]) =>
 
 const NUMBER_FORMAT = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 6 });
 
-function checkNumbers(where: string, text: string, names: readonly string[], allowed: Set<number>, failures: GateFailure[]): void {
+function isAllowed(number: NumberRead, allowed: Allowed): boolean {
+  const key = atDisplayPrecision(number.value);
+  if (number.unit !== null) return allowed.inUnit.get(number.unit)?.has(key) === true;
+  return allowed.any.has(key) || number.value === allowed.shownCount;
+}
+
+function checkNumbers(where: string, text: string, names: readonly string[], allowed: Allowed, failures: GateFailure[]): void {
   const read = numbersIn(withoutNames(text, names));
   if (read.foreign_digits) failures.push({ rule: 'number', detail: `${where} has digits outside 0 to 9. Write each number with the digits 0 to 9.` });
-  for (const n of new Set(read.numbers)) {
-    if (allowed.has(atDisplayPrecision(n))) continue;
+  const reported = new Set<string>();
+  for (const number of read.numbers) {
+    const id = `${number.unit ?? ''} ${atDisplayPrecision(number.value)}`;
+    if (reported.has(id) || isAllowed(number, allowed)) continue;
+    reported.add(id);
     failures.push({
       rule: 'number',
-      detail: `${where} has the number ${NUMBER_FORMAT.format(n)}, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.`,
+      detail: number.unit === null
+        ? `${where} has the number ${NUMBER_FORMAT.format(number.value)}, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, the number of products shown, or the request.`
+        : `${where} has "${number.text}", which is not a value of this result in that unit. Use only values from the shown cards (facts, price, pack size) or the request, each in its own unit.`,
     });
   }
 }
@@ -125,7 +140,7 @@ export function gateAnswer(input: {
   }
 
   const shownCards = shown.map(({ card }) => card);
-  const allowed = allowedNumbers(result, shownCards);
+  const allowed = allowedValues(result, shownCards);
   const names = namesWithDigits(result, shownCards);
   checkNumbers('The headline', args.headline, names, allowed, failures);
   args.notes.forEach((note, i) => checkNumbers(`Note ${i + 1}`, note, names, allowed, failures));

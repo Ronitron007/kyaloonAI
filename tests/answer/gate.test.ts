@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fallbackAnswer, gateAnswer, withBlocks, type FindResult, type PublishAnswerArgs } from '../../src/answer';
-import { amount, attr, block, coll, findId, product, unit, wheyResult } from './fixtures';
+import { amount, attr, block, coll, findId, pack, product, unit, wheyResult } from './fixtures';
 
 function lookupOf(...results: FindResult[]) {
   const stored = new Map(results.map((result) => [result.find_id, result]));
@@ -28,6 +28,15 @@ const failuresOf = (args: PublishAnswerArgs, result?: FindResult) => {
   const gated = gate(args, result);
   return gated.ok ? [] : gated.failures;
 };
+
+const bare = (where: string, number: string) => ({
+  rule: 'number',
+  detail: `${where} has the number ${number}, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, the number of products shown, or the request.`,
+});
+const withUnit = (where: string, text: string) => ({
+  rule: 'number',
+  detail: `${where} has "${text}", which is not a value of this result in that unit. Use only values from the shown cards (facts, price, pack size) or the request, each in its own unit.`,
+});
 
 describe('gateAnswer: a clean answer', () => {
   it('passes, and code writes the outcome, lanes, prices, health, claims and counts', () => {
@@ -92,22 +101,23 @@ describe('gateAnswer: each rule refuses its case', () => {
   });
 
   it('rule 4: each number in the headline and the notes is a value of the stored request or result', () => {
-    expect(failuresOf(answer({ headline: 'Acme Raw Whey Isolate costs ₹1,999.', notes: ['It has 30 g protein.'] }))).toEqual([
-      { rule: 'number', detail: 'The headline has the number 1,999, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.' },
-      { rule: 'number', detail: 'Note 1 has the number 30, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.' },
+    expect(failuresOf(answer({ headline: 'Acme Raw Whey Isolate costs ₹1,999.', notes: ['It has 30 g protein, and 9 more fit.'] }))).toEqual([
+      withUnit('The headline', '₹1,999'),
+      withUnit('Note 1', '30 g'),
+      bare('Note 1', '9'),
     ]);
   });
 
   it('rule 4: a fact of a card that the answer does not show is not a shown value', () => {
     expect(failuresOf(answer({ items: [{ product_id: ACME, claims: [] }], notes: ['Another one has 25.5 g protein.'] }))).toEqual([
-      { rule: 'number', detail: 'Note 1 has the number 25.5, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.' },
+      withUnit('Note 1', '25.5 g'),
     ]);
   });
 
   it('rule 4: a price after Rs. or INR, and a decimal with no leading zero, are numbers too', () => {
     expect(failuresOf(answer({ headline: 'Acme Raw Whey Isolate costs Rs.999, or INR999.', notes: ['Each scoop has .5 g sugar.'] }))).toEqual([
-      { rule: 'number', detail: 'The headline has the number 999, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.' },
-      { rule: 'number', detail: 'Note 1 has the number 0.5, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.' },
+      withUnit('The headline', 'Rs.999'),
+      withUnit('Note 1', '.5 g'),
     ]);
   });
 
@@ -126,50 +136,81 @@ describe('gateAnswer: each rule refuses its case', () => {
 });
 
 describe('gateAnswer: the numbers that may appear', () => {
-  const passes = (text: string) => failuresOf(answer({ headline: text, notes: [] })).length === 0;
+  const failuresIn = (headline: string, result?: FindResult) => failuresOf(answer({ headline, notes: [] }), result);
 
-  it('a fact, a price in rupees, a pack size, a count left out and a request bound', () => {
-    expect(passes('Acme Raw Whey Isolate: 27 g protein, under 1 g sugar, ₹1,849 for 1 kg.')).toBe(true);
-    expect(passes('4 more are over ₹2,000, and 1 is held.')).toBe(true);
+  function withFirstFact(fact: FindResult['ranked'][number]['card']['facts'][number]): FindResult {
+    const result = wheyResult();
+    const [acme, ...rest] = result.ranked;
+    if (acme === undefined) throw new Error('fixture has no card');
+    return { ...result, ranked: [{ ...acme, card: { ...acme.card, facts: [...acme.card.facts, fact] } }, ...rest] };
+  }
+
+  it('a fact, a price in rupees, a pack size, a count left out and a request bound, each in its own unit', () => {
+    expect(failuresIn('Acme Raw Whey Isolate: 27 g protein, under 1 g sugar, ₹1,849 for 1 kg.')).toEqual([]);
+    expect(failuresIn('4 more are over Rs. 2,000, and 1 is held.')).toEqual([]);
   });
 
-  it('the count of items shown, and each rank up to it', () => {
-    expect(passes('The top 2 picks. #1 is Acme Raw Whey Isolate.')).toBe(true);
-    expect(passes('The top 3 picks.')).toBe(false);
+  it('a number with a unit must be a value in that unit, so 27 kg is not the 27 g fact', () => {
+    expect(failuresIn('Acme Raw Whey Isolate has 27 kg protein for ₹27.')).toEqual([withUnit('The headline', '27 kg'), withUnit('The headline', '₹27')]);
+  });
+
+  it('a bare number may equal the count of products shown, but a rank gives no pass', () => {
+    const base = wheyResult();
+    const [acme] = base.ranked;
+    if (acme === undefined) throw new Error('fixture has no card');
+    const creatine = { attribute: attr('creatine_g'), label: 'Creatine per serving', unit: unit('g'), value: amount(24, 'g'), comparator: 'eq' as const };
+    const five: FindResult = {
+      ...base,
+      left_out: [{ reason: 'over ₹2,000', count: 7 }],
+      ranked: [1, 2, 3, 4, 5].map((n) => ({
+        candidate_blocks: [],
+        card: { ...acme.card, product_id: product(n), name: `Creatine ${n}`, brand: 'Acme', pack: { id: pack(n), size: '250 g' }, facts: [creatine] },
+      })),
+    };
+    const items = [1, 2, 3, 4, 5].map((n) => ({ product_id: product(n), claims: [] }));
+    const failuresFor = (headline: string) => failuresOf(answer({ headline, items, notes: [] }), five);
+    expect(failuresFor('Each has 5 g creatine.')).toEqual([withUnit('The headline', '5 g')]);
+    expect(failuresFor('The top 5 picks.')).toEqual([]);
+    expect(failuresFor('#2 is the best value.')).toEqual([bare('The headline', '2')]);
+  });
+
+  it('a span in weeks or months is read in days', () => {
+    const base = wheyResult();
+    const supply = { attribute: attr('days_of_supply'), op: 'gte' as const, value: { shape: 'span' as const, num: 90, unit: unit('d') }, need: 'must' as const };
+    const lasting = { ...base, request: { ...base.request, constraints: [...base.request.constraints, supply] } };
+    expect(failuresIn('Each lasts at least 3 months, or 90 days.', lasting)).toEqual([]);
+    expect(failuresIn('Each lasts at least 12 weeks.', lasting)).toEqual([withUnit('The headline', '12 weeks')]);
   });
 
   it('digits inside a shown name or an ingredient name are not numbers', () => {
-    expect(passes('Brand C Whey 100% and Acme Raw Whey Isolate, with vitamin B12, D3 and omega-3.')).toBe(true);
+    expect(failuresIn('Brand C Whey 100% and Acme Raw Whey Isolate, with vitamin B12, D3 and omega-3.')).toEqual([]);
   });
 
   it('digits inside a collection code of the request are not numbers, and a quantity before a hyphen is', () => {
     const fiveHtp = { ...wheyResult(), request: { ...wheyResult().request, collections: [{ id: coll('ingredient:5-htp'), need: 'must' as const }] } };
-    expect(failuresOf(answer({ headline: 'Two 5-HTP picks.', notes: [] }), fiveHtp)).toEqual([]);
-    expect(failuresOf(answer({ headline: 'Two 5-HTP picks, each a 30-day supply.', notes: [] }), fiveHtp)).toEqual([
-      { rule: 'number', detail: 'The headline has the number 30, which is not a value of this result. Use only numbers from the shown cards (facts, price, pack size), the counts left out, or the request.' },
-    ]);
+    expect(failuresIn('Two 5-HTP picks.', fiveHtp)).toEqual([]);
+    expect(failuresIn('Two 5-HTP picks, each a 30-day supply.', fiveHtp)).toEqual([withUnit('The headline', '30-day')]);
   });
 
-  it('a ratio fact in % shows as 100 × a ÷ b, so 80/100 is the number 80', () => {
-    const result = wheyResult();
-    const [acme, ...rest] = result.ranked;
-    if (acme === undefined) throw new Error('fixture has no card');
+  it('a ratio fact in % shows as 100 × a ÷ b, so 80/100 is 80%', () => {
     const share = { attribute: attr('protein_share_of_powder'), label: 'Protein share of the powder', unit: unit('%'), value: { shape: 'ratio' as const, a: 80, b: 100 }, comparator: 'eq' as const };
-    const withShare = { ...result, ranked: [{ ...acme, card: { ...acme.card, facts: [...acme.card.facts, share] } }, ...rest] };
-    expect(failuresOf(answer({ headline: 'Acme Raw Whey Isolate is 80% protein.', notes: [] }), withShare)).toEqual([]);
+    expect(failuresIn('Acme Raw Whey Isolate is 80% protein.', withFirstFact(share))).toEqual([]);
+  });
+
+  it('a ratio bound of the request is in the unit of its field in the stored context, so 70/100 in % is 70%', () => {
+    const base = wheyResult();
+    const share = { attribute: attr('protein_share_of_powder'), op: 'gte' as const, value: { shape: 'ratio' as const, a: 70, b: 100 }, need: 'prefer' as const };
+    const asked = { ...base, request: { ...base.request, constraints: [...base.request.constraints, share] } };
+    expect(failuresIn('Each is at least 70% protein.', asked)).toEqual([]);
   });
 
   it('a computed value matches at the display precision, so ₹56.03 is the price per serving of ₹1,849 over 33 servings', () => {
-    const result = wheyResult();
-    const [acme, ...rest] = result.ranked;
-    if (acme === undefined) throw new Error('fixture has no card');
     const perServing = { attribute: attr('price_per_serving'), label: 'Price per serving', unit: unit('paise'), value: amount(184900 / 33, 'paise'), comparator: 'eq' as const };
-    const withPerServing = { ...result, ranked: [{ ...acme, card: { ...acme.card, facts: [...acme.card.facts, perServing] } }, ...rest] };
-    expect(failuresOf(answer({ headline: 'Acme Raw Whey Isolate costs ₹56.03 a serving.', notes: [] }), withPerServing)).toEqual([]);
+    expect(failuresIn('Acme Raw Whey Isolate costs ₹56.03 a serving.', withFirstFact(perServing))).toEqual([]);
   });
 
   it('a rounded price is a different number', () => {
-    expect(passes('Acme Raw Whey Isolate costs ₹1,850.')).toBe(false);
+    expect(failuresIn('Acme Raw Whey Isolate costs ₹1,850.')).toEqual([withUnit('The headline', '₹1,850')]);
   });
 });
 
