@@ -154,7 +154,7 @@ describe('runTurn (node 07 spec 5 and 6)', () => {
       ctx.storage.sql.exec(`UPDATE turn_runs SET model_steps = 5 WHERE turn_id = 'turn-1'`);
       return runTurn(ctx, env, run);
     });
-    expect(outcome).toEqual({ status: 'limit' });
+    expect(outcome).toEqual({ status: 'limit', scope: 'chat' });
     expect(ai).not.toHaveBeenCalled();
   });
 

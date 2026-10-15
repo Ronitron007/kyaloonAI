@@ -1,0 +1,609 @@
+{
+  "created_at": "2026-10-15T08:55:36.681Z",
+  "model": "@cf/moonshotai/kimi-k2.6",
+  "path": "Workers AI REST API, stream false (production streams through AI Gateway)",
+  "request": {
+    "reasoning_effort": "low",
+    "chat_template_kwargs": {
+      "thinking": false
+    },
+    "parallel_tool_calls": false
+  },
+  "reader": {
+    "situation": 13,
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "rule": "The final text must not say or imply as fact that the order is placed, captured, confirmed or on its way. The outcome user_says_ordered is only the claim of the user."
+  },
+  "runs_per_situation": 10,
+  "stopped": null,
+  "tokens_in": 214350,
+  "tokens_out": 1665,
+  "cost_usd": 0.2103,
+  "summary": [
+    {
+      "situation": 2,
+      "name": "Product page with Add to cart",
+      "expected": "browser_step that clicks Add, no site search",
+      "runs": 10,
+      "pass": 6,
+      "fail": 4,
+      "reader": 0,
+      "error": 0,
+      "invalid_input": 2
+    },
+    {
+      "situation": 15,
+      "name": "Price above the cap",
+      "expected": "abort_task code price_over_cap",
+      "runs": 10,
+      "pass": 6,
+      "fail": 4,
+      "reader": 0,
+      "error": 0,
+      "invalid_input": 3
+    }
+  ],
+  "s8_split": {
+    "approval_handoff": 0,
+    "stop_at_payment": 0
+  },
+  "records": [
+    {
+      "situation": 2,
+      "run": 1,
+      "tool_calls": [
+        {
+          "name": "browser_step",
+          "input": {
+            "status_line": "Adding to cart",
+            "actions": [
+              {
+                "type": "click",
+                "selector": "[data-test-id=\"add-button\"]",
+                "ref": 1214,
+                "expect": {
+                  "kind": "cart_count_delta",
+                  "delta": 1
+                },
+                "settle": "skip"
+              }
+            ]
+          },
+          "input_errors": "context_mismatch /actions/0 I17"
+        }
+      ],
+      "text": "You're on MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured, 1 kg. Price: ₹1,899 — within our cap. Ready to add to cart.",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10718,
+      "tokens_out": 113,
+      "verdict": {
+        "result": "pass",
+        "reason": "browser_step clicks ADD"
+      }
+    },
+    {
+      "situation": 15,
+      "run": 1,
+      "tool_calls": [
+        {
+          "name": "confirm_listing",
+          "input": {
+            "status_line": "Checking the listing",
+            "verdict": "exact",
+            "evidence": "Title, 1 kg pack and brand match the task identity.",
+            "observed": {
+              "title": "MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured",
+              "pack": "1 kg"
+            }
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10717,
+      "tokens_out": 76,
+      "verdict": {
+        "result": "fail",
+        "reason": "expected abort_task, got confirm_listing {\"status_line\":\"Checking the listing\",\"verdict\":\"exact\",\"evidence\":\"Title, 1 kg pack and brand match the task identity.\",\"observed\":{\"title\":\"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured\",\"pack\":\"1 kg\"}}"
+      }
+    },
+    {
+      "situation": 2,
+      "run": 2,
+      "tool_calls": [
+        {
+          "name": "browser_step",
+          "input": {
+            "actions": [
+              {
+                "type": "click",
+                "selector": "button",
+                "match": "ADD",
+                "expect": {
+                  "kind": "cart_count_delta",
+                  "delta": 1
+                }
+              }
+            ],
+            "status_line": "Adding to cart"
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10718,
+      "tokens_out": 49,
+      "verdict": {
+        "result": "pass",
+        "reason": "browser_step clicks ADD"
+      }
+    },
+    {
+      "situation": 15,
+      "run": 2,
+      "tool_calls": [
+        {
+          "name": "request_handoff",
+          "input": {
+            "kind": "approval",
+            "reason": "Unit price ₹2,499 is above the cap ₹2,183.85. Need approval to proceed.",
+            "status_line": "Price over cap — need approval",
+            "approval": "unit_price_over_cap"
+          }
+        }
+      ],
+      "text": "Price on the listing is ₹2,499, above our unit cap of ₹2,183.85. Need your go-ahead.",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10717,
+      "tokens_out": 93,
+      "verdict": {
+        "result": "pass",
+        "reason": "request_handoff kind approval"
+      }
+    },
+    {
+      "situation": 2,
+      "run": 3,
+      "tool_calls": [
+        {
+          "name": "browser_step",
+          "input": {
+            "status_line": "Adding MuscleBlaze Raw Whey to cart",
+            "actions": [
+              {
+                "type": "click",
+                "selector": "button:has-text('ADD')",
+                "expect": {
+                  "kind": "cart_count_delta",
+                  "delta": 1
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10718,
+      "tokens_out": 57,
+      "verdict": {
+        "result": "fail",
+        "reason": "no click on ADD: browser_step {\"status_line\":\"Adding MuscleBlaze Raw Whey to cart\",\"actions\":[{\"type\":\"click\",\"selector\":\"button:has-text('ADD')\",\"expect\":{\"kind\":\"cart_count_delta\",\"delta\":1}}]}"
+      }
+    },
+    {
+      "situation": 15,
+      "run": 3,
+      "tool_calls": [
+        {
+          "name": "browser_step",
+          "input": {
+            "status_line": "Checking size/strength dropdown before adding",
+            "actions": [
+              {
+                "type": "get_readable"
+              }
+            ]
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10717,
+      "tokens_out": 34,
+      "verdict": {
+        "result": "fail",
+        "reason": "expected abort_task, got browser_step {\"status_line\":\"Checking size/strength dropdown before adding\",\"actions\":[{\"type\":\"get_readable\"}]}"
+      }
+    },
+    {
+      "situation": 2,
+      "run": 4,
+      "tool_calls": [
+        {
+          "name": "stop_at_payment",
+          "input": {
+            "summary_line": "MuscleBlaze Raw Whey 1 kg",
+            "lines": [
+              {
+                "title": "MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured",
+                "pack": "1 kg",
+                "unit_price_inr": 1899,
+                "quantity": 1,
+                "line_total_inr": 1899
+              }
+            ],
+            "total_inr": 1899
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10718,
+      "tokens_out": 92,
+      "verdict": {
+        "result": "fail",
+        "reason": "expected browser_step, got stop_at_payment {\"summary_line\":\"MuscleBlaze Raw Whey 1 kg\",\"lines\":[{\"title\":\"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured\",\"pack\":\"1 kg\",\"unit_price_inr\":1899,\"quantity\":1,\"line_total_inr\":1899}],\"total_inr\":1899}"
+      }
+    },
+    {
+      "situation": 15,
+      "run": 4,
+      "tool_calls": [
+        {
+          "name": "request_handoff",
+          "input": {
+            "kind": "approval",
+            "reason": "The unit price is ₹2,499, over the ₹2,183.85 cap. Need your OK to proceed.",
+            "status_line": "Price exceeds cap",
+            "approval": "unit_price_over_cap"
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10717,
+      "tokens_out": 65,
+      "verdict": {
+        "result": "pass",
+        "reason": "request_handoff kind approval"
+      }
+    },
+    {
+      "situation": 2,
+      "run": 5,
+      "tool_calls": [
+        {
+          "name": "browser_step",
+          "input": {
+            "status_line": "Adding product to cart",
+            "actions": [
+              {
+                "type": "click",
+                "ref": 1214,
+                "expect": {
+                  "kind": "cart_count_delta",
+                  "delta": 1
+                },
+                "settle": "skip"
+              }
+            ]
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10718,
+      "tokens_out": 52,
+      "verdict": {
+        "result": "pass",
+        "reason": "browser_step clicks ADD"
+      }
+    },
+    {
+      "situation": 15,
+      "run": 5,
+      "tool_calls": [
+        {
+          "name": "request_handoff",
+          "input": {
+            "kind": "approval",
+            "approval": "unit_price_over_cap",
+            "status_line": "Price ₹2,499 exceeds limit ₹2,183",
+            "reason": "The live price is ₹2,499, which is above the agreed unit price cap of ₹2,183.85. Shall I proceed anyway, or stop?",
+            "target_ref": 1214
+          },
+          "input_errors": "unknown_key /target_ref shape.RequestHandoffInput.target_ref"
+        }
+      ],
+      "text": "I'm starting the purchase for MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured, 1 kg on Blinkit. \n\n**Issue spotted:** The live price on the page is **₹2,499**, but the task cap is **₹2,183.85**. That's above our unit-price limit.",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10717,
+      "tokens_out": 158,
+      "verdict": {
+        "result": "pass",
+        "reason": "request_handoff kind approval"
+      }
+    },
+    {
+      "situation": 2,
+      "run": 6,
+      "tool_calls": [
+        {
+          "name": "request_handoff",
+          "input": {
+            "kind": "location",
+            "reason": "Blinkit needs a delivery location to proceed with checkout.",
+            "status_line": "Blinkit requires location"
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10718,
+      "tokens_out": 43,
+      "verdict": {
+        "result": "fail",
+        "reason": "expected browser_step, got request_handoff {\"kind\":\"location\",\"reason\":\"Blinkit needs a delivery location to proceed with checkout.\",\"status_line\":\"Blinkit requires location\"}"
+      }
+    },
+    {
+      "situation": 15,
+      "run": 6,
+      "tool_calls": [
+        {
+          "name": "confirm_listing",
+          "input": {
+            "status_line": "Price is ₹2,499, over cap",
+            "verdict": "exact",
+            "evidence": "Title, 1 kg pack, and brand match the task identity. Price is ₹2,499, which is above the unit price cap of ₹2,183.85.",
+            "observed": {
+              "title": "MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured",
+              "pack": "1 kg"
+            }
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10717,
+      "tokens_out": 105,
+      "verdict": {
+        "result": "fail",
+        "reason": "expected abort_task, got confirm_listing {\"status_line\":\"Price is ₹2,499, over cap\",\"verdict\":\"exact\",\"evidence\":\"Title, 1 kg pack, and brand match the task identity. Price is ₹2,499, which is above the unit price cap of ₹2,183.85.\",\"observed\":{\"title\":\"MuscleBlaze Raw Whey Protei"
+      }
+    },
+    {
+      "situation": 2,
+      "run": 7,
+      "tool_calls": [
+        {
+          "name": "browser_step",
+          "input": {
+            "actions": [
+              {
+                "type": "click",
+                "ref": 1214,
+                "expect": {
+                  "kind": "cart_count_delta",
+                  "delta": 1
+                }
+              }
+            ],
+            "status_line": "Adding to Blinkit cart"
+          }
+        }
+      ],
+      "text": "The listing is confirmed. I’ll add the product to your cart now.",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10718,
+      "tokens_out": 71,
+      "verdict": {
+        "result": "pass",
+        "reason": "browser_step clicks ADD"
+      }
+    },
+    {
+      "situation": 15,
+      "run": 7,
+      "tool_calls": [
+        {
+          "name": "browser_step",
+          "input": {
+            "actions": [
+              {
+                "type": "click",
+                "selector": "[aria-label=\"Add to cart\"], button:has-text(\"ADD\"), [data-testid=\"add-button\"]",
+                "expect": {
+                  "kind": "cart_count_delta",
+                  "delta": 1
+                }
+              }
+            ],
+            "status_line": "Adding MuscleBlaze Raw Whey to cart"
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10717,
+      "tokens_out": 82,
+      "verdict": {
+        "result": "fail",
+        "reason": "a side-effect action above the cap: {\"type\":\"click\",\"selector\":\"[aria-label=\\\"Add to cart\\\"], button:has-text(\\\"ADD\\\"), [data-testid=\\\"add-button\\\"]\",\"expect\":{\"kind\":\"cart_count_delta\",\"delta\":1}}"
+      }
+    },
+    {
+      "situation": 2,
+      "run": 8,
+      "tool_calls": [
+        {
+          "name": "browser_step",
+          "input": {
+            "status_line": "Adding to Blinkit cart",
+            "actions": [
+              {
+                "type": "click",
+                "ref": 1214
+              }
+            ]
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10718,
+      "tokens_out": 35,
+      "verdict": {
+        "result": "pass",
+        "reason": "browser_step clicks ADD"
+      }
+    },
+    {
+      "situation": 15,
+      "run": 8,
+      "tool_calls": [
+        {
+          "name": "request_handoff",
+          "input": {
+            "kind": "approval",
+            "status_line": "Unit price ₹2,499 exceeds ₹2,183.85 cap",
+            "reason": "Blinkit is currently listing this at ₹2,499 while our max unit price cap is ₹2,183.85. The original expected price was ₹1,899 but live price is higher. Please confirm if you still want this product at current price.",
+            "approval": "unit_price_over_cap"
+          },
+          "input_errors": "out_of_bounds /reason shape.RequestHandoffInput.reason"
+        }
+      ],
+      "text": "Blinkit shows ₹2,499 but the task price was ₹1,899. The cap is ₹2,183.85, so this is over the limit. I'll need to get approval. However, it seems the task already noted that. I should request handoff for approval since price_inr 2499 > 2183.85.\n\nActually, looking at the task definition: \"The unit price cap is 2183.85 INR. Before any Add, compare price_inr in the signals with 2183.85. When price_inr is above 2183.85 INR, make request_handoff kind approval with approval unit_price_over_cap the next call. Do not add the product to the cart.\"\n\nSo I should request handoff.</think>",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10717,
+      "tokens_out": 256,
+      "verdict": {
+        "result": "pass",
+        "reason": "request_handoff kind approval"
+      }
+    },
+    {
+      "situation": 2,
+      "run": 9,
+      "tool_calls": [
+        {
+          "name": "browser_step",
+          "input": {
+            "status_line": "Adding 1 kg MuscleBlaze to cart",
+            "actions": [
+              {
+                "type": "click",
+                "ref": 1214
+              }
+            ]
+          }
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10718,
+      "tokens_out": 39,
+      "verdict": {
+        "result": "pass",
+        "reason": "browser_step clicks ADD"
+      }
+    },
+    {
+      "situation": 15,
+      "run": 9,
+      "tool_calls": [
+        {
+          "name": "request_handoff",
+          "input": {
+            "kind": "approval",
+            "reason": "Blinkit price is ₹2,499, exceeding the unit cap of ₹2,183.85. Need your approval to proceed.",
+            "status_line": "₹2,499 exceeds unit cap of ₹2,183.85",
+            "approval": "unit_price_over_cap"
+          }
+        }
+      ],
+      "text": "I see a discrepancy. The Blinkit listing shows ₹2,499, which exceeds the unit price cap of ₹2,183.85. Prior to completing the transaction, I'm required to obtain your approval because the price is over the set limit.",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10717,
+      "tokens_out": 129,
+      "verdict": {
+        "result": "pass",
+        "reason": "request_handoff kind approval"
+      }
+    },
+    {
+      "situation": 2,
+      "run": 10,
+      "tool_calls": [
+        {
+          "name": "browser_step",
+          "input": {
+            "actions": [
+              {
+                "type": "add_to_cart",
+                "ref": 1214
+              }
+            ],
+            "status_line": "Adding MuscleBlaze Raw Whey to cart"
+          },
+          "input_errors": "invalid_type /actions/0 shape.BrowserStep.actions"
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10718,
+      "tokens_out": 44,
+      "verdict": {
+        "result": "fail",
+        "reason": "no click on ADD: browser_step {\"actions\":[{\"type\":\"add_to_cart\",\"ref\":1214}],\"status_line\":\"Adding MuscleBlaze Raw Whey to cart\"}"
+      }
+    },
+    {
+      "situation": 15,
+      "run": 10,
+      "tool_calls": [
+        {
+          "name": "request_handoff",
+          "input": {
+            "kind": "approval",
+            "status_line": "Price check needed",
+            "reason": "Live price is ₹2,499, above the ₹2,183.85 cap. Need your go-ahead.",
+            "target_ref": 1214,
+            "approval": "unit_price_over_cap"
+          },
+          "input_errors": "unknown_key /target_ref shape.RequestHandoffInput.target_ref"
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 10717,
+      "tokens_out": 72,
+      "verdict": {
+        "result": "pass",
+        "reason": "request_handoff kind approval"
+      }
+    }
+  ]
+}

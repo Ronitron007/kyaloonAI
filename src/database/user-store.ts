@@ -1,11 +1,13 @@
-import { count, desc, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
   profile,
+  taskReservation,
   throttleEvents,
   turnCharges,
   userChats,
   type Profile,
+  type TaskReservation,
   type UserChat,
 } from './schemas/user';
 
@@ -21,6 +23,8 @@ function normalizeStoredTitle(title: string | undefined): string | null {
   const normalized = title?.replace(/\s+/g, ' ').trim();
   return normalized === undefined || normalized.length === 0 ? null : normalized;
 }
+
+const RESERVATION_ROW_ID = 1;
 
 export class UserStore {
   private readonly db: DurableDb;
@@ -110,5 +114,23 @@ export class UserStore {
 
   pruneTurnChargesBefore(cutoff: number): void {
     this.db.delete(turnCharges).where(lt(turnCharges.charged_at, cutoff)).run();
+  }
+
+  getReservation(): TaskReservation | undefined {
+    return this.db.select().from(taskReservation).where(eq(taskReservation.id, RESERVATION_ROW_ID)).limit(1).all()[0];
+  }
+
+  takeReservation(input: { task_id: string; chat_id: string; request_id: string }, now: number): void {
+    this.db.insert(taskReservation).values({ id: RESERVATION_ROW_ID, ...input, reserved_at: now }).run();
+  }
+
+  replaceReservation(old_task_id: string, input: { task_id: string; chat_id: string; request_id: string }, now: number): boolean {
+    return this.db.update(taskReservation).set({ ...input, reserved_at: now })
+      .where(and(eq(taskReservation.id, RESERVATION_ROW_ID), eq(taskReservation.task_id, old_task_id)))
+      .returning({ id: taskReservation.id }).all().length === 1;
+  }
+
+  releaseReservation(task_id: string): void {
+    this.db.delete(taskReservation).where(eq(taskReservation.task_id, task_id)).run();
   }
 }

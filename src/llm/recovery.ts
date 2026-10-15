@@ -1,6 +1,6 @@
 // Node 07 spec 9.3 and 14: what the shared alarm repairs before it claims new work. Each step is
 // idempotent: a second pass over the same state changes nothing.
-import { HUMAN_WAIT_MS, canonicalJson, validateToolInput, type JsonValue } from '../agent-contracts';
+import { FINAL_TASK_STATUSES, HUMAN_WAIT_MS, canonicalJson, validateToolInput, type JsonValue } from '../agent-contracts';
 import type { BuyingHooks } from '../buying/hooks';
 import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
@@ -54,7 +54,7 @@ async function applyAdoption(ctx: DurableObjectState, plan: Adoption, now: numbe
     ledger.insertCalls([{
       tool_use_id: plan.tool_use_id, run_id: fresh.turn_id, assistant_seq: plan.seq, tool_index: plan.tool_index,
       tool_name: plan.name, capability_kind: 'human', continuation: 'new_run', input_digest: digest,
-      input_valid: validateToolInput(plan.name, plan.input).ok, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null,
+      input_valid: validateToolInput(plan.name, plan.input).ok, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, guard_verdict: null,
     }], fresh.updated_at);
     ledger.markIssued(plan.tool_use_id, fresh.updated_at);
     // The fixed deadline counts from the old wait. A deploy does not give it ten more minutes.
@@ -80,24 +80,24 @@ export function expireWaits(ctx: DurableObjectState, now: number, hooks: BuyingH
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
   for (const run of store.listExpiredWaits(now)) {
-    ctx.storage.transactionSync(() => {
-      const fresh = store.getTurnRun(run.turn_id);
+    store.transaction((tx) => {
+      const fresh = tx.getTurnRun(run.turn_id);
       if (fresh?.status !== 'waiting_frontend_tool' || fresh.expires_at === null || fresh.expires_at > now || fresh.pending_tool_use_id === null) return;
       const call = ledger.get(fresh.pending_tool_use_id);
       if (call === undefined || call.status !== 'open') {
-        store.failWaitingRun(fresh.turn_id, 'wait_without_open_call', now);
+        tx.failWaitingRun(fresh.turn_id, 'wait_without_open_call', now);
         return;
       }
       const result = synthesizeResult({
         tool_use_id: call.tool_use_id, tool_name: call.tool_name,
-        call_input: store.findToolUseInput(call.assistant_seq, call.tool_use_id), cause: 'no_response', issued: true, now,
+        call_input: tx.findToolUseInput(call.assistant_seq, call.tool_use_id), cause: 'no_response', issued: true, now,
       });
-      const stopped = hooks.cancellation(store, fresh.turn_id) !== null;
+      const stopped = hooks.cancellation(tx, fresh.turn_id) !== null;
       let continuation: ContinuationDecision;
       let resultTurnId: string | null = null;
       if (call.capability_kind === 'device') {
-        const task = call.task_id === null ? null : hooks.taskFacts(store, call.task_id);
-        const resume = task !== null && task.status === 'running' && !stopped;
+        const task = call.task_id === null ? null : hooks.taskFacts(tx, call.task_id);
+        const resume = task !== null && !FINAL_TASK_STATUSES.includes(task.status) && !stopped;
         continuation = resume ? { kind: 'resume_run', run_id: fresh.turn_id } : { kind: 'complete_run', run_id: fresh.turn_id };
       } else if (call.tool_name === 'start_purchase_task' || stopped) {
         // Start expiry finalizes the task through node 14. Stop wins over any continuation.
@@ -106,28 +106,29 @@ export function expireWaits(ctx: DurableObjectState, now: number, hooks: BuyingH
         resultTurnId = `expiry:${call.tool_use_id}`;
         continuation = { kind: 'new_run', turn_id: resultTurnId, user_id: fresh.user_id, chat_id: fresh.chat_id, complete_run_id: fresh.turn_id };
       }
-      const out = closeCall(store, ledger, { tool_use_id: call.tool_use_id, outcome: { kind: 'synthetic', result }, result_turn_id: resultTurnId, continuation, now });
+      const out = closeCall(tx, ledger, { tool_use_id: call.tool_use_id, outcome: { kind: 'synthetic', result }, result_turn_id: resultTurnId, continuation, now });
       if (out.closed && (call.capability_kind === 'device' || call.tool_name === 'start_purchase_task')) {
         const closed = ledger.get(call.tool_use_id);
-        if (closed !== undefined) hooks.onCallClosed(store, closed, 'no_response', now);
+        if (closed !== undefined) hooks.onCallClosed(tx, closed, { kind: 'synthetic', cause: 'no_response' }, now);
       }
       logEvent('wait_expired', { chat_id: fresh.chat_id, run_id: fresh.turn_id, tool_use_id: call.tool_use_id, capability: call.capability_kind });
     });
   }
 }
 
-/** Spec 9.2: an expired lease is recovered once. Its open calls close before the run requeues. */
-export function recoverExpiredLeases(ctx: DurableObjectState, now: number): RecoveryEnd[] {
+export function recoverExpiredLeases(ctx: DurableObjectState, now: number, hooks: BuyingHooks): RecoveryEnd[] {
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
   const ends: RecoveryEnd[] = [];
   for (const run of store.listExpiredLeases(now)) {
-    const end = ctx.storage.transactionSync((): RunEnd => {
-      const fresh = store.getTurnRun(run.turn_id);
+    const end = store.transaction((tx): RunEnd => {
+      const fresh = tx.getTurnRun(run.turn_id);
       if (fresh?.status !== 'running') return { kind: 'none' };
-      repairOpenCalls(store, ledger, fresh.turn_id, null, now);
-      const verdict = store.recordFailure(fresh.turn_id, fresh.lease_generation, 'lease_expired', now);
-      return verdict === 'failed' ? { kind: 'end', reason: 'error', error: 'internal_error' } : { kind: 'none' };
+      repairOpenCalls(tx, ledger, fresh.turn_id, null, now);
+      const verdict = tx.recordFailure(fresh.turn_id, fresh.lease_generation, 'lease_expired', now);
+      if (verdict !== 'failed') return { kind: 'none' };
+      hooks.onRunEnded(tx, fresh.turn_id, 'failed', now);
+      return { kind: 'end', reason: 'error', error: 'internal_error' };
     });
     logEvent('lease_recovered', { chat_id: run.chat_id, run_id: run.turn_id, generation: run.lease_generation, outcome: end.kind === 'end' ? 'failed' : 'retry' });
     if (end.kind === 'end') ends.push({ run_id: run.turn_id, end });
@@ -142,7 +143,7 @@ export function expireCancellations(ctx: DurableObjectState, now: number, hooks:
   for (const run of store.listWaitingRuns()) {
     const stop = hooks.cancellation(store, run.turn_id);
     if (stop === null || stop.deadline_at > now) continue;
-    ctx.storage.transactionSync(() => closeForCancelTimeout(store, ledger, run.turn_id, now, hooks));
+    store.transaction((tx) => closeForCancelTimeout(tx, ledger, run.turn_id, now, hooks));
   }
 }
 
@@ -150,5 +151,5 @@ export async function runRecovery(ctx: DurableObjectState, now: number, hooks: B
   await adoptLegacyWaits(ctx, now);
   expireWaits(ctx, now, hooks);
   expireCancellations(ctx, now, hooks);
-  return recoverExpiredLeases(ctx, now);
+  return recoverExpiredLeases(ctx, now, hooks);
 }

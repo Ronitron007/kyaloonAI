@@ -2,6 +2,8 @@
 // Sources: utils/{chat_state,user_profile}.py + stages/orchestration/{frontend_tools,knowledge_tools}.py.
 // Keep schemas verbatim from Python; only structural shape changed for TS.
 
+import { getCapabilityContract } from '../agent-contracts';
+import { BUYING_DEFINITIONS } from '../buying/tools';
 import {
   KYALOON_CATEGORIES, PRODUCT_SORT_KEYS,
   ACTIVITY_LEVELS, GENDERS, DIETARY_PREFERENCES,
@@ -582,6 +584,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   ...KNOWLEDGE_SPECS,
   ...DATA_TOOL_SPECS,
   ...FRONTEND_DISPLAY_SPECS,
+  ...BUYING_DEFINITIONS,
 ];
 
 function stripCapabilityMetadata(definition: CapabilityDefinition): ToolSpec {
@@ -593,7 +596,7 @@ function stripCapabilityMetadata(definition: CapabilityDefinition): ToolSpec {
 }
 
 function isModelVisibleTool(definition: CapabilityDefinition): boolean {
-  return definition.kind !== 'context_read';
+  return definition.kind !== 'context_read' && getCapabilityContract(definition.name)?.release !== 'buying_v1';
 }
 
 export const TOOL_SPECS: ToolSpec[] = CAPABILITY_DEFINITIONS

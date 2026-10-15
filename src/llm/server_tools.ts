@@ -3,6 +3,7 @@
 // that tool_routes sends to `http`, call the RealDose API. Every failure
 // becomes one ToolCallError with friendly text for the model.
 
+import { BuyTargets } from '../agent-contracts';
 import { CatalogQueryError, type CatalogDb } from '../catalog/db';
 import { compareProducts } from '../catalog/compare_products';
 import { getProductDetail } from '../catalog/get_product_detail';
@@ -86,10 +87,18 @@ export async function dispatchServerTool(
     deps.realdose,
   );
   return {
-    result: typeof result === 'string' ? result : (result as object),
+    result: block.name === 'get_buy_targets' ? checkedBuyTargets(result) : typeof result === 'string' ? result : (result as object),
     executor: 'realdose_api',
     httpStatus,
   };
+}
+
+const INVALID_BUY_TARGETS = 'The store lookup gave a result that the agent cannot use. Do not start a purchase. Tell the user that the agent cannot buy this product now.';
+
+function checkedBuyTargets(result: unknown): BuyTargets {
+  const parsed = BuyTargets.safeParse(result);
+  if (!parsed.success) throw new ToolCallError('bad_response', INVALID_BUY_TARGETS, 'get_buy_targets result failed BuyTargets', 200);
+  return parsed.data;
 }
 
 // The stored transcript gets lat/lon = null. Dispatch keeps the in-memory original.

@@ -12,7 +12,7 @@ async function columns(name: string, table: string): Promise<string[]> {
 describe('migration 6: the tool-call ledger (spec 4 and 14)', () => {
   it('registers 0005_tool_call_ledger as migration 6, after 0004_turn_charges', () => {
     expect(migrations.map((m) => [m.id, m.name])).toContainEqual([5, '0004_turn_charges']);
-    expect(migrations.at(-1)).toMatchObject({ id: 6, name: '0005_tool_call_ledger' });
+    expect(migrations.map((m) => [m.id, m.name])).toContainEqual([6, '0005_tool_call_ledger']);
   });
 
   it('creates the ledger, the receipts and the index intent', async () => {
@@ -48,7 +48,7 @@ describe('migration 6: the tool-call ledger (spec 4 and 14)', () => {
   });
 
   it('never copies attempt_count into failure_count', () => {
-    expect(migrations.at(-1)?.sql).not.toMatch(/attempt_count/);
+    expect(migrations.find((m) => m.id === 6)?.sql).not.toMatch(/attempt_count/);
   });
 
   it('refuses a second call at the same response position', async () => {
@@ -62,5 +62,12 @@ describe('migration 6: the tool-call ledger (spec 4 and 14)', () => {
       insert('tu_4_0');
       expect(() => insert('tu_4_0_again')).toThrow(/UNIQUE/);
     });
+  });
+});
+
+describe('migration 8: tool_calls.sent_at (review 2026-10-15 item 3)', () => {
+  it('registers 0007_tool_calls_sent_at as migration 8 and adds a nullable sent_at', async () => {
+    expect(migrations.at(-1)).toMatchObject({ id: 8, name: '0007_tool_calls_sent_at' });
+    expect(await columns('mig8-sent-at', 'tool_calls')).toContain('sent_at');
   });
 });

@@ -7,12 +7,17 @@ import {
 import { CallLedger } from '../database/call-ledger';
 import { applyMigrations } from '../database/migrate';
 import { migrations } from '../database/migrations-list';
-import { runTurn, type ClaimedRun, type RunTurnOutcome } from '../llm/tool_loop';
+import { runTurn, type ClaimedRun, type RunTurnOutcome, type TurnDeps } from '../llm/tool_loop';
 import { announceRunEnd, applyRunOutcome } from '../llm/run-outcome';
 import { adoptLegacyWaitFor, runRecovery } from '../llm/recovery';
 import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { closeCall } from '../llm/closure';
+import { announceTaskStates, drainReleases, sweepTasks } from '../buying/effects';
+import { ALLOW_ALL } from '../buying/guard';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
+import { createBuyingHooks } from '../buying/runtime';
+import { TaskStore } from '../buying/task-store';
+import { holdsLock } from '../buying/transitions';
 import { logEvent } from '../llm/log';
 import { INTERNAL_TOOL_NAMES, isHumanInputTool } from '../llm/tool_specs';
 import { forkChatId, isTempUser } from '../sharing';
@@ -78,9 +83,25 @@ function maxCloneSeq(messages: CloneMessage[]): number {
   return messages.reduce((max, message) => Math.max(max, message.seq), 0);
 }
 
+/** N14-D46: it takes no env, so no RPC can run before the claim. */
+async function repairBeforeClaim(ctx: DurableObjectState, hooks: BuyingHooks): Promise<void> {
+  const now = Date.now();
+  closeLapsedDirectSockets(ctx, now);
+  const ends = await runRecovery(ctx, now, hooks);
+  for (const { run_id, end } of ends) announceRunEnd(ctx, run_id, end);
+  sweepTasks(ctx, Date.now());
+  announceTaskStates(ctx, Date.now());
+}
+
+async function syncAfterTurn(ctx: DurableObjectState, env: Env): Promise<void> {
+  await syncChatIndex(ctx, env, Date.now());
+  await drainReleases(ctx, env, Date.now());
+}
+
 export class ChatDO extends DurableObject<Env> {
   /** Nodes 10 and 14 plug in here. Tests set a fake inside runInDurableObject. */
   protected hooks: BuyingHooks = NO_BUYING;
+  protected turnDeps: Omit<TurnDeps, 'hooks'> = {};
 
   /** Node 06 section 9.1: the buying advertisement. Tests turn it on for one instance. */
   protected agentGate(): boolean {
@@ -89,10 +110,11 @@ export class ChatDO extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    if (this.agentGate()) this.hooks = createBuyingHooks(ctx);
     ctx.blockConcurrencyWhile(async () => {
       applyMigrations(ctx, migrations);
       // Spec 9.1: restore the earliest deadline when no alarm exists. Never replace an earlier alarm.
-      if ((await ctx.storage.getAlarm()) === null) await scheduleNextAlarm(ctx);
+      if ((await ctx.storage.getAlarm()) === null) await scheduleNextAlarm(ctx, this.hooks);
     });
   }
 
@@ -269,17 +291,18 @@ export class ChatDO extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     try {
-      const now = Date.now();
-      closeLapsedDirectSockets(this.ctx, now);
-      const ends = await runRecovery(this.ctx, now, this.hooks);
-      for (const { run_id, end } of ends) announceRunEnd(this.ctx, run_id, end);
+      await repairBeforeClaim(this.ctx, this.hooks);
       await this.runNextTurn();
-      // Spec 12: the index repair runs after the turn, so a slow addChat never delays a claimed run.
-      await syncChatIndex(this.ctx, this.env, Date.now());
+      await syncAfterTurn(this.ctx, this.env);
     } finally {
       // Spec 9.1: every exit path sets the next alarm.
       await scheduleNextAlarm(this.ctx, this.hooks);
     }
+  }
+
+  async taskHoldsReservation(task_id: string): Promise<boolean> {
+    const task = new TaskStore(this.ctx.storage).get(task_id);
+    return task !== undefined && holdsLock(task.status);
   }
 
   private async runNextTurn(): Promise<void> {
@@ -291,12 +314,12 @@ export class ChatDO extends DurableObject<Env> {
     await scheduleNextAlarm(this.ctx, this.hooks);
     let outcome: RunTurnOutcome;
     try {
-      outcome = await runTurn(this.ctx, this.env, run, { hooks: this.hooks });
+      outcome = await runTurn(this.ctx, this.env, run, { guard: ALLOW_ALL, ...this.turnDeps, hooks: this.hooks });
     } catch {
       outcome = { status: 'infra_failed', code: 'internal_error' };
     }
     const ledger = new CallLedger(this.ctx.storage);
-    const end = this.ctx.storage.transactionSync(() => applyRunOutcome(store, ledger, run, outcome, Date.now()));
+    const end = store.transaction((tx) => applyRunOutcome(tx, ledger, run, outcome, Date.now(), this.hooks));
     announceRunEnd(this.ctx, run.turn_id, end);
   }
 

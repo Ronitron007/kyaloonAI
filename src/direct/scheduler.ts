@@ -43,7 +43,7 @@ export function workDeadlines(store: ChatStore, ledger: CallLedger, hooks: Buyin
   if (wait !== undefined) deadlines.push(wait);
   const index = store.getIndexIntent();
   if (index !== undefined) deadlines.push(index.next_attempt_at);
-  deadlines.push(...hooks.deadlines(store));
+  deadlines.push(...hooks.deadlines(store, now));
   return deadlines;
 }
 

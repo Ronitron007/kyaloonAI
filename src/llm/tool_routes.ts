@@ -4,6 +4,7 @@ import { logEvent } from './log';
 //   worker   — a catalog tool runs in the Worker (catalog tools only)
 //   http     — the tool runs on RealDose /internal/chat-tools/<tool>
 //   disabled — the tool leaves the model's tool list for the turn
+//              (get_buy_targets: every buying tool and the buying section)
 // A missing key, or a bad entry, falls back to the defaults below.
 
 export type ToolRoute = 'worker' | 'http' | 'disabled';
@@ -12,9 +13,7 @@ export type ToolRoutes = Readonly<Record<string, ToolRoute>>;
 export const TOOL_ROUTES_KEY = 'tool_routes';
 
 const CATALOG_ROUTABLE = ['search_products', 'get_product_detail', 'compare_products'] as const;
-// get_prices is listed before release D. An entry for a tool that is not in
-// the tool list yet changes nothing.
-const EXTERNAL_ROUTABLE = ['recommend_stack', 'qc_deliverable_products', 'get_prices'] as const;
+const EXTERNAL_ROUTABLE = ['recommend_stack', 'qc_deliverable_products', 'get_prices', 'get_buy_targets'] as const;
 
 const ALLOWED: Readonly<Record<string, readonly ToolRoute[]>> = {
   ...Object.fromEntries(CATALOG_ROUTABLE.map((tool) => [tool, ['worker', 'http', 'disabled'] as const])),
@@ -67,6 +66,11 @@ export async function loadToolRoutes(kv: KVNamespace): Promise<ToolRoutes> {
     logEvent('tool_routes_invalid', { count: problems.length });
   }
   return routes;
+}
+
+/** `get_buy_targets: disabled` switches off the whole buying surface: every buying tool and the buying section. */
+export function buyingSwitchedOff(routes: ToolRoutes): boolean {
+  return routes['get_buy_targets'] === 'disabled';
 }
 
 export function disabledTools(routes: ToolRoutes): string[] {

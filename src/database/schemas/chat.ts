@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm';
 import { sqliteTable, text, integer, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
+import { FINAL_TASK_STATUSES, type TaskStatus } from '../../contracts/agent-contracts';
 
 // One row per finalized content block (user or assistant).
 // `seq` is the resume cursor — server-assigned (MAX(seq)+1 on insert) per spec §5.1.
@@ -73,6 +75,8 @@ export const turnRuns = sqliteTable(
 );
 
 // Node 07 spec 4.1: one row for each tool call of each saved model response.
+export type StoredGuardVerdict = 'allow' | `deny:${string}`;
+
 export const toolCalls = sqliteTable(
   'tool_calls',
   {
@@ -93,6 +97,7 @@ export const toolCalls = sqliteTable(
     dispatch_state: text('dispatch_state', { enum: ['prepared', 'issued'] }).notNull(),
     opened_at: integer('opened_at').notNull(),
     issued_at: integer('issued_at'),
+    sent_at: integer('sent_at'),
     closed_at: integer('closed_at'),
     outcome_kind: text('outcome_kind', { enum: ['accepted', 'synthetic', 'ack_only'] }),
     outcome_cause: text('outcome_cause'),
@@ -101,6 +106,7 @@ export const toolCalls = sqliteTable(
     late_note_seq: integer('late_note_seq'),
     late_digest: text('late_digest'),
     late_run_id: text('late_run_id'),
+    guard_verdict: text('guard_verdict').$type<StoredGuardVerdict>(),
   },
   (t) => [
     uniqueIndex('tool_calls_position_unique').on(t.assistant_seq, t.tool_index),
@@ -134,6 +140,49 @@ export const chatIndexSync = sqliteTable('chat_index_sync', {
   next_attempt_at: integer('next_attempt_at').notNull(),
 });
 
+export const buyingTasks = sqliteTable(
+  'buying_tasks',
+  {
+    task_id: text('task_id').primaryKey(),
+    chat_id: text('chat_id').notNull(),
+    user_id: text('user_id').notNull(),
+    contracts_hash: text('contracts_hash').notNull(),
+    status: text('status').$type<TaskStatus>().notNull(),
+    failure_code: text('failure_code'),
+    revision: integer('revision').notNull(),
+    spec_json: text('spec_json').notNull(),
+    settings_json: text('settings_json'),
+    source_tool_use_id: text('source_tool_use_id').notNull(),
+    start_tool_use_id: text('start_tool_use_id').notNull(),
+    active_run_id: text('active_run_id'),
+    grant_request_id: text('grant_request_id'),
+    grant_digest: text('grant_digest'),
+    grant_target_id: text('grant_target_id'),
+    executor_id: text('executor_id'),
+    connection_id: text('connection_id'),
+    running_since: integer('running_since'),
+    step_count: integer('step_count').notNull().default(0),
+    closing_steps: integer('closing_steps').notNull().default(0),
+    input_tokens: integer('input_tokens').notNull().default(0),
+    output_tokens: integer('output_tokens').notNull().default(0),
+    cost_micro_usd: integer('cost_micro_usd').notNull().default(0),
+    reserved_micro_usd: integer('reserved_micro_usd').notNull().default(0),
+    release_state: text('release_state', { enum: ['none', 'pending', 'done'] }).notNull().default('none'),
+    release_attempts: integer('release_attempts').notNull().default(0),
+    release_next_at: integer('release_next_at'),
+    announced_revision: integer('announced_revision').notNull().default(0),
+    created_at: integer('created_at').notNull(),
+    updated_at: integer('updated_at').notNull(),
+    finished_at: integer('finished_at'),
+    deadline_at: integer('deadline_at'),
+  },
+  (t) => [
+    uniqueIndex('buying_tasks_live_chat_unique')
+      .on(t.chat_id)
+      .where(sql.raw(`status NOT IN (${FINAL_TASK_STATUSES.map((status) => `'${status}'`).join(', ')})`)),
+  ],
+);
+
 export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;
 export type ChatMeta = typeof chatMeta.$inferSelect;
@@ -143,3 +192,5 @@ export type NewTurnRun = typeof turnRuns.$inferInsert;
 export type ToolCallRow = typeof toolCalls.$inferSelect;
 export type ReceiptRow = typeof toolResultReceipts.$inferSelect;
 export type ChatIndexSyncRow = typeof chatIndexSync.$inferSelect;
+export type TaskRow = typeof buyingTasks.$inferSelect;
+export type NewTaskRow = typeof buyingTasks.$inferInsert;

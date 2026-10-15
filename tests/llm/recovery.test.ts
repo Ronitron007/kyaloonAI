@@ -15,7 +15,7 @@ function newCall(id: string, seq: number, index: number, extra: Partial<NewCall>
   return {
     tool_use_id: id, run_id: 'run-1', assistant_seq: seq, tool_index: index, tool_name: 'show_multiple_choice_questions',
     capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true,
-    contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, ...extra,
+    contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, guard_verdict: null, ...extra,
   };
 }
 
@@ -70,7 +70,7 @@ describe('wait expiry (spec 8.2)', () => {
 
   it('an expired device wait sends the same run back to the queue while its task runs', async () => {
     const closed: string[] = [];
-    const hooks: BuyingHooks = { ...NO_BUYING, taskFacts: () => task('running'), onCallClosed: (_s, call, cause) => { closed.push(`${call.tool_use_id}:${cause}`); } };
+    const hooks: BuyingHooks = { ...NO_BUYING, taskFacts: () => task('running'), onCallClosed: (_s, call, closure) => { closed.push(`${call.tool_use_id}:${closure.kind === 'synthetic' ? closure.cause : 'accepted'}`); } };
     const out = await inChat('rec-device', (ctx, store, ledger) => {
       seedWait(ctx, store, ledger, newCall('tu_2_0', 2, 0, { tool_name: 'browser_step', capability_kind: 'device', continuation: 'same_run', task_id: task('running').task_id, executor_id: 'e' }), STEP, 100);
       expireWaits(ctx, 100, hooks);
@@ -101,8 +101,8 @@ describe('lease recovery (spec 9.2, 9.3 and 9.4)', () => {
         newCall('tu_5_1', 5, 1, { tool_name: 'get_chat_state', capability_kind: 'server', continuation: 'continue_loop' }),
       ], 10);
       ledger.markIssued('tu_5_0', 11);
-      const first = recoverExpiredLeases(ctx, 10 + RUN_LEASE_MS);
-      const second = recoverExpiredLeases(ctx, 10 + RUN_LEASE_MS + 1);
+      const first = recoverExpiredLeases(ctx, 10 + RUN_LEASE_MS, NO_BUYING);
+      const second = recoverExpiredLeases(ctx, 10 + RUN_LEASE_MS + 1, NO_BUYING);
       return { first, second, a: ledger.get('tu_5_0'), b: ledger.get('tu_5_1'), run: store.getTurnRun('run-1') };
     });
     expect(out.a).toMatchObject({ outcome_cause: 'orphan_recovered' });
@@ -119,7 +119,7 @@ describe('lease recovery (spec 9.2, 9.3 and 9.4)', () => {
       for (let i = 0; i < MAX_CONSECUTIVE_FAILURES; i++) {
         const now = 1000 * (i + 1);
         store.claimNextRunnable(now);
-        all.push(...recoverExpiredLeases(ctx, now + RUN_LEASE_MS));
+        all.push(...recoverExpiredLeases(ctx, now + RUN_LEASE_MS, NO_BUYING));
       }
       return { all, run: store.getTurnRun('run-1') };
     });
@@ -133,8 +133,8 @@ describe('lease recovery (spec 9.2, 9.3 and 9.4)', () => {
         `INSERT INTO turn_runs (turn_id, user_id, chat_id, status, thinking_strategy, attempt_count, created_at, updated_at)
          VALUES ('old', 'u', 'c', 'running', 'none', 3, 1, 1000)`,
       );
-      recoverExpiredLeases(ctx, 1000 + RUN_LEASE_MS);
-      recoverExpiredLeases(ctx, 2000 + RUN_LEASE_MS);
+      recoverExpiredLeases(ctx, 1000 + RUN_LEASE_MS, NO_BUYING);
+      recoverExpiredLeases(ctx, 2000 + RUN_LEASE_MS, NO_BUYING);
       return store.getTurnRun('old');
     });
     expect(run).toMatchObject({ status: 'pending', failure_count: 1 });

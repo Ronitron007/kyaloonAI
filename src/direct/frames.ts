@@ -9,6 +9,9 @@ import {
   type BuyingErrorFrame,
   type CancelStepFrame,
   type DeviceDelivery,
+  type TaskStartGranted,
+  type TaskStartRequest,
+  type TaskStateFrame,
   type ToolResultAck,
 } from '../agent-contracts';
 import type { DirectAttachment } from './attachment';
@@ -53,7 +56,8 @@ export type DirectClientFrame =
   | { type: 'resume'; last_seq: number; turn_id?: string; agent?: AgentHello }
   | { type: 'user_msg'; turn_id: string; content: DirectUserBlock[] }
   | { type: 'tool_result'; turn_id: string; tool_use_id: string; content: unknown[]; agent?: unknown }
-  | { type: 'heartbeat'; task_id: string };
+  | { type: 'heartbeat'; task_id: string }
+  | TaskStartRequest;
 
 export interface ParseOptions {
   /** BUYING_AGENT_ENABLED is on in this environment. */
@@ -93,7 +97,8 @@ export type DirectServerFrame =
   | { type: 'block_end'; seq: number; block: DirectUserBlock }
   | { type: 'error'; code: DirectErrorCode; message: string; turn_id?: string };
 
-export type AgentWireFrame = DeviceDelivery | ToolResultAck | BuyingErrorFrame | AgentTurnEndFrame | AgentResumeComplete | CancelStepFrame;
+export type AgentWireFrame =
+  | DeviceDelivery | ToolResultAck | BuyingErrorFrame | AgentTurnEndFrame | AgentResumeComplete | CancelStepFrame | TaskStateFrame | TaskStartGranted;
 export type OutboundFrame = ServerFrame | DirectServerFrame | AgentWireFrame;
 
 export function sessionReadyFrame(att: DirectAttachment): DirectServerFrame {
@@ -242,6 +247,11 @@ export function parseDirectClientFrame(raw: string | ArrayBuffer, options: Parse
       if (!options.ready) return invalid('this frame type is not accepted on the direct route');
       const checked = parseContract('HeartbeatFrame', parsed);
       return checked.ok ? { ok: true, frame: { type: 'heartbeat', task_id: (checked.value as { task_id: string }).task_id } } : invalid('heartbeat is not valid');
+    }
+    case 'task_start': {
+      if (!options.ready) return invalid('this frame type is not accepted on the direct route');
+      const checked = parseContract('TaskStartRequest', parsed);
+      return checked.ok ? { ok: true, frame: checked.value as TaskStartRequest } : invalid('task_start is not valid');
     }
     case 'tool_result':
       return parseToolResult(parsed, options.ready);

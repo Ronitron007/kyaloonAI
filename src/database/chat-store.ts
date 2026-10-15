@@ -70,6 +70,14 @@ export interface LoadCloneInput {
   messages: CloneMessage[];
 }
 
+declare const IN_TRANSACTION: unique symbol;
+
+/** A store that `ChatStore.transaction` handed out, so the code that holds it runs inside transactionSync. */
+export type TxChatStore = ChatStore & { readonly [IN_TRANSACTION]: true };
+
+/** transactionSync commits when the callback returns, so a callback that returns a promise does not type-check. */
+type SyncResult<T> = T & ([T] extends [PromiseLike<unknown>] ? never : unknown);
+
 export class ChatStore {
   private readonly storage: DurableObjectStorage;
   private readonly db: DurableDb;
@@ -77,6 +85,11 @@ export class ChatStore {
   constructor(storage: DurableObjectStorage) {
     this.storage = storage;
     this.db = drizzle(storage);
+  }
+
+  transaction<T>(fn: (tx: TxChatStore) => SyncResult<T>): T {
+    const store: ChatStore = this;
+    return this.storage.transactionSync(() => fn(store as TxChatStore));
   }
 
   initChatMeta(chat_id: string, owner_user_id: string, now: number): void {
@@ -577,6 +590,10 @@ export class ChatStore {
       .all()[0];
     if (row === undefined) throw new Error('the result row insert returned no row');
     return row.seq;
+  }
+
+  getContentJson(seq: number): string | undefined {
+    return this.db.select({ content_json: messages.content_json }).from(messages).where(eq(messages.seq, seq)).limit(1).all()[0]?.content_json;
   }
 
   /** The stored input of one call, read from its assistant row. Undefined when the row has no such block. */

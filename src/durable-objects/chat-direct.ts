@@ -9,7 +9,7 @@ import {
   type DirectAttachment,
 } from '../direct/attachment';
 import type { DirectPrincipal } from '../direct/auth';
-import { broadcastFrame, safeClose, sendTo } from '../direct/broadcast';
+import { broadcastFrame, safeClose, sendSettledTurnEnd, sendTo } from '../direct/broadcast';
 import {
   CLOSE_AUTH_EXPIRED,
   CLOSE_INVALID_FRAME,
@@ -26,9 +26,11 @@ import { directErrorResponse } from '../direct/http';
 import { isDirectChatId } from '../direct/request';
 import { directTurnStatus, replayFrames, stableResumeSeq } from '../direct/resume';
 import { admitToolResult } from '../direct/results';
-import { agentContract, bindingFor, heartbeat, redispatchPending } from '../direct/agent';
+import { agentContract, bindingFor, heartbeat, rebindOnResume, redispatchPending } from '../direct/agent';
 import { recordIndexIntent, syncChatIndex } from '../direct/chat-index';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
+import { handleTaskStart, readySocket } from '../buying/start-grant';
+import { currentTaskState } from '../buying/task-store';
 import { scheduleNextAlarm } from '../direct/scheduler';
 import { isHumanInputTool } from '../llm/tool_specs';
 import { titleFromContentBlocks } from '../wire/chat-title';
@@ -194,7 +196,13 @@ export async function onDirectMessage(
   }
   if (att.resume_pending) {
     // Spec 1 section 6: no mutation before the resume barrier.
-    sendTo(ws, att, directError('resume_pending', 'send resume before this frame', frame.turn_id), 'control', undefined, now);
+    sendTo(ws, att, directError('resume_pending', 'send resume before this frame', frame.type === 'task_start' ? undefined : frame.turn_id), 'control', undefined, now);
+    return;
+  }
+  if (frame.type === 'task_start') {
+    const socket = readySocket(ctx, ws, att);
+    if (socket === null) safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
+    else await handleTaskStart(ctx, env, socket, frame, hooks);
     return;
   }
   if (frame.type === 'user_msg') {
@@ -234,9 +242,11 @@ function handleDirectResume(ctx: DurableObjectState, ws: WebSocket, att: DirectA
   // Node 06 section 9.1: a hello gets the agreement. A resume with no hello keeps the v1 frame.
   const negotiated = frame.agent === undefined ? null : bindingFor(gate, frame.agent);
   const done = { type: 'resume_complete' as const, replayed_through: replay.replayedThrough, resume_seq: resumeSeq, turn };
-  if (negotiated?.agreement) sendTo(ws, att, { ...done, agent: negotiated.agreement, task: null }, 'control', owner, now);
-  else sendTo(ws, att, done, 'control', owner, now);
   const saved: DirectAttachment = { ...att, resume_pending: false, ...(negotiated?.binding ? { agent: negotiated.binding } : {}) };
+  if (saved.agent?.ready === true) rebindOnResume(ctx, saved, currentTaskState(ctx.storage), hooks);
+  const task = negotiated?.agreement?.status === 'ready' ? currentTaskState(ctx.storage) : null;
+  if (negotiated?.agreement) sendTo(ws, att, { ...done, agent: negotiated.agreement, task }, 'control', owner, now);
+  else sendTo(ws, att, done, 'control', owner, now);
   ws.serializeAttachment(saved);
   // Spec 10: after the barrier, an open device call goes again to its own executor.
   const redispatched = redispatchPending(ctx, saved, hooks, now);
@@ -271,7 +281,7 @@ function answerRepeatedTurn(
   }
   const status = directTurnStatus(store, ledger, turnId);
   if (status === 'completed' || status === 'failed' || status === 'waiting_input') {
-    sendTo(ws, att, { type: 'turn_end', turn_id: turnId, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, 'live', owner, now);
+    sendSettledTurnEnd(ws, att, { type: 'turn_end', turn_id: turnId, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, status, owner, now);
   }
 }
 
@@ -369,8 +379,8 @@ async function handleDirectToolResult(ctx: DurableObjectState, ws: WebSocket, at
   // Spec 7: the ACK is a control reply to the submitting socket. It does not move the resume cursor.
   if (reply.ack !== null) sendTo(ws, att, reply.ack, 'control', meta.owner_user_id, now);
   if (reply.error !== null) sendTo(ws, att, { type: 'error', code: reply.error.code, message: reply.error.message, turn_id: frame.turn_id } as OutboundFrame, 'control', meta.owner_user_id, now);
-  if (reply.turnEnd) {
-    sendTo(ws, att, { type: 'turn_end', turn_id: frame.turn_id, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, 'live', meta.owner_user_id, now);
+  if (reply.turnEnd !== null) {
+    sendSettledTurnEnd(ws, att, { type: 'turn_end', turn_id: frame.turn_id, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) }, reply.turnEnd, meta.owner_user_id, now);
   }
   if (reply.close !== null) safeClose(ws, reply.close, 'invalid_frame');
   if (reply.arm) await scheduleNextAlarm(ctx, hooks);

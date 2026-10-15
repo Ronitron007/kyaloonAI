@@ -11,7 +11,7 @@ function newCall(id: string, index: number, extra: Partial<NewCall> = {}): NewCa
   return {
     tool_use_id: id, run_id: 'run-1', assistant_seq: 2, tool_index: index, tool_name: 'show_multiple_choice_questions',
     capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true,
-    contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, ...extra,
+    contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, guard_verdict: null, ...extra,
   };
 }
 

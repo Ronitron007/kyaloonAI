@@ -4,7 +4,7 @@ import { fakeCatalogDb } from '../catalog/fake_db';
 import { CatalogQueryError, type CatalogDb } from '../../src/catalog/db';
 import { ChatStore } from '../../src/database/chat-store';
 import { runTurn, type ClaimedRun, type TurnDeps } from '../../src/llm/tool_loop';
-import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
+import { DEFAULT_TOOL_ROUTES, type ToolRoutes } from '../../src/llm/tool_routes';
 import type { ServerFrame } from '../../src/wire/frames';
 
 type AiResult = Awaited<ReturnType<typeof env.AI.run>>;
@@ -222,6 +222,20 @@ describe('runTurn — server-side data tools (no tool_rpc)', () => {
       expect(frames.filter((f) => f.type === 'agent_activity')).toEqual([]);
       ai.mockRestore();
     });
+  });
+
+  it('a route entry for a tool that is not in the tool list changes no offered tool', async () => {
+    const offered = async (chat: string, toolRoutes: ToolRoutes) => runInDurableObject(env.CHAT_DO.get(env.CHAT_DO.idFromName(chat)), async (_instance, ctx) => {
+      await seedChat(ctx, chat, 'u-unl', 't-unl', 'find creatine');
+      const ai = mockAi(() => text('Here you go.'));
+      await runTurn(ctx, env, claim(ctx, 't-unl', 'u-unl', chat), deps({ toolRoutes }));
+      const tools = (ai.mock.calls[0]![1] as { tools: Array<{ function: { name: string } }> }).tools.map((t) => t.function.name);
+      ai.mockRestore();
+      return tools;
+    });
+    const plain = await offered('server-tools-unlisted-a', DEFAULT_TOOL_ROUTES);
+    expect(plain).not.toContain('get_prices');
+    expect(await offered('server-tools-unlisted-b', { ...DEFAULT_TOOL_ROUTES, get_prices: 'disabled' })).toEqual(plain);
   });
 
   it('turns a catalog query failure into a friendly tool error', async () => {

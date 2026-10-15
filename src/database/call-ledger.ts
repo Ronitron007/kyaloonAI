@@ -1,8 +1,8 @@
 // Node 07 spec 4.1 and 4.3: the durable tool-call ledger and the result receipts.
 // The database is the authority. Every guard is in the SQL WHERE clause, not in a JavaScript pre-read.
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
-import { toolCalls, toolResultReceipts, type ReceiptRow, type ToolCallRow } from './schemas/chat';
+import { toolCalls, toolResultReceipts, type ReceiptRow, type StoredGuardVerdict, type ToolCallRow } from './schemas/chat';
 
 export type LedgerCall = ToolCallRow;
 export type CapabilityKind = ToolCallRow['capability_kind'];
@@ -24,6 +24,7 @@ export interface NewCall {
   task_id: string | null;
   executor_id: string | null;
   grant_ref: string | null;
+  guard_verdict: StoredGuardVerdict | null;
 }
 
 export interface CloseFields {
@@ -68,11 +69,37 @@ export class CallLedger {
       .all();
   }
 
+  deviceIntervals(task_id: string): Array<{ tool_name: string; issued_at: number; closed_at: number | null }> {
+    return this.db.select({ tool_name: toolCalls.tool_name, issued_at: toolCalls.issued_at, closed_at: toolCalls.closed_at }).from(toolCalls)
+      .where(and(eq(toolCalls.task_id, task_id), eq(toolCalls.capability_kind, 'device'), isNotNull(toolCalls.issued_at)))
+      .all()
+      .flatMap((call) => (call.issued_at === null ? [] : [{ tool_name: call.tool_name, issued_at: call.issued_at, closed_at: call.closed_at }]));
+  }
+
+  latestAccepted(name: string): LedgerCall | undefined {
+    return this.db.select().from(toolCalls)
+      .where(and(eq(toolCalls.tool_name, name), eq(toolCalls.status, 'closed'), eq(toolCalls.outcome_kind, 'accepted')))
+      .orderBy(desc(toolCalls.assistant_seq), desc(toolCalls.tool_index))
+      .limit(1).all()[0];
+  }
+
+  setGrant(tool_use_id: string, grant_ref: string, executor_id: string): boolean {
+    return this.db.update(toolCalls).set({ grant_ref, executor_id })
+      .where(and(eq(toolCalls.tool_use_id, tool_use_id), eq(toolCalls.status, 'open'), isNull(toolCalls.grant_ref)))
+      .returning({ id: toolCalls.tool_use_id }).all().length === 1;
+  }
+
   /** Rule 1: write issued before the executor gets the call. False when the call is not open and prepared. */
   markIssued(tool_use_id: string, now: number): boolean {
     return this.db.update(toolCalls).set({ dispatch_state: 'issued', issued_at: now })
       .where(and(eq(toolCalls.tool_use_id, tool_use_id), eq(toolCalls.status, 'open'), eq(toolCalls.dispatch_state, 'prepared')))
       .returning({ id: toolCalls.tool_use_id }).all().length === 1;
+  }
+
+  /** The first send of a device call that reached a socket. A redispatch marks pending only after one. */
+  markSent(tool_use_id: string, now: number): void {
+    this.db.update(toolCalls).set({ sent_at: now })
+      .where(and(eq(toolCalls.tool_use_id, tool_use_id), eq(toolCalls.status, 'open'), isNull(toolCalls.sent_at))).run();
   }
 
   /** Rule 2: the compare-and-close. False means another path closed the call first. */

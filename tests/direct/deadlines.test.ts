@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { NO_BUYING } from '../../src/buying/hooks';
+import { TaskStore } from '../../src/buying/task-store';
+import { newTask } from '../buying/fixtures';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore, RUN_LEASE_MS } from '../../src/database/chat-store';
 import { scheduleNextAlarm, workDeadlines } from '../../src/direct/scheduler';
@@ -19,7 +21,7 @@ describe('workDeadlines (spec 9.1)', () => {
       const free = workDeadlines(store, ledger, NO_BUYING, 1000);
       const run = store.claimNextRunnable(2)!;
       store.enterWait('a', run.lease_generation, 'tu_1_0', 900_000, 3);
-      ledger.insertCalls([{ tool_use_id: 'tu_1_0', run_id: 'a', assistant_seq: 1, tool_index: 0, tool_name: 'show_multiple_choice_questions', capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:x', input_valid: true, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null }], 3);
+      ledger.insertCalls([{ tool_use_id: 'tu_1_0', run_id: 'a', assistant_seq: 1, tool_index: 0, tool_name: 'show_multiple_choice_questions', capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:x', input_valid: true, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, guard_verdict: null }], 3);
       store.createPendingTurnRun({ turn_id: 'b', user_id: 'u', chat_id: 'c', now: 4 });
       return { free, blocked: workDeadlines(store, ledger, NO_BUYING, 1000) };
     });
@@ -62,7 +64,7 @@ describe('scheduleNextAlarm (spec 9.1)', () => {
       const wait = Date.now() + 30_000;
       store.enterWait('a', run.lease_generation, 'tu_1_0', wait, Date.now());
       // A wait with no ledger row is a legacy wait, due now for adoption. This one is a node 07 wait.
-      new CallLedger(ctx.storage).insertCalls([{ tool_use_id: 'tu_1_0', run_id: 'a', assistant_seq: 1, tool_index: 0, tool_name: 'show_multiple_choice_questions', capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:x', input_valid: true, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null }], Date.now());
+      new CallLedger(ctx.storage).insertCalls([{ tool_use_id: 'tu_1_0', run_id: 'a', assistant_seq: 1, tool_index: 0, tool_name: 'show_multiple_choice_questions', capability_kind: 'human', continuation: 'new_run', input_digest: 'sha256:x', input_valid: true, contracts_hash: null, task_id: null, executor_id: null, grant_ref: null, guard_verdict: null }], Date.now());
       await Promise.all([scheduleNextAlarm(ctx), scheduleNextAlarm(ctx), scheduleNextAlarm(ctx)]);
       return { alarm: await ctx.storage.getAlarm(), wait };
     });
@@ -82,10 +84,37 @@ describe('the constructor restores the earliest deadline', () => {
     const { ChatDO } = await import('../../src/durable-objects/chat');
     const alarm = await runInDurableObject(stub, async (_, ctx) => {
       new ChatDO(ctx, env);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      return ctx.storage.getAlarm();
+      return vi.waitFor(async () => {
+        const at = await ctx.storage.getAlarm();
+        if (at === null) throw new Error('the constructor set no alarm');
+        return at;
+      }, { timeout: 2000, interval: 5 });
     });
     expect(alarm).not.toBeNull();
+  });
+});
+
+describe('the constructor restores a buying deadline (review 2026-10-15 nit 9)', () => {
+  it('with the gate on, a pending task release sets the alarm', async () => {
+    const id = 'deadline-ctor-buying';
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName(id));
+    await stub.fetch(new Request('http://x/'));
+    const due = Date.now() + 60_000;
+    await runInDurableObject(stub, async (_, ctx) => {
+      new TaskStore(ctx.storage).create(newTask({ chat_id: id, user_id: 'u' }), Date.now());
+      ctx.storage.sql.exec(`UPDATE buying_tasks SET status = 'expired', finished_at = ?, release_state = 'pending', release_next_at = ?, announced_revision = revision`, Date.now(), due);
+      await ctx.storage.deleteAlarm();
+    });
+    const { ChatDO } = await import('../../src/durable-objects/chat');
+    const alarm = await runInDurableObject(stub, async (_, ctx) => {
+      new ChatDO(ctx, { ...env, BUYING_AGENT_ENABLED: 'true' } as unknown as Env);
+      return vi.waitFor(async () => {
+        const at = await ctx.storage.getAlarm();
+        if (at === null) throw new Error('the constructor set no alarm');
+        return at;
+      }, { timeout: 2000, interval: 5 });
+    });
+    expect(alarm).toBe(due);
   });
 });
 

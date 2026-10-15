@@ -40,7 +40,7 @@ describe('the scrubbed log sites', () => {
     await runInDurableObject(stub, async (_, ctx) => {
       await dispatchInternalTool(
         { type: 'tool_use', id: 'tu_1_0', name: 'no_such_tool', input: { [SECRET]: SECRET } },
-        { env, storage: ctx.storage, user_id: 'u', chat_id: 'c', turn_id: 't', iteration: 1 },
+        { env, storage: ctx.storage, user_id: 'u', chat_id: 'c', turn_id: 't', iteration: 1, isCurrent: () => true },
       );
     });
     expect(lines.join('\n')).not.toContain(SECRET);

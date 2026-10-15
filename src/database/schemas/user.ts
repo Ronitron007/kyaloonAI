@@ -38,9 +38,18 @@ export const turnCharges = sqliteTable('turn_charges', {
   index('turn_charges_charged_at_idx').on(t.charged_at),
 ]);
 
+export const taskReservation = sqliteTable('task_reservation', {
+  id: integer('id').primaryKey(),
+  task_id: text('task_id').notNull(),
+  chat_id: text('chat_id').notNull(),
+  request_id: text('request_id').notNull(),
+  reserved_at: integer('reserved_at').notNull(),
+});
+
 export type Profile = typeof profile.$inferSelect;
 export type NewProfile = typeof profile.$inferInsert;
 export type UserChat = typeof userChats.$inferSelect;
 export type NewUserChat = typeof userChats.$inferInsert;
 export type ThrottleEvent = typeof throttleEvents.$inferSelect;
 export type NewThrottleEvent = typeof throttleEvents.$inferInsert;
+export type TaskReservation = typeof taskReservation.$inferSelect;

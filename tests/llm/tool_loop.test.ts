@@ -53,6 +53,7 @@ describe('dispatchInternalTool', () => {
         chat_id: 'tool-loop-chat-1',
         turn_id: 'turn-1',
         iteration: 1,
+        isCurrent: () => true,
       };
 
       const result = await dispatchInternalTool(block, dispatchCtx);
@@ -86,6 +87,7 @@ describe('dispatchInternalTool', () => {
         chat_id: 'tool-loop-chat-2',
         turn_id: 'turn-2',
         iteration: 1,
+        isCurrent: () => true,
       };
 
       const result = await dispatchInternalTool(block, dispatchCtx);
@@ -109,6 +111,7 @@ describe('dispatchInternalTool', () => {
         chat_id: 'tool-loop-chat-3',
         turn_id: 'turn-3',
         iteration: 1,
+        isCurrent: () => true,
       };
 
       const result = await dispatchInternalTool(block, dispatchCtx);
@@ -132,6 +135,7 @@ describe('dispatchInternalTool', () => {
         chat_id: 'tool-loop-chat-activity-error',
         turn_id: 'turn-err',
         iteration: 1,
+        isCurrent: () => true,
       };
 
       const result = await dispatchInternalTool(block, dispatchCtx);
@@ -174,6 +178,7 @@ describe('dispatchInternalTool', () => {
         chat_id: 'tool-loop-chat-4',
         turn_id: 'turn-4',
         iteration: 1,
+        isCurrent: () => true,
       };
 
       const result = await dispatchInternalTool(block, dispatchCtx);
@@ -228,6 +233,7 @@ describe('dispatchInternalTool', () => {
         chat_id: 'tool-loop-chat-5',
         turn_id: 'turn-5',
         iteration: 1,
+        isCurrent: () => true,
       };
 
       const result = await dispatchInternalTool(block, dispatchCtx);
@@ -718,7 +724,7 @@ describe('runTurn — iteration body', () => {
 
       // Node 07: the persisted step count stops the sixth call. ChatDO sends the error and turn_end.
       expect(aiSpy).toHaveBeenCalledTimes(5);
-      expect(outcome).toEqual({ status: 'limit' });
+      expect(outcome).toEqual({ status: 'limit', scope: 'chat' });
 
       aiSpy.mockRestore();
     });

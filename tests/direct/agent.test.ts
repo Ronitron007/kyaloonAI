@@ -2,11 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { DEVICE_WAIT_MS } from '../../src/agent-contracts';
 import { NO_BUYING, type BuyingHooks, type TaskFacts } from '../../src/buying/hooks';
+import { createBuyingHooks } from '../../src/buying/runtime';
+import { TaskStore } from '../../src/buying/task-store';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
 import { agentContract, closeForCancelTimeout } from '../../src/direct/agent';
 import { runRecovery } from '../../src/llm/recovery';
 import { CALL_A, RESULT_A, TASK_ID } from '../contracts/samples';
+import { CONNECTION, GRANT, newTask } from '../buying/fixtures';
 import { A, T1, T2, aiOff, chatId, mustConnect, principal, seedOwned, settleTurns, sql, text, type Client } from './kit';
 
 afterEach(() => vi.restoreAllMocks());
@@ -37,8 +40,7 @@ async function negotiate(client: Client, executor = EXEC, lastSeq = 2): Promise<
   await client.waitFor(() => client.types().includes('resume_complete'));
 }
 
-/** Run T1 waits on one issued browser_step bound to EXEC. */
-async function seedDeviceWait(id: string): Promise<void> {
+async function seedDeviceWait(id: string, sent = true): Promise<void> {
   await seedOwned(id, A, [
     { seq: 1, role: 'user', content: [text('buy it')], turn_id: T1 },
     { seq: 2, role: 'assistant', content: [{ type: 'tool_use', id: STEP_ID, name: 'browser_step', input: CALL_A }] },
@@ -49,10 +51,16 @@ async function seedDeviceWait(id: string): Promise<void> {
     const now = Date.now();
     store.createPendingTurnRun({ turn_id: T1, user_id: A, chat_id: id, now });
     const run = store.claimNextRunnable(now)!;
-    ledger.insertCalls([{ tool_use_id: STEP_ID, run_id: T1, assistant_seq: 2, tool_index: 0, tool_name: 'browser_step', capability_kind: 'device', continuation: 'same_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true, contracts_hash: agentContract().hash, task_id: TASK_ID, executor_id: EXEC, grant_ref: null }], now);
+    ledger.insertCalls([{ tool_use_id: STEP_ID, run_id: T1, assistant_seq: 2, tool_index: 0, tool_name: 'browser_step', capability_kind: 'device', continuation: 'same_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true, contracts_hash: agentContract().hash, task_id: TASK_ID, executor_id: EXEC, grant_ref: null, guard_verdict: 'allow' }], now);
     ledger.markIssued(STEP_ID, now);
+    if (sent) ledger.markSent(STEP_ID, now);
     store.enterWait(T1, run.lease_generation, STEP_ID, now + DEVICE_WAIT_MS, now);
   });
+}
+
+/** Waits until the ChatDO sees this many OPEN sockets, so a closed socket no longer holds its task. */
+async function openSockets(id: string, count: number): Promise<void> {
+  await vi.waitFor(async () => expect(await sql(id, (ctx) => ctx.getWebSockets().filter((ws) => ws.readyState === 1).length)).toBe(count), { timeout: 3000 });
 }
 
 function taskHooks(state: { task: TaskFacts }, rebinds: string[] = []): BuyingHooks {
@@ -116,6 +124,151 @@ describe('pending redispatch (spec 10, case 8 and 16)', () => {
     expect(mine.frames.find((f) => f['type'] === 'tool_use')).toMatchObject({ seq: 2, block: { id: STEP_ID, name: 'browser_step' }, pending: true });
     expect(other.frames.some((f) => f['type'] === 'tool_use')).toBe(false);
     expect(rebinds).toHaveLength(1);
+  });
+
+  it('a call whose first send reached no socket goes out without pending, records sent_at, and only the next redispatch is pending (review item 3)', async () => {
+    const id = chatId(915);
+    await seedDeviceWait(id, false);
+    const state = { task: { task_id: TASK_ID, status: 'running' as const, executor_id: EXEC, connection_id: null, contracts_hash: agentContract().hash } };
+    await gated(id, taskHooks(state));
+    const first = await mustConnect(id, principal(A));
+    await negotiate(first, EXEC, 2);
+    await first.waitFor(() => first.frames.some((f) => f['type'] === 'tool_use'));
+    expect(first.frames.find((f) => f['type'] === 'tool_use')).toMatchObject({ block: { id: STEP_ID } });
+    expect(first.frames.find((f) => f['type'] === 'tool_use')).not.toHaveProperty('pending');
+    expect((await sql(id, (ctx) => new CallLedger(ctx.storage).get(STEP_ID)))?.sent_at).toEqual(expect.any(Number));
+    first.ws.close();
+    await openSockets(id, 0);
+    const second = await mustConnect(id, principal(A));
+    await negotiate(second, EXEC, 2);
+    await second.waitFor(() => second.frames.some((f) => f['type'] === 'tool_use'));
+    expect(second.frames.find((f) => f['type'] === 'tool_use')).toMatchObject({ block: { id: STEP_ID }, pending: true });
+  });
+});
+
+describe('rebind on resume (N21-D2, N21-D50)', () => {
+  async function seedRunningTask(id: string): Promise<void> {
+    await seedOwned(id, A, [{ seq: 1, role: 'user', content: [text('buy it')], turn_id: T1 }]);
+    await sql(id, (ctx) => {
+      const store = new ChatStore(ctx.storage);
+      const tasks = new TaskStore(ctx.storage);
+      const now = Date.now();
+      store.createPendingTurnRun({ turn_id: T1, user_id: A, chat_id: id, now });
+      store.claimNextRunnable(now);
+      tasks.create(newTask({ chat_id: id, user_id: A }), now);
+      tasks.apply(TASK_ID, { type: 'grant', grant: GRANT }, now);
+      tasks.apply(TASK_ID, { type: 'started', run_id: T1, settings: GRANT.settings }, now);
+      ctx.storage.sql.exec('UPDATE buying_tasks SET announced_revision = revision');
+    });
+  }
+
+  async function realHooks(id: string, hooks: (ctx: DurableObjectState) => BuyingHooks = createBuyingHooks): Promise<void> {
+    await runInDurableObject(env.CHAT_DO.get(env.CHAT_DO.idFromName(id)), async (instance, ctx) => {
+      const target = instance as unknown as { hooks: BuyingHooks; agentGate: () => boolean };
+      target.hooks = hooks(ctx);
+      target.agentGate = () => true;
+    });
+  }
+
+  async function negotiated(id: string, executor = EXEC): Promise<{ client: Client; connection: unknown; task: unknown }> {
+    const client = await mustConnect(id, principal(A));
+    await negotiate(client, executor, 1);
+    const connection = client.frames.find((f) => f['type'] === 'session_ready')?.['connection_id'];
+    const task = client.frames.find((f) => f['type'] === 'resume_complete')?.['task'];
+    return { client, connection, task };
+  }
+
+  async function boundConnection(id: string): Promise<string | null | undefined> {
+    return sql(id, (ctx) => new TaskStore(ctx.storage).get(TASK_ID)?.connection_id);
+  }
+
+  it('a resume with no open device call rebinds the running task, and a heartbeat on it renews', async () => {
+    const id = chatId(910);
+    await seedRunningTask(id);
+    await realHooks(id);
+    const mine = await negotiated(id);
+    expect(await boundConnection(id)).toBe(mine.connection);
+    await seedOwned(id, A, [{ seq: 2, role: 'assistant', content: [{ type: 'tool_use', id: STEP_ID, name: 'browser_step', input: CALL_A }] }]);
+    await sql(id, (ctx) => {
+      const now = Date.now();
+      const ledger = new CallLedger(ctx.storage);
+      ledger.insertCalls([{ tool_use_id: STEP_ID, run_id: T1, assistant_seq: 2, tool_index: 0, tool_name: 'browser_step', capability_kind: 'device', continuation: 'same_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true, contracts_hash: agentContract().hash, task_id: TASK_ID, executor_id: EXEC, grant_ref: null, guard_verdict: 'allow' }], now);
+      ledger.markIssued(STEP_ID, now);
+      const store = new ChatStore(ctx.storage);
+      const run = store.getTurnRun(T1);
+      if (run === undefined) throw new Error('no run');
+      store.enterWait(T1, run.lease_generation, STEP_ID, now + 1000, now);
+    });
+    mine.client.send({ type: 'heartbeat', task_id: TASK_ID });
+    mine.client.send({ type: 'heartbeat', task_id: 'task_01J9ZQ3W4X5Y6Z7A8B9C0D1E2G' });
+    await mine.client.waitFor(() => mine.client.frames.some((f) => f['type'] === 'error'));
+    expect(mine.client.frames.filter((f) => f['type'] === 'error')).toEqual([expect.objectContaining({ code: 'task_not_running' })]);
+    const run = await sql(id, (ctx) => new ChatStore(ctx.storage).getTurnRun(T1));
+    expect(run?.expires_at).toBeGreaterThan(Date.now() + DEVICE_WAIT_MS - 5000);
+  });
+
+  it('resume_complete.task names the new connection', async () => {
+    const id = chatId(911);
+    await seedRunningTask(id);
+    await realHooks(id);
+    const mine = await negotiated(id);
+    expect(mine.connection).not.toBe(CONNECTION);
+    expect(mine.task).toMatchObject({ task_id: TASK_ID, status: 'running', executor: { executor_id: EXEC, connection_id: mine.connection } });
+  });
+
+  it('a second OPEN socket of the same executor ID takes no live task and gets no device call (review item 6)', async () => {
+    const id = chatId(916);
+    await seedRunningTask(id);
+    await realHooks(id);
+    const mine = await negotiated(id);
+    expect(await boundConnection(id)).toBe(mine.connection);
+    await seedOwned(id, A, [{ seq: 2, role: 'assistant', content: [{ type: 'tool_use', id: STEP_ID, name: 'browser_step', input: CALL_A }] }]);
+    await sql(id, (ctx) => {
+      const now = Date.now();
+      const ledger = new CallLedger(ctx.storage);
+      ledger.insertCalls([{ tool_use_id: STEP_ID, run_id: T1, assistant_seq: 2, tool_index: 0, tool_name: 'browser_step', capability_kind: 'device', continuation: 'same_run', input_digest: 'sha256:' + '0'.repeat(64), input_valid: true, contracts_hash: agentContract().hash, task_id: TASK_ID, executor_id: EXEC, grant_ref: null, guard_verdict: 'allow' }], now);
+      ledger.markIssued(STEP_ID, now);
+      ledger.markSent(STEP_ID, now);
+      const store = new ChatStore(ctx.storage);
+      store.enterWait(T1, store.getTurnRun(T1)!.lease_generation, STEP_ID, now + DEVICE_WAIT_MS, now);
+    });
+    const clone = await negotiated(id);
+    expect(clone.connection).not.toBe(mine.connection);
+    expect(await boundConnection(id)).toBe(mine.connection);
+    expect(clone.task).toMatchObject({ executor: { executor_id: EXEC, connection_id: mine.connection } });
+    expect(clone.client.frames.some((f) => f['type'] === 'tool_use')).toBe(false);
+
+    mine.client.ws.close();
+    await openSockets(id, 1);
+    const next = await negotiated(id);
+    expect(await boundConnection(id)).toBe(next.connection);
+    await next.client.waitFor(() => next.client.frames.some((f) => f['type'] === 'tool_use'));
+    expect(next.client.frames.find((f) => f['type'] === 'tool_use')).toMatchObject({ block: { id: STEP_ID }, pending: true });
+  });
+
+  it('another executor that negotiates rebinds nothing', async () => {
+    const id = chatId(912);
+    await seedRunningTask(id);
+    await realHooks(id);
+    const other = await negotiated(id, OTHER);
+    expect(other.task).toMatchObject({ executor: { executor_id: EXEC, connection_id: CONNECTION } });
+    expect(await boundConnection(id)).toBe(CONNECTION);
+  });
+
+  it('a final task is not rebound, and NO_BUYING rebinds nothing', async () => {
+    const final = chatId(913);
+    await seedRunningTask(final);
+    await sql(final, (ctx) => ctx.storage.sql.exec(`UPDATE buying_tasks SET status = 'aborted', finished_at = ?`, Date.now()));
+    await realHooks(final);
+    const late = await negotiated(final);
+    expect(late.task).toMatchObject({ status: 'aborted', executor: { connection_id: CONNECTION } });
+    expect(await boundConnection(final)).toBe(CONNECTION);
+    const off = chatId(914);
+    await seedRunningTask(off);
+    await realHooks(off, () => NO_BUYING);
+    const mine = await negotiated(off);
+    expect(mine.task).toMatchObject({ status: 'running', executor: { connection_id: CONNECTION } });
+    expect(await boundConnection(off)).toBe(CONNECTION);
   });
 });
 
@@ -190,7 +343,7 @@ describe('the Stop primitive (spec 10, case 6)', () => {
     const out = await sql(id, (ctx) => {
       const store = new ChatStore(ctx.storage);
       const ledger = new CallLedger(ctx.storage);
-      const closed = ctx.storage.transactionSync(() => closeForCancelTimeout(store, ledger, T1, Date.now(), NO_BUYING));
+      const closed = store.transaction((tx) => closeForCancelTimeout(tx, ledger, T1, Date.now(), NO_BUYING));
       return { closed, call: ledger.get(STEP_ID), run: store.getTurnRun(T1) };
     });
     expect(out.closed).toBe(true);
@@ -223,7 +376,7 @@ describe('the Stop primitive (spec 10, case 6)', () => {
     await seedDeviceWait(id);
     const state = { task: { task_id: TASK_ID, status: 'aborted' as const, executor_id: EXEC, connection_id: null as string | null, contracts_hash: agentContract().hash } };
     await gated(id, { ...taskHooks(state), rebindExecutor: () => false });
-    await sql(id, (ctx) => ctx.storage.transactionSync(() => closeForCancelTimeout(new ChatStore(ctx.storage), new CallLedger(ctx.storage), T1, Date.now(), NO_BUYING)));
+    await sql(id, (ctx) => new ChatStore(ctx.storage).transaction((tx) => closeForCancelTimeout(tx, new CallLedger(ctx.storage), T1, Date.now(), NO_BUYING)));
     const frame = (executor: string) => ({
       type: 'tool_result', turn_id: T2, tool_use_id: STEP_ID, agent: { task_id: TASK_ID, executor_id: executor },
       content: [{ type: 'tool_result', tool_use_id: STEP_ID, content: [{ type: 'json', json: RESULT }] }],
@@ -241,5 +394,7 @@ describe('the Stop primitive (spec 10, case 6)', () => {
     const state2 = await sql(id, (ctx) => ({ call: new CallLedger(ctx.storage).get(STEP_ID), runs: ctx.storage.sql.exec(`SELECT COUNT(*) AS c FROM turn_runs`).one()['c'] }));
     expect(state2.call).toMatchObject({ outcome_cause: 'cancel_timeout', late_note_seq: expect.any(Number), late_run_id: null });
     expect(state2.runs).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(original.frames.filter((f) => f['type'] === 'turn_end' && f['turn_id'] === T2)).toEqual([]);
   });
 });

@@ -15,10 +15,11 @@ import {
   type ContractId,
   type DeviceDelivery,
   type JsonValue,
+  type TaskState,
 } from '../agent-contracts';
 import type { BuyingHooks, TaskFacts } from '../buying/hooks';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
-import { ChatStore } from '../database/chat-store';
+import { ChatStore, type TxChatStore } from '../database/chat-store';
 import { closeCall } from '../llm/closure';
 import { synthesizeResult } from '../llm/server-outcomes';
 import type { ToolUseBlock } from '../wire/frames';
@@ -59,7 +60,9 @@ export function sendDeviceCall(
     if (att === null || att.mode !== 'direct' || att.resume_pending) continue;
     if (att.connection_id !== target.connection_id) continue;
     if (att.agent?.ready !== true || att.agent.executor_id.toLowerCase() !== target.executor_id.toLowerCase()) continue;
-    return sendTo(ws, att, frame, 'live', owner, now);
+    const sent = sendTo(ws, att, frame, 'live', owner, now);
+    if (sent) new CallLedger(ctx.storage).markSent(block.id, now);
+    return sent;
   }
   return false;
 }
@@ -79,6 +82,28 @@ export function bindingFor(gate: boolean, hello: AgentHello): { agreement: Agent
   };
 }
 
+const OPEN = 1;
+
+/** A clone of the install (an iCloud restore) shares the executor ID. It never takes a task from a socket that is still open. */
+function heldByOpenSocket(ctx: DurableObjectState, connection_id: string | null, mine: string): boolean {
+  if (connection_id === null || connection_id === mine) return false;
+  return ctx.getWebSockets().some((ws) => {
+    const att = readAttachment(ws.deserializeAttachment());
+    return ws.readyState === OPEN && att?.mode === 'direct' && att.connection_id === connection_id;
+  });
+}
+
+export function rebindOnResume(ctx: DurableObjectState, att: DirectAttachment, task: TaskState | null, hooks: BuyingHooks): boolean {
+  const agent = att.agent;
+  if (agent?.ready !== true || task === null) return false;
+  if (FINAL_TASK_STATUSES.includes(task.status) || task.executor === null) return false;
+  if (normalizeUuid(task.executor.executor_id) !== agent.executor_id) return false;
+  if (task.executor.connection_id === att.connection_id) return false;
+  if (heldByOpenSocket(ctx, task.executor.connection_id, att.connection_id)) return false;
+  const taskId = task.task_id;
+  return new ChatStore(ctx.storage).transaction((tx) => hooks.rebindExecutor(tx, taskId, agent.executor_id, att.connection_id));
+}
+
 /**
  * Spec 10: after the resume barrier, an open device call goes again to its own executor, with
  * pending: true. The client cursor does not decide. A new executor ID never takes over.
@@ -90,16 +115,17 @@ export function redispatchPending(ctx: DurableObjectState, att: DirectAttachment
   const ledger = new CallLedger(ctx.storage);
   let sent = 0;
   for (const call of ledger.listOpenDevice()) {
-    if (call.dispatch_state !== 'issued' || call.task_id === null || call.executor_id === null) continue;
+    if (call.dispatch_state !== 'issued' || call.guard_verdict !== 'allow' || call.task_id === null || call.executor_id === null) continue;
     if (normalizeUuid(call.executor_id) !== agent.executor_id) continue;
     const task = hooks.taskFacts(store, call.task_id);
-    if (task === null || task.status !== 'running') continue;
+    if (task === null || FINAL_TASK_STATUSES.includes(task.status)) continue;
+    if (heldByOpenSocket(ctx, task.connection_id, att.connection_id)) continue;
     const taskId = call.task_id;
-    const rebound = ctx.storage.transactionSync(() => hooks.rebindExecutor(store, taskId, agent.executor_id, att.connection_id));
+    const rebound = store.transaction((tx) => hooks.rebindExecutor(tx, taskId, agent.executor_id, att.connection_id));
     if (!rebound) continue;
     const input = store.findToolUseInput(call.assistant_seq, call.tool_use_id) ?? {};
     const target = { task_id: taskId, executor_id: agent.executor_id, connection_id: att.connection_id, contracts_hash: call.contracts_hash ?? task.contracts_hash };
-    if (sendDeviceCall(ctx, target, call.assistant_seq, { type: 'tool_use', id: call.tool_use_id, name: call.tool_name, input: input as object }, true, now)) sent += 1;
+    if (sendDeviceCall(ctx, target, call.assistant_seq, { type: 'tool_use', id: call.tool_use_id, name: call.tool_name, input: input as object }, call.sent_at !== null, now)) sent += 1;
   }
   return sent;
 }
@@ -131,7 +157,7 @@ export function heartbeat(
  * Node 10 calls this when its five-second cancel deadline passes with no conclusive outcome.
  * Stop wins: the run completes with no continuation, and the actions stay unknown.
  */
-export function closeForCancelTimeout(store: ChatStore, ledger: CallLedger, run_id: string, now: number, hooks: BuyingHooks): boolean {
+export function closeForCancelTimeout(store: TxChatStore, ledger: CallLedger, run_id: string, now: number, hooks: BuyingHooks): boolean {
   const run = store.getTurnRun(run_id);
   if (run?.status !== 'waiting_frontend_tool' || run.pending_tool_use_id === null) return false;
   const call = ledger.get(run.pending_tool_use_id);
@@ -142,7 +168,7 @@ export function closeForCancelTimeout(store: ChatStore, ledger: CallLedger, run_
   });
   const out = closeCall(store, ledger, { tool_use_id: call.tool_use_id, outcome: { kind: 'synthetic', result }, result_turn_id: null, continuation: { kind: 'complete_run', run_id }, now });
   const closed = ledger.get(call.tool_use_id);
-  if (out.closed && closed !== undefined) hooks.onCallClosed(store, closed, 'cancel_timeout', now);
+  if (out.closed && closed !== undefined) hooks.onCallClosed(store, closed, { kind: 'synthetic', cause: 'cancel_timeout' }, now);
   return out.closed;
 }
 
