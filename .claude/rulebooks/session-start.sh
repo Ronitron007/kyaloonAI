@@ -116,7 +116,9 @@ if [ "${1-}" = --part ]; then
   part=${2-}
 fi
 case $part in '' | *[!0-9]* | ????*) echo "session-start.sh: bad part: $part" >&2; exit 1 ;; esac
-part=$((part))
+# Drop leading zeros, so that sh does not read the number as octal.
+while [ "${part#0}" != "$part" ]; do part=${part#0}; done
+part=${part:-0}
 
 input=$(cat)
 event=$(printf '%s' "$input" | sed -n 's/.*"hook_event_name"[[:space:]]*:[[:space:]]*"\([A-Za-z]*\)".*/\1/p' | head -n 1)
