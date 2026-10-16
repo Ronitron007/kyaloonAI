@@ -26,7 +26,8 @@ These rules apply to each agent session in kyaloonAI, kyaloon-app, and RealDose.
 HEADER
   topics | while IFS= read -r f; do
     printf '\n'
-    grep -v '^[[:space:]]*$' "$f"
+    # Drop control characters that JSON would need escaped, and blank lines.
+    tr -d '\000-\010\013-\037\177' < "$f" | grep -v '^[[:space:]]*$'
   done
   printf '\nrulebooks-end\n'
 }
@@ -54,8 +55,7 @@ git -C "$cwd" remote -v 2>/dev/null |
   grep -Eiq '[/:](kyaloonAI|kyaloon-app|RealDose)(\.git)?/?[[:space:]]' || exit 0
 no_topics && exit 1
 
-# Drop control characters that JSON would need escaped, then escape the rest.
-rulebooks | tr -d '\000-\010\013-\037\177' | awk -v event="$event" '
+rulebooks | awk -v event="$event" '
   {
     gsub(/\\/, "&&"); gsub(/"/, "\\\""); gsub(/\t/, "\\t")
     body = body $0 "\\n"

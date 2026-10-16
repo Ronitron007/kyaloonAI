@@ -51,9 +51,11 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
    }
    ```
 
-5. If `hooks` already has a `SessionStart` array, add the `SessionStart` group above to the end of that array. Do not add a second `SessionStart` key. JSON keeps only one of two equal keys.
+5. If `hooks` exists but has no `SessionStart` key, add the `SessionStart` key from the block above to it.
 
-6. Do the same for `SubagentStart`.
+6. If `hooks` has a `SessionStart` array, add the group from the block above to the end of that array. Do not add a second `SessionStart` key. JSON keeps only one of two equal keys.
+
+7. Do the same for `SubagentStart`.
 
 ## Make sure that the setup works `rulebooks.check`
 
@@ -81,7 +83,7 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
 
 - To add a topic, add a new `.md` file to this folder. Start it with a heading that has a backticked `rules.` name. The script loads each `.md` file except this README.
 
-- Do not add frontmatter. The script prints each file without blank lines and changes nothing else.
+- Do not add frontmatter. The script prints each file as text. It removes blank lines and control characters, and puts one blank line between files.
 
 - Claude Code keeps a maximum of 10,000 characters of context from one hook. If the output is longer, it keeps only a preview of 2,000 characters. Before you commit, run `sh .claude/rulebooks/session-start.sh --check`. The `rulebooks` CI job runs the same check.
 

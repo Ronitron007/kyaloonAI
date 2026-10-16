@@ -4,7 +4,7 @@
 
 - A live-system change needs an explicit yes from Rohan, one change at a time. A migration, a flag, a deploy, the eval runner, and the eval rules are live-system changes. If the user is not Rohan, stop and tell the user to get his yes. Keep a ledger of each landed commit in your replies.
 
-- On the RealDose eval runner branch, make no fix without a yes from Rohan.
+- On a RealDose branch that changes the eval runner, make no fix without a yes from Rohan.
 
 - Never overwrite an expensive output, such as LLM output, eval results, or fixture captures. Put a timestamp or a version in the file name.
 

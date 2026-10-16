@@ -36,7 +36,7 @@ jobs:
                   dir="$RUNNER_TEMP/fixture"
                   mkdir -p "$dir"
                   cp .claude/rulebooks/session-start.sh "$dir/"
-                  printf '# Fixture `rules.fixture`\n- a\\b "q"\tt\033x\n' > "$dir/fixture.md"
+                  printf '# Fixture `rules.fixture`\n- a\\b "q"\tt\033\000x\n' > "$dir/fixture.md"
                   printf '{"cwd":"%s","hook_event_name":"SubagentStart"}' "$PWD" | sh "$dir/session-start.sh" |
                       python3 -c 'import json, sys; c = json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"]; assert "- a\\b \"q\"\ttx\n" in c, repr(c)'
 
