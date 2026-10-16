@@ -32,7 +32,9 @@
 
 - After code lands, run `python3 docs/tools/check-docs-stale.py docs` in a RealDose worktree. It lists each stamped doc that is behind. It checks RealDose code only.
 
-- Record each design decision as one row in the trail file of the design: date, decision, why, evidence, result. In RealDose, the trail is `decisions.tsv` in the design folder. Each design has one trail. If a design has no trail yet, make a folder beside its main spec, with the name of that spec without `.md`. Put `decisions.tsv` in it, and leave the specs where they are. Continue an existing trail in its own format, such as a kyaloon-app `decision-log.tsv`. Say who made each ruling, and when.
+- Record each design decision as one row in the trail file of the design: date, decision, why, evidence, result. Say who made each ruling, and when.
+
+- Each design has one trail. In RealDose, it is `decisions.tsv` in the design folder. If a design has no trail, make a folder beside its main spec. Name the folder like the spec, without `.md`. Leave the specs where they are. Continue an existing trail in its own format, such as a kyaloon-app `decision-log.tsv`.
 
 - Keep each CLAUDE.md a routing index. When you add a topic doc, add its routing row in the same PR. If the row belongs in the CLAUDE.md of another repo, open a PR there that names the RealDose path.
 
