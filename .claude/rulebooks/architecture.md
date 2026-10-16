@@ -10,7 +10,7 @@
 
   - Cloudflare announced on 2026-10-09 that the Deno team joins it. Deno's `celld` is an open-source runtime for Durable Objects that you can host yourself. Each object is a cell with its own SQLite database, copied to object storage. An idle cell costs almost nothing. Cloudflare will merge `celld` into workerd. Deno says that Durable Objects suit agent harnesses.
 
-  - Inferred: one Durable Object for each agent can later run outside Cloudflare, except the calls to Workers AI, AI Search, and AI Gateway. The `celld` runtime does not support Workers AI or Vectorize.
+  - Inferred: one Durable Object for each agent can later run outside Cloudflare. The calls to Workers AI, AI Search, and AI Gateway cannot. The `celld` runtime does not support Workers AI or Vectorize.
 
 - Deno gives its runtime bug and security fixes until about 2027-10, then stops its own work on it. Deno Deploy shuts down at about 2027-04. Check any Deno-based code that we run. The Kyaloon repos had none on 2026-10-16.
 
