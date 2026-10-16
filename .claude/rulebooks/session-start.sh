@@ -30,8 +30,9 @@ These rules apply to each agent session in kyaloonAI, kyaloon-app, and RealDose.
 HEADER
   topics | while IFS= read -r f; do
     printf '\n'
-    # Drop control characters that JSON would need escaped, and blank lines.
-    tr -d '\000-\010\013-\037\177' < "$f" | grep -v '^[[:space:]]*$'
+    # Drop invalid UTF-8, control characters that JSON would need escaped,
+    # and blank lines.
+    iconv -c -f UTF-8 -t UTF-8 < "$f" | tr -d '\000-\010\013-\037\177' | grep -v '^[[:space:]]*$'
   done
   printf '\nrulebooks-end\n'
 }
