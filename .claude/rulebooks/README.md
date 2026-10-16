@@ -6,7 +6,7 @@ This folder holds the shared rulebooks for agent sessions in the three Kyaloon r
 
 - Hooks in your user settings run `session-start.sh` at two events: SessionStart and SubagentStart.
 
-- Each event has one hook for each part of the rulebooks. Claude Code keeps a maximum of 10,000 characters of context from one hook. Thus the script splits the rulebooks into parts. Each part stays below that limit.
+- Each event has one hook for each part of the rulebooks. Each part stays below the context limit of one hook (see `rulebooks.change`).
 
 - The hooks run the script from the rulebooks clone. The rulebooks clone is a small clone of the kyaloonAI `staging` branch at `~/.kyaloon-rulebooks`. It holds only this folder.
 
@@ -26,7 +26,7 @@ The rulebooks clone follows `staging`, not the branch in your kyaloonAI checkout
 
 Do this procedure one time on each machine. You need read access to the kyaloonAI repo on GitHub.
 
-1. Make the rulebooks clone:
+1. If `~/.kyaloon-rulebooks` exists, skip this step and the next. Otherwise, make the rulebooks clone:
 
    ```bash
    git clone --depth 1 --branch staging --filter=blob:none --sparse https://github.com/Ronitron007/kyaloonAI.git ~/.kyaloon-rulebooks
@@ -40,7 +40,9 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
 
 3. Open `~/.claude/settings.json`. If the file does not exist, create it with `{}` as its content.
 
-4. Find the `hooks` key in the file. If the file has no `hooks` key, add this key at the top level:
+4. If you set up the hooks before they had `--part`, remove each hook group whose command has no `--part`.
+
+5. Find the `hooks` key in the file. If the file has no `hooks` key, add this key at the top level:
 
    ```json
    "hooks": {
@@ -63,13 +65,11 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
    }
    ```
 
-5. If `hooks` exists but has no `SessionStart` key, add the `SessionStart` key from the block above to it.
+6. If `hooks` exists but has no `SessionStart` key, add the `SessionStart` key from the `hooks` block to it.
 
-6. If `hooks` has a `SessionStart` array, add the group from the block above to the end of that array. Do not add a second `SessionStart` key. JSON keeps only one of two equal keys.
+7. If `hooks` has a `SessionStart` array, add the `SessionStart` group from the `hooks` block to the end of that array. Do not add a second `SessionStart` key. JSON keeps only one of two equal keys.
 
-7. Do the same for `SubagentStart`.
-
-8. If you set up the hooks before they had `--part`, replace your two old hooks with the block above.
+8. Do the same for `SubagentStart`.
 
 ## Make sure that the setup works `rulebooks.check`
 
@@ -103,7 +103,7 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
 
 - Before you commit, run `sh .claude/rulebooks/session-start.sh --check`. It fails if a part is too long, or if the rulebooks need more parts than the setup has. The `rulebooks` CI job runs the same check.
 
-- If the rulebooks need a third part, increase `parts` in the script. Then add a `--part 3` hook to `rulebooks.setup`, and tell each contributor to add it.
+- If the rulebooks need a third part, increase `parts` in the script. Then add a `--part 3` hook to each event in `rulebooks.setup`, and tell each contributor to add it. The CI job checks each part that the script prints.
 
 ## Limits `rulebooks.limits`
 

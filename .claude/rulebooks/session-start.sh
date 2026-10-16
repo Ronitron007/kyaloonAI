@@ -115,7 +115,8 @@ if [ "${1-}" = --part ]; then
   mode=new
   part=${2-}
 fi
-case $part in '' | *[!0-9]*) echo "session-start.sh: bad part: $part" >&2; exit 1 ;; esac
+case $part in '' | *[!0-9]* | ????*) echo "session-start.sh: bad part: $part" >&2; exit 1 ;; esac
+part=$((part))
 
 input=$(cat)
 event=$(printf '%s' "$input" | sed -n 's/.*"hook_event_name"[[:space:]]*:[[:space:]]*"\([A-Za-z]*\)".*/\1/p' | head -n 1)
