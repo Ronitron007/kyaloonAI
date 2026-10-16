@@ -2,7 +2,6 @@ name: rulebooks
 
 on:
     pull_request:
-        branches: [staging, main]
         paths:
             - ".claude/rulebooks/**"
             - ".github/workflows/rulebooks.yml"
@@ -19,11 +18,27 @@ jobs:
             - name: Rulebooks fit the hook context cap
               run: sh .claude/rulebooks/session-start.sh --check
 
-            - name: Hook prints the full rulebooks in a Kyaloon repo
+            - name: Hook prints each rulebook in a Kyaloon repo
               run: |
                   printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "$PWD" |
-                      sh .claude/rulebooks/session-start.sh |
-                      python3 -c 'import json, sys; c = json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"]; assert c.endswith("rulebooks-end\n"), c[-60:]'
+                      sh .claude/rulebooks/session-start.sh > "$RUNNER_TEMP/out.json"
+                  topics=$(find .claude/rulebooks -maxdepth 1 -name '*.md' ! -name README.md | wc -l)
+                  python3 - "$RUNNER_TEMP/out.json" "$topics" <<'EOF'
+                  import json, re, sys
+                  c = json.load(open(sys.argv[1]))["hookSpecificOutput"]["additionalContext"]
+                  headings = re.findall(r"^# .*`rules\.[a-z_]+`$", c, re.M)
+                  assert c.endswith("rulebooks-end\n"), c[-60:]
+                  assert len(headings) == int(sys.argv[2]), headings
+                  EOF
+
+            - name: Hook escapes backslashes, quotes, tabs, and control characters
+              run: |
+                  dir="$RUNNER_TEMP/fixture"
+                  mkdir -p "$dir"
+                  cp .claude/rulebooks/session-start.sh "$dir/"
+                  printf '# Fixture `rules.fixture`\n- a\\b "q"\tt\033x\n' > "$dir/fixture.md"
+                  printf '{"cwd":"%s","hook_event_name":"SubagentStart"}' "$PWD" | sh "$dir/session-start.sh" |
+                      python3 -c 'import json, sys; c = json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"]; assert "- a\\b \"q\"\ttx\n" in c, repr(c)'
 
             - name: Hook prints nothing outside a Kyaloon repo
               run: |

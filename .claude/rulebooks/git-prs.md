@@ -1,12 +1,10 @@
 # Git and PRs `rules.git_prs`
 
-- Make a new branch for each feature, fix, or chore. Name it `<name>/<descriptor>`, with your own short name as the prefix, for example `rohan/` or `abhay/`. Never commit directly to an integration branch or to `main`.
+- Make a new branch for each feature, fix, or chore. Name it `<name>/<descriptor>` with your own short name, for example `rohan/`. This rule overrides a fixed `rohan/` prefix in a repo CLAUDE.md.
 
-- Branch from the integration branch and open PRs against it. The integration branch is `staging` in kyaloonAI and RealDose, and `main` in kyaloon-app. A merge to `main` deploys production.
+- Never commit directly to an integration branch or to `main`. Branch from the integration branch and open PRs against it. It is `staging` in kyaloonAI and RealDose, and `main` in kyaloon-app. In kyaloonAI, a merge to `main` deploys production.
 
-- Use the GitHub CLI (`gh`) for GitHub work.
-
-- Merge with a merge commit, so that cited SHAs stay reachable.
+- Use the GitHub CLI (`gh`). Merge with a merge commit, so that cited SHAs stay reachable.
 
 - Put a code change and its docs in two PRs.
 
@@ -14,4 +12,6 @@
 
 - After you open a PR, run `gh pr list --state open` and report the count.
 
-- Known CI noise (2026-10-16): the RealDose "contract" job can fail on a next/font fetch, so run it again. The kyaloonAI "Workers Builds: kyaloon-ai" check fails on every PR.
+- End commits and PR text with the attribution lines that your agent harness gives.
+
+- Known CI noise on 2026-10-16. If the RealDose "contract" job fails on a next/font fetch, run it again. The kyaloonAI "Workers Builds: kyaloon-ai" check fails on each PR. Make sure that the noise still applies before you ignore a failure.

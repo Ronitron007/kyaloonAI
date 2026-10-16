@@ -6,26 +6,40 @@
 #   session-start.sh          hook mode: reads the hook JSON on stdin
 #   session-start.sh --check  exits 1 if the rulebooks exceed the hook cap
 
-dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) || exit 0
+dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
 
 # Claude Code caps hook context at 10,000 characters. Past the cap it keeps
 # only a 2,000-character preview, so the end of the rulebooks never arrives.
 cap=10000
 
-rulebooks() {
-  printf '# Kyaloon rulebooks\n\n'
-  printf 'Source: %s. Edit the rulebooks there, never a copy.\n' "$dir"
+topics() {
   for f in "$dir"/*.md; do
-    [ "$(basename -- "$f")" = README.md ] && continue
+    [ -f "$f" ] && [ "$(basename -- "$f")" != README.md ] && printf '%s\n' "$f"
+  done
+}
+
+rulebooks() {
+  cat <<'HEADER'
+# Kyaloon rulebooks
+
+These rules apply to each agent session in kyaloonAI, kyaloon-app, and RealDose. "The user" is the person who runs the session. Source: kyaloonAI `.claude/rulebooks/`, changed by PR to `staging`.
+HEADER
+  topics | while IFS= read -r f; do
     printf '\n'
     grep -v '^[[:space:]]*$' "$f"
   done
   printf '\nrulebooks-end\n'
 }
 
+no_topics() {
+  [ -z "$(topics)" ] || return 1
+  echo "session-start.sh: no rulebooks in $dir" >&2
+}
+
 if [ "${1-}" = --check ]; then
+  no_topics && exit 1
   n=$(rulebooks | wc -m | tr -d ' ')
-  echo "rulebooks: $n of $cap characters"
+  echo "rulebooks: $(topics | wc -l | tr -d ' ') files, $n of $cap characters"
   [ "$n" -le "$cap" ]
   exit
 fi
@@ -38,10 +52,12 @@ cwd=$(printf '%s' "$input" | sed -n 's/.*"cwd"[[:space:]]*:[[:space:]]*"\([^"]*\
 
 git -C "$cwd" remote -v 2>/dev/null |
   grep -Eiq '[/:](kyaloonAI|kyaloon-app|RealDose)(\.git)?/?[[:space:]]' || exit 0
+no_topics && exit 1
 
-rulebooks | awk -v event="$event" '
+# Drop control characters that JSON would need escaped, then escape the rest.
+rulebooks | tr -d '\000-\010\013-\037\177' | awk -v event="$event" '
   {
-    gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "")
+    gsub(/\\/, "&&"); gsub(/"/, "\\\""); gsub(/\t/, "\\t")
     body = body $0 "\\n"
   }
   END {

@@ -29,7 +29,7 @@ TypeScript Cloudflare Workers backend. Migration target of `supplement-chat-lamb
 ## Project-wide invariants (NEVER violate)
 
 1. **Spec is authoritative.** If a plan or brief contradicts the spec, the spec wins. Plan-vs-spec drift has already cost us once (see the `seq` column saga). When in doubt, re-read the spec.
-2. **Never commit or PR to `main`.** Branch as `rohan/<descriptor>` from `origin/staging` and open PRs with `--base staging`. `main` takes only `staging` → `main` PRs, because a merge to `main` deploys production (Workers Builds, spec §13.2). Every feature / fix / chore gets a new branch.
+2. **Never commit or PR to `main`.** Branch as `<name>/<descriptor>` (your own short name, per `rules.git_prs` in `.claude/rulebooks/git-prs.md`) from `origin/staging` and open PRs with `--base staging`. `main` takes only `staging` → `main` PRs, because a merge to `main` deploys production (Workers Builds, spec §13.2). Every feature / fix / chore gets a new branch.
 3. **Never overwrite expensive outputs** (per global CLAUDE.md). LLM eval files, AI-generated assets, fixture captures — always timestamp / version, never silently replace.
 4. **Drizzle: `db.select()` builder ONLY.** Never `db.query.*` relational API (skill rule). One-to-many = two queries, not `with:`.
 5. **Strict TS, no escapes.** `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, no `any`. `pnpm typecheck` must pass before any commit.
@@ -109,7 +109,7 @@ UserDO (per-user, idFromName(user_id)) holds profile, chat index, throttle. Call
 
 - `staging` — integration branch. Every PR targets it. Workers Builds deploys it to `kyaloon-ai-staging`.
 - `main` — production. Takes only `staging` → `main` PRs. Workers Builds deploys it to `kyaloon-ai`.
-- `rohan/<descriptor>` — cut from `origin/staging`. Workers Builds uploads a preview version only (not live).
+- `<name>/<descriptor>` — cut from `origin/staging`. Workers Builds uploads a preview version only (not live).
 
 ## Linear
 

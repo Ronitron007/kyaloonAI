@@ -6,60 +6,72 @@ This folder holds the shared rulebooks for agent sessions in the three Kyaloon r
 
 - Two hooks in your user settings run `session-start.sh`: a SessionStart hook and a SubagentStart hook.
 
+- The hooks run the script from the rulebooks clone. The rulebooks clone is a small clone of the kyaloonAI `staging` branch at `~/.kyaloon-rulebooks`. It holds only this folder.
+
 - The script reads the git remotes of the session folder.
 
 - If a remote URL ends in `kyaloonAI`, `kyaloon-app`, or `RealDose`, the script prints the rulebooks as hook context. In other folders, it prints nothing.
 
 - The SessionStart hook gives the rulebooks to the main session. The SubagentStart hook gives them to each subagent. A subagent does not get the context of the SessionStart hook.
 
-- The script reads the rulebooks from your kyaloonAI checkout. Thus each worktree of the three repos gets the same text.
+- Each worktree of the three repos gets the same text, because all sessions read the rulebooks clone.
 
 Claude Code treats a symlinked rule outside the working folder as an external import. It records the approval for an external import separately for each worktree path. Thus a symlink starts disabled in each new worktree. A user-level hook needs no approval, so it works in each worktree.
 
+The rulebooks clone follows `staging`, not the branch in your kyaloonAI checkout. Thus a feature branch never changes the rules that your sessions get.
+
 ## Set up your machine `rulebooks.setup`
 
-Do this procedure one time on each machine.
+Do this procedure one time on each machine. You need read access to the kyaloonAI repo on GitHub.
 
-1. Clone kyaloonAI, if you do not have a clone. Keep its main checkout on `staging`.
-
-2. In your kyaloonAI main checkout, run this command. It prints the full path of the script.
+1. Make the rulebooks clone:
 
    ```bash
-   echo "$PWD/.claude/rulebooks/session-start.sh"
+   git clone --depth 1 --branch staging --filter=blob:none --sparse https://github.com/Ronitron007/kyaloonAI.git ~/.kyaloon-rulebooks
+   ```
+
+2. Limit the rulebooks clone to this folder:
+
+   ```bash
+   git -C ~/.kyaloon-rulebooks sparse-checkout set --no-cone /.claude/rulebooks/
    ```
 
 3. Open `~/.claude/settings.json`. If the file does not exist, create it with `{}` as its content.
 
-4. Add the two hooks below. Replace `<script path>` with the path that the command printed.
+4. Find the `hooks` key in the file. If the file has no `hooks` key, add this key at the top level:
 
    ```json
-   {
-     "hooks": {
-       "SessionStart": [
-         { "hooks": [{ "type": "command", "command": "<script path>" }] }
-       ],
-       "SubagentStart": [
-         { "hooks": [{ "type": "command", "command": "<script path>" }] }
-       ]
-     }
+   "hooks": {
+     "SessionStart": [
+       { "hooks": [{ "type": "command", "command": "sh \"$HOME/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh\"" }] }
+     ],
+     "SubagentStart": [
+       { "hooks": [{ "type": "command", "command": "sh \"$HOME/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh\"" }] }
+     ]
    }
    ```
 
-5. If the file has a `hooks` key already, add the two events to it. Do not remove the hooks that are there.
+5. If `hooks` already has a `SessionStart` array, add the `SessionStart` group above to the end of that array. Do not add a second `SessionStart` key. JSON keeps only one of two equal keys.
+
+6. Do the same for `SubagentStart`.
 
 ## Make sure that the setup works `rulebooks.check`
 
-1. Run the script on your kyaloon-app checkout. Replace the two placeholders with your paths.
+1. Run the script on your kyaloon-app checkout. Replace the placeholder with your path.
 
    ```bash
-   printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "<kyaloon-app checkout>" | "<script path>" | head -c 60
+   printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "<kyaloon-app checkout>" | sh ~/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh | head -c 60
    ```
 
 2. Make sure that the output starts with `{"hookSpecificOutput"`. If the output is empty, the folder has no Kyaloon remote.
 
 3. Start a new Claude Code session in kyaloon-app or RealDose. Ask this question: "Which headings that contain `rules.` are in your context?"
 
-4. Make sure that the answer gives the eight rulebook headings.
+4. Make sure that the answer gives each rulebook heading.
+
+## Get new rules `rulebooks.update`
+
+- To get the rules that merged to `staging`, run `git -C ~/.kyaloon-rulebooks pull --ff-only`. The next session gets the new text.
 
 ## Change a rulebook `rulebooks.change`
 
@@ -67,16 +79,16 @@ Do this procedure one time on each machine.
 
 - Keep each file short. Each line loads into each Kyaloon session and each subagent.
 
-- To add a topic, add a new `.md` file to this folder. The script loads each `.md` file except this README.
+- To add a topic, add a new `.md` file to this folder. Start it with a heading that has a backticked `rules.` name. The script loads each `.md` file except this README.
 
-- Do not add frontmatter. The script prints each file as it is.
+- Do not add frontmatter. The script prints each file without blank lines and changes nothing else.
 
 - Claude Code keeps a maximum of 10,000 characters of context from one hook. If the output is longer, it keeps only a preview of 2,000 characters. Before you commit, run `sh .claude/rulebooks/session-start.sh --check`. The `rulebooks` CI job runs the same check.
 
-- To update your machine, pull `staging` in your kyaloonAI main checkout. The next session gets the new text.
-
 ## Limits `rulebooks.limits`
 
-- Cloud sessions do not have your user settings or your kyaloonAI checkout. They do not get the rulebooks.
+- Cloud sessions do not have your user settings or the rulebooks clone. They do not get the rulebooks.
 
-- The script needs `sh`, `git`, `grep`, `sed`, and `awk`. Nobody tested it on Windows.
+- If you remove the rulebooks clone, each session on your machine shows a hook error. Make the clone again, or remove the two hooks.
+
+- The script needs `sh`, `git`, `grep`, `sed`, `tr`, and `awk`. Nobody tested it on Windows.
