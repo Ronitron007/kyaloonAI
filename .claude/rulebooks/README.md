@@ -4,7 +4,9 @@ This folder holds the shared rulebooks for agent sessions in the three Kyaloon r
 
 ## How the rulebooks load `rulebooks.load`
 
-- Two hooks in your user settings run `session-start.sh`: a SessionStart hook and a SubagentStart hook.
+- Hooks in your user settings run `session-start.sh` at two events: SessionStart and SubagentStart.
+
+- Each event has one hook for each part of the rulebooks. Claude Code keeps a maximum of 10,000 characters of context from one hook. Thus the script splits the rulebooks into parts. Each part stays below that limit.
 
 - The hooks run the script from the rulebooks clone. The rulebooks clone is a small clone of the kyaloonAI `staging` branch at `~/.kyaloon-rulebooks`. It holds only this folder.
 
@@ -43,10 +45,20 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
    ```json
    "hooks": {
      "SessionStart": [
-       { "hooks": [{ "type": "command", "command": "sh \"$HOME/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh\"" }] }
+       {
+         "hooks": [
+           { "type": "command", "command": "sh \"$HOME/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh\" --part 1" },
+           { "type": "command", "command": "sh \"$HOME/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh\" --part 2" }
+         ]
+       }
      ],
      "SubagentStart": [
-       { "hooks": [{ "type": "command", "command": "sh \"$HOME/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh\"" }] }
+       {
+         "hooks": [
+           { "type": "command", "command": "sh \"$HOME/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh\" --part 1" },
+           { "type": "command", "command": "sh \"$HOME/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh\" --part 2" }
+         ]
+       }
      ]
    }
    ```
@@ -57,12 +69,14 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
 
 7. Do the same for `SubagentStart`.
 
+8. If you set up the hooks before they had `--part`, replace your two old hooks with the block above.
+
 ## Make sure that the setup works `rulebooks.check`
 
 1. Run the script on your kyaloon-app checkout. Replace the placeholder with your path.
 
    ```bash
-   printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "<kyaloon-app checkout>" | sh ~/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh | head -c 60
+   printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "<kyaloon-app checkout>" | sh ~/.kyaloon-rulebooks/.claude/rulebooks/session-start.sh --part 1 | head -c 60
    ```
 
 2. Make sure that the output starts with `{"hookSpecificOutput"`. If the output is empty, the folder has no Kyaloon remote.
@@ -85,12 +99,16 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
 
 - Do not add frontmatter. The script prints each file as text. It removes blank lines and ASCII control characters other than tabs. It removes or replaces bytes that are not valid UTF-8. It puts one blank line between files.
 
-- Claude Code keeps a maximum of 10,000 characters of context from one hook. If the output is longer, it keeps only a preview of 2,000 characters. Before you commit, run `sh .claude/rulebooks/session-start.sh --check`. The `rulebooks` CI job runs the same check.
+- Claude Code keeps a maximum of 10,000 characters of context from one hook. If the output is longer, it keeps only a preview of 2,000 characters. The script fills the parts in file-name order and keeps each part below the limit.
+
+- Before you commit, run `sh .claude/rulebooks/session-start.sh --check`. It fails if a part is too long, or if the rulebooks need more parts than the setup has. The `rulebooks` CI job runs the same check.
+
+- If the rulebooks need a third part, increase `parts` in the script. Then add a `--part 3` hook to `rulebooks.setup`, and tell each contributor to add it.
 
 ## Limits `rulebooks.limits`
 
 - Cloud sessions do not have your user settings or the rulebooks clone. They do not get the rulebooks.
 
-- If you remove the rulebooks clone, each session on your machine shows a hook error. Make the clone again, or remove the two hooks.
+- If you remove the rulebooks clone, each session on your machine shows a hook error. Make the clone again, or remove the hooks.
 
 - The script needs `sh`, `git`, `grep`, `sed`, `iconv`, `tr`, and `awk`. Nobody tested it on Windows.

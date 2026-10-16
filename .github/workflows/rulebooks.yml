@@ -18,17 +18,25 @@ jobs:
             - name: Rulebooks fit the hook context cap
               run: sh .claude/rulebooks/session-start.sh --check
 
-            - name: Hook prints each rulebook in a Kyaloon repo
+            - name: Hook parts print each rulebook once in a Kyaloon repo
               run: |
-                  printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "$PWD" |
-                      sh .claude/rulebooks/session-start.sh > "$RUNNER_TEMP/out.json"
+                  for p in 1 2; do
+                      printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "$PWD" |
+                          sh .claude/rulebooks/session-start.sh --part "$p" > "$RUNNER_TEMP/part$p.json"
+                  done
                   topics=$(find .claude/rulebooks -maxdepth 1 -name '*.md' ! -name README.md | wc -l)
-                  python3 - "$RUNNER_TEMP/out.json" "$topics" <<'EOF'
-                  import json, re, sys
-                  c = json.load(open(sys.argv[1]))["hookSpecificOutput"]["additionalContext"]
-                  headings = re.findall(r"^# .*`rules\.[a-z_]+`$", c, re.M)
-                  assert c.endswith("rulebooks-end\n"), c[-60:]
-                  assert len(headings) == int(sys.argv[2]), headings
+                  python3 - "$RUNNER_TEMP" "$topics" <<'EOF'
+                  import json, os, re, sys
+                  headings = []
+                  for p in (1, 2):
+                      raw = open(os.path.join(sys.argv[1], f"part{p}.json")).read()
+                      if p > 1 and not raw:
+                          continue
+                      c = json.loads(raw)["hookSpecificOutput"]["additionalContext"]
+                      assert len(c) <= 10000, (p, len(c))
+                      assert c.endswith(f"rulebooks-end part {p}\n"), c[-60:]
+                      headings += re.findall(r"^# .*`rules\.[a-z_]+`$", c, re.M)
+                  assert len(headings) == len(set(headings)) == int(sys.argv[2]), headings
                   EOF
 
             - name: Hook escapes backslashes, quotes, tabs, control characters, and invalid UTF-8
@@ -37,12 +45,14 @@ jobs:
                   mkdir -p "$dir"
                   cp .claude/rulebooks/session-start.sh "$dir/"
                   printf '# Fixture `rules.fixture`\n- a\\b "q"\tt\033\000\351x\n- y\364\220\200\200z\n' > "$dir/fixture.md"
-                  printf '{"cwd":"%s","hook_event_name":"SubagentStart"}' "$PWD" | sh "$dir/session-start.sh" |
+                  printf '{"cwd":"%s","hook_event_name":"SubagentStart"}' "$PWD" | sh "$dir/session-start.sh" --part 1 |
                       python3 -c 'import json, sys; c = json.loads(sys.stdin.buffer.read().decode("utf-8"))["hookSpecificOutput"]["additionalContext"]; assert "- a\\b \"q\"\ttx\n" in c and "z\n" in c, repr(c)'
 
             - name: Hook prints nothing outside a Kyaloon repo
               run: |
                   dir=$(mktemp -d)
                   git -C "$dir" init -q
-                  out=$(printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "$dir" | sh .claude/rulebooks/session-start.sh)
-                  test -z "$out"
+                  for p in 1 2; do
+                      out=$(printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "$dir" | sh .claude/rulebooks/session-start.sh --part "$p")
+                      test -z "$out"
+                  done
