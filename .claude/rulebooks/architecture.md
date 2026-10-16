@@ -8,10 +8,10 @@
 
   - The agent work might move to the Mastra framework. Mastra deploys to Workers with `@mastra/deployer-cloudflare`. `CloudflareDOStorage` (`@mastra/cloudflare/do`) keeps threads, messages, and workflow state in a Durable Object. The Mastra docs do not say that the Mastra server runs as a Durable Object.
 
-  - Cloudflare announced on 2026-10-09 that the Deno team joins it. Deno's `celld` is an open-source runtime for Durable Objects that you can host yourself. Each object is a cell with its own SQLite database, copied to object storage. An idle cell costs almost nothing. Cloudflare will merge `celld` into workerd. Deno says that Durable Objects suit agent harnesses.
+  - Cloudflare announced on 2026-10-09 that the Deno team joins it. Deno's `celld` is an open-source runtime for Durable Objects that you can host yourself. Each object is a cell with its own SQLite database, copied to object storage. An idle cell costs almost nothing. Cloudflare plans to merge code from `celld` into workerd. Deno says that Durable Objects suit agent harnesses.
 
-  - Inferred: one Durable Object for each agent can later run outside Cloudflare. The calls to Workers AI, AI Search, and AI Gateway cannot. The `celld` runtime does not support Workers AI or Vectorize.
+  - Inferred: one Durable Object for each agent can later run outside Cloudflare. The Workers AI, AI Search, and AI Gateway bindings cannot. Outside Cloudflare, those calls need the REST APIs. The `celld` runtime does not support Workers AI or Vectorize.
 
 - Deno gives its runtime bug and security fixes until about 2027-10, then stops its own work on it. Deno Deploy shuts down at about 2027-04. Check any Deno-based code that we run. The Kyaloon repos had none on 2026-10-16.
 
-- In pitches and in emails to partners and investors, describe only the system that runs today, in plain words. Do not pitch the direction. Do not name Deno or `celld`, and use no jargon to look credible.
+- These rules apply to all external text, such as pitches, emails to partners and investors, and site copy. Describe only the system that runs today, in plain words. Do not pitch the direction. Do not name Deno or `celld`, and use no jargon to look credible.
