@@ -40,7 +40,7 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
 
 3. Open `~/.claude/settings.json`. If the file does not exist, create it with `{}` as its content.
 
-4. If you set up the rulebooks hooks before they had `--part`, remove each hook whose command runs `session-start.sh` with no `--part`. Do not remove other hooks.
+4. If you set up the rulebooks hooks before they had `--part`, remove each hook whose command contains `.kyaloon-rulebooks` and has no `--part`. Do not remove other hooks.
 
 5. Find the `hooks` key in the file. If the file has no `hooks` key, add this key at the top level:
 

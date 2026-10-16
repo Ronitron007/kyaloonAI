@@ -22,7 +22,7 @@
 
 - Ship each mechanism change with a docs PR that updates the doc and the board. Name the docs PR after the code PR.
 
-- Put a code stamp on each evergreen doc and board. It gives the integration-branch SHA of the code repo that you verified against, the date, and the code paths. Use the format that `docs/tools/check-docs-stale.py` reads, and update stamps with `docs/tools/restamp.py`. For code in another repo, give `restamp.py` the `--sha` of that repo, and name its integration branch in the stamp.
+- Put a code stamp on each evergreen doc and board. It gives the integration-branch SHA of the code repo that you verified against, the date, and the code paths. For RealDose code, use the format that `docs/tools/check-docs-stale.py` reads, and update stamps with `docs/tools/restamp.py`. For code in another repo, write the stamp by hand with the SHA and integration branch of that repo.
 
 - Make each diagram a text file in git. Use Mermaid inside a doc.
 
@@ -30,9 +30,9 @@
 
 - Before each docs commit, run `python3 docs/tools/check-docs-links.py docs` in a RealDose worktree. Fix each failure that your change adds. Staging already has some failures.
 
-- After code lands, run `python3 docs/tools/check-docs-stale.py docs`. It lists each stamped doc that is behind. It checks RealDose code only.
+- After code lands, run `python3 docs/tools/check-docs-stale.py docs` in a RealDose worktree. It lists each stamped doc that is behind. It checks RealDose code only.
 
-- Record each design decision as one row in the trail file of the design: date, decision, why, evidence, result. In RealDose, the trail is `decisions.tsv` in the design folder. If a design has no trail yet, add `decisions.tsv` beside its spec. Continue an existing trail in its own format, such as a kyaloon-app `decision-log.tsv`. Say who made each ruling, and when.
+- Record each design decision as one row in the trail file of the design: date, decision, why, evidence, result. In RealDose, the trail is `decisions.tsv` in the design folder. If a design has no trail yet, give it a dated design folder with a `decisions.tsv`. Continue an existing trail in its own format, such as a kyaloon-app `decision-log.tsv`. Say who made each ruling, and when.
 
 - Keep each CLAUDE.md a routing index. When you add a topic doc, add its routing row in the same PR. If the row belongs in the CLAUDE.md of another repo, open a PR there that names the RealDose path.
 
