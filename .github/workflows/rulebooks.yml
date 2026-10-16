@@ -36,9 +36,9 @@ jobs:
                   dir="$RUNNER_TEMP/fixture"
                   mkdir -p "$dir"
                   cp .claude/rulebooks/session-start.sh "$dir/"
-                  printf '# Fixture `rules.fixture`\n- a\\b "q"\tt\033\000\351x\n' > "$dir/fixture.md"
+                  printf '# Fixture `rules.fixture`\n- a\\b "q"\tt\033\000\351x\n- y\364\220\200\200z\n' > "$dir/fixture.md"
                   printf '{"cwd":"%s","hook_event_name":"SubagentStart"}' "$PWD" | sh "$dir/session-start.sh" |
-                      python3 -c 'import json, sys; c = json.loads(sys.stdin.buffer.read().decode("utf-8"))["hookSpecificOutput"]["additionalContext"]; assert "- a\\b \"q\"\ttx\n" in c, repr(c)'
+                      python3 -c 'import json, sys; c = json.loads(sys.stdin.buffer.read().decode("utf-8"))["hookSpecificOutput"]["additionalContext"]; assert "- a\\b \"q\"\ttx\n" in c and "z\n" in c, repr(c)'
 
             - name: Hook prints nothing outside a Kyaloon repo
               run: |
