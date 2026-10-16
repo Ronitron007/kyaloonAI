@@ -14,4 +14,4 @@
 
 - Deno gives its runtime bug and security fixes until about 2027-10, then stops its own work on it. Deno Deploy shuts down at about 2027-04. Check any Deno-based code that we run. The Kyaloon repos had none on 2026-10-16.
 
-- These rules apply to all external text, such as pitches, emails to partners and investors, and site copy. Describe only the system that runs today, in plain words. Do not pitch the direction. Do not name Deno or `celld`, and use no jargon to look credible.
+- External text includes pitches, emails to partners and investors, and site copy. In external text, describe only the system that runs today, in plain words. Do not pitch the direction. Do not name Deno or `celld`, and use no jargon to look credible.
