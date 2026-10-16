@@ -23,6 +23,7 @@ TypeScript Cloudflare Workers backend. Migration target of `supplement-chat-lamb
 | Observability (correlationId, structured logs, AI Gateway metadata) | spec §11 |
 | Debugger endpoint port | `docs/reference/debugger.html` (file to serve as-is) |
 | Local dev / wrangler / deploy / CI | spec §13 |
+| Shared agent rulebooks for kyaloonAI, kyaloon-app, RealDose (content, hook setup, size check) | `.claude/rulebooks/README.md` |
 | Frontend wire-protocol contract / what clients expect | `/Users/rohanmalik/RealDose/web/` (Next.js app — `WorkerWebSocketChatStreamConsumer.ts` is the source of truth for inbound frames) |
 
 ## Project-wide invariants (NEVER violate)

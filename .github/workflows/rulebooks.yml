@@ -1,0 +1,33 @@
+name: rulebooks
+
+on:
+    pull_request:
+        branches: [staging, main]
+        paths:
+            - ".claude/rulebooks/**"
+            - ".github/workflows/rulebooks.yml"
+
+jobs:
+    check:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Shellcheck
+              run: shellcheck .claude/rulebooks/session-start.sh
+
+            - name: Rulebooks fit the hook context cap
+              run: sh .claude/rulebooks/session-start.sh --check
+
+            - name: Hook prints the full rulebooks in a Kyaloon repo
+              run: |
+                  printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "$PWD" |
+                      sh .claude/rulebooks/session-start.sh |
+                      python3 -c 'import json, sys; c = json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"]; assert c.endswith("rulebooks-end\n"), c[-60:]'
+
+            - name: Hook prints nothing outside a Kyaloon repo
+              run: |
+                  dir=$(mktemp -d)
+                  git -C "$dir" init -q
+                  out=$(printf '{"cwd":"%s","hook_event_name":"SessionStart"}' "$dir" | sh .claude/rulebooks/session-start.sh)
+                  test -z "$out"
