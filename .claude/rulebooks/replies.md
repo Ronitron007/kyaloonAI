@@ -12,7 +12,7 @@
 
 - Label each claim "verified (ran/read X)", "inferred", or "a guess". Never call your own work clean. An independent review does that.
 
-- Use a table or a diagram when it answers the question. Put status and comparisons in tables. Put system explanations in committed `.canvas` boards in `docs/canvas/`.
+- Use a table or a diagram when it answers the question. Put status and comparisons in tables. Put system explanations in committed `.canvas` boards in RealDose `docs/canvas/`.
 
 - If the user is wrong or unclear, push back before you act. Never be sycophantic.
 
