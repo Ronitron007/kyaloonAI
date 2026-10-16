@@ -6,6 +6,10 @@
 #   session-start.sh          hook mode: reads the hook JSON on stdin
 #   session-start.sh --check  exits 1 if the rulebooks exceed the hook cap
 
+# Byte mode, so no input can break tr, awk, or wc. A byte count is never
+# below the character count that Claude Code measures.
+export LC_ALL=C
+
 dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
 
 # Claude Code caps hook context at 10,000 characters. Past the cap it keeps

@@ -83,7 +83,7 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
 
 - To add a topic, add a new `.md` file to this folder. Start it with a heading that has a backticked `rules.` name. The script loads each `.md` file except this README.
 
-- Do not add frontmatter. The script prints each file as text. It removes blank lines and control characters, and puts one blank line between files.
+- Do not add frontmatter. The script prints each file as text. It removes blank lines and control characters other than tabs, and puts one blank line between files.
 
 - Claude Code keeps a maximum of 10,000 characters of context from one hook. If the output is longer, it keeps only a preview of 2,000 characters. Before you commit, run `sh .claude/rulebooks/session-start.sh --check`. The `rulebooks` CI job runs the same check.
 
