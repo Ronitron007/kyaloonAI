@@ -121,8 +121,10 @@ class ContentSplit {
 
   push(content: string): SplitOut {
     if (this.live) return { text: this.lead(content), reasoning: '' };
+    // Search only the new part and the tail that a split tag can start in.
+    const from = Math.max(0, this.held.length - (THINK_CLOSE.length - 1));
     this.held += content;
-    const at = this.held.indexOf(THINK_CLOSE);
+    const at = this.held.indexOf(THINK_CLOSE, from);
     if (at === -1) return NOTHING;
     const reasoning = withoutOpenTags(this.held.slice(0, at));
     const rest = this.held.slice(at + THINK_CLOSE.length);

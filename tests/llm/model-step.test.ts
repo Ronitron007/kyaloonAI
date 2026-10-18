@@ -177,6 +177,27 @@ describe('runModelStep: reasoning in content before a think tag', () => {
     expect(textFrames(s.frames)).toEqual(['Here are three picks.']);
   });
 
+  it('content and a display tool call in one chunk: the text goes out before the placeholder', async () => {
+    const { s, run } = step(async () => streamOf([
+      chunk({ content: 'Here are three picks.', tool_calls: [{ index: 0, id: 'p0', function: { name: 'render_products', arguments: '{}' } }] }, 'tool_calls'),
+    ]));
+    expect(await run).toMatchObject({ kind: 'completed', text: 'Here are three picks.', calls: [{ name: 'render_products' }] });
+    expect(s.frames.map((f) => f.type)).toEqual(['delta', 'tool_use_start']);
+  });
+
+  it('the whitespace after a close tag goes, also when it arrives in its own chunk', async () => {
+    const { s, run } = step(async () => streamOf([chunk({ content: 'Check the cap.</think>' }), chunk({ content: '\n\n' }), chunk({ content: 'Under the cap.\n' }, 'stop')]));
+    expect(await run).toMatchObject({ kind: 'completed', text: 'Under the cap.\n', reasoning: 'Check the cap.' });
+    expect(textFrames(s.frames)).toEqual(['Under the cap.\n']);
+  });
+
+  // Not seen in the fixtures: each of the 8 recorded leaks had a tool call. The step then ends with no text.
+  it('reasoning, a close tag and nothing after it, with no tool call, gives no text', async () => {
+    const { s, run } = step(async () => streamOf([chunk({ content: 'I will tell the user.</think>' }, 'stop')]));
+    expect(await run).toMatchObject({ kind: 'completed', text: '', reasoning: 'I will tell the user.', calls: [] });
+    expect(textFrames(s.frames)).toEqual([]);
+  });
+
   it('a step that fails sends no held text', async () => {
     const { s, run } = step(async () => streamOf([chunk({ content: 'half an answer' })]));
     expect(await run).toMatchObject({ kind: 'model_failed', code: 'interrupted' });
