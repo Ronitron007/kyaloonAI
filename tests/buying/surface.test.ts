@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import { BROWSER_ACTION_CONTRACTS } from '../../src/agent-contracts';
+import { AbortTaskCode, Action, BROWSER_ACTION_CONTRACTS, MAX_MODEL_WAIT_MS, RequestHandoffInput } from '../../src/agent-contracts';
 import { BUYING_SECTION, taskBlock } from '../../src/buying/prompt';
 import { createBuyingHooks } from '../../src/buying/runtime';
 import { TaskStore } from '../../src/buying/task-store';
@@ -268,5 +268,26 @@ describe('the buying section (owner decision 2026-10-10)', () => {
     const risky = BROWSER_ACTION_CONTRACTS.filter((row) => row.safety === 'order' || row.safety === 'power').map((row) => row.type);
     expect(risky.length).toBeGreaterThan(0);
     for (const type of risky) expect(rule).toContain(type);
+  });
+
+  // Run 5 (2026-10-18): Cloudflare answered POST /v5/carts with a challenge page, the cart showed
+  // "Oops! something went wrong" with cart_count=0, and the model aborted after 3 tries in 55 s.
+  it('the cart error rule reads a cart error as a cart it cannot verify, retries with waits, and hands off before it aborts', () => {
+    const rule = BUYING_SECTION.split('\n').find((line) => line.startsWith('14. ')) ?? '';
+    expect(rule).toBe(
+      '14. When a cart page shows an error, such as "Oops! something went wrong" or "Try Again", or shows no items after an Add that went ok, the store did not load the cart. This does not show that the cart is empty. Do not use the cart_count of that page. Do not add the product again. Try again at most 3 times. For each try, send a browser_step with only a wait_for text_visible of a short part of the product name and timeout_ms 5000. Then send a browser_step with only a reload. A timeout of that wait is expected. When the error stays after the third reload, call request_handoff kind stuck and ask the user to tap Try Again. Give the target_ref of Try Again, or of another control on the cart page when Try Again has no ref. Call abort_task only when the cart still does not load after the handoff. Then use code cannot_proceed and tell the user that the store did not show the cart, so you could not check it.',
+    );
+  });
+
+  it('the cart error rule asks only for calls that the contract accepts', () => {
+    const rule = BUYING_SECTION.split('\n').find((line) => line.startsWith('14. ')) ?? '';
+    expect(rule).toContain(`timeout_ms ${MAX_MODEL_WAIT_MS}`);
+    expect(Action.safeParse({ type: 'wait_for', text_visible: 'Ashwagandha', timeout_ms: MAX_MODEL_WAIT_MS }).success).toBe(true);
+    expect(Action.safeParse({ type: 'reload' }).success).toBe(true);
+    const handoff = { status_line: 'Blinkit did not load the cart', kind: 'stuck', reason: 'Blinkit did not load the cart. Tap Try Again, then hand back.' };
+    expect(RequestHandoffInput.safeParse({ ...handoff, target_ref: 100070 }).success).toBe(true);
+    // A stuck handoff needs a target_ref, so the rule names one even when Try Again has no ref.
+    expect(RequestHandoffInput.safeParse(handoff).success).toBe(false);
+    expect(AbortTaskCode.options).toContain('cannot_proceed');
   });
 });

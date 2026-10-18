@@ -165,6 +165,10 @@ describe('derived tool schemas (node 14 Q7)', () => {
     expect(specOf('browser_step').description).toContain(first);
   });
 
+  it('the batch rules say that an action that does not end ok stops the step (result order I05)', () => {
+    expect(describeBrowserStep(BROWSER_ACTION_CONTRACTS).split('\n')).toContain('- An action that does not end ok stops the step. The later actions do not run.');
+  });
+
   it('the descriptions state the length limits that the schemas enforce', () => {
     const limit = (tool: string, key: string) => {
       const field = (specOf(tool).inputSchema.properties as Record<string, { maxLength?: number }>)[key];

@@ -133,6 +133,7 @@ const BATCH_RULES = [
   '- Send 1 to 4 actions in one step.',
   '- A navigation action comes last. answer_dialog comes first.',
   '- At most 2 actions that read the page. At most one screenshot, one execute_js and one fetch.',
+  '- An action that does not end ok stops the step. The later actions do not run.',
   '- A navigate or new_tab names a target_id of the task, or a url inside the task scope.',
   '- Click, input and select take exactly one target: ref, selector, or x and y.',
   `- expect is optional. Its kind is one of: ${expectKinds()}. No other kind exists.`,
