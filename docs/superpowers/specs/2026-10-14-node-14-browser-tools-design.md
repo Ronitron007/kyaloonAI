@@ -418,6 +418,8 @@ The buying section of the system prompt appears only when the surface offers a b
 
 `taskBlock` puts one check line after the `</task>` tag: the unit price cap of the task as a number, and the `unit_price_over_cap` approval above it.
 
+**The start note.** The surface can offer `start_purchase_task` while the last message is a `get_buy_targets` result with an eligible target. Then `toOpenAI` ends the model copy of that result with `START_NOTE` (`src/buying/prompt.ts`). The stored result does not change. In a chat that already held a text answer after a lookup, rule 1 alone gave the Start card in 30 of 40 runs. With the note, it gave the card in 38 of 40 (layer B situation 24, 2026-10-20).
+
 ## The Jev seam
 
 Node 18 builds the Jev check. Node 14 leaves the seam.

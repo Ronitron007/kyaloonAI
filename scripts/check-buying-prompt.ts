@@ -191,7 +191,8 @@ function surfaceOf(fixture: Fixture): { tools: ToolSpec[]; systemSuffix: string 
 /** The body of the env.AI.run call in tool_loop.ts, with stream false. THINKING_ENABLED is "false" in every environment. */
 function requestBody(fixture: Fixture) {
   const surface = surfaceOf(fixture);
-  const messages = toOpenAI({ history: storedHistory(fixture), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state: { ...EMPTY_CHAT_STATE }, profile: {} });
+  const startOffered = surface.tools.some((spec) => spec.name === 'start_purchase_task');
+  const messages = toOpenAI({ history: storedHistory(fixture), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state: { ...EMPTY_CHAT_STATE }, profile: {}, startOffered });
   const tools = toOpenAITools([...TOOL_SPECS, ...surface.tools]);
   return { messages, reasoning_effort: 'low', chat_template_kwargs: { thinking: false }, tools, parallel_tool_calls: false, stream: false };
 }

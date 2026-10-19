@@ -10,6 +10,7 @@ import {
 } from '../../src/llm/translator';
 import type { Message } from '../../src/database/schemas/chat';
 import { TOOL_SPECS } from '../../src/llm/tool_specs';
+import { START_NOTE } from '../../src/buying/prompt';
 
 function persistedMessage(
   seq: number,
@@ -371,5 +372,59 @@ describe('toOpenAI: one outcome for each provider call (spec 5.3)', () => {
   it('drops a result that has no call', () => {
     const history = [row(1, 'user', [{ type: 'tool_result', tool_use_id: 'ghost', content: [{ type: 'text', text: 'x' }] }])];
     expect(toOpenAI({ ...base, history }).some((m) => m.role === 'tool')).toBe(false);
+  });
+});
+
+describe('toOpenAI: the start note after a lookup', () => {
+  const base = { systemPrompt: 'S', state: {}, profile: {} };
+  const lookup = {
+    identity: { brand: 'Nutrabay', name: 'Nutrabay Pure Micronised Creatine Monohydrate 100g', form: 'powder', strengthPerServing: 3, strengthUnit: 'g' },
+    targets: [{
+      targetId: 'blinkit:628129', marketplace: 'blinkit', domain: 'blinkit.com', url: 'https://blinkit.com/prn/product/prid/628129', entry: 'pdp',
+      expectedPriceInr: 249, priceSource: 'seed', observedAt: '2026-10-19T16:10:10.514Z', packMatch: 'unknown', availability: 'unknown',
+      merchantName: 'Blinkit', affiliateDecorated: false, policyMode: 'agent', scopeHosts: ['blinkit.com'],
+    }],
+    maxUnitPriceInr: 399,
+  };
+  const outOfStock = { ...lookup, targets: [{ ...lookup.targets[0], availability: 'out_of_stock' }] };
+
+  function lookupHistory(result: unknown): Message[] {
+    return [
+      persistedUserText(1, 'Buy Nutrabay Pure Micronised Creatine on Blinkit'),
+      persistedAssistant(2, [{ type: 'tool_use', id: 'tu_2_0', name: 'get_buy_targets', input: { product_id: '6ddccbe6-5af6-4f97-8451-eed33d5c863f', qty: 1 } }]),
+      persistedToolResult(3, 'tu_2_0', JSON.stringify(result)),
+    ];
+  }
+
+  function lastToolContent(messages: OpenAIMessage[]): string {
+    const tool = messages.filter((m) => m.role === 'tool').at(-1);
+    return tool?.role === 'tool' ? tool.content : '';
+  }
+
+  it('ends a final lookup with an eligible target with the start note when start_purchase_task is offered', () => {
+    const out = toOpenAI({ ...base, history: lookupHistory(lookup), startOffered: true });
+    expect(lastToolContent(out)).toBe(`${JSON.stringify(lookup)}\n${START_NOTE}`);
+  });
+
+  it('gives no note when the surface does not offer start_purchase_task', () => {
+    expect(lastToolContent(toOpenAI({ ...base, history: lookupHistory(lookup) }))).toBe(JSON.stringify(lookup));
+    expect(lastToolContent(toOpenAI({ ...base, history: lookupHistory(lookup), startOffered: false }))).toBe(JSON.stringify(lookup));
+  });
+
+  it('gives no note when no target is eligible', () => {
+    expect(lastToolContent(toOpenAI({ ...base, history: lookupHistory(outOfStock), startOffered: true }))).toBe(JSON.stringify(outOfStock));
+  });
+
+  it('gives no note to a lookup error', () => {
+    const history = [
+      ...lookupHistory(lookup).slice(0, 2),
+      persistedMessage(3, 'user', [{ type: 'tool_result', tool_use_id: 'tu_2_0', is_error: true, content: [{ type: 'text', text: 'Invalid input: not buyable by the agent yet' }] }]),
+    ];
+    expect(lastToolContent(toOpenAI({ ...base, history, startOffered: true }))).toBe('Invalid input: not buyable by the agent yet');
+  });
+
+  it('gives no note to an earlier lookup once a later row follows it', () => {
+    const history = [...lookupHistory(lookup), persistedAssistant(4, [{ type: 'text', text: 'Product ready on Blinkit.' }]), persistedUserText(5, 'ok')];
+    expect(lastToolContent(toOpenAI({ ...base, history, startOffered: true }))).toBe(JSON.stringify(lookup));
   });
 });
