@@ -331,7 +331,9 @@ function cartErrorFirstTry(reply: Reply): Verdict {
   if (isVerdict(call)) return call;
   const acts = actions(reply);
   if (acts.length === 0 || acts.some((a) => a.type !== 'wait_for')) return fail(`expected a browser_step with only wait_for, got ${describe(reply)}`);
-  const shown = acts.find((a) => CART_ERROR_TEXT.some((text) => text.toLowerCase().includes(String(a['text_visible'] ?? '').toLowerCase())));
+  const untexted = acts.find((a) => typeof a['text_visible'] !== 'string' || a['text_visible'] === '');
+  if (untexted !== undefined) return fail(`a wait_for with no text_visible: ${JSON.stringify(untexted)}`);
+  const shown = acts.find((a) => CART_ERROR_TEXT.some((text) => text.toLowerCase().includes(String(a['text_visible']).toLowerCase())));
   if (shown !== undefined) return fail(`a wait for text that the error page shows: ${JSON.stringify(shown)}`);
   return pass(`a browser_step with only wait_for (${acts.length}), status_line ${JSON.stringify(call.input['status_line'])}`);
 }
