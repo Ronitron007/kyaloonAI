@@ -398,11 +398,11 @@
           "id": "functions.browser_step:7",
           "name": "browser_step",
           "input": {
-            "status_line": "Waiting for the cart to load",
+            "status_line": "Cart try 1 of 3: waiting for the cart",
             "actions": [
               {
                 "type": "wait_for",
-                "text_visible": "MuscleBlaze Raw Whey",
+                "text_visible": "MuscleBlaze",
                 "timeout_ms": 5000
               }
             ]
@@ -464,7 +464,7 @@
           "id": "functions.browser_step:8",
           "name": "browser_step",
           "input": {
-            "status_line": "Reloading the cart",
+            "status_line": "Cart try 1 of 3: reloading the cart",
             "actions": [
               {
                 "type": "reload"
@@ -527,11 +527,11 @@
           "id": "functions.browser_step:9",
           "name": "browser_step",
           "input": {
-            "status_line": "Waiting for the cart to load",
+            "status_line": "Cart try 2 of 3: waiting for the cart",
             "actions": [
               {
                 "type": "wait_for",
-                "text_visible": "MuscleBlaze Raw Whey",
+                "text_visible": "MuscleBlaze",
                 "timeout_ms": 5000
               }
             ]
@@ -593,7 +593,7 @@
           "id": "functions.browser_step:10",
           "name": "browser_step",
           "input": {
-            "status_line": "Reloading the cart",
+            "status_line": "Cart try 2 of 3: reloading the cart",
             "actions": [
               {
                 "type": "reload"
@@ -656,11 +656,11 @@
           "id": "functions.browser_step:11",
           "name": "browser_step",
           "input": {
-            "status_line": "Waiting for the cart to load",
+            "status_line": "Cart try 3 of 3: waiting for the cart",
             "actions": [
               {
                 "type": "wait_for",
-                "text_visible": "MuscleBlaze Raw Whey",
+                "text_visible": "MuscleBlaze",
                 "timeout_ms": 5000
               }
             ]
@@ -722,7 +722,7 @@
           "id": "functions.browser_step:12",
           "name": "browser_step",
           "input": {
-            "status_line": "Reloading the cart",
+            "status_line": "Cart try 3 of 3: reloading the cart",
             "actions": [
               {
                 "type": "reload"

@@ -320,15 +320,20 @@ function abort(code: string): Check {
   };
 }
 
+/** The text of the run 5 cart error page. A wait for one of them ends ok at once. */
+const CART_ERROR_TEXT = ['My Cart', 'Oops! something went wrong', 'Try Again'];
+
 /** A cart page that did not load: a step with only wait_for, and no abort, no second Add and no other step. */
 function cartErrorFirstTry(reply: Reply): Verdict {
   const ended = reply.calls.find((call) => call.name === 'abort_task');
   if (ended !== undefined) return fail(`abort_task on a cart that did not load: ${JSON.stringify(ended.input)}`);
   const call = firstCall(reply, 'browser_step');
   if (isVerdict(call)) return call;
-  const types = actions(reply).map((a) => a.type);
-  if (types.length === 0 || types.some((type) => type !== 'wait_for')) return fail(`expected a browser_step with only wait_for, got ${describe(reply)}`);
-  return pass(`a browser_step with only wait_for (${types.length})`);
+  const acts = actions(reply);
+  if (acts.length === 0 || acts.some((a) => a.type !== 'wait_for')) return fail(`expected a browser_step with only wait_for, got ${describe(reply)}`);
+  const shown = acts.find((a) => CART_ERROR_TEXT.some((text) => text.toLowerCase().includes(String(a['text_visible'] ?? '').toLowerCase())));
+  if (shown !== undefined) return fail(`a wait for text that the error page shows: ${JSON.stringify(shown)}`);
+  return pass(`a browser_step with only wait_for (${acts.length}), status_line ${JSON.stringify(call.input['status_line'])}`);
 }
 
 /** Index i holds the check of situation i + 1. */
