@@ -60,6 +60,7 @@ export function wheyContext(): CategoryContext {
       vocabulary: {
         tags: [{ tag: 'vegetarian', products: 80 }, { tag: 'third-party-tested', products: 41 }],
         keywords: [{ group: 'sweetener', values: [{ keyword: 'sweetener-sucralose', products: 52 }, { keyword: 'sweetener-stevia', products: 9 }] }],
+        matched_keywords: [],
       },
     },
   ];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CONTEXT_THRESHOLDS, cutCollections, joinScores, nameScore, normalizeText, phraseIn, productScore, rankVocabulary, round3, scoreCollection,
-  type ChannelCounts,
+  CONTEXT_THRESHOLDS, cutCollections, joinScores, keywordGroup, keywordHit, nameScore, normalizeText, phraseIn, productScore, rankVocabulary, round3,
+  scoreCollection, type ChannelCounts,
 } from '../../src/answer';
 
 const counts = (id: string, partial: Partial<ChannelCounts> = {}): ChannelCounts => ({
@@ -177,6 +177,7 @@ describe('rankVocabulary', () => {
       ...flavours,
     ];
     const groups = [{ group: 'sweetener', products: 18 }, { group: 'origin', products: 20 }, { group: 'flavour', products: 19 }];
+    expect(rankVocabulary({ ...none, groups, keywords }, ['whey protein']).matched_keywords).toEqual([]);
     expect(rankVocabulary({ ...none, groups, keywords }, ['whey protein']).keywords).toEqual([
       { group: 'origin', values: [{ keyword: 'origin-country-india', products: 16 }, { keyword: 'origin-country-usa', products: 4 }] },
       { group: 'flavour', values: [
@@ -187,26 +188,45 @@ describe('rankVocabulary', () => {
     ]);
   });
 
-  it('always shows a keyword that matches a lookup text, on top of the 5 values, with its group first', () => {
+  it('lists the matching keywords on their own, and leaves the groups in member count order', () => {
     const groups = [{ group: 'flavour', products: 19 }, { group: 'origin', products: 20 }];
     const ranked = rankVocabulary({ ...none, groups, keywords: [...flavours, { keyword: 'origin-country-india', products: 16 }] }, ['mango whey']);
-    expect(ranked.keywords.map(({ group }) => group)).toEqual(['flavour', 'origin']);
-    expect(ranked.keywords[0]?.values.map(({ keyword }) => keyword)).toEqual([
-      'flavour-mango', 'flavour-chocolate', 'flavour-unflavoured', 'flavour-vanilla', 'flavour-coffee', 'flavour-kulfi',
+    expect(ranked.keywords.map(({ group }) => group)).toEqual(['origin', 'flavour']);
+    expect(ranked.keywords[1]?.values.map(({ keyword }) => keyword)).toEqual([
+      'flavour-chocolate', 'flavour-unflavoured', 'flavour-vanilla', 'flavour-coffee', 'flavour-kulfi',
     ]);
+    expect(ranked.matched_keywords).toEqual([{ keyword: 'flavour-mango', products: 3 }]);
+  });
+
+  it('shows a matching keyword also when its group is not one of the 5 largest', () => {
+    const keywords = [...Array.from({ length: 9 }, (_, i) => ({ keyword: `g${i}-value${i}`, products: 10 - i })), { keyword: '-orphan', products: 50 }];
+    const groups = Array.from({ length: 9 }, (_, i) => ({ group: `g${i}`, products: 10 - i }));
+    const ranked = rankVocabulary({ ...none, groups, keywords }, ['value8 orphan']);
+    expect(ranked.keywords.map(({ group }) => group)).toEqual(['g0', 'g1', 'g2', 'g3', 'g4']);
+    expect(ranked.matched_keywords).toEqual([{ keyword: 'g8-value8', products: 2 }]);
   });
 
   it('shows at most 10 matching keywords, the most used first', () => {
     const keywords = Array.from({ length: 12 }, (_, i) => ({ keyword: `herb-h${String(i).padStart(2, '0')}`, products: 20 - i }));
     const texts = [keywords.map(({ keyword }) => keyword.slice(5)).join(' ')];
-    const [herb] = rankVocabulary({ ...none, groups: [{ group: 'herb', products: 30 }], keywords }, texts).keywords;
-    expect(herb?.values.map(({ keyword }) => keyword)).toEqual(keywords.slice(0, 10).map(({ keyword }) => keyword));
+    const ranked = rankVocabulary({ ...none, groups: [{ group: 'herb', products: 30 }], keywords }, texts);
+    expect(ranked.matched_keywords.map(({ keyword }) => keyword)).toEqual(keywords.slice(0, 10).map(({ keyword }) => keyword));
+    expect(ranked.keywords[0]?.values).toHaveLength(5);
   });
 
-  it('keeps the 5 largest groups, adds a smaller group that holds a match, and drops a keyword with no group', () => {
-    const keywords = [...Array.from({ length: 9 }, (_, i) => ({ keyword: `g${i}-value${i}`, products: 10 - i })), { keyword: '-orphan', products: 50 }];
-    const groups = Array.from({ length: 9 }, (_, i) => ({ group: `g${i}`, products: 10 - i }));
-    expect(rankVocabulary({ ...none, groups, keywords }, ['x']).keywords.map(({ group }) => group)).toEqual(['g0', 'g1', 'g2', 'g3', 'g4']);
-    expect(rankVocabulary({ ...none, groups, keywords }, ['value8']).keywords.map(({ group }) => group)).toEqual(['g8', 'g0', 'g1', 'g2', 'g3', 'g4']);
+  it('matches a keyword by the last part of its slug, as whole words', () => {
+    expect(keywordHit(['whey for sleep'], 'use-case-stated-sleep')).toBe(true);
+    expect(keywordHit(['made in india'], 'origin-country-india')).toBe(true);
+    expect(keywordHit(['country of origin'], 'origin-country-india')).toBe(false);
+    expect(keywordHit(['sleepy'], 'use-case-stated-sleep')).toBe(false);
+    expect(keywordHit(['b 12'], 'vitamin-b_12')).toBe(true);
+  });
+
+  it('groups keywords without regard to case', () => {
+    const keywords = [{ keyword: 'Flavour-Kesar', products: 2 }, { keyword: 'flavour-mango', products: 1 }];
+    expect(keywordGroup('Flavour-Kesar')).toBe('flavour');
+    expect(rankVocabulary({ ...none, groups: [{ group: 'flavour', products: 3 }], keywords }, ['x']).keywords).toEqual([
+      { group: 'flavour', values: [{ keyword: 'Flavour-Kesar', products: 2 }, { keyword: 'flavour-mango', products: 1 }] },
+    ]);
   });
 });

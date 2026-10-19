@@ -166,30 +166,41 @@ export type VocabularyCounts = {
   keywords: readonly { keyword: string; products: number }[];
 };
 
+type KeywordCount = { keyword: string; products: number };
+
 export type RankedVocabulary = {
   tags: { tag: string; products: number }[];
-  keywords: { group: string; values: { keyword: string; products: number }[] }[];
+  keywords: { group: string; values: KeywordCount[] }[];
+  matched_keywords: KeywordCount[];
 };
 
-/** The group of a keyword is the first part of its slug: `sweetener-sucralose` is in `sweetener`. */
-export const keywordGroup = (keyword: string) => keyword.split('-')[0] ?? '';
+/**
+ * The group of a keyword is the first part of its slug, in lowercase: `sweetener-sucralose` is in
+ * `sweetener`, and `use-case-stated-sleep` is in `use`.
+ */
+export const keywordGroup = (keyword: string) => (keyword.split('-')[0] ?? '').toLowerCase();
 
-/** A keyword matches when the whole slug, or the slug after its group, appears in a lookup text. */
-function keywordHit(texts: readonly string[], keyword: string): boolean {
-  return phraseIn(texts, normalizeText(keyword)) || phraseIn(texts, normalizeText(keyword.slice(keyword.indexOf('-') + 1)));
+/**
+ * A keyword matches when the last part of its slug appears in a lookup text as whole words. So
+ * "sleep" finds `use-case-stated-sleep`, and "india" finds `origin-country-india`. The whole slug
+ * also ends with that part, so a text that holds the whole slug matches too.
+ */
+export function keywordHit(texts: readonly string[], keyword: string): boolean {
+  return phraseIn(texts, normalizeText(keyword.slice(keyword.lastIndexOf('-') + 1)));
 }
 
 type Ranked = { key: string; products: number; hit: boolean };
 const byCount = (a: Ranked, b: Ranked) => b.products - a.products || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 const byHitThenCount = (a: Ranked, b: Ranked) => Number(b.hit) - Number(a.hit) || byCount(a, b);
+const ranked = (list: readonly KeywordCount[]): Ranked[] => list.map(({ keyword, products }) => ({ key: keyword, products, hit: false }));
+const keywordCounts = (list: readonly Ranked[]): KeywordCount[] => list.map(({ key, products }) => ({ keyword: key, products }));
 
 /**
  * Tags: those that match a lookup text first, then by member count, at most `max_tags`.
  *
- * Keywords, grouped by the first part of the slug: the `max_keyword_groups` groups with the most
- * members, each with its `max_keyword_values` most used values. The keywords that match a lookup
- * text always appear on top of these, at most `max_keyword_hits` of them, with their groups. A
- * group or a value that holds a match comes first, then the rest by member count.
+ * Keywords: the `max_keyword_groups` groups with the most members, each with its
+ * `max_keyword_values` most used values. Matched keywords: the keywords that match a lookup text,
+ * by member count, at most `max_keyword_hits`. They appear even when their group does not.
  */
 export function rankVocabulary(counts: VocabularyCounts, texts: readonly string[]): RankedVocabulary {
   const t = CONTEXT_THRESHOLDS;
@@ -201,27 +212,14 @@ export function rankVocabulary(counts: VocabularyCounts, texts: readonly string[
     .map(({ key, products }) => ({ tag: key, products }));
 
   const usable = counts.keywords.filter(({ keyword }) => keywordGroup(keyword) !== '' && normalizeText(keyword) !== '');
-  const hits = new Set(usable.filter(({ keyword }) => keywordHit(texts, keyword))
-    .map(({ keyword, products }) => ({ key: keyword, products, hit: true })).sort(byCount).slice(0, t.max_keyword_hits).map(({ key }) => key));
-  const values = new Map<string, Ranked[]>();
-  for (const { keyword, products } of usable) {
-    const group = keywordGroup(keyword);
-    const list = values.get(group) ?? [];
-    list.push({ key: keyword, products, hit: hits.has(keyword) });
-    values.set(group, list);
-  }
-  const groupSize = new Map(counts.groups.map(({ group, products }) => [group, products]));
-  const groups = [...values.entries()].map(([group, list]) => ({ key: group, products: groupSize.get(group) ?? 0, hit: list.some(({ hit }) => hit), list }));
-  const largest = new Set([...groups].sort(byCount).slice(0, t.max_keyword_groups).map(({ key }) => key));
+  const groups = counts.groups
+    .map(({ group, products }) => ({ key: group.toLowerCase(), products, hit: false }))
+    .filter(({ key }) => key !== '')
+    .sort(byCount);
   const keywords = groups
-    .filter(({ key, hit }) => hit || largest.has(key))
-    .sort(byHitThenCount)
-    .map(({ key, list }) => {
-      const used = new Set([...list].sort(byCount).slice(0, t.max_keyword_values).map(({ key: keyword }) => keyword));
-      return {
-        group: key,
-        values: list.filter(({ key: keyword, hit }) => hit || used.has(keyword)).sort(byHitThenCount).map(({ key: keyword, products }) => ({ keyword, products })),
-      };
-    });
-  return { tags, keywords };
+    .map(({ key }) => ({ group: key, values: keywordCounts(ranked(usable.filter(({ keyword }) => keywordGroup(keyword) === key)).sort(byCount).slice(0, t.max_keyword_values)) }))
+    .filter(({ values }) => values.length > 0)
+    .slice(0, t.max_keyword_groups);
+  const matched_keywords = keywordCounts(ranked(usable.filter(({ keyword }) => keywordHit(texts, keyword))).sort(byCount).slice(0, t.max_keyword_hits));
+  return { tags, keywords, matched_keywords };
 }

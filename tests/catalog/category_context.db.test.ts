@@ -48,10 +48,11 @@ const WHEY_TYPE = {
       { group: 'origin', values: [{ keyword: 'origin-country-india', products: 16 }, { keyword: 'origin-country-usa', products: 4 }] },
       { group: 'flavour', values: [
         { keyword: 'flavour-chocolate', products: 9 }, { keyword: 'flavour-unflavoured', products: 3 }, { keyword: 'flavour-vanilla', products: 3 },
-        { keyword: 'flavour-coffee', products: 1 }, { keyword: 'flavour-kulfi', products: 1 },
+        { keyword: 'Flavour-Kesar', products: 1 }, { keyword: 'flavour-coffee', products: 1 },
       ] },
       { group: 'sweetener', values: [{ keyword: 'sweetener-sucralose', products: 15 }, { keyword: 'sweetener-stevia', products: 3 }] },
     ],
+    matched_keywords: [],
   },
 };
 
@@ -116,20 +117,52 @@ describe.skipIf(DATABASE_URL === '')('get_category_context as chat_catalog_read'
     });
   });
 
-  it('counts a brand product that has no legacy score, through products.brand_id', async () => {
+  // The Zeta product is not in llm_products, so no member has a price that chat can read.
+  it('counts a brand product that has no legacy score, through products.brand_id, with a null price', async () => {
     const result = await context({ message: 'zeta', rewrite_terms: ['Zeta'] });
     expect(ranked(result)).toEqual([['brand:zeta', 1, 'exact']]);
-    expect(result.collections[0]?.catalog).toEqual({ products: 1, brands: 1, price_inr: { min: 0, median: 0, max: 0 } });
+    expect(result.collections[0]?.catalog).toEqual({ products: 1, brands: 1, price_inr: null });
   });
 
-  it('puts a matching tag and a matching rare keyword first in the vocabulary', async () => {
+  // The review of #53 probe: one whey product holds a NULL and an empty tag and keyword.
+  it('keeps the context of a collection whose products hold a NULL or empty tag or keyword', async () => {
+    const result = await context({ message: 'whey protein', rewrite_terms: ['whey protein'] });
+    const whey = result.collections.find(({ collection }) => collection.id === 'type:whey-protein');
+    expect(whey?.catalog).toEqual({ products: 20, brands: 8, price_inr: { min: 1299, median: 2299, max: 3599 } });
+    expect(whey?.vocabulary.tags.map(({ tag }) => tag)).toEqual(['vegetarian', 'third-party-tested', 'sugar-free']);
+  });
+
+  it('puts a matching tag first, and lists a matching rare keyword in matched_keywords', async () => {
     const result = await context({ message: 'sugar free mango whey protein', rewrite_terms: ['whey protein'] });
     const whey = result.collections.find(({ collection }) => collection.id === 'type:whey-protein');
     expect(whey?.vocabulary.tags[0]).toEqual({ tag: 'sugar-free', products: 4 });
-    expect(whey?.vocabulary.keywords[0]).toEqual({ group: 'flavour', values: [
-      { keyword: 'flavour-mango', products: 1 }, { keyword: 'flavour-chocolate', products: 9 }, { keyword: 'flavour-unflavoured', products: 3 },
-      { keyword: 'flavour-vanilla', products: 3 }, { keyword: 'flavour-coffee', products: 1 }, { keyword: 'flavour-kulfi', products: 1 },
-    ] });
+    expect(whey?.vocabulary.keywords.map(({ group }) => group)).toEqual(['origin', 'flavour', 'sweetener']);
+    expect(whey?.vocabulary.matched_keywords).toEqual([{ keyword: 'flavour-mango', products: 1 }]);
+  });
+
+  it('matches a keyword by the last word of its slug', async () => {
+    const result = await context({ message: 'magnesium for sleep', rewrite_terms: ['magnesium'] });
+    const magnesium = result.collections.find(({ collection }) => collection.id === 'type:magnesium');
+    expect(magnesium?.vocabulary).toEqual({
+      tags: [{ tag: 'vegan', products: 2 }],
+      keywords: [
+        { group: 'form', values: [{ keyword: 'form-tablet', products: 2 }] },
+        { group: 'use', values: [{ keyword: 'use-case-stated-sleep', products: 2 }] },
+      ],
+      matched_keywords: [{ keyword: 'use-case-stated-sleep', products: 2 }],
+    });
+  });
+
+  // The fuzzy match reads letters by the database ctype: a C database finds no trigram in
+  // Devanagari, an ICU database does. The text rule and the exact match do not depend on it.
+  it('finds a Devanagari typo of an alias as a near miss on ICU only', async () => {
+    const db = createCatalogDb(DATABASE_URL);
+    const [locale] = await db.query<{ provider: string }>({ text: 'SELECT datlocprovider AS provider FROM pg_database WHERE datname = current_database()', values: [] })
+      .finally(() => db.close());
+    const result = await context({ message: 'अश्वगन्धा चाहिए', rewrite_terms: ['अश्वगन्धा'] });
+    expect(result).toEqual(locale?.provider === 'i'
+      ? { outcome: 'no_match', collections: [], near_misses: [{ id: 'ingredient:ashwagandha', kind: 'ingredient', name: 'Ashwagandha', score: 0.25 }] }
+      : { outcome: 'no_match', collections: [], near_misses: [] });
   });
 
   it('matches a name with punctuation as whole words', async () => {

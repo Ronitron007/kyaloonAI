@@ -129,10 +129,12 @@ INSERT INTO fixture_products VALUES
    '{vegetarian}', '{sweetener-sucralose,flavour-chocolate,origin-country-india}'),
   (18, 'delta', 'whey-protein', 'whey-protein', 'whey-protein', 'Delta Whey Classic', 1699,
    '{vegetarian}', '{sweetener-sucralose,flavour-kulfi,origin-country-india}'),
+  -- A NULL and an empty element, as the tag copy writes them for a JSON null or "" in an eval rider.
   (19, 'zeta', 'whey-protein', 'whey-protein', 'whey-protein', 'Zeta Whey Unlisted', 1799,
-   '{vegetarian}', '{sweetener-sucralose,origin-country-india}'),
+   '{vegetarian,NULL,""}', '{sweetener-sucralose,NULL,"",origin-country-india}'),
+  -- A keyword whose group is in capitals.
   (20, 'avvatar', 'whey-protein', 'whey-protein', 'whey-protein', 'Avvatar Whey', 2299,
-   '{vegetarian,third-party-tested}', '{sweetener-sucralose,flavour-malai-kulfi,origin-country-india}'),
+   '{vegetarian,third-party-tested}', '{sweetener-sucralose,flavour-malai-kulfi,Flavour-Kesar,origin-country-india}'),
   -- The rest of MuscleBlaze, Nutrabay and the other shelves.
   (21, 'muscleblaze', 'creatine', 'creatine', 'creatine', 'MuscleBlaze Creatine Monohydrate', 699, '{vegetarian}', '{form-powder}'),
   (22, 'muscleblaze', 'creatine', 'creatine', 'creatine', 'MuscleBlaze Creatine Micronised', 799, '{vegetarian}', '{form-powder}'),
@@ -142,8 +144,8 @@ INSERT INTO fixture_products VALUES
   (26, 'nutrabay', 'plant-protein', 'plant-protein', NULL, 'Nutrabay Pea Protein', 1499, '{vegan}', '{form-powder}'),
   (27, 'oziva', 'plant-protein', 'plant-protein', NULL, 'OZiva Plant Protein', 1699, '{vegan}', '{form-powder}'),
   (28, 'oziva', 'plant-protein', 'plant-protein', NULL, 'OZiva Protein and Herbs', 1599, '{vegan}', '{form-powder}'),
-  (29, 'wellbeing', 'magnesium', 'magnesium', 'magnesium', 'Wellbeing Magnesium Glycinate', 699, '{vegan}', '{form-tablet}'),
-  (30, 'wellbeing', 'magnesium', 'magnesium', 'magnesium', 'Wellbeing Magnesium Citrate', 599, '{vegan}', '{form-tablet}'),
+  (29, 'wellbeing', 'magnesium', 'magnesium', 'magnesium', 'Wellbeing Magnesium Glycinate', 699, '{vegan}', '{form-tablet,use-case-stated-sleep}'),
+  (30, 'wellbeing', 'magnesium', 'magnesium', 'magnesium', 'Wellbeing Magnesium Citrate', 599, '{vegan}', '{form-tablet,use-case-stated-sleep}'),
   (31, 'himalaya', 'ashwagandha', 'ashwagandha', 'ashwagandha', 'Himalaya Ashwagandha Tablets', 299, '{vegan}', '{form-tablet}'),
   (32, 'himalaya', 'ashwagandha', 'ashwagandha', 'ashwagandha', 'Himalaya KSM-66 Ashwagandha', 449, '{vegan}', '{form-capsule}'),
   (33, 'himalaya', 'ashwagandha', 'ashwagandha', 'ashwagandha', 'Himalaya Ashwagandha Root', 249, '{vegan}', '{form-tablet}');

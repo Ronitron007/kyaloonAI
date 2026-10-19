@@ -123,7 +123,7 @@ export const CONTEXT_CONTRACT = {
   category_nodes: ['id', 'parent_id', 'slug', 'path', 'name', 'description', 'status'],
   active_families: ['slug', 'display_name', 'aliases', 'status'],
   active_sets: ['key', 'name', 'status'],
-  criterion_scores: ['eval_id', 'product_id', 'set_key', 'criterion_id', 'pack_weight'],
+  criterion_scores: ['eval_id', 'set_key', 'criterion_id', 'pack_weight'],
   node_attributes: ['node_id', 'attribute_id', 'filterable', 'comparable', 'status'],
   attributes: ['id', 'key', 'label', 'shape', 'canonical_unit', 'denominator', 'enum_values', 'status'],
 } as const satisfies Record<string, readonly string[]>;

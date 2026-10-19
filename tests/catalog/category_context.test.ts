@@ -58,21 +58,42 @@ describe('lookupTexts, productTerms and searchWords', () => {
 });
 
 describe('getCategoryContext', () => {
-  it('reads the channels and the context in one read-only transaction with a 750 ms statement timeout', async () => {
+  /** A clock that the fake database moves forward by `step` ms on each statement. */
+  const clockOf = (start: number) => {
+    let time = start;
+    return { now: () => time, advance: (ms: number) => { time += ms; } };
+  };
+
+  it('reads the channels and the context in one read-only transaction, and gives the context statement only the time that is left', async () => {
     logLines();
-    const { db, queries } = fakeCatalogDb({ respond: respond({ channel: MB_WHEY, context: [contextRow('brand:muscleblaze'), contextRow('type:whey-protein')] }) });
-    await getCategoryContext(db, { message: 'MuscleBlaze whey', rewrite_terms: ['MuscleBlaze', 'whey protein'] });
+    const clock = clockOf(1000);
+    const answer = respond({ channel: MB_WHEY, context: [contextRow('brand:muscleblaze'), contextRow('type:whey-protein')] });
+    const { db, queries } = fakeCatalogDb({ respond: (q) => { if (q.text.includes('AS query_matches')) clock.advance(300); return answer(q); } });
+    await getCategoryContext(db, { message: 'MuscleBlaze whey', rewrite_terms: ['MuscleBlaze', 'whey protein'] }, clock.now);
     expect(STATEMENT_TIMEOUT_MS).toBe(750);
     expect(queries.map((q) => (q.values.length === 0 ? q.text : q.values))).toEqual([
       "BEGIN READ ONLY; SET LOCAL statement_timeout = '750ms'",
       [['muscleblaze whey', 'muscleblaze', 'whey protein'], 'muscleblaze | whey | protein', ['muscleblaze', 'whey protein'], 0.6],
-      [['brand:muscleblaze', 'type:whey-protein'], ['brand', 'type'], ['muscleblaze', 'whey-protein'], ['muscleblaze whey', 'muscleblaze', 'whey protein'], 5],
+      "SET LOCAL statement_timeout = '450ms'",
+      [['brand:muscleblaze', 'type:whey-protein'], ['brand', 'type'], ['muscleblaze', 'whey-protein'], ['muscleblaze whey', 'muscleblaze', 'whey protein'], 5,
+        ['muscleblaze', 'whey', 'protein']],
       'COMMIT',
     ]);
   });
 
+  it('returns degraded with no context statement when the channel statement used the whole budget', async () => {
+    const lines = logLines();
+    const clock = clockOf(0);
+    const answer = respond({ channel: MB_WHEY });
+    const { db, queries } = fakeCatalogDb({ respond: (q) => { if (q.text.includes('AS query_matches')) clock.advance(750); return answer(q); } });
+    expect(await getCategoryContext(db, { message: 'MuscleBlaze whey', rewrite_terms: [] }, clock.now)).toEqual({ outcome: 'degraded', collections: [], near_misses: [] });
+    expect(queries.map((q) => (q.values.length === 0 ? q.text : 'statement'))).toEqual(["BEGIN READ ONLY; SET LOCAL statement_timeout = '750ms'", 'statement', 'ROLLBACK']);
+    expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ outcome: 'degraded', reason: 'timeout' });
+  });
+
   it('returns each collection that passes the cut, best first, with its scores and its context', async () => {
     logLines();
+    const brand = contextRow('brand:muscleblaze', { catalog: { products: 7, brands: 1, price_inr: null } });
     const whey = contextRow('type:whey-protein', {
       parent: 'type:protein-supplements',
       catalog: { products: 20, brands: 8, price_inr: { min: 1299, median: 2299, max: 3599 } },
@@ -81,18 +102,18 @@ describe('getCategoryContext', () => {
       related: [{ id: 'type:protein-supplements', name: 'Protein Supplements', relation: 'parent' }],
       tags: [{ tag: 'vegetarian', products: 20 }],
       groups: [{ group: 'sweetener', products: 18 }],
-      keywords: [{ keyword: 'sweetener-sucralose', products: 15 }],
+      keywords: [{ keyword: 'sweetener-sucralose', products: 15 }, { keyword: 'flavour-mango', products: 1 }],
     });
-    const { db } = fakeCatalogDb({ respond: respond({ channel: MB_WHEY, context: [contextRow('brand:muscleblaze'), whey] }) });
-    expect(await getCategoryContext(db, { message: 'MuscleBlaze whey', rewrite_terms: ['MuscleBlaze', 'whey protein'] })).toEqual({
+    const { db } = fakeCatalogDb({ respond: respond({ channel: MB_WHEY, context: [brand, whey] }) });
+    expect(await getCategoryContext(db, { message: 'MuscleBlaze whey, mango', rewrite_terms: ['MuscleBlaze', 'whey protein'] })).toEqual({
       outcome: 'matches',
       collections: [
         {
           collection: { id: 'brand:muscleblaze', kind: 'brand', name: 'MuscleBlaze', description: '' },
           score: 1,
           match: { name: 'exact', name_score: 1, product_score: 0.452, matched_products: 7 },
-          catalog: { products: 7, brands: 1, price_inr: { min: 499, median: 1999, max: 3499 } },
-          fields: [], criteria: [], related: [], vocabulary: { tags: [], keywords: [] },
+          catalog: { products: 7, brands: 1, price_inr: null },
+          fields: [], criteria: [], related: [], vocabulary: { tags: [], keywords: [], matched_keywords: [] },
         },
         {
           collection: { id: 'type:whey-protein', kind: 'type', name: 'Whey Protein', description: 'Protein powder made from milk whey.', parent: 'type:protein-supplements' },
@@ -102,7 +123,11 @@ describe('getCategoryContext', () => {
           fields: [{ code: 'protein_per_serving_g', label: 'Protein per serving', kind: 'amount', unit: 'g', per: 'per_serving', filterable: true, comparable: true }],
           criteria: [{ code: 'dosage', weight: 0.6 }],
           related: [{ id: 'type:protein-supplements', name: 'Protein Supplements', relation: 'parent' }],
-          vocabulary: { tags: [{ tag: 'vegetarian', products: 20 }], keywords: [{ group: 'sweetener', values: [{ keyword: 'sweetener-sucralose', products: 15 }] }] },
+          vocabulary: {
+            tags: [{ tag: 'vegetarian', products: 20 }],
+            keywords: [{ group: 'sweetener', values: [{ keyword: 'sweetener-sucralose', products: 15 }] }],
+            matched_keywords: [{ keyword: 'flavour-mango', products: 1 }],
+          },
         },
       ],
       near_misses: [],
@@ -119,6 +144,43 @@ describe('getCategoryContext', () => {
     const { db } = fakeCatalogDb({ respond: respond({ channel: channelRow, context: [contextRow('type:magnesium', { fields })] }) });
     const result = await getCategoryContext(db, { message: 'magnesium', rewrite_terms: [] });
     expect(result.collections.map(({ fields: kept }) => kept)).toEqual([[fields[1]]]);
+  });
+
+  // The review of #46 and #53 probe: a tag array that holds NULL emptied the whole context.
+  it('skips a NULL or empty tag or keyword, and keeps the collection with its catalog', async () => {
+    logLines();
+    const channelRow = { query_matches: 20, collections: [channel('type:whey-protein', 'type', 'Whey Protein', { exact: true, members: 20, matched: 20 })] };
+    const row = contextRow('type:whey-protein', {
+      catalog: { products: 20, brands: 8, price_inr: { min: 1299, median: 2299, max: 3599 } },
+      tags: [{ tag: 'vegetarian', products: 20 }, { tag: null, products: 1 }, { tag: '', products: 1 }],
+      groups: [{ group: null, products: 1 }, { group: 'sweetener', products: 18 }],
+      keywords: [{ keyword: null, products: 1 }, { keyword: 'sweetener-sucralose', products: 15 }],
+    });
+    const { db } = fakeCatalogDb({ respond: respond({ channel: channelRow, context: [row] }) });
+    const [whey] = (await getCategoryContext(db, { message: 'whey protein', rewrite_terms: [] })).collections;
+    expect([whey?.catalog, whey?.vocabulary]).toEqual([
+      { products: 20, brands: 8, price_inr: { min: 1299, median: 2299, max: 3599 } },
+      { tags: [{ tag: 'vegetarian', products: 20 }], keywords: [{ group: 'sweetener', values: [{ keyword: 'sweetener-sucralose', products: 15 }] }], matched_keywords: [] },
+    ]);
+  });
+
+  it('drops a collection with no readable context row and counts it, and says degraded when none is left', async () => {
+    const lines = logLines();
+    const channelRow = {
+      query_matches: 20,
+      collections: [
+        channel('type:whey-protein', 'type', 'Whey Protein', { exact: true, members: 20, matched: 20 }),
+        channel('ingredient:whey-protein', 'ingredient', 'Whey protein', { exact: true, members: 20, matched: 20 }),
+      ],
+    };
+    const broken = contextRow('ingredient:whey-protein', { catalog: { products: 'many' } });
+    const first = fakeCatalogDb({ respond: respond({ channel: channelRow, context: [broken, contextRow('type:whey-protein')] }) });
+    expect((await getCategoryContext(first.db, { message: 'whey protein', rewrite_terms: [] })).collections.map(({ collection }) => collection.id))
+      .toEqual(['type:whey-protein']);
+    expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ outcome: 'matches', count: 1, failures: 1, reason: null });
+    const second = fakeCatalogDb({ respond: respond({ channel: channelRow, context: [broken] }) });
+    expect(await getCategoryContext(second.db, { message: 'whey protein', rewrite_terms: [] })).toEqual({ outcome: 'degraded', collections: [], near_misses: [] });
+    expect(JSON.parse(lines[1] ?? '{}')).toMatchObject({ outcome: 'degraded', count: 0, failures: 2, reason: 'invalid_rows' });
   });
 
   it('says no_match with up to 3 near misses when nothing passes the cut, and reads no context', async () => {
@@ -161,7 +223,7 @@ describe('getCategoryContext', () => {
     });
     expect(await getCategoryContext(db, { message: 'whey', rewrite_terms: [] })).toEqual({ outcome: 'degraded', collections: [], near_misses: [] });
     expect(queries).toEqual(["BEGIN READ ONLY; SET LOCAL statement_timeout = '750ms'", 'WITH texts AS (SELECT x.t FROM unnest($1::text[]) AS x(t))', 'ROLLBACK']);
-    expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ event: 'category_context', outcome: 'degraded', count: 0 });
+    expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ event: 'category_context', outcome: 'degraded', count: 0, reason: 'timeout' });
   });
 
   it('lets any other query error propagate for the dispatcher to map', async () => {
@@ -177,24 +239,18 @@ describe('getCategoryContext', () => {
     expect(queries).toEqual([]);
   });
 
-  it('logs one category_context event with the scores of each channel and the returned ids, and no message text', async () => {
+  it('logs one category_context event with numbers only: no message text and no collection id', async () => {
     const lines = logLines();
-    const { db } = fakeCatalogDb({ respond: respond({ channel: MB_WHEY, context: [contextRow('brand:muscleblaze'), contextRow('type:whey-protein')] }) });
-    await getCategoryContext(db, { message: 'MuscleBlaze whey for my secret goal', rewrite_terms: ['MuscleBlaze', 'whey protein'] });
+    const clock = clockOf(0);
+    const answer = respond({ channel: MB_WHEY, context: [contextRow('brand:muscleblaze'), contextRow('type:whey-protein')] });
+    const { db } = fakeCatalogDb({ respond: (q) => { clock.advance(10); return answer(q); } });
+    await getCategoryContext(db, { message: 'MuscleBlaze whey for my secret goal', rewrite_terms: ['MuscleBlaze', 'whey protein'] }, clock.now);
     expect(lines).toHaveLength(1);
-    const { duration_ms: duration, ...event } = JSON.parse(lines[0] ?? '{}') as Record<string, unknown>;
-    expect(typeof duration).toBe('number');
-    expect(event).toEqual({
-      event: 'category_context',
-      outcome: 'matches',
-      count: 2,
-      query_matches: 24,
-      failures: 0,
-      name_top: ['brand:muscleblaze 1', 'type:whey-protein 1'],
-      product_top: ['type:whey-protein 0.909', 'type:supplements 0.462', 'brand:muscleblaze 0.452', 'brand:acme 0.286'],
-      returned: ['brand:muscleblaze 1', 'type:whey-protein 1'],
+    expect(JSON.parse(lines[0] ?? '{}')).toEqual({
+      event: 'category_context', outcome: 'matches', count: 2, best_score: 1, cut_score: 0.5, name_top_score: 1, product_top_score: 0.909,
+      failures: 0, reason: null, duration_ms: 50,
     });
-    expect(lines[0]).not.toContain('secret');
+    expect(lines[0]).not.toMatch(/secret|muscleblaze|whey/i);
   });
 });
 

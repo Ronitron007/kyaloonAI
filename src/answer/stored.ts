@@ -133,19 +133,19 @@ export const CollectionContext = z.strictObject({
   catalog: z.strictObject({
     products: Count,
     brands: Count,
-    price_inr: z.strictObject({ min: z.number().min(0), median: z.number().min(0), max: z.number().min(0) }),
+    /** Null when no member has a price. */
+    price_inr: z.strictObject({ min: z.number().min(0), median: z.number().min(0), max: z.number().min(0) }).nullable(),
   }),
   fields: z.array(ContextField),
   criteria: z.array(ContextCriterion),
   related: z.array(Related),
   vocabulary: z.strictObject({
     tags: z.array(z.strictObject({ tag: z.string().min(1), products: Count })).max(CONTEXT_THRESHOLDS.max_tags),
-    // The matching keywords come on top of the groups and values that the member counts choose.
     keywords: z.array(z.strictObject({
       group: z.string().min(1),
-      values: z.array(z.strictObject({ keyword: z.string().min(1), products: Count }))
-        .max(CONTEXT_THRESHOLDS.max_keyword_values + CONTEXT_THRESHOLDS.max_keyword_hits),
-    })).max(CONTEXT_THRESHOLDS.max_keyword_groups + CONTEXT_THRESHOLDS.max_keyword_hits),
+      values: z.array(z.strictObject({ keyword: z.string().min(1), products: Count })).max(CONTEXT_THRESHOLDS.max_keyword_values),
+    })).max(CONTEXT_THRESHOLDS.max_keyword_groups),
+    matched_keywords: z.array(z.strictObject({ keyword: z.string().min(1), products: Count })).max(CONTEXT_THRESHOLDS.max_keyword_hits),
   }),
 });
 export type CollectionContext = z.infer<typeof CollectionContext>;
