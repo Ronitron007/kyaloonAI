@@ -192,7 +192,7 @@ describe('derived tool schemas (node 14 Q7)', () => {
       return validateToolInput('request_handoff', input).ok;
     });
     expect(takesRef).toEqual([{ kind: 'cart_cta' }, { kind: 'stuck' }, { kind: 'approval', approval: 'commit_method_selected' }]);
-    expect(specOf('request_handoff').description).toContain('Give target_ref only with kind cart_cta, kind stuck, or approval commit_method_selected.');
+    expect(specOf('request_handoff').description).toContain('Kind cart_cta, kind stuck and approval commit_method_selected need a target_ref. Give no target_ref with another kind.');
   });
 
   it('the abort_task description sends an out-of-stock page to a code of the contract', () => {
