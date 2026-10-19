@@ -32,6 +32,8 @@ export function wheyContext(): CategoryContext {
   return [
     {
       collection: { id: coll('type:whey-protein'), kind: 'type', name: 'Whey Protein', description: 'Protein powder made from milk whey.', parent: coll('type:protein-supplements') },
+      score: 1,
+      match: { name: 'exact', name_score: 1, product_score: 0.98, matched_products: 94 },
       catalog: { products: 95, brands: 33, price_inr: { min: 799, median: 3299, max: 13699 } },
       fields: [
         { code: attr('price_per_pack'), label: 'Price per pack', kind: 'amount', unit: unit('paise'), filterable: true, comparable: true },
@@ -55,7 +57,10 @@ export function wheyContext(): CategoryContext {
         { id: coll('type:yeast-protein'), name: 'Yeast Protein', relation: 'sibling' },
         { id: coll('ingredient:whey-protein'), name: 'Any product with whey', relation: 'ingredient' },
       ],
-      variants: ['pack size', 'flavour'],
+      vocabulary: {
+        tags: [{ tag: 'vegetarian', products: 80 }, { tag: 'third-party-tested', products: 41 }],
+        keywords: [{ group: 'sweetener', values: [{ keyword: 'sweetener-sucralose', products: 52 }, { keyword: 'sweetener-stevia', products: 9 }] }],
+      },
     },
   ];
 }

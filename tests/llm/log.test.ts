@@ -19,6 +19,15 @@ describe('the log allowlist (spec 13)', () => {
     expect(logFields({ code: 'x'.repeat(200) })).toEqual({});
   });
 
+  it('keeps a short list of scalars only under a list key, and drops a long list or an object element', () => {
+    expect(logFields({
+      name_top: ['brand:muscleblaze 1', 'type:whey-protein 0.909'], returned: [], query_matches: 24,
+      product_top: Array.from({ length: 11 }, (_, i) => `type:t${i} 0.5`), keys: ['a'], count: [1],
+    })).toEqual({ name_top: ['brand:muscleblaze 1', 'type:whey-protein 0.909'], returned: [], query_matches: 24 });
+    expect(logFields({ returned: [{ text: SECRET }] })).toEqual({});
+    expect(logFields({ returned: ['x'.repeat(200)] })).toEqual({});
+  });
+
   it('logs a tool name from the registry only', () => {
     expect(registryToolName('search_products')).toBe('search_products');
     expect(registryToolName('browser_step')).toBe('browser_step');

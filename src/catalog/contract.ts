@@ -113,15 +113,28 @@ function unique(columns: readonly string[]): readonly string[] {
   return [...new Set(columns)];
 }
 
-export const CATALOG_CONTRACT: { llm_products: readonly string[]; llm_evaluations: readonly string[] } = {
+// The reads of get_category_context (RealDose design 2026-10-19-category-context) on the tables of
+// RealDose migrations 20261015120000, 20261015130000 and 20261016120000. chat_catalog_read reads
+// products, active_families, active_sets and brands through column grants only. From
+// llm_products the context reads id and price_inr, which the lists above already name.
+export const CONTEXT_CONTRACT = {
+  products: ['id', 'brand_id', 'home_node_id', 'current_eval_id', 'search_vector', 'tags', 'keywords'],
+  brands: ['id', 'slug', 'name', 'status'],
+  category_nodes: ['id', 'parent_id', 'slug', 'path', 'name', 'description', 'status'],
+  active_families: ['slug', 'display_name', 'aliases', 'status'],
+  active_sets: ['key', 'name', 'status'],
+  criterion_scores: ['eval_id', 'product_id', 'set_key', 'criterion_id', 'pack_weight'],
+  node_attributes: ['node_id', 'attribute_id', 'filterable', 'comparable', 'status'],
+  attributes: ['id', 'key', 'label', 'shape', 'canonical_unit', 'denominator', 'enum_values', 'status'],
+} as const satisfies Record<string, readonly string[]>;
+
+export const CATALOG_CONTRACT: Record<'llm_products' | 'llm_evaluations' | keyof typeof CONTEXT_CONTRACT, readonly string[]> = {
   llm_products: unique([...SEARCH_PRODUCT_COLUMNS, ...DETAIL_PRODUCT_COLUMNS, ...PRODUCT_FILTER_COLUMNS]),
   llm_evaluations: unique([...EVALUATION_COLUMNS, ...EVALUATION_FILTER_COLUMNS]),
+  ...CONTEXT_CONTRACT,
 };
 
-const CONTRACT_COLUMNS: ReadonlySet<string> = new Set([
-  ...CATALOG_CONTRACT.llm_products,
-  ...CATALOG_CONTRACT.llm_evaluations,
-]);
+const CONTRACT_COLUMNS: ReadonlySet<string> = new Set(Object.values(CATALOG_CONTRACT).flat());
 
 // The only way a column name reaches SQL text.
 export function quoteColumn(column: string): string {
