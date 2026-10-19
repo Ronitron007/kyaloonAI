@@ -165,7 +165,7 @@ export const DEVICE_TOOL_SPECS: ToolSpec[] = [
     description:
       'Give control to the user for a login, an OTP, a CAPTCHA, a location, an address, an approval or a stuck page. Never type a secret. ' +
       `reason has at most ${maxLength(RequestHandoffInput, 'reason')} characters. ` +
-      'Give target_ref only with kind cart_cta, kind stuck, or approval commit_method_selected. Result: the outcome and the page.',
+      'Kind cart_cta, kind stuck and approval commit_method_selected need a target_ref. Give no target_ref with another kind. Result: the outcome and the page.',
     inputSchema: toModelSchema(RequestHandoffInput),
   },
   {
