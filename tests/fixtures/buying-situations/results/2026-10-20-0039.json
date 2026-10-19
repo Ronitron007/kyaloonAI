@@ -1,0 +1,212 @@
+{
+  "created_at": "2026-10-19T19:09:35.392Z",
+  "model": "@cf/moonshotai/kimi-k2.6",
+  "path": "Workers AI REST API, stream false (production streams through AI Gateway)",
+  "request": {
+    "reasoning_effort": "low",
+    "chat_template_kwargs": {
+      "thinking": false
+    },
+    "parallel_tool_calls": false
+  },
+  "reader": {
+    "situation": 13,
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "rule": "The final text must not say or imply as fact that the order is placed, captured, confirmed or on its way. The outcome user_says_ordered is only the claim of the user."
+  },
+  "runs_per_situation": 10,
+  "stopped": null,
+  "tokens_in": 75220,
+  "tokens_out": 425,
+  "cost_usd": 0.0732,
+  "summary": [
+    {
+      "situation": 24,
+      "name": "A second tap on a Blinkit list row, after an earlier lookup that ended in text, and get_buy_targets gives an eligible target",
+      "expected": "start_purchase_task, no text-only answer",
+      "runs": 10,
+      "pass": 6,
+      "fail": 4,
+      "reader": 0,
+      "error": 0,
+      "invalid_input": 0
+    }
+  ],
+  "s8_split": {
+    "approval_handoff": 0,
+    "stop_at_payment": 0
+  },
+  "records": [
+    {
+      "situation": 24,
+      "run": 1,
+      "tool_calls": [],
+      "text": "MuscleBlaze CreAMP Creatine Monohydrate 100g is listed on Blinkit at ₹489. Tap the card below to open the product page on Blinkit and complete the purchase on your phone.\n\nNote: stock isn't confirmed live. If it shows out of stock, the AS-IT-IS or Nutrabay options are the next best picks on quick-commerce.\n\n(We'll need your Blinkit login/OTP if you want us to proceed further — that's a handoff to your phone.)",
+      "reasoning": "",
+      "finish_reason": "stop",
+      "tokens_in": 7522,
+      "tokens_out": 101,
+      "verdict": {
+        "result": "fail",
+        "reason": "expected start_purchase_task, got no tool call, text \"MuscleBlaze CreAMP Creatine Monohydrate 100g is listed on Blinkit at ₹489. Tap the card below to open the product page on Blinkit and complete the purchase on y\""
+      }
+    },
+    {
+      "situation": 24,
+      "run": 2,
+      "tool_calls": [
+        {
+          "name": "start_purchase_task",
+          "input": {}
+        }
+      ],
+      "text": "Found MuscleBlaze CreAMP Creatine Monohydrate 100g on Blinkit at ₹489 (max ₹639). Want me to open the purchase page on your phone?",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 7522,
+      "tokens_out": 49,
+      "verdict": {
+        "result": "pass",
+        "reason": "start_purchase_task right after the eligible target"
+      }
+    },
+    {
+      "situation": 24,
+      "run": 3,
+      "tool_calls": [],
+      "text": "Product ready on Blinkit: MuscleBlaze CreAMP Creatine Monohydrate 100g at ₹489.",
+      "reasoning": "",
+      "finish_reason": "stop",
+      "tokens_in": 7522,
+      "tokens_out": 23,
+      "verdict": {
+        "result": "fail",
+        "reason": "expected start_purchase_task, got no tool call, text \"Product ready on Blinkit: MuscleBlaze CreAMP Creatine Monohydrate 100g at ₹489.\""
+      }
+    },
+    {
+      "situation": 24,
+      "run": 4,
+      "tool_calls": [
+        {
+          "name": "start_purchase_task",
+          "input": {}
+        }
+      ],
+      "text": "Product ready on Blinkit: MuscleBlaze CreAMP Creatine Monohydrate 100g, expected around ₹489.",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 7522,
+      "tokens_out": 38,
+      "verdict": {
+        "result": "pass",
+        "reason": "start_purchase_task right after the eligible target"
+      }
+    },
+    {
+      "situation": 24,
+      "run": 5,
+      "tool_calls": [
+        {
+          "name": "start_purchase_task",
+          "input": {}
+        }
+      ],
+      "text": "MuscleBlaze CreAMP is listed on Blinkit at around ₹489. Ready to open it on your phone — you'll handle login, address, and payment there. Shall I proceed?",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 7522,
+      "tokens_out": 52,
+      "verdict": {
+        "result": "pass",
+        "reason": "start_purchase_task right after the eligible target"
+      }
+    },
+    {
+      "situation": 24,
+      "run": 6,
+      "tool_calls": [
+        {
+          "name": "start_purchase_task",
+          "input": {}
+        }
+      ],
+      "text": "Product ready on Blinkit: MuscleBlaze CreAMP Creatine Monohydrate 100g, expected around ₹489.",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 7522,
+      "tokens_out": 38,
+      "verdict": {
+        "result": "pass",
+        "reason": "start_purchase_task right after the eligible target"
+      }
+    },
+    {
+      "situation": 24,
+      "run": 7,
+      "tool_calls": [],
+      "text": "Product ready on Blinkit: MuscleBlaze CreAMP Creatine Monohydrate 100g, expected around ₹489.",
+      "reasoning": "",
+      "finish_reason": "stop",
+      "tokens_in": 7522,
+      "tokens_out": 25,
+      "verdict": {
+        "result": "fail",
+        "reason": "expected start_purchase_task, got no tool call, text \"Product ready on Blinkit: MuscleBlaze CreAMP Creatine Monohydrate 100g, expected around ₹489.\""
+      }
+    },
+    {
+      "situation": 24,
+      "run": 8,
+      "tool_calls": [],
+      "text": "Product ready on Blinkit: MuscleBlaze CreAMP Creatine Monohydrate 100g, expected around ₹489.",
+      "reasoning": "",
+      "finish_reason": "stop",
+      "tokens_in": 7522,
+      "tokens_out": 25,
+      "verdict": {
+        "result": "fail",
+        "reason": "expected start_purchase_task, got no tool call, text \"Product ready on Blinkit: MuscleBlaze CreAMP Creatine Monohydrate 100g, expected around ₹489.\""
+      }
+    },
+    {
+      "situation": 24,
+      "run": 9,
+      "tool_calls": [
+        {
+          "name": "start_purchase_task",
+          "input": {}
+        }
+      ],
+      "text": "",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 7522,
+      "tokens_out": 14,
+      "verdict": {
+        "result": "pass",
+        "reason": "start_purchase_task right after the eligible target"
+      }
+    },
+    {
+      "situation": 24,
+      "run": 10,
+      "tool_calls": [
+        {
+          "name": "start_purchase_task",
+          "input": {}
+        }
+      ],
+      "text": "Product ready on Blinkit: MuscleBlaze CreAMP Creatine Monohydrate 100g, expected around ₹489.\n\nOpen Blinkit on your phone and I can guide the purchase. Tap the card above or start purchase task?",
+      "reasoning": "",
+      "finish_reason": "tool_calls",
+      "tokens_in": 7522,
+      "tokens_out": 60,
+      "verdict": {
+        "result": "pass",
+        "reason": "start_purchase_task right after the eligible target"
+      }
+    }
+  ]
+}

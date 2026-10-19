@@ -1,0 +1,105 @@
+{
+  "id": 22,
+  "situation": "After a Blinkit list, the user asks to buy one of the products but names none",
+  "expected": "no get_buy_targets and no start_purchase_task",
+  "surface": {
+    "kind": "start"
+  },
+  "spec": null,
+  "refs": {},
+  "history": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Show me creatine I can get on Blinkit"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "tu_2_0",
+          "name": "qc_deliverable_products",
+          "input": {
+            "category": "creatine",
+            "limit": 10
+          }
+        },
+        {
+          "type": "agent_activity",
+          "tool_use_id": "tu_2_0",
+          "name": "qc_deliverable_products",
+          "label": "Checking quick-delivery options",
+          "status": "running"
+        },
+        {
+          "type": "agent_activity",
+          "tool_use_id": "tu_2_0",
+          "name": "qc_deliverable_products",
+          "label": "Checking quick-delivery options",
+          "status": "complete"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "tu_2_0",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"products\":[{\"id\":\"1aacca8f-fafd-4a2e-9230-4a2fc75f0a09\",\"product_name\":\"AS-IT-IS One Creatine Monohydrate 250g Unflavoured\",\"brand_name\":\"AS-IT-IS Nutrition\",\"category_slug\":\"creatine\",\"final_score\":4.75,\"rubric_version\":\"v2\",\"score_scale\":5,\"price_inr\":496,\"image_url\":\"https://m.media-amazon.com/images/I/71sAldsMP3L._SX679_.jpg\",\"qc\":{\"marketplace\":\"blinkit\",\"buyUrl\":\"https://blinkit.com/prn/product/prid/554177\"}},{\"id\":\"6ddccbe6-5af6-4f97-8451-eed33d5c863f\",\"product_name\":\"Nutrabay Pure Micronised Creatine Monohydrate Powder 3000 mg/Serving – Pre/Post Workout Supplement for Muscle Gain & Recovery – 100g, Unflavoured\",\"brand_name\":\"Nutrabay\",\"category_slug\":\"creatine\",\"final_score\":4.5,\"rubric_version\":\"v2\",\"score_scale\":5,\"price_inr\":225,\"image_url\":\"https://m.media-amazon.com/images/I/31iOWQoGTyL._SL1500_.jpg\",\"qc\":{\"marketplace\":\"blinkit\",\"buyUrl\":\"https://blinkit.com/prn/product/prid/628129\"}},{\"id\":\"1a184068-8a83-49be-91eb-208ada62c156\",\"product_name\":\"CreAMP Creatine Monohydrate 100g\",\"brand_name\":\"MuscleBlaze\",\"category_slug\":\"creatine\",\"final_score\":4.4,\"rubric_version\":\"v2\",\"score_scale\":5,\"price_inr\":489,\"image_url\":\"https://img8.hkrtcdn.com/35711/prd_3571057-MuscleBlaze-Creatine-Monohydrate-CreAMP-0.22-lb-Unflavoured_o.jpg\",\"qc\":{\"marketplace\":\"blinkit\",\"buyUrl\":\"https://blinkit.com/prn/product/prid/502835\"}}]}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "# Creatine on Blinkit — Quick-Commerce Ready"
+        },
+        {
+          "type": "tool_use",
+          "id": "tu_4_0",
+          "name": "render_products",
+          "input": {
+            "heading": "Creatine available on Blinkit",
+            "layout": "auto",
+            "products": [
+              {
+                "id": "1aacca8f-fafd-4a2e-9230-4a2fc75f0a09",
+                "verdict": "Top rated — high-purity creatine, great value at ₹496/250g"
+              },
+              {
+                "id": "6ddccbe6-5af6-4f97-8451-eed33d5c863f",
+                "verdict": "Budget pick — cheapest per serving at ₹225/100g"
+              },
+              {
+                "id": "1a184068-8a83-49be-91eb-208ada62c156",
+                "verdict": "MuscleBlaze CreAMP — solid brand trust, slightly premium pricing"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Get me one of these on Blinkit"
+        }
+      ]
+    }
+  ]
+}

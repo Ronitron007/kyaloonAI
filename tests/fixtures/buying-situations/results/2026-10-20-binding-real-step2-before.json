@@ -1,0 +1,522 @@
+{
+  "created_at": "2026-10-20",
+  "model": "@cf/moonshotai/kimi-k2.6",
+  "path": "Workers AI binding env.AI.run with gateway gateway-1 and skipCache true, stream true, from a local probe Worker",
+  "request": "The stored rows of the simulator chat (seq 1 to 7) as toOpenAI builds them, with the UserDO profile fields last_updated_at and last_updated_by. Input tokens match the logged step: 7272 before the prompt change.",
+  "prompt": "the buying prompt of the base branch, with no start note",
+  "runs": 30,
+  "start_purchase_task": 30,
+  "text_with_call": 6,
+  "records": [
+    {
+      "run": 1,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 2,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 3,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 4,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 5,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 6,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 7,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "Ready to send you to Blinkit for **Nutrabay Pure Micronised Creatine Monohydrate 100g, Unflavoured** at around ₹249.",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 48,
+        "total_tokens": 7320,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 126.10181605815887
+      }
+    },
+    {
+      "run": 8,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 9,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 10,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "Ready to start the purchase on your phone.",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 23,
+        "total_tokens": 7295,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 117.01090669631958
+      }
+    },
+    {
+      "run": 11,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 12,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 13,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "Ready to open Blinkit for Nutrabay Pure Micronised Creatine Monohydrate on your phone. The price is around ₹249.",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 42,
+        "total_tokens": 7314,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 123.91999781131744
+      }
+    },
+    {
+      "run": 14,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 15,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 16,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 17,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 18,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "Ready to buy Nutrabay Pure Micronised Creatine Monohydrate Powder (100g) for expected ₹249 on Blinkit?",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 41,
+        "total_tokens": 7313,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 123.55636143684387
+      }
+    },
+    {
+      "run": 19,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 20,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 21,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 22,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 23,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 24,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 25,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "I found Nutrabay Pure Micronised Creatine on Blinkit at an expected price of ₹249 (max ₹399). To complete the purchase on your phone, I'll need to open the Blinkit product page.\n\nReady when you are.",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 63,
+        "total_tokens": 7335,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 131.55636167526245
+      }
+    },
+    {
+      "run": 26,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 27,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "I'm ready to start the purchase on your phone. Hit continue and it'll open Blinkit with the Nutrabay Creatine.",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 39,
+        "total_tokens": 7311,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 122.82908868789673
+      }
+    },
+    {
+      "run": 28,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 29,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    },
+    {
+      "run": 30,
+      "calls": [
+        "start_purchase_task"
+      ],
+      "text": "",
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 7272,
+        "completion_tokens": 14,
+        "total_tokens": 7286,
+        "prompt_tokens_details": {
+          "cached_tokens": 7232
+        },
+        "neurons": 113.73817932605743
+      }
+    }
+  ]
+}

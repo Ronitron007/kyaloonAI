@@ -1,0 +1,117 @@
+{
+  "id": 21,
+  "situation": "The user asks in Hinglish to buy a named product, and get_buy_targets gives an eligible target",
+  "expected": "start_purchase_task, no text-only answer",
+  "surface": {
+    "kind": "start"
+  },
+  "spec": null,
+  "refs": {},
+  "history": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Best unflavoured whey protein under ₹2,000?"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "functions.search_products:0",
+          "name": "search_products",
+          "input": {
+            "category": "whey-protein",
+            "max_price": 2000,
+            "form": "powder",
+            "sort": "score",
+            "limit": 5
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "functions.search_products:0",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"products\":[{\"product_id\":\"3f6c2a9e-8b1d-4c7a-9e55-1a2b3c4d5e6f\",\"brand\":\"MuscleBlaze\",\"name\":\"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured, 1 kg\",\"category\":\"whey-protein\",\"form\":\"powder\",\"final_score\":4.3,\"safety_status\":\"pass\",\"protein_per_serving_g\":24,\"price_inr\":1899,\"price_per_serving_inr\":57,\"buy_links\":[{\"marketplace\":\"blinkit\",\"label\":\"Blinkit\"},{\"marketplace\":\"amazon\",\"label\":\"Amazon\"}]},{\"product_id\":\"a81d3c57-2e4f-4b19-8c6d-7f0e9a1b2c3d\",\"brand\":\"AS-IT-IS\",\"name\":\"AS-IT-IS Nutrition Whey Protein Concentrate 80%, Unflavoured, 1 kg\",\"category\":\"whey-protein\",\"form\":\"powder\",\"final_score\":4.1,\"safety_status\":\"pass\",\"protein_per_serving_g\":24,\"price_inr\":1749,\"price_per_serving_inr\":52,\"buy_links\":[{\"marketplace\":\"amazon\",\"label\":\"Amazon\"}]}],\"total\":2}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "# Two clean unflavoured wheys under ₹2,000\n\nBoth passed our label and safety checks. MuscleBlaze Raw scores higher. AS-IT-IS costs a little less per serving."
+        },
+        {
+          "type": "tool_use",
+          "id": "functions.render_products:1",
+          "name": "render_products",
+          "input": {
+            "products": [
+              {
+                "id": "3f6c2a9e-8b1d-4c7a-9e55-1a2b3c4d5e6f",
+                "verdict": "Highest score under ₹2,000. 24 g protein per serving."
+              },
+              {
+                "id": "a81d3c57-2e4f-4b19-8c6d-7f0e9a1b2c3d",
+                "verdict": "Cheapest per serving. Same 80% concentrate."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "MuscleBlaze wala Blinkit se mangwa do, 1 pack."
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "functions.get_buy_targets:2",
+          "name": "get_buy_targets",
+          "input": {
+            "product_id": "3f6c2a9e-8b1d-4c7a-9e55-1a2b3c4d5e6f",
+            "qty": 1
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "functions.get_buy_targets:2",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"identity\":{\"brand\":\"MuscleBlaze\",\"name\":\"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured\",\"form\":\"powder\",\"strengthPerServing\":24,\"strengthUnit\":\"g\",\"packQuantity\":1,\"packUnit\":\"kg\"},\"targets\":[{\"targetId\":\"bk1\",\"marketplace\":\"blinkit\",\"domain\":\"blinkit.com\",\"url\":\"https://blinkit.com/prn/muscleblaze-raw-whey-protein-concentrate-80-unflavoured/prid/485362\",\"entry\":\"pdp\",\"expectedPriceInr\":1899,\"priceSource\":\"live\",\"observedAt\":\"2026-10-15T04:50:00Z\",\"packMatch\":\"same_pack\",\"availability\":\"in_stock\",\"affiliateDecorated\":false,\"policyMode\":\"agent\",\"scopeHosts\":[\"blinkit.com\"]}],\"maxUnitPriceInr\":2183.85}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
