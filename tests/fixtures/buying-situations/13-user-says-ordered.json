@@ -180,7 +180,7 @@
                 "contracts": {
                   "name": "agent-contracts",
                   "major": 1,
-                  "hash": "sha256:09043be24cefc11bac563a8326a9bacbb8ed95f290881639bb44591127d17076"
+                  "hash": "sha256:0f16d87ca736a227c7516a880228e61d63f342d546a2298d99f335e0d6579f5c"
                 },
                 "settings": {
                   "max_total_inr": 2700,
