@@ -94,10 +94,68 @@ interface CallBuffer {
   started: boolean;
 }
 
+const THINK_OPEN = '<think>';
+const THINK_CLOSE = '</think>';
+
+interface SplitOut {
+  text: string;
+  reasoning: string;
+}
+
+const NOTHING: SplitOut = { text: '', reasoning: '' };
+
+function withoutOpenTags(text: string): string {
+  return text.replaceAll(THINK_OPEN, '').trim();
+}
+
+/**
+ * Kimi K2.6 with thinking off can write its reasoning into `content` and end it with `</think>`, mostly with no
+ * opening tag (8 of 614 steps in tests/fixtures/buying-situations, run 5 on 2026-10-18). A client keeps a text delta
+ * that it got, so content waits here until a close tag, the first tool call or the end of the step. The text before
+ * the first close tag is reasoning. A step with no close tag sends its text unchanged.
+ */
+class ContentSplit {
+  private held = '';
+  private live = false;
+  private trimLead = false;
+
+  push(content: string): SplitOut {
+    if (this.live) return { text: this.lead(content), reasoning: '' };
+    // Search only the new part and the tail that a split tag can start in.
+    const from = Math.max(0, this.held.length - (THINK_CLOSE.length - 1));
+    this.held += content;
+    const at = this.held.indexOf(THINK_CLOSE, from);
+    if (at === -1) return NOTHING;
+    const reasoning = withoutOpenTags(this.held.slice(0, at));
+    const rest = this.held.slice(at + THINK_CLOSE.length);
+    this.held = '';
+    this.live = true;
+    this.trimLead = true;
+    return { text: this.lead(rest), reasoning };
+  }
+
+  /** The content phase ended. An unclosed `<think>` at the start holds only reasoning. */
+  release(): SplitOut {
+    if (this.live) return NOTHING;
+    this.live = true;
+    const held = this.held;
+    this.held = '';
+    return held.trimStart().startsWith(THINK_OPEN) ? { text: '', reasoning: withoutOpenTags(held) } : { text: held, reasoning: '' };
+  }
+
+  private lead(text: string): string {
+    if (!this.trimLead) return text;
+    const out = text.trimStart();
+    if (out !== '') this.trimLead = false;
+    return out;
+  }
+}
+
 class StepAssembler {
   private readonly decoder = new TextDecoder();
   private readonly parser;
   private readonly calls = new Map<number, CallBuffer>();
+  private readonly split = new ContentSplit();
   private bytes = 0;
   private text = '';
   private reasoning = '';
@@ -160,6 +218,7 @@ class StepAssembler {
   private onEvent(event: EventSourceMessage): void {
     if (this.failure !== null || this.closed) return;
     if (event.data === '[DONE]') {
+      this.send(this.split.release());
       this.complete = true;
       this.closed = true;
       return;
@@ -201,23 +260,32 @@ class StepAssembler {
     }
     const delta = isRecord(choice['delta']) ? choice['delta'] : {};
     const reasoning = nonEmpty(delta['reasoning']) ?? nonEmpty(delta['reasoning_content']);
-    if (reasoning !== undefined) {
-      this.reasoning += reasoning;
-      this.sink.emit({ type: 'delta', seq: this.seq, block: { type: 'thinking', thinking: reasoning } });
-    }
+    if (reasoning !== undefined) this.send({ text: '', reasoning });
     const content = nonEmpty(delta['content']);
-    if (content !== undefined) {
-      this.text += content;
-      this.sink.emit({ type: 'delta', seq: this.seq, block: { type: 'text', text: content } });
-    }
+    if (content !== undefined) this.send(this.split.push(content));
     const toolCalls = delta['tool_calls'];
-    if (Array.isArray(toolCalls)) {
+    if (Array.isArray(toolCalls) && toolCalls.length > 0) {
+      this.send(this.split.release());
       for (const raw of toolCalls) {
         if (!this.addCall(raw)) return;
       }
     }
     const reason = choice['finish_reason'];
-    if (typeof reason === 'string' && COMPLETE_REASONS.has(reason)) this.complete = true;
+    if (typeof reason === 'string' && COMPLETE_REASONS.has(reason)) {
+      this.send(this.split.release());
+      this.complete = true;
+    }
+  }
+
+  private send(out: SplitOut): void {
+    if (out.reasoning !== '') {
+      this.reasoning += out.reasoning;
+      this.sink.emit({ type: 'delta', seq: this.seq, block: { type: 'thinking', thinking: out.reasoning } });
+    }
+    if (out.text !== '') {
+      this.text += out.text;
+      this.sink.emit({ type: 'delta', seq: this.seq, block: { type: 'text', text: out.text } });
+    }
   }
 
   private addCall(raw: unknown): boolean {

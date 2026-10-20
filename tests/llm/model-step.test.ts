@@ -53,10 +53,10 @@ describe('runModelStep: completion and assembly', () => {
   it('assembles text and reasoning, sends deltas, and completes on [DONE]', async () => {
     const { s, run } = step(async () => streamOf([chunk({ reasoning: 'think ' }), chunk({ content: 'Hel' }), chunk({ content: 'lo' }), 'data: [DONE]\n\n']));
     expect(await run).toEqual({ kind: 'completed', text: 'Hello', reasoning: 'think ', calls: [], usage: null });
+    // Content with no close tag waits for the end of the step, then goes out as one delta.
     expect(s.frames).toEqual([
       { type: 'delta', seq: 7, block: { type: 'thinking', thinking: 'think ' } },
-      { type: 'delta', seq: 7, block: { type: 'text', text: 'Hel' } },
-      { type: 'delta', seq: 7, block: { type: 'text', text: 'lo' } },
+      { type: 'delta', seq: 7, block: { type: 'text', text: 'Hello' } },
     ]);
   });
 
@@ -98,6 +98,110 @@ describe('runModelStep: completion and assembly', () => {
   it('skips provider metadata on purpose', async () => {
     const { run } = step(async () => streamOf(['data: {"response":"","usage":{"prompt_tokens":3}}\n\n', chunk({ content: 'x' }, 'stop')]));
     expect(await run).toMatchObject({ kind: 'completed', text: 'x' });
+  });
+});
+
+// Run 5 (2026-10-18): the chat bubble showed the reasoning of the model, then "</think>", then the answer.
+// Kimi K2.6 with thinking off writes its reasoning into content, mostly with no opening tag.
+describe('runModelStep: reasoning in content before a think tag', () => {
+  const textFrames = (frames: ServerFrame[]) => frames.flatMap((f) => (f.type === 'delta' && f.block.type === 'text' ? [f.block.text] : []));
+  const thinkingFrames = (frames: ServerFrame[]) => frames.flatMap((f) => (f.type === 'delta' && f.block.type === 'thinking' ? [f.block.thinking] : []));
+
+  it('a close tag in one chunk: the text before it is reasoning, and the client never gets it as text', async () => {
+    const { s, run } = step(async () => streamOf([
+      chunk({ content: 'The cart did not load. I will abort.' }),
+      chunk({ content: '</think>Blinkit did not show the cart.' }),
+      chunk({ content: ' Check it in the app.' }, 'stop'),
+    ]));
+    expect(await run).toMatchObject({ kind: 'completed', text: 'Blinkit did not show the cart. Check it in the app.', reasoning: 'The cart did not load. I will abort.' });
+    expect(textFrames(s.frames)).toEqual(['Blinkit did not show the cart.', ' Check it in the app.']);
+    expect(thinkingFrames(s.frames)).toEqual(['The cart did not load. I will abort.']);
+    expect(JSON.stringify(s.frames)).not.toContain('think>');
+  });
+
+  it('a close tag split across two chunks', async () => {
+    const { s, run } = step(async () => streamOf([chunk({ content: 'Need approval first.</thi' }), chunk({ content: 'nk>\n\nThe price is above your cap.' }, 'stop')]));
+    expect(await run).toMatchObject({ kind: 'completed', text: 'The price is above your cap.', reasoning: 'Need approval first.' });
+    expect(textFrames(s.frames)).toEqual(['The price is above your cap.']);
+    expect(JSON.stringify(s.frames)).not.toContain('</thi');
+  });
+
+  it('an excerpt of a recorded Kimi leak (buying situations, 2026-10-15) split every 7 characters gives the same text and reasoning', async () => {
+    const leak = 'We need to resolve the pack mismatch. The task identity specifies a 1 kg pack.</think>The page opened at a 500 g pack for ₹1,049.';
+    const parts = Array.from({ length: Math.ceil(leak.length / 7) }, (_, i) => chunk({ content: leak.slice(i * 7, i * 7 + 7) }));
+    const { s, run } = step(async () => streamOf([...parts, chunk({}, 'stop')]));
+    expect(await run).toMatchObject({
+      kind: 'completed',
+      text: 'The page opened at a 500 g pack for ₹1,049.',
+      reasoning: 'We need to resolve the pack mismatch. The task identity specifies a 1 kg pack.',
+    });
+    expect(textFrames(s.frames).join('')).toBe('The page opened at a 500 g pack for ₹1,049.');
+  });
+
+  it('no tag: the text is unchanged and goes out once the step ends', async () => {
+    const { s, run } = step(async () => streamOf([chunk({ content: 'Adding ' }), chunk({ content: 'to cart.' }, 'stop')]));
+    expect(await run).toMatchObject({ kind: 'completed', text: 'Adding to cart.', reasoning: '' });
+    expect(textFrames(s.frames)).toEqual(['Adding to cart.']);
+    expect(thinkingFrames(s.frames)).toEqual([]);
+  });
+
+  it('an opening and a closing tag: both tags go, the text between them is reasoning', async () => {
+    const { s, run } = step(async () => streamOf([chunk({ content: '<think>Check the cap.' }), chunk({ content: '</think>Under the cap.' }, 'stop')]));
+    expect(await run).toMatchObject({ kind: 'completed', text: 'Under the cap.', reasoning: 'Check the cap.' });
+    expect(textFrames(s.frames)).toEqual(['Under the cap.']);
+    expect(JSON.stringify(s.frames)).not.toContain('think>');
+  });
+
+  it('an opening tag that never closes holds only reasoning', async () => {
+    const { s, run } = step(async () => streamOf([chunk({ content: '<think>The step ran out of tokens' }, 'length')]));
+    expect(await run).toMatchObject({ kind: 'completed', text: '', reasoning: 'The step ran out of tokens' });
+    expect(textFrames(s.frames)).toEqual([]);
+  });
+
+  it('reasoning that ends at the tool call: the call follows, and no text goes out', async () => {
+    const { s, run } = step(async () => streamOf([
+      chunk({ content: 'The product is out of stock. I should abort.</think>' }),
+      chunk({ tool_calls: [{ index: 0, id: 'p0', function: { name: 'abort_task', arguments: '{"code":"out_of_stock","reason":"Out of stock"}' } }] }, 'tool_calls'),
+    ]));
+    expect(await run).toMatchObject({ kind: 'completed', text: '', reasoning: 'The product is out of stock. I should abort.', calls: [{ name: 'abort_task' }] });
+    expect(textFrames(s.frames)).toEqual([]);
+  });
+
+  it('text with no tag goes out before the placeholder of the display tool that follows it', async () => {
+    const { s, run } = step(async () => streamOf([
+      chunk({ content: 'Here are three picks.' }),
+      chunk({ tool_calls: [{ index: 0, id: 'p0', function: { name: 'render_products', arguments: '{}' } }] }, 'tool_calls'),
+    ]));
+    await run;
+    expect(s.frames.map((f) => f.type)).toEqual(['delta', 'tool_use_start']);
+    expect(textFrames(s.frames)).toEqual(['Here are three picks.']);
+  });
+
+  it('content and a display tool call in one chunk: the text goes out before the placeholder', async () => {
+    const { s, run } = step(async () => streamOf([
+      chunk({ content: 'Here are three picks.', tool_calls: [{ index: 0, id: 'p0', function: { name: 'render_products', arguments: '{}' } }] }, 'tool_calls'),
+    ]));
+    expect(await run).toMatchObject({ kind: 'completed', text: 'Here are three picks.', calls: [{ name: 'render_products' }] });
+    expect(s.frames.map((f) => f.type)).toEqual(['delta', 'tool_use_start']);
+  });
+
+  it('the whitespace after a close tag goes, also when it arrives in its own chunk', async () => {
+    const { s, run } = step(async () => streamOf([chunk({ content: 'Check the cap.</think>' }), chunk({ content: '\n\n' }), chunk({ content: 'Under the cap.\n' }, 'stop')]));
+    expect(await run).toMatchObject({ kind: 'completed', text: 'Under the cap.\n', reasoning: 'Check the cap.' });
+    expect(textFrames(s.frames)).toEqual(['Under the cap.\n']);
+  });
+
+  // Not seen in the fixtures: each of the 8 recorded leaks had a tool call. The step then ends with no text.
+  it('reasoning, a close tag and nothing after it, with no tool call, gives no text', async () => {
+    const { s, run } = step(async () => streamOf([chunk({ content: 'I will tell the user.</think>' }, 'stop')]));
+    expect(await run).toMatchObject({ kind: 'completed', text: '', reasoning: 'I will tell the user.', calls: [] });
+    expect(textFrames(s.frames)).toEqual([]);
+  });
+
+  it('a step that fails sends no held text', async () => {
+    const { s, run } = step(async () => streamOf([chunk({ content: 'half an answer' })]));
+    expect(await run).toMatchObject({ kind: 'model_failed', code: 'interrupted' });
+    expect(textFrames(s.frames)).toEqual([]);
   });
 });
 
