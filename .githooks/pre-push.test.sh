@@ -144,6 +144,20 @@ fresh; commit_docs 1 "d [skip ci]"; commit_code 1 "c"
 check fail "push to staging, marker on a branch with code" "HEAD:refs/heads/staging"
 reset_remote
 
+# A feature branch on a newer staging that holds a docs commit with a marker and a code commit:
+# no push-range check, because no workflow runs on a feature-branch push.
+fresh; commit_code 1 "c"; git push -q origin HEAD:refs/heads/feature
+fresh; commit_docs 1 "d [skip ci]"; echo b > src/b.ts; git add -A; git commit -q -m "other code"
+git push -q --no-verify origin HEAD:refs/heads/staging; git fetch -q origin
+git checkout -q -f -B case origin/feature
+if git merge -q --no-edit origin/staging > "$tmp/out" 2>&1; then got=pass; else got=fail; fi
+result "merge of a newer staging into a feature branch" pass "$got" "$tmp/out"
+check pass "push of a feature branch that merged a newer staging" "HEAD:refs/heads/feature"
+git checkout -q -f -B case origin/feature
+git rebase -q origin/staging > "$tmp/out" 2>&1
+check pass "force push of a feature branch rebased onto a newer staging" "+HEAD:refs/heads/feature"
+reset_remote
+
 # A stale origin/staging: the marked commits are already on staging.
 fresh; commit_docs 1 "d [skip ci]"; commit_code 1 "c"; newer=$(git rev-parse HEAD)
 git push -q --no-verify origin "$newer:refs/heads/staging" "$newer:refs/heads/mate"

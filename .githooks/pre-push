@@ -107,6 +107,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 
   # The push range: from the commit the remote branch holds to the pushed commit. A push event
   # holds it. For a push of staging to main, the branch range is empty but this one is not.
+  # Workflows run on push events for staging and main only. On a feature branch, a merge of a
+  # newer staging puts docs commits with a marker in this range, so the check would be wrong.
+  case "$branch" in staging | main) ;; *) continue ;; esac
   case "$remote_sha" in *[!0]*) ;; *) continue ;; esac
   git cat-file -e "$remote_sha^{commit}" 2> /dev/null || continue
   marked=$(marked_commits "$remote_sha..$local_sha")
