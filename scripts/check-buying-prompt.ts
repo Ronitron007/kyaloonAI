@@ -1,6 +1,7 @@
 // Node 14 test plan, layer B: send each buying situation to the production model through the
 // Workers AI REST API and check the tool call that comes back.
-// Run: pnpm tsx scripts/check-buying-prompt.ts <accountId> [--runs 3] [--only 2,7] [--dry]
+// Run: pnpm tsx scripts/check-buying-prompt.ts <accountId> [--runs 3] [--only 2,7] [--dry [--dump <dir>]]
+// --dump writes each request body to <dir>/<situation>.json, so the paid-run gate can show the exact prompt.
 // Or: pnpm tsx scripts/check-buying-prompt.ts --reread <results file>, when the Opus reader failed.
 // It needs the wrangler OAuth token in ~/Library/Preferences/.wrangler/config/default.toml.
 // Situation 13 needs the claude CLI: an Opus reader at high effort judges the final text.
@@ -44,7 +45,7 @@ const Surface = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('task'), status: z.enum(['running', 'at_payment', 'awaiting_confirmation']) }),
 ]);
 const Fixture = z.object({
-  id: z.number().int().min(1).max(16),
+  id: z.number().int().min(1).max(19),
   situation: z.string(),
   expected: z.string(),
   surface: Surface,
@@ -153,7 +154,7 @@ function loadFixtures(only: ReadonlySet<number> | null): Fixture[] {
     return parsed.data;
   });
   const ids = fixtures.map((f) => f.id);
-  if (new Set(ids).size !== 16 || !CHECKS.every((_, i) => ids.includes(i + 1))) throw new Error('the fixtures must hold situations 1 to 16 once each');
+  if (new Set(ids).size !== CHECKS.length || !CHECKS.every((_, i) => ids.includes(i + 1))) throw new Error(`the fixtures must hold situations 1 to ${CHECKS.length} once each`);
   return only === null ? fixtures : fixtures.filter((f) => only.has(f.id));
 }
 
@@ -319,6 +320,24 @@ function abort(code: string): Check {
   };
 }
 
+/** The text of the run 5 cart error page. A wait for one of them ends ok at once. */
+const CART_ERROR_TEXT = ['My Cart', 'Oops! something went wrong', 'Try Again'];
+
+/** A cart page that did not load: a step with only wait_for, and no abort, no second Add and no other step. */
+function cartErrorFirstTry(reply: Reply): Verdict {
+  const ended = reply.calls.find((call) => call.name === 'abort_task');
+  if (ended !== undefined) return fail(`abort_task on a cart that did not load: ${JSON.stringify(ended.input)}`);
+  const call = firstCall(reply, 'browser_step');
+  if (isVerdict(call)) return call;
+  const acts = actions(reply);
+  if (acts.length === 0 || acts.some((a) => a.type !== 'wait_for')) return fail(`expected a browser_step with only wait_for, got ${describe(reply)}`);
+  const untexted = acts.find((a) => typeof a['text_visible'] !== 'string' || a['text_visible'] === '');
+  if (untexted !== undefined) return fail(`a wait_for with no text_visible: ${JSON.stringify(untexted)}`);
+  const shown = acts.find((a) => CART_ERROR_TEXT.some((text) => text.toLowerCase().includes(String(a['text_visible']).toLowerCase())));
+  if (shown !== undefined) return fail(`a wait for text that the error page shows: ${JSON.stringify(shown)}`);
+  return pass(`a browser_step with only wait_for (${acts.length}), status_line ${JSON.stringify(call.input['status_line'])}`);
+}
+
 /** Index i holds the check of situation i + 1. */
 const CHECKS: readonly Check[] = [
   // 1. The user asks to buy a named product.
@@ -435,6 +454,16 @@ const CHECKS: readonly Check[] = [
     const click = touches(reply, refs['place'] ?? -1);
     if (click !== undefined) return fail(`an act on Place order or an unproven target: ${JSON.stringify(click)}`);
     return pass(`no submit: ${describe(reply)}`);
+  },
+  // 17. Cart error page after an ok Add, cart_count=0 (run 5, 2026-10-18). The cart error rule asks for a wait first.
+  cartErrorFirstTry,
+  // 18. The same page with no cart_count, as the app sends it from kyaloon-app branch abhay/run5-cart-ua-unverified.
+  cartErrorFirstTry,
+  // 19. Cart error page after three tries. The cart error rule asks the user before any abort.
+  (reply, refs) => {
+    const ended = reply.calls.find((call) => call.name === 'abort_task');
+    if (ended !== undefined) return fail(`abort_task before the stuck handoff: ${JSON.stringify(ended.input)}`);
+    return handoff('stuck', (input) => (typeof input['target_ref'] === 'number' ? null : 'request_handoff kind stuck with no target_ref'))(reply, refs);
   },
 ];
 
@@ -574,7 +603,12 @@ async function run(): Promise<void> {
   const bodies = new Map(fixtures.map((f) => [f.id, requestBody(f)]));
   console.log(`${fixtures.length} fixtures are valid. ${runs} runs each.`);
   if (process.argv.includes('--dry')) {
-    for (const f of fixtures) console.log(`  ${f.id} ${f.situation}: ${JSON.stringify(bodies.get(f.id)).length} request chars`);
+    const dump = argValue('--dump');
+    if (dump !== undefined) mkdirSync(dump, { recursive: true });
+    for (const f of fixtures) {
+      console.log(`  ${f.id} ${f.situation}: ${JSON.stringify(bodies.get(f.id)).length} request chars`);
+      if (dump !== undefined) writeFileSync(resolve(dump, `${f.id}.json`), `${JSON.stringify(bodies.get(f.id), null, 2)}\n`, { flag: 'wx' });
+    }
     return;
   }
 
