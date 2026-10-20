@@ -1,26 +1,25 @@
 #!/bin/sh
 # commit-msg hook `ci_skip`. Spec: docs/superpowers/specs/2026-10-20-ci-skip-hook/01-design.md
 # in Ronitron007/RealDose. The same file runs in RealDose, kyaloonAI and kyaloon-app.
-# A commit whose changed files all sit under a prefix in .ci-skip-paths must carry a CI skip
-# marker. A commit with any other changed file must not carry one. The changed files are the
-# staged files plus every file the branch changed since its merge base with origin/staging
-# (else origin/main), because GitHub reads the marker from the newest commit only.
+# A plain commit whose changed files all sit under a prefix in .ci-skip-paths must carry a CI
+# skip marker. A commit with any other changed file must not carry one. The changed files are
+# the new tree against the fork: the merge base with origin/staging (else origin/main),
+# because GitHub reads the markers of every commit in a push. The pre-push hook checks the
+# stored messages of the whole branch.
 # Turn it on once per clone with `git config core.hooksPath .githooks`. In kyaloon-app,
 # husky runs it from .husky/ after `npm install`.
-# Test: sh commit-msg.test.sh, from the folder of this file.
+# Test: sh commit-msg.test.sh (it sits next to this file).
 set -f
 
-allow_file="$(git rev-parse --show-toplevel)/.ci-skip-paths"
-[ -f "$allow_file" ] || exit 0
+required='\[(skip ci|ci skip|no ci|skip actions|actions skip)\]'
+any="$required|^[[:space:]]*skip-checks:[[:space:]]*true[[:space:]]*\$"
 
-# Comment lines count: with -m and -F git keeps them in the commit. The lines from the
-# scissors line of `git commit -v` on do not count, because git drops them.
-if sed '/^# ------------------------ >8 ------------------------$/,$d' "$1" |
-  grep -qiE '\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^[[:space:]]*skip-checks:[[:space:]]*true[[:space:]]*$'; then
-  marker=yes
-else
-  marker=no
-fi
+# The message as git will store it, as far as a hook can tell: comment lines stay (with -m and
+# -F git keeps them), and the lines from the scissors line of `git commit -v` on go.
+comment=$(git config core.commentString 2> /dev/null || git config core.commentChar 2> /dev/null || echo '#')
+if [ "$comment" = auto ]; then comment='#'; fi
+message=$(awk -v cut="$comment ------------------------ >8 ------------------------" '$0 == cut { exit } { print }' "$1")
+has() { printf '%s\n' "$message" | grep -qiE "$1"; }
 
 base=
 for ref in origin/staging origin/main; do
@@ -29,43 +28,67 @@ for ref in origin/staging origin/main; do
     break
   fi
 done
+if [ -z "$base" ]; then
+  if has "$any"; then
+    echo "ci_skip: there is no origin/staging or origin/main, so the hook cannot check the CI skip marker." >&2
+    echo "ci_skip: run git fetch origin, or remove the marker from the commit message." >&2
+    exit 1
+  fi
+  exit 0
+fi
 
-changed=$(
-  {
-    git -c core.quotePath=false diff --cached --name-only --no-renames
-    if [ -n "$base" ] && fork=$(git merge-base "$base" HEAD 2> /dev/null); then
-      git -c core.quotePath=false diff --name-only --no-renames "$fork" HEAD
-    fi
-  } | sort -u
-)
-[ -n "$changed" ] || exit 0
-
-prefixes=$(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$allow_file")
+# The allowlist of the integration branch, not of the work tree: a change takes effect on merge.
+allowlist=$(git show "$base:.ci-skip-paths" 2> /dev/null) || exit 0
+prefixes=$(printf '%s\n' "$allowlist" | sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d')
 # Prints each file of stdin that no prefix covers. A function, because bash 3.2 (the macOS
 # /bin/sh) cannot parse a `case` inside $( ).
 outside_files() {
   while IFS= read -r file; do
     inside=no
-    for prefix in $prefixes; do
+    while IFS= read -r prefix; do
+      [ -n "$prefix" ] || continue
       case "$file" in "$prefix"*) inside=yes && break ;; esac
-    done
+    done << EOF
+$prefixes
+EOF
     [ "$inside" = yes ] || printf '%s\n' "$file"
   done
 }
+
+# In a merge, the fork includes the incoming commit, so a merge of the integration branch into
+# a docs branch does not count the code it brings in.
+merging=
+if merge_head=$(git rev-parse -q --verify MERGE_HEAD 2> /dev/null); then merging=$merge_head; fi
+fork=
+if found=$(git merge-base "$base" HEAD $merging 2> /dev/null); then fork=$found; fi
+changed=$(git -c core.quotePath=false diff --cached --name-only --no-renames -z $fork | tr '\0' '\n')
+[ -n "$changed" ] || exit 0
 outside=$(printf '%s\n' "$changed" | outside_files)
 
-if [ -z "$outside" ] && [ "$marker" = no ]; then
+if [ -n "$outside" ]; then
+  if has "$any"; then
+    total=$(printf '%s\n' "$outside" | wc -l | tr -d ' ')
+    echo "ci_skip: the message has a CI skip marker, but these files are outside .ci-skip-paths:" >&2
+    printf '%s\n' "$outside" | head -n 20 | sed 's/^/ci_skip:   /' >&2
+    if [ "$total" -gt 20 ]; then echo "ci_skip:   and $((total - 20)) more" >&2; fi
+    echo "ci_skip: the list compares this commit with its fork from $base." >&2
+    echo "ci_skip: remove the marker from the commit message." >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+# Every changed file is in the allowlist. Only a plain commit must carry the marker: inside a
+# merge, a rebase, a cherry-pick or a revert, a message with no marker goes through.
+for head in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do
+  if git rev-parse -q --verify "$head" > /dev/null 2>&1; then exit 0; fi
+done
+for dir in rebase-merge rebase-apply; do
+  if [ -d "$(git rev-parse --git-path "$dir")" ]; then exit 0; fi
+done
+if ! has "$required"; then
   echo "ci_skip: every changed file is under a prefix in .ci-skip-paths." >&2
   echo "ci_skip: add [skip ci] to the commit message." >&2
-  exit 1
-fi
-if [ -n "$outside" ] && [ "$marker" = yes ]; then
-  echo "ci_skip: the message has a CI skip marker, but these files are outside .ci-skip-paths:" >&2
-  printf '%s\n' "$outside" | head -n 20 | sed 's/^/ci_skip:   /' >&2
-  if [ -n "$base" ]; then
-    echo "ci_skip: the list holds the staged files and the files this branch changed since $base." >&2
-  fi
-  echo "ci_skip: remove the marker from the commit message." >&2
   exit 1
 fi
 exit 0
