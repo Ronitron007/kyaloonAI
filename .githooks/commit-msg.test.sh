@@ -1,0 +1,162 @@
+#!/bin/sh
+# Test of the ci_skip commit-msg hook in the same folder. Spec:
+# docs/superpowers/specs/2026-10-20-ci-skip-hook/01-design.md in Ronitron007/RealDose.
+# Builds a throwaway repository, runs each case through `git commit`, and exits 1 when a case
+# gives the wrong result. Run: sh commit-msg.test.sh, from the folder of this file or any other.
+set -u
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+
+here=$(cd "$(dirname "$0")" && pwd)
+hook="$here/commit-msg"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+failures=0
+
+if [ ! -x "$hook" ]; then
+  echo "FAIL $hook is not executable"
+  exit 1
+fi
+
+# husky runs a hook as `sh -e <hook> "$@"`. The wrapper does the same, so a command that
+# fails outside a condition fails the test in every repository. HOOK_SH picks the shell,
+# for example HOOK_SH=dash for the /bin/sh of Debian and Ubuntu.
+mkdir "$tmp/hooks"
+printf '#!/bin/sh\nexec %s -e "%s" "$@"\n' "${HOOK_SH:-sh}" "$hook" > "$tmp/hooks/commit-msg"
+chmod +x "$tmp/hooks/commit-msg"
+
+# An editor for `git commit -v`: it puts the text of $tmp/editmsg above the template.
+printf '#!/bin/sh\n{ cat "%s/editmsg"; cat "$1"; } > "$1.new" && mv "$1.new" "$1"\n' "$tmp" > "$tmp/editor"
+chmod +x "$tmp/editor"
+export GIT_EDITOR="$tmp/editor"
+
+repo="$tmp/repo"
+git init -q -b work "$repo"
+cd "$repo" || exit 1
+git config core.hooksPath "$tmp/hooks"
+printf '# CI skip allowlist\n\ndocs/\n' > .ci-skip-paths
+mkdir docs src
+echo a > docs/a.md
+echo a > src/a.ts
+git add -A
+git commit -q --no-verify -m base
+base=$(git rev-parse HEAD)
+git update-ref refs/remotes/origin/staging "$base"
+
+fresh() {
+  git reset -q --hard
+  git clean -qfd
+  git checkout -q -f -B case "$base"
+}
+stage_docs() { fresh; echo "$1" >> docs/a.md; git add -A; }
+stage_code() { fresh; echo "$1" >> src/a.ts; git add -A; }
+
+# check <pass|fail> <name> <git commit arguments...>
+# A "fail" counts only when the hook refused: its output starts each line with "ci_skip:".
+check() {
+  want=$1
+  name=$2
+  shift 2
+  if git commit -q "$@" > "$tmp/out" 2>&1; then got=pass; else got=fail; fi
+  if [ "$got" = fail ] && ! grep -q '^ci_skip:' "$tmp/out"; then got="fail (not the hook)"; fi
+  if [ "$got" = "$want" ]; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name: want $want, got $got"
+    sed 's/^/       /' "$tmp/out"
+    failures=$((failures + 1))
+  fi
+}
+# out_has <name> <text>: the last hook output holds <text>.
+out_has() {
+  if grep -qF "$2" "$tmp/out"; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1: output does not hold '$2'"
+    failures=$((failures + 1))
+  fi
+}
+
+# The rule table.
+stage_docs 1; check pass "docs only, marker" -m "d [skip ci]"
+stage_docs 1; check fail "docs only, no marker" -m "d"
+stage_code 1; check fail "code only, marker" -m "c [skip ci]"
+stage_code 1; check pass "code only, no marker" -m "c"
+fresh; echo 1 >> docs/a.md; echo 1 >> src/a.ts; git add -A
+check fail "docs and code, marker" -m "x [skip ci]"
+out_has "refusal lists the outside file" "src/a.ts"
+fresh; check pass "no files, marker" --allow-empty -m "e [skip ci]"
+fresh; check pass "no files, no marker" --allow-empty -m "e"
+
+# The six markers, in other letter cases too.
+for m in '[skip ci]' '[ci skip]' '[no ci]' '[skip actions]' '[actions skip]' '[SKIP CI]' '[Ci Skip]'; do
+  stage_docs 1; check pass "docs only, $m" -m "d $m"
+  stage_code 1; check fail "code only, $m" -m "c $m"
+done
+for t in 'skip-checks: true' 'skip-checks:true' 'SKIP-CHECKS: TRUE'; do
+  stage_docs 1; printf 'd\n\n\n%s\n' "$t" > "$tmp/msg"; check pass "docs only, trailer '$t'" -F "$tmp/msg"
+  stage_code 1; printf 'c\n\n%s\nmore text\n' "$t" > "$tmp/msg"; check fail "code only, '$t' mid-message" -F "$tmp/msg"
+done
+stage_docs 1; check fail "docs only, bare words skip ci" -m "d skip ci"
+
+# A rename from a code path into docs/ counts the old path.
+fresh; git mv src/a.ts docs/b.ts; check fail "rename src -> docs, marker" -m "r [skip ci]"
+fresh; git mv src/a.ts docs/b.ts; check pass "rename src -> docs, no marker" -m "r"
+
+# The whole branch counts, because GitHub reads the newest commit only.
+stage_code 1; git commit -q -m "c"
+echo 2 >> docs/a.md; git add -A
+check fail "docs commit after a code commit, marker" -m "d [skip ci]"
+echo 3 >> docs/a.md; git add -A
+check pass "docs commit after a code commit, no marker" -m "d"
+stage_docs 1; git commit -q -m "d1 [skip ci]"
+echo 2 >> docs/a.md; git add -A
+check fail "second docs commit, no marker" -m "d2"
+
+# git commit -a and git commit <path> use another index; the hook reads that index.
+fresh; echo 1 >> docs/a.md; check pass "commit -a docs, marker" -a -m "d [skip ci]"
+fresh; echo 1 >> docs/a.md; check fail "commit -a docs, no marker" -a -m "d"
+fresh; echo 1 >> src/a.ts; check fail "commit -a code, marker" -a -m "c [skip ci]"
+fresh; echo 1 >> docs/a.md; echo 1 >> src/a.ts
+check pass "commit <docs path> with a code change left out, marker" -m "d [skip ci]" -- docs/a.md
+
+# Comment lines count: with -m and -F git keeps them in the commit.
+stage_code 1; printf 'c\n# [skip ci]\n' > "$tmp/msg"; check fail "code only, marker in a comment line" -F "$tmp/msg"
+stage_docs 1; printf 'd\n# [skip ci]\n' > "$tmp/msg"; check pass "docs only, marker in a comment line" -F "$tmp/msg"
+
+# git commit -v: the diff below the scissors line does not count.
+stage_code '[skip ci]'; echo c > "$tmp/editmsg"
+check pass "commit -v code, marker text only in the diff" -v -e --cleanup=scissors
+stage_docs '[skip ci]'; echo d > "$tmp/editmsg"
+check fail "commit -v docs, marker text only in the diff" -v -e --cleanup=scissors
+
+# Paths: a prefix match on docs/, file names with spaces and non-ASCII letters.
+fresh; mkdir docsy; echo a > docsy/a.md; git add -A; check fail "docsy/ is not docs/, marker" -m "x [skip ci]"
+fresh; echo a > docs.md; git add -A; check fail "docs.md is not docs/, marker" -m "x [skip ci]"
+fresh; echo a > "docs/a b.md"; git add -A; check pass "docs name with a space, marker" -m "d [skip ci]"
+fresh; echo a > "docs/caf$(printf '\303\251').md"; git add -A; check pass "docs non-ASCII name, marker" -m "d [skip ci]"
+
+# No allowlist file: no check.
+fresh; git rm -q .ci-skip-paths; echo 1 >> src/a.ts; git add -A
+check pass "no allowlist file, code and marker" -m "c [skip ci]"
+
+# The integration branch: origin/main when origin/staging is absent.
+git update-ref -d refs/remotes/origin/staging
+git update-ref refs/remotes/origin/main "$base"
+stage_code 1; git commit -q -m "c"
+echo 2 >> docs/a.md; git add -A
+check fail "origin/main base, docs commit after a code commit, marker" -m "d [skip ci]"
+# No origin ref at all: only the staged files count.
+git update-ref -d refs/remotes/origin/main
+stage_code 1; git commit -q -m "c"
+echo 2 >> docs/a.md; git add -A
+check pass "no origin ref, docs commit after a code commit, marker" -m "d [skip ci]"
+
+echo
+if [ "$failures" -eq 0 ]; then
+  echo "all cases pass"
+else
+  echo "$failures case(s) failed"
+  exit 1
+fi
