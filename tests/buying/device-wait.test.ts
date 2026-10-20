@@ -158,6 +158,49 @@ describe('the server caps on stop_at_payment (N14-D53)', () => {
   });
 });
 
+describe('a cart line that the task did not ask for (2026-10-20 simulator run)', () => {
+  const EXTRA = { title: 'Example Ashwagandha 60 pcs', quantity: 1, unit_price_inr: 270, line_total_inr: 270 };
+  const TWO_LINES = { summary_line: 'Ready for you to pay', lines: [{ ...PAY_LINE, unit_price_inr: 100, line_total_inr: 100 }, EXTRA], total_inr: 370 };
+  const ASK = { status_line: 'Checking an extra item', kind: 'approval', approval: 'unexpected_cart_line', reason: 'Your cart also has Example Ashwagandha at ₹270.' };
+
+  async function paymentRows(r: RunningTask) {
+    return inChat(r.id, (ctx) => new CallLedger(ctx.storage).listAll().filter((row) => row.tool_name === 'stop_at_payment'));
+  }
+
+  it('two lines with no approval close invalid_input at /lines and are never sent', async () => {
+    const r = await runningTask([call('stop_at_payment', TWO_LINES), step(CALL_A)]);
+    expect(await nextDelivery(r.client)).toMatchObject({ name: 'browser_step' });
+    expect(await paymentRows(r)).toEqual([expect.objectContaining({ outcome_kind: 'synthetic', outcome_cause: 'invalid_input', dispatch_state: 'prepared' })]);
+    expect(toolMessages(r.calls[1])).toContain('/lines');
+    expect(await status(r)).toBe('running');
+    await settleTurns(r.id);
+  });
+
+  it('two lines after an approved unexpected_cart_line handoff are sent', async () => {
+    const r = await runningTask([call('request_handoff', ASK), call('stop_at_payment', TWO_LINES)]);
+    const ask = await nextDelivery(r.client);
+    await exchange(r.client, deviceResult(r.task_id, ask.id, { outcome: 'approved', user_ms: 4000, page: PAGE }), ['tool_result_ack']);
+    expect(await nextDelivery(r.client, 2)).toMatchObject({ name: 'stop_at_payment', input: TWO_LINES });
+    expect(await status(r)).toBe('at_payment');
+    await settleTurns(r.id);
+  });
+
+  it('a declined unexpected_cart_line handoff keeps two lines refused', async () => {
+    const r = await runningTask([call('request_handoff', ASK), call('stop_at_payment', TWO_LINES), step(CALL_A)]);
+    const ask = await nextDelivery(r.client);
+    await exchange(r.client, deviceResult(r.task_id, ask.id, { outcome: 'declined', user_ms: 4000, page: PAGE }), ['tool_result_ack']);
+    expect(await nextDelivery(r.client, 2)).toMatchObject({ name: 'browser_step' });
+    expect(await paymentRows(r)).toEqual([expect.objectContaining({ outcome_cause: 'invalid_input' })]);
+    await settleTurns(r.id);
+  });
+
+  it('one line needs no approval', async () => {
+    const r = await runningTask([call('stop_at_payment', PAYMENT)]);
+    expect(await nextDelivery(r.client)).toMatchObject({ name: 'stop_at_payment' });
+    await settleTurns(r.id);
+  });
+});
+
 describe('device transitions (node 14 Q2)', () => {
   it('request_handoff moves the task to needs_user at issue and back to running on its result', async () => {
     const r = await runningTask([call('request_handoff', HANDOFF), step(CALL_A)]);

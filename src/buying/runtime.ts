@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 import {
-  AbortTaskInput, BrowserStep, BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, StopAtPaymentInput, TaskSettings, TaskSpec, getBrowserActionContract, hostOfUrl, isHostInScope, normalizeUuid, toPaise, validateBrowserStepForTask,
+  AbortTaskInput, BrowserStep, BuyTargets, CONTRACT_MAJOR, CONTRACT_NAME, GetBuyTargetsInput, RequestHandoffInput, StopAtPaymentInput, TaskSettings, TaskSpec, getBrowserActionContract, hostOfUrl, isHostInScope, normalizeUuid, toPaise, validateBrowserStepForTask,
   type AbortTaskResult, type ControlFacts, type TaskCaps,
 } from '../agent-contracts';
 import { CallLedger, type LedgerCall } from '../database/call-ledger';
@@ -52,6 +52,20 @@ const StoredBuyTargets = jsonText(z.tuple([
   }),
 ], z.unknown()));
 
+const StoredHandoffOutcome = jsonText(z.tuple([
+  z.object({ content: z.tuple([z.object({ json: z.object({ outcome: z.string() }) })], z.unknown()) }),
+], z.unknown()));
+
+/** The user approved a cart line that the task did not ask for: a request_handoff of the task with approval unexpected_cart_line and outcome approved. */
+function approvedExtraLine(store: ChatStore, ledger: CallLedger, task_id: string): boolean {
+  return ledger.listAll().some((call) => {
+    if (call.task_id !== task_id || call.tool_name !== 'request_handoff' || call.result_seq === null) return false;
+    const input = RequestHandoffInput.safeParse(store.findToolUseInput(call.assistant_seq, call.tool_use_id));
+    const result = StoredHandoffOutcome.safeParse(store.getContentJson(call.result_seq));
+    return input.success && input.data.approval === 'unexpected_cart_line' && result.success && result.data[0].content[0].json.outcome === 'approved';
+  });
+}
+
 function storedBuyTargets(store: ChatStore, call: LedgerCall): BuyTargets | null {
   const parsed = StoredBuyTargets.safeParse(call.result_seq === null ? undefined : store.getContentJson(call.result_seq));
   return parsed.success ? parsed.data[0].content[0].text : null;
@@ -95,11 +109,14 @@ function paymentOverCaps(payment: StopAtPaymentInput, caps: TaskCaps): string[] 
   return toPaise(payment.total_inr) > toPaise(caps.max_total_inr) ? [...lines, '/total_inr'] : lines;
 }
 
-function screenPaths(task: TaskRow | undefined, call: ValidCall): string[] {
+/** A payment with more than one line holds a line that the task did not ask for, until the user approves it. */
+function screenPaths(task: TaskRow | undefined, call: ValidCall, extraLineApproved: () => boolean): string[] {
   if (task === undefined) return [];
   if (call.name === 'stop_at_payment') {
     const payment = StopAtPaymentInput.safeParse(call.input);
-    return payment.success ? paymentOverCaps(payment.data, TaskSpec.parse(JSON.parse(task.spec_json)).caps) : [];
+    if (!payment.success) return [];
+    const overCaps = paymentOverCaps(payment.data, TaskSpec.parse(JSON.parse(task.spec_json)).caps);
+    return payment.data.lines.length > 1 && !extraLineApproved() ? [...overCaps, '/lines'] : overCaps;
   }
   if (call.name !== 'browser_step' || task.status !== 'running') return [];
   const step = BrowserStep.safeParse(call.input);
@@ -147,8 +164,9 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       tasks.settleStep(admission.task_id, admission.reserve_micro_usd, usage, priceMicroUsd(usage), now);
     },
 
-    screenCall(_store: ChatStore, run_id: string, call: ValidCall): CheckedCall {
-      const paths = screenPaths(tasks.forRun(run_id), call);
+    screenCall(store: ChatStore, run_id: string, call: ValidCall): CheckedCall {
+      const task = tasks.forRun(run_id);
+      const paths = screenPaths(task, call, () => task !== undefined && approvedExtraLine(store, ledger, task.task_id));
       if (paths.length === 0) return call;
       const { valid: _valid, role: _role, ...base } = call;
       return { ...base, valid: false, reason: 'invalid_input', paths };
