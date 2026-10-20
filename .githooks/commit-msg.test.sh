@@ -143,6 +143,13 @@ check fail "commit -v, docs, marker text only in the diff" -v
 git config core.commentChar ';'
 stage_code '[skip ci]'; echo c > "$tmp/editmsg"
 check pass "commit -v with core.commentChar ';', code, marker text only in the diff" -v
+# auto: git may pick another comment character. git 2.54 picked # in each flow we tried, so
+# this case calls the hook on the message that git writes when it picks ;.
+git config core.commentChar auto
+stage_code '[skip ci]'
+printf 'c\n; ------------------------ >8 ------------------------\n+[skip ci]\n' > "$tmp/msg"
+if "${HOOK_SH:-sh}" -e "$hook" "$tmp/msg" > "$tmp/out" 2>&1; then got=pass; else got=fail; fi
+result "core.commentChar auto with a ; scissors line, code, marker text only below it" pass "$got" "$tmp/out"
 git config --unset core.commentChar
 
 # Paths: a prefix match, names with a space, a quote and a non-ASCII letter.

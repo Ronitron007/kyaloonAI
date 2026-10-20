@@ -49,6 +49,17 @@ EOF
   done
 }
 
+# changed_outside <from> <to>: the changed files that no prefix covers.
+changed_outside() {
+  git -c core.quotePath=false diff --name-only --no-renames -z "$1" "$2" | tr '\0' '\n' | outside_files
+}
+# print_list <lines>: each line indented, at most 20, then the count of the others.
+print_list() {
+  printf '%s\n' "$1" | head -n 20 | sed 's/^/ci_skip:   /' >&2
+  count=$(printf '%s\n' "$1" | wc -l | tr -d ' ')
+  if [ "$count" -gt 20 ]; then echo "ci_skip:   and $((count - 20)) more" >&2; fi
+}
+
 refused=no
 while read -r local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
@@ -60,7 +71,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     marked=$(marked_commits "$local_sha" --not --remotes)
     if [ -n "$marked" ]; then
       echo "ci_skip: there is no origin/staging or origin/main, so the hook cannot check the CI skip markers of $branch:" >&2
-      printf '%s\n' "$marked" | sed 's/^/ci_skip:   /' >&2
+      print_list "$marked"
       echo "ci_skip: run git fetch origin, or remove the markers." >&2
       refused=yes
     fi
@@ -72,23 +83,41 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     marked=$(marked_commits "$local_sha" --not --remotes)
     if [ -n "$marked" ]; then
       echo "ci_skip: $branch shares no history with $base, so the hook cannot check these CI skip markers:" >&2
-      printf '%s\n' "$marked" | sed 's/^/ci_skip:   /' >&2
+      print_list "$marked"
       refused=yes
     fi
     continue
   fi
 
+  # The branch range: from the fork to the pushed commit. A pull request holds it.
   marked=$(marked_commits "$fork..$local_sha")
+  if [ -n "$marked" ]; then
+    outside=$(changed_outside "$fork" "$local_sha")
+    if [ -n "$outside" ]; then
+      echo "ci_skip: $branch changes files outside .ci-skip-paths, but these commits hold a CI skip marker:" >&2
+      print_list "$marked"
+      echo "ci_skip: the files outside .ci-skip-paths are:" >&2
+      print_list "$outside"
+      echo "ci_skip: remove the markers: git rebase -i $fork, then mark those commits reword." >&2
+      echo "ci_skip: if these commits are already on ${base#origin/}, $base is stale: run git fetch origin, then push again." >&2
+      refused=yes
+      continue
+    fi
+  fi
+
+  # The push range: from the commit the remote branch holds to the pushed commit. A push event
+  # holds it. For a push of staging to main, the branch range is empty but this one is not.
+  case "$remote_sha" in *[!0]*) ;; *) continue ;; esac
+  git cat-file -e "$remote_sha^{commit}" 2> /dev/null || continue
+  marked=$(marked_commits "$remote_sha..$local_sha")
   [ -n "$marked" ] || continue
-  outside=$(git -c core.quotePath=false diff --name-only --no-renames -z "$fork" "$local_sha" | tr '\0' '\n' | outside_files)
+  outside=$(changed_outside "$remote_sha" "$local_sha")
   [ -n "$outside" ] || continue
-  total=$(printf '%s\n' "$outside" | wc -l | tr -d ' ')
-  echo "ci_skip: $branch changes files outside .ci-skip-paths, but these commits hold a CI skip marker:" >&2
-  printf '%s\n' "$marked" | sed 's/^/ci_skip:   /' >&2
-  echo "ci_skip: the files outside .ci-skip-paths are:" >&2
-  printf '%s\n' "$outside" | head -n 20 | sed 's/^/ci_skip:   /' >&2
-  if [ "$total" -gt 20 ]; then echo "ci_skip:   and $((total - 20)) more" >&2; fi
-  echo "ci_skip: remove the markers: git rebase -i $fork, then mark those commits reword." >&2
+  echo "ci_skip: this push to $branch holds commits with a CI skip marker, so GitHub would skip CI on $branch:" >&2
+  print_list "$marked"
+  echo "ci_skip: the push changes these files outside .ci-skip-paths:" >&2
+  print_list "$outside"
+  echo "ci_skip: promote with a pull request whose head commit has no marker." >&2
   refused=yes
 done
 

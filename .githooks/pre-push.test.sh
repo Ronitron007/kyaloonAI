@@ -61,18 +61,32 @@ result() {
     failures=$((failures + 1))
   fi
 }
-# check <pass|fail> <name> [<refspec>]: push HEAD (or <refspec>) to a new branch on origin.
+# check <pass|fail> <name> [<refspec>...]: push the refspecs, default HEAD to a new branch.
 # A "fail" counts only when the hook refused: its output starts each line with "ci_skip:".
 n=0
 check() {
+  want=$1
+  name=$2
+  shift 2
   n=$((n + 1))
-  if git push -q origin "${3:-HEAD:refs/heads/t$n}" > "$tmp/out" 2>&1; then got=pass; else got=fail; fi
+  if [ "$#" -eq 0 ]; then set -- "HEAD:refs/heads/t$n"; fi
+  if git push -q origin "$@" > "$tmp/out" 2>&1; then got=pass; else got=fail; fi
   if [ "$got" = fail ] && ! grep -q '^ci_skip:' "$tmp/out"; then got="fail (not the hook)"; fi
-  result "$2" "$1" "$got" "$tmp/out"
+  result "$name" "$want" "$got" "$tmp/out"
 }
 out_has() {
   if grep -qF -- "$2" "$tmp/out"; then got=yes; else got=no; fi
   result "$1" yes "$got" "$tmp/out"
+}
+out_lacks() {
+  if grep -qF -- "$2" "$tmp/out"; then got=yes; else got=no; fi
+  result "$1" no "$got" "$tmp/out"
+}
+# reset_remote: origin holds staging at the base commit and no main.
+reset_remote() {
+  git push -q --no-verify -f origin "$base:refs/heads/staging"
+  git push -q --no-verify origin :refs/heads/main 2> /dev/null
+  git fetch -q --prune origin
 }
 
 fresh; commit_docs 1 "d [skip ci]"; check pass "docs branch, marker"
@@ -108,6 +122,38 @@ fresh; commit_code 1 "c"; check pass "code branch to delete later" "HEAD:refs/he
 check pass "deleted branch" ":refs/heads/gone"
 fresh; commit_code 1 "c [skip ci]"; git tag t-marked
 check pass "tag on a code commit with a marker" "refs/tags/t-marked:refs/tags/t-marked"
+
+# Two branches in one push: the refusal names the bad branch only.
+fresh; commit_docs 1 "d [skip ci]"; good=$(git rev-parse HEAD)
+fresh; commit_code 1 "c [skip ci]"; bad=$(git rev-parse HEAD)
+check fail "push of two branches, the second with a marker on code" "$good:refs/heads/two-good" "$bad:refs/heads/two-bad"
+out_has "refusal names the bad branch" "two-bad changes files"
+out_lacks "refusal does not name the good branch" "two-good"
+
+# The push range: a push of staging to main, a clean promotion, and a push to staging.
+fresh; commit_docs 1 "d [skip ci]"; commit_code 1 "c"; promoted=$(git rev-parse HEAD)
+git push -q --no-verify origin "$base:refs/heads/main" "$promoted:refs/heads/staging"; git fetch -q origin
+check fail "push of staging to main, marker in the push range" "origin/staging:refs/heads/main"
+out_has "refusal points to a pull request" "pull request"
+reset_remote
+fresh; commit_code 1 "c"; clean=$(git rev-parse HEAD)
+git push -q --no-verify origin "$base:refs/heads/main" "$clean:refs/heads/staging"; git fetch -q origin
+check pass "push of staging to main, no marker" "origin/staging:refs/heads/main"
+reset_remote
+fresh; commit_docs 1 "d [skip ci]"; commit_code 1 "c"
+check fail "push to staging, marker on a branch with code" "HEAD:refs/heads/staging"
+reset_remote
+
+# A stale origin/staging: the marked commits are already on staging.
+fresh; commit_docs 1 "d [skip ci]"; commit_code 1 "c"; newer=$(git rev-parse HEAD)
+git push -q --no-verify origin "$newer:refs/heads/staging" "$newer:refs/heads/mate"
+git update-ref refs/remotes/origin/staging "$base"
+fresh "$newer"; commit_code 2 "c2"
+check fail "stale origin/staging, the marked commits are on staging"
+out_has "refusal asks for git fetch when origin/staging is stale" "is stale: run git fetch origin"
+git fetch -q origin
+check pass "the same push after git fetch origin"
+reset_remote
 
 # An integration branch with no allowlist: no check.
 fresh; git rm -q .ci-skip-paths; git commit -q -m "drop allowlist"; noallow=$(git rev-parse HEAD)

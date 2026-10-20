@@ -16,9 +16,17 @@ any="$required|^[[:space:]]*skip-checks:[[:space:]]*true[[:space:]]*\$"
 
 # The message as git will store it, as far as a hook can tell: comment lines stay (with -m and
 # -F git keeps them), and the lines from the scissors line of `git commit -v` on go.
+# With core.commentChar=auto, git picks the character, so any scissors line counts.
 comment=$(git config core.commentString 2> /dev/null || git config core.commentChar 2> /dev/null || echo '#')
-if [ "$comment" = auto ]; then comment='#'; fi
-message=$(awk -v cut="$comment ------------------------ >8 ------------------------" '$0 == cut { exit } { print }' "$1")
+message=$(awk -v cc="$comment" -v tail=" ------------------------ >8 ------------------------" '
+  {
+    n = length($0) - length(tail)
+    if (n > 0 && substr($0, n + 1) == tail) {
+      head = substr($0, 1, n)
+      if (cc == "auto" ? head !~ /[ \t]/ : head == cc) exit
+    }
+    print
+  }' "$1")
 has() { printf '%s\n' "$message" | grep -qiE "$1"; }
 
 base=
