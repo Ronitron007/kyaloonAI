@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { buildChannelQuery, buildContextQuery } from '../../src/catalog/category_context';
 import {
   CATALOG_CONTRACT,
+  CONTEXT_CONTRACT,
   DETAIL_PRODUCT_COLUMNS,
   EVALUATION_COLUMNS,
   EVALUATION_FILTER_COLUMNS,
@@ -58,5 +60,48 @@ describe('catalog contract', () => {
     expect(quoteColumn('product_id')).toBe('"product_id"');
     expect(() => quoteColumn('raw_eval')).toThrow(/not in the catalog contract/);
     expect(() => quoteColumn('id"; DROP TABLE x; --')).toThrow(/not in the catalog contract/);
+  });
+});
+
+/** Each table that the SQL names as `public.<table> <alias>`, and each `alias.column` that it reads. */
+function reads(sql: string): { relations: string[]; columns: { table: string; column: string }[] } {
+  const aliases = new Map<string, string>();
+  for (const [, table, alias] of sql.matchAll(/\bpublic\.([a-z_]+)\s+(?:AS\s+)?([a-z_]+)/g)) {
+    if (table === undefined || alias === undefined) continue;
+    const other = aliases.get(alias);
+    if (other !== undefined && other !== table) throw new Error(`alias ${alias} names ${other} and ${table}`);
+    aliases.set(alias, table);
+  }
+  const columns = [...sql.matchAll(/\b([a-z_]+)\.([a-z_]+)\b/g)].flatMap(([, alias, column]) => {
+    const table = alias === undefined ? undefined : aliases.get(alias);
+    return table === undefined || column === undefined ? [] : [{ table, column }];
+  });
+  return { relations: [...new Set(aliases.values())], columns };
+}
+
+const outside = (columns: { table: string; column: string }[]) =>
+  columns.filter(({ table, column }) => !(CATALOG_CONTRACT[table as keyof typeof CATALOG_CONTRACT] ?? []).includes(column));
+
+describe('get_category_context SQL', () => {
+  const channelSql = buildChannelQuery(['whey'], ['whey']).text;
+  const contextSql = buildContextQuery([{ id: 'type:whey-protein', kind: 'type' }], ['whey']).text;
+
+  it.each([['channel', channelSql], ['context', contextSql]])('the %s statement reads only relations and columns that the contract names', (_name, sql) => {
+    const { relations, columns } = reads(sql);
+    expect(relations.length).toBeGreaterThan(0);
+    for (const relation of relations) expect(Object.keys(CATALOG_CONTRACT)).toContain(relation);
+    expect(outside(columns)).toEqual([]);
+  });
+
+  it('reads every relation and column that CONTEXT_CONTRACT names, so the contract holds no stale entry', () => {
+    const read = [...reads(channelSql).columns, ...reads(contextSql).columns].map(({ table, column }) => `${table}.${column}`);
+    const named = Object.entries(CONTEXT_CONTRACT).flatMap(([table, columns]) => columns.map((column) => `${table}.${column}`));
+    expect(named.filter((entry) => !read.includes(entry))).toEqual([]);
+  });
+
+  it('refuses a column that the contract does not name, and accepts one that it names', () => {
+    expect(outside(reads('SELECT p.tags, p.price_inr, br.slug, br.logo_url FROM public.products p JOIN public.brands br ON true').columns)).toEqual([
+      { table: 'products', column: 'price_inr' }, { table: 'brands', column: 'logo_url' },
+    ]);
   });
 });

@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { JsonValue } from '../agent-contracts';
+import { CONTEXT_THRESHOLDS } from './context_rank';
 import { Paise } from './money';
 import {
   AmountValue, AttributeCode, BlockId, CollectionId, Constraint, CriterionCode, FindId, FindProductsArgs, FlagValue, PackId, parseWith, Population,
@@ -113,19 +114,56 @@ export type ContextField = z.infer<typeof ContextField>;
 export const Related = z.strictObject({ id: CollectionId, name: z.string().min(1), relation: z.enum(['parent', 'sibling', 'ingredient']) });
 export type Related = z.infer<typeof Related>;
 
-export const CategoryContext = z.array(z.strictObject({
+const Score = z.number().min(0).max(1);
+const Count = z.number().int().min(0);
+
+export const ContextCriterion = z.strictObject({ code: CriterionCode, weight: z.number().min(0).max(1) });
+export type ContextCriterion = z.infer<typeof ContextCriterion>;
+
+/** One collection that passed the cut, with its scores and the context that the product search needs (`context.contract`). */
+export const CollectionContext = z.strictObject({
   collection: z.strictObject({ id: CollectionId, kind: CollectionKind, name: z.string().min(1), description: z.string(), parent: CollectionId.optional() }),
+  score: Score,
+  match: z.strictObject({
+    name: z.enum(['exact', 'fuzzy', 'word']).nullable(),
+    name_score: Score,
+    product_score: Score,
+    matched_products: Count,
+  }),
   catalog: z.strictObject({
-    products: z.number().int().min(0),
-    brands: z.number().int().min(0),
-    price_inr: z.strictObject({ min: z.number().min(0), median: z.number().min(0), max: z.number().min(0) }),
+    products: Count,
+    brands: Count,
+    /** Null when no member has a price. */
+    price_inr: z.strictObject({ min: z.number().min(0), median: z.number().min(0), max: z.number().min(0) }).nullable(),
   }),
   fields: z.array(ContextField),
-  criteria: z.array(z.strictObject({ code: CriterionCode, weight: z.number().min(0).max(1) })),
+  criteria: z.array(ContextCriterion),
   related: z.array(Related),
-  variants: z.array(z.string().min(1)),
-})).max(10);
+  vocabulary: z.strictObject({
+    tags: z.array(z.strictObject({ tag: z.string().min(1), products: Count })).max(CONTEXT_THRESHOLDS.max_tags),
+    keywords: z.array(z.strictObject({
+      group: z.string().min(1),
+      values: z.array(z.strictObject({ keyword: z.string().min(1), products: Count })).max(CONTEXT_THRESHOLDS.max_keyword_values),
+    })).max(CONTEXT_THRESHOLDS.max_keyword_groups),
+    matched_keywords: z.array(z.strictObject({ keyword: z.string().min(1), products: Count })).max(CONTEXT_THRESHOLDS.max_keyword_hits),
+  }),
+});
+export type CollectionContext = z.infer<typeof CollectionContext>;
+
+/** The collections that passed the cut, best first. */
+export const CategoryContext = z.array(CollectionContext).max(CONTEXT_THRESHOLDS.max_collections);
 export type CategoryContext = z.infer<typeof CategoryContext>;
+
+export const NearMiss = z.strictObject({ id: CollectionId, kind: CollectionKind, name: z.string().min(1), score: Score });
+export type NearMiss = z.infer<typeof NearMiss>;
+
+/** What get_category_context returns. Near misses come only with no_match. */
+export const CategoryContextResult = z.strictObject({
+  outcome: z.enum(['matches', 'no_match', 'degraded']),
+  collections: CategoryContext,
+  near_misses: z.array(NearMiss).max(CONTEXT_THRESHOLDS.max_near_misses),
+});
+export type CategoryContextResult = z.infer<typeof CategoryContextResult>;
 
 /** The plan after the plan check: values in canonical units, and the profile's constraints added to the model's. */
 export const ResolvedRequest = FindProductsArgs.extend({ constraints: z.array(Constraint), populations: z.array(Population) });
