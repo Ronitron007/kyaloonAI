@@ -166,7 +166,7 @@ describe('the system prompt with the answer engine on', () => {
     const conditionText = find.properties.conditions.items.properties.text.maxLength;
     expect([items, notes, pointers, search.minItems, search.maxItems, conditions, conditionText]).toEqual([5, 3, 2, 1, 8, 5, 120]);
     expect(PRODUCT_SEARCH_SECTION).toContain(`the shopper's words as text of at most ${conditionText} characters, and a need.`);
-    expect(PRODUCT_SEARCH_SECTION).toContain(`The conditions of the request take the other places, up to ${conditions} conditions in all.`);
+    expect(PRODUCT_SEARCH_SECTION).toContain(`Fill the ${conditions} places of conditions in this order:`);
     expect(PRODUCT_SEARCH_SECTION).toContain(`a one-line headline, at most ${items} items, and at most ${notes} notes:`);
     expect(PRODUCT_SEARCH_SECTION).toContain(`with the pointers of the evidence entries that you used, at most ${pointers}.`);
     expect(PRODUCT_SEARCH_SECTION).toContain(`Give it ${search.minItems} to ${search.maxItems} search lines`);
@@ -279,19 +279,19 @@ describe('the system prompt with the answer engine on', () => {
     );
   });
 
-  it('takes at most 2 conditions from the profile, with their need from one constant (review_wiring.profile_conditions)', () => {
+  // decisions.tsv "Design calls (wiring, part 3)": the diet and each allergy become must conditions. A verdict cites at most
+  // MAX_VERDICT_EVIDENCE pointers, so one condition for many allergens cannot show proof for each of them.
+  it('takes the diet and each allergy of the profile as one condition each, first, with their need from one constant (review_wiring.profile_conditions)', () => {
     for (const rule of [
-      // The profile gives the diet as one condition and all the allergies as one condition.
-      '\n   - Add the shopper\'s profile as at most 2 conditions, each with the need "must": the diet (profile.dietary_preferences) as one condition, '
-        + 'and all the allergies (profile.allergies) together as one condition. '
-        + 'The allergy condition meets only when its evidence says that the product is free of each allergen.\n',
-      // The request takes the other places. A condition that does not fit is named, never dropped in silence.
-      '\n   - The conditions of the request take the other places, up to 5 conditions in all. When they do not fit, keep the profile conditions, '
-        + 'and name in a note of publish_answer each condition of the request that the answer did not check.\n',
-      '\n   - When the allergies do not fit the text or the search lines of one condition, never drop an allergy in silence. '
-        + 'Name in a note of publish_answer each allergy that the answer did not check.\n',
+      '\n   - Add the shopper\'s profile as conditions, each with the need "must": the diet (profile.dietary_preferences) as one condition, '
+        + 'and each allergy (profile.allergies) as one condition.\n',
+      // The places in order. A condition that does not fit is named, never dropped in silence.
+      '\n   - Fill the 5 places of conditions in this order: the diet, then each allergy, then the conditions of the request. '
+        + 'Name in a note of publish_answer each condition that does not fit, because the answer did not check it.\n',
     ]) expect(PRODUCT_SEARCH_SECTION, rule).toContain(rule);
-    expect(PRODUCT_SEARCH_SECTION).not.toContain('as must conditions');
+    for (const gone of ['together as one condition', 'free of each allergen', 'When the allergies do not fit', 'as must conditions']) {
+      expect(PRODUCT_SEARCH_SECTION, gone).not.toContain(gone);
+    }
     // The need is in one place: Rohan may change it to prefer with one line. The section then changes in that word only.
     expect(PROFILE_CONDITION_NEED).toBe('must');
     expect(PRODUCT_SEARCH_SECTION).toBe(productSearchSection(PROFILE_CONDITION_NEED));
@@ -364,6 +364,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18426, 'sha256:ca3ed4284954776ae0107be0460edd529f1b68690126eef0cae20a28bbc0262f']);
+      .toEqual([18097, 'sha256:3967224e567cca4d0be540fdc1b0d691fdc4ca7c629fa9b1ae6767c6739d29b1']);
   });
 });
