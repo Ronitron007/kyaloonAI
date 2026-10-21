@@ -145,7 +145,7 @@ describe('find_products SQL', () => {
   });
 
   it('ranks the evidence rows of the shown products only, each row with one tsvector', () => {
-    expect(cardsSql).toContain("FROM top t JOIN public.evidence e ON e.eval_id = t.eval_id CROSS JOIN LATERAL (SELECT to_tsvector('english', e.body) AS doc) v");
+    expect(cardsSql).toContain("FROM top t JOIN public.evidence e ON e.eval_id = t.eval_id CROSS JOIN LATERAL (SELECT to_tsvector('english', e.body) AS doc OFFSET 0) v");
     expect(cardsSql).toContain('ORDER BY ts_rank_cd(v.doc, cq.tq) DESC, e.pointer COLLATE "C"');
     expect(buildCardsQuery([], queries).values).toEqual([[], [0, 1], ["'soy'", "'vegan'"]]);
   });

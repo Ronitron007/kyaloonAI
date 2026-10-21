@@ -138,11 +138,14 @@ const unscored = (named: NamedCollection) => ({
  * the request's attributes, the price when the request reads an offer attribute, and the must
  * conditions that at least one of its evidence rows matches.
  *
- * Each must condition is one semi-join of the pool's evals with the evidence, with the query of the
- * condition as a constant. So the planner reads the words of the query in the statistics of the
- * index evidence_search. For a rare word, it reads the matching rows through that index. For a
- * common word, it reads the rows of each eval and stops at the first match. The rank of the rows
- * waits for the card statement.
+ * Each must condition gives one match set: the evals with at least one evidence row that matches
+ * the query of the condition. The statement reads each set once, through the index evidence_search,
+ * and the pool probes it with a hash. The query is a constant, so the planner reads its words in the
+ * statistics of the index. A search line with two or more words that the search can use is a
+ * phrase: the index finds the rows that hold each word, and PostgreSQL makes the tsvector of each
+ * such row again to check the order. That check costs the most time when the words are common. A
+ * set of the evals of the pool only was slower at the scale of the design. Only the card statement
+ * ranks rows.
  */
 function poolSql(mustConditions: number): string {
   const hits = Array.from({ length: mustConditions }, (_, i) => `, hit${i} AS MATERIALIZED (SELECT DISTINCT e.eval_id FROM public.evidence e`
@@ -235,7 +238,8 @@ export function buildPoolQuery(request: ResolvedRequest, queries: ConditionQueri
 /**
  * The card data of the shown products, in the order of the rank: name, brand, price, amazon_in
  * listings and their packs, the displayed attributes of the home node with their quantity rows,
- * and the 3 best evidence rows of each condition by ts_rank_cd. Each row gets its tsvector once.
+ * and the 3 best evidence rows of each condition by ts_rank_cd. Each row gets its tsvector once:
+ * OFFSET 0 keeps the planner from putting to_tsvector back into each condition test and each rank.
  */
 const CARDS_SQL = [
   `WITH top AS MATERIALIZED (SELECT t.id AS product_id, t.n, p.product_name, p.brand_id, p.home_node_id, p.current_eval_id AS eval_id`
@@ -248,7 +252,7 @@ const CARDS_SQL = [
   + ` WHERE bl.retailer_key = '${RETAILER}')`,
   `, ranked AS (SELECT cq.cond, t.product_id, e.pointer, e.criterion, e.body, row_number() OVER (PARTITION BY cq.cond, t.product_id`
   + ` ORDER BY ts_rank_cd(v.doc, cq.tq) DESC, e.pointer COLLATE "C") AS n FROM top t JOIN public.evidence e ON e.eval_id = t.eval_id`
-  + ` CROSS JOIN LATERAL (SELECT to_tsvector('english', e.body) AS doc) v JOIN cq ON v.doc @@ cq.tq)`,
+  + ` CROSS JOIN LATERAL (SELECT to_tsvector('english', e.body) AS doc OFFSET 0) v JOIN cq ON v.doc @@ cq.tq)`,
   `, hits AS (SELECT r.product_id, json_agg(json_build_object('cond', r.cond, 'pointer', r.pointer, 'criterion', r.criterion, 'body', r.body)`
   + ` ORDER BY r.cond, r.n) AS rows FROM ranked r WHERE r.n <= ${MAX_CONDITION_ROWS} GROUP BY r.product_id)`,
   `, qty AS (SELECT t.product_id, json_agg(json_build_array(e.key, e.num, e.unit, e.status) ORDER BY e.pointer COLLATE "C") AS rows`
