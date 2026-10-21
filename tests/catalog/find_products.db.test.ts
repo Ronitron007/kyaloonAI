@@ -143,10 +143,14 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
       { reason: 'not graded', kind: 'not_checked', count: 15 },
       { reason: 'fails the Price per pack check', kind: 'checked', count: 10 },
     ]);
-    // On 2026-10-14 the Organic India price of ₹128 was fresh, so it fails the bound too.
+    // On 2026-10-14 the Organic India price of ₹128 was fresh, so it fails the bound. The other
+    // prices were observed after that time, so none of them is ok, and they stay unknown.
     const earlier = await find(plan({ collections: [{ id: 'type:ashwagandha', need: 'must' }], constraints: [atMostRupees(100)] }), Date.parse('2026-10-14T20:00:00Z'));
-    expect(earlier.result.cards.map((card) => card.brand)).toEqual(['Kerala Ayurveda', 'Man Matters']);
-    expect(earlier.result.left_out).toContainEqual({ reason: 'fails the Price per pack check', kind: 'checked', count: 11 });
+    expect(earlier.result.cards.map((card) => card.brand)).not.toContain('Organic India');
+    expect(earlier.result.cards).toHaveLength(12);
+    expect(earlier.result.cards.filter((card) => card.price?.status === 'stale')).toHaveLength(10);
+    expect(earlier.result.cards.filter((card) => card.price === null)).toHaveLength(2);
+    expect(earlier.result.left_out).toContainEqual({ reason: 'fails the Price per pack check', kind: 'checked', count: 1 });
   });
 
   it('serves the evidence search from the GIN index evidence_search', async () => {
