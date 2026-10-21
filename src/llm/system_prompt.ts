@@ -259,6 +259,16 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
     from: '- display tools (render_products, show_supplement_suggestions): render UI and usually complete the response. render_products renders any product set (recommend / detail / compare); show_supplement_suggestions is the no-products category fallback.',
     to: '- display tools (publish_answer, show_supplement_suggestions): render UI and usually complete the response. publish_answer shows the products of a find_products result (recommend / detail / compare); show_supplement_suggestions is the no-products category fallback.',
   },
+  // A yes or no answer about a named product is a verdict with no gate, so it takes the evidence rule of step 3 of the
+  // section (wiring.text_answer_outside_gate). A general question about an ingredient or a category is not about a product.
+  {
+    from: '    1-2 sentences. No headline. No card. No sources.',
+    to: '    1-2 sentences. No headline. No card. No sources.\n'
+      + '    A yes or no answer about a named product, such as "Is this product vegan?", is a verdict on that product. '
+      + 'Base it only on data that a tool returned in this chat, never on your own knowledge of the product. '
+      + 'When that data does not say, say that Kyaloon has not checked it. '
+      + 'A question about an ingredient or a category in general, such as "Is creatine vegan?", is not a verdict on a product, so this rule does not apply to it.',
+  },
   {
     from: '    Headline + 2-3 short paragraphs + render_products (3-5 products) + optional impl_note.',
     to: `    publish_answer with a find_products result (at most ${MAX_ANSWER_ITEMS} products, see # Product search) + at most 2 short sentences.`,

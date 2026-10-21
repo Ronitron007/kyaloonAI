@@ -179,6 +179,19 @@ describe('the system prompt with the answer engine on', () => {
     expect(COMPLETE_SYSTEM_PROMPT).toContain('- If a tool returns zero results or errors, use the no_data block (shape 10) — never fabricate.\n');
   });
 
+  it('bases a yes or no answer about a named product only on data that a tool returned (wiring.text_answer_outside_gate)', () => {
+    const rule = '    A yes or no answer about a named product, such as "Is this product vegan?", is a verdict on that product. '
+      + 'Base it only on data that a tool returned in this chat, never on your own knowledge of the product. '
+      + 'When that data does not say, say that Kyaloon has not checked it. '
+      + 'A question about an ingredient or a category in general, such as "Is creatine vegan?", is not a verdict on a product, so this rule does not apply to it.';
+    // The rule sits in shape 01, where the model writes a yes or no answer.
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(
+      `01  QUICK ANSWER — yes/no, 1-fact lookup ("Is creatine vegan?")\n    1-2 sentences. No headline. No card. No sources.\n${rule}\n\n02  RECOMMENDATION`,
+    );
+    expect(COMPLETE_SYSTEM_PROMPT).toContain('    1-2 sentences. No headline. No card. No sources.\n\n02  RECOMMENDATION');
+    expect(COMPLETE_SYSTEM_PROMPT).not.toContain('has not checked');
+  });
+
   it('has no safety_status rule with the engine on, and the static prompt keeps it (review_wiring.safety_rule)', () => {
     expect(COMPLETE_SYSTEM_PROMPT).toContain('- Never recommend a product whose safety_status is "fail".\n');
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).not.toContain('safety_status');
@@ -220,6 +233,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([15479, 'sha256:1e6b2ff69acf97e9844ddf97d447ece0a3b527bc2e1c90516d76fa5155dc7706']);
+      .toEqual([15908, 'sha256:93161b06a28e932fa3a2ab6b4317433f015e916cbcfd5d57d2f41e96ad22f033']);
   });
 });
