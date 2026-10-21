@@ -287,6 +287,38 @@ describe('parsePool and parseCards', () => {
     expect(toFindProductsResult(result).outcome).toBe('unknown');
   });
 
+  it('leaves out a product whose criterion weights do not sum to 1 within 1e-6 as invalid catalog data, and drops no row', () => {
+    // Life Extension Neuro-Mag with no safety_interactions row (level 7, weight 0.2): the 5 rows sum to 0.8.
+    // Their fit would be 0.856, and the fit of all 6 rows is 0.825.
+    const missing = {
+      ...POOL_ROW, crit: { additive_profile: [8, 0.05], communication: [8, 0.22], dosage: [9, 0.3], form: [9, 0.15], formulation_cofactors: [8, 0.08] },
+    };
+    const alone = parsePool({ left: [], rows: [missing], attributes: [], unfound: [] });
+    expect([alone.rows, alone.invalid, alone.dropped]).toEqual([[], 1, 0]);
+    const result = run(request(), { ...alone, attributes: POOL_ATTRIBUTES });
+    expect(result.ranked).toEqual([]);
+    expect(result.left_out).toEqual([{ reason: 'invalid catalog data', kind: 'not_checked', count: 1 }]);
+    expect(result.dropped_rows).toBe(0);
+    expect(toFindProductsResult(result).outcome).toBe('unknown');
+    // An extra row, a wrong weight and a sum 1.1e-6 above 1 leave too. A sum 9e-7 above 1 stays, as the
+    // pack gate accepts it. A product with no criterion row has no fit, and the rank counts it as not graded.
+    const rows = [
+      { ...POOL_ROW, id: product(2), crit: { ...POOL_ROW.crit, purity: [7, 0.2] } },
+      { ...POOL_ROW, id: product(3), crit: { dosage: [6, 0.6], form: [4, 0.39] } },
+      { ...POOL_ROW, id: product(4), crit: { dosage: [6, 0.6], form: [4, 0.4000011] } },
+      { ...POOL_ROW, id: product(5), crit: { dosage: [6, 0.6], form: [4, 0.4000009] } },
+      { ...POOL_ROW, id: product(6), crit: null },
+    ];
+    const read = parsePool({ left: [], rows, attributes: [], unfound: [] });
+    expect([read.rows.map((row) => row.product_id), read.invalid, read.dropped]).toEqual([[product(5), product(6)], 3, 0]);
+    const mixed = run(request(), { ...read, attributes: POOL_ATTRIBUTES });
+    expect(mixed.ranked.map(({ card }) => [card.product_id, card.fit])).toEqual([[product(5), 0.52]]);
+    expect(mixed.left_out).toEqual([
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 3 },
+      { reason: 'not graded', kind: 'not_checked', count: 1 },
+    ]);
+  });
+
   it('keeps an evidence row whose criterion is no code, with no criterion, and drops an entry with no pointer', () => {
     const read = parseCards({
       rows: [{

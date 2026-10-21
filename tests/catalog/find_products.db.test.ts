@@ -44,6 +44,40 @@ async function sql<Row extends Record<string, unknown>>(text: string, values: un
   }
 }
 
+// Life Extension Neuro-Mag Magnesium L-Threonate, the first card of type:magnesium, and its eval.
+const LIFE_EXTENSION = '6f94d797-e21c-431d-bfbf-eb2ddcafc772';
+const LIFE_EXTENSION_EVAL = '3eacdf20-5b3d-4d8a-b367-d9502ec7af9e';
+
+/**
+ * Runs `work` while one criterion row of an eval is not in the database, then puts the row back
+ * from its own text. The login of the tests reads only, so the change runs as the superuser
+ * postgres, which scripts/catalog-test-db.sh makes with trust auth on 127.0.0.1. The tool still
+ * runs as the login. A database on another host gets no change.
+ */
+async function withoutCriterionRow<T>(evalId: string, criterion: string, work: () => Promise<T>): Promise<T> {
+  const url = new URL(DATABASE_URL);
+  if (url.hostname !== '127.0.0.1') throw new Error('this test changes a fixture row, so it runs only on the cluster of scripts/catalog-test-db.sh');
+  url.username = 'postgres';
+  const admin = createCatalogDb(url.toString());
+  try {
+    const gone = await admin.query<{ row: string }>({
+      text: 'DELETE FROM public.criterion_scores cs WHERE cs.eval_id = $1 AND cs.criterion_id = $2 RETURNING to_jsonb(cs)::text AS row',
+      values: [evalId, criterion],
+    });
+    if (gone.length !== 1) throw new Error(`expected 1 ${criterion} row of the eval ${evalId}, found ${gone.length}`);
+    try {
+      return await work();
+    } finally {
+      await admin.query({
+        text: 'INSERT INTO public.criterion_scores SELECT * FROM jsonb_populate_record(NULL::public.criterion_scores, $1::jsonb)',
+        values: [gone[0]?.row],
+      });
+    }
+  } finally {
+    await admin.close();
+  }
+}
+
 const firstPart = (name: string) => name.split(' | ')[0];
 
 /** The pool statement of a plan, with the condition queries that the plan statement gives, as the tool builds it. */
@@ -258,6 +292,30 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
     const cardsTime = await executionTime(DATABASE_URL, cards);
     console.info(`pool statement on the fixture, 4 types and 1 condition: ${poolTime} ms; card statement: ${cardsTime} ms`);
     expect(Math.max(poolTime, cardsTime)).toBeLessThan(FIND_TIMEOUT_MS);
+  });
+
+  // The verify of #58 (find.criterion_row_absent_rescales_fit): with no safety_interactions row
+  // (level 7, weight 0.2), Life Extension Neuro-Mag stayed the first card, with the fit 0.856 of its
+  // other 5 rows. Its 6 rows give 0.825.
+  it('leaves out a product whose criterion rows do not sum to 1 as invalid catalog data, also when the plan mentions it', async () => {
+    const [byType, byMention] = await withoutCriterionRow(LIFE_EXTENSION_EVAL, 'safety_interactions', async () => [
+      await find(plan({ collections: [{ id: 'type:magnesium', need: 'must' }] })),
+      await find(plan({ mentions: [LIFE_EXTENSION] })),
+    ] as const);
+    expect(byType.result.cards).toHaveLength(15);
+    expect(byType.result.cards.map((card) => card.product_id)).not.toContain(LIFE_EXTENSION);
+    expect(byType.result.cards[0]?.brand).toBe('Wellbeing Nutrition');
+    expect(byType.result.left_out).toEqual([
+      { reason: 'not graded', kind: 'not_checked', count: 25 },
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 1 },
+    ]);
+    expect([byMention.result.outcome, byMention.result.cards, byMention.result.left_out]).toEqual([
+      'unknown', [], [{ reason: 'invalid catalog data', kind: 'not_checked', count: 1 }],
+    ]);
+    // No parse dropped a row: the row is not in the database.
+    expect([byType.stored.dropped_rows, byMention.stored.dropped_rows]).toEqual([0, 0]);
+    // The row is back, so the other tests read the fixture as it loads.
+    expect(await sql('SELECT count(*)::int AS n FROM public.criterion_scores WHERE eval_id = $1', [LIFE_EXTENSION_EVAL])).toEqual([{ n: 6 }]);
   });
 });
 
