@@ -200,6 +200,13 @@ describe('the system prompt with the answer engine on', () => {
     );
   });
 
+  it('gives the text rule of the find step the exception for the outcome degraded (wiring.degraded_text_rule)', () => {
+    expect(PRODUCT_SEARCH_SECTION).toContain(
+      '\n   - text: null, or a query and a need for the words that name no collection and no field, such as a flavour. '
+      + 'After the outcome degraded, write your product words as text, as step 1 says.\n',
+    );
+  });
+
   // The same design, `context.cut`: on no_match, the tool returns up to 3 near misses so that the model can ask the shopper.
   // A no_match with no near miss is a result with no data, so the hard rule keeps the no_data block for it.
   it('asks the shopper about the near misses of the outcome no_match (wiring.context_no_match_near_misses)', () => {
@@ -340,6 +347,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18239, 'sha256:91c0c9f9ecb3a3e5d336f856fb196579aafefcb56caa85a1a79cb8188a2251e9']);
+      .toEqual([18317, 'sha256:6bf6ac9eced2f65cbb30c40d9ab0b5a0c203b26e9ef8ea72feeb38581b8f6ca2']);
   });
 });

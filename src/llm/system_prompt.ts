@@ -208,7 +208,7 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
    - Add the shopper's profile as at most 2 conditions, each with the need "${profileNeed}": the diet (profile.dietary_preferences) as one condition, and all the allergies (profile.allergies) together as one condition. The allergy condition meets only when its evidence says that the product is free of each allergen.
    - The conditions of the request take the other places, up to ${MAX_CONDITIONS} conditions in all. When they do not fit, keep the profile conditions, and name in a note of publish_answer each condition of the request that the answer did not check.
    - When the allergies do not fit the text or the search lines of one condition, never drop an allergy in silence. Name in a note of publish_answer each allergy that the answer did not check.
-   - text: null, or a query and a need for the words that name no collection and no field, such as a flavour.
+   - text: null, or a query and a need for the words that name no collection and no field, such as a flavour. After the outcome degraded, write your product words as text, as step 1 says.
    - objective: kind best_fit, or kind lowest or highest with a comparable field as attribute.
    - tilts: an empty list, or a delta for each criterion of the context that the shopper stresses.
    - mentions: the ids of the products that the shopper mentioned.
