@@ -139,7 +139,7 @@ describe('one turn of the answer-engine switch (mvp.wiring)', () => {
     expect([off.toolList.length, await sha256Tagged(JSON.stringify(off.toolList))])
       .toEqual([15, 'sha256:622f2c505e0918a452839ea4ae8185cdc845e3c5c24d7bebff9d25cbab1e27ee']);
     expect([on.toolList.length, await sha256Tagged(JSON.stringify(on.toolList))])
-      .toEqual([13, 'sha256:65a052204ed7e004919dce5e0c51d6bb10b603abbdc31936b2e004fb5670151a']);
+      .toEqual([13, 'sha256:21ed4c29060c09fb4f093b1c0789f16db8c148df5899aea3b427254864dff373']);
   });
 
   it('with the engine off, every KV state sends the request of a turn with no entry, byte for byte', async () => {

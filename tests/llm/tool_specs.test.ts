@@ -326,7 +326,7 @@ describe('the tool texts with the answer engine on', () => {
     expect(withAnswerEngineText(spec('recommend_stack')).description).toBe(
       'Build a personalized, evidence-ranked supplement stack for ONE health goal, returning the specific products to buy. '
       + 'Runs on the RealDose API — it is the SAME engine behind the /goal/[id] page, so your stack matches the site exactly. '
-      + 'REQUIRED whenever the user asks what to take for a goal and names no product type ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). '
+      + 'REQUIRED whenever the user asks what to take for a goal of goal_id and names no product type and no brand ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). '
       + 'Do NOT use find_products for those: it does not rank categories by their evidence for a goal, and it has NO interaction check against the user\'s medications. '
       + 'Pass health_flags whenever a medication or condition is known from <context> or the conversation — they demote or remove categories '
       + '(ashwagandha is removed outright for anyone on thyroid medication). '

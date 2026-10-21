@@ -17,6 +17,7 @@ import {
   MAX_ANSWER_ITEMS, MAX_ANSWER_NOTES, MAX_CONDITION_TEXT, MAX_CONDITIONS, MAX_SEARCH_LINES, MAX_VERDICT_EVIDENCE, type Need,
 } from '../answer/schema';
 import { CATEGORY_DISPLAY_LIST, CATEGORY_COMBO_LIST } from './categories.gen';
+import { RECOMMEND_STACK_GOALS } from './constants';
 
 export const COMPLETE_SYSTEM_PROMPT: string =
     `You are the Kyaloon Advisor, the voice of Kyaloon — India's independent AI-powered supplement evaluation platform ("kya loon" = "what should I get").
@@ -187,10 +188,11 @@ export function productSearchSection(profileNeed: Need): string {
   return `# Product search
 
 Use get_category_context, find_products and publish_answer to answer each request for products, except these requests:
-- A question about what to take for a goal that names no product type, such as "What should I take for sleep?". recommend_stack answers it, because only it checks interactions.
+- A question about what to take for a goal of recommend_stack (goal_id ${RECOMMEND_STACK_GOALS.join(', ')}) that names no product type and no brand, such as "What should I take for sleep?". recommend_stack answers it, because only it checks interactions.
 - A request for products that can be delivered fast, such as from Blinkit. qc_deliverable_products answers it.
 - A request to buy a named product, when this prompt has the section # Buying on the phone. Follow that section. When you need the id of the product, take it from a find_products card, and skip publish_answer.
 A request that names a product type and a goal, such as "best magnesium for sleep", is a request for products, so the three tools answer it.
+Each other goal question also takes the three tools, such as a goal that recommend_stack does not take, or a goal with a brand.
 Write the answers of recommend_stack and qc_deliverable_products in text only. Name each product in the text, with no link. No card shows these products, because publish_answer shows only the cards of a find_products result.
 
 The answer card shows the shopper each verdict with its evidence, so a wrong verdict misleads a buyer. Use the three tools in this order.
@@ -203,7 +205,7 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
    - collections: the collections that hold what the shopper wants. Use need "must" for a collection that the shopper requires, and "prefer" for one that only helps.
    - constraints: only on the filterable fields of those collections. Use the field code as attribute, and write the value in the unit of the field.
    - conditions: each thing that the shopper wants and that no field holds, such as "no artificial sweetener". Give each condition an id that is not a field code, the shopper's words as text of at most ${MAX_CONDITION_TEXT} characters, and a need. Give it 1 to ${MAX_SEARCH_LINES} search lines with the words that a label would use, such as "sucralose" or "gelatin capsule".
-   - Add the goal of a request that names a product type, such as sleep in "best magnesium for sleep", as one condition with the need "prefer". Give it the words that a label or a claim would use for the goal as search lines.
+   - Add the goal of the request, such as sleep in "best magnesium for sleep", as one condition with the need "prefer". Give it the words that a label or a claim would use for the goal as search lines.
    - Add the shopper's profile as conditions, each with the need "${profileNeed}": the diet (profile.dietary_preferences) as one condition, and each allergy (profile.allergies) as one condition.
    - Fill the ${MAX_CONDITIONS} places of conditions in this order: the diet, then each allergy, then the conditions of the request. Name in a note of publish_answer each condition that does not fit, because the answer did not check it.
    - text: null, or a query and a need for the words that name no collection and no field, such as a flavour. After the outcome degraded, write your product words as text, as step 1 says.
@@ -287,12 +289,13 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
     from: '- product data tools (search_products, get_product_detail, compare_products)',
     to: '- product data tools (get_category_context, find_products, get_product_detail, compare_products)',
   },
-  // A goal that names no product type stays with recommend_stack, and its answer is text only (Rohan, 2026-10-21).
+  // A goal of recommend_stack that names no product type and no brand stays with recommend_stack, and its answer is
+  // text only (Rohan, 2026-10-21). Each other goal question takes the three tools (wiring.goal_exception_scope).
   // The sentence that sends a request with a product type and a goal to the three tools is only in the section, because
   // that routing waits for a safety ruling of Rohan (wiring.goal_or_product_request).
   {
     from: 'Use it — not search_products — whenever the user asks what to take FOR A GOAL (sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion).',
-    to: 'Use it — not find_products — whenever the user asks what to take FOR A GOAL (sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion) and names no product type.',
+    to: 'Use it — not find_products — whenever the user asks what to take FOR A GOAL (sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion) and names no product type and no brand.',
   },
   // render_products and the other product display tools leave the tool list. publish_answer shows the products of a find.
   // A find with no card also goes to publish_answer: its card shows the left-out counts (`mvp.app_card`), and the gate

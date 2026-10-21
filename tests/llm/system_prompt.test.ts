@@ -6,7 +6,7 @@ import {
   ANSWER_ENGINE_EDITS, ANSWER_ENGINE_SYSTEM_PROMPT, COMPLETE_SYSTEM_PROMPT, PRODUCT_SEARCH_SECTION, PROFILE_CONDITION_NEED, productSearchSection,
 } from '../../src/llm/system_prompt';
 import { OLD_PRODUCT_PATH } from '../../src/llm/tool_routes';
-import { CAPABILITY_DEFINITIONS, TOOL_SPECS } from '../../src/llm/tool_specs';
+import { CAPABILITY_DEFINITIONS, TOOL_SPECS, getCapabilityDefinition } from '../../src/llm/tool_specs';
 
 describe('system prompt port', () => {
   it('anchors the assistant identity and recommendation boundary', () => {
@@ -129,7 +129,7 @@ describe('the system prompt with the answer engine on', () => {
   it('keeps the rules of the section, each as one sentence (review_wiring.surviving_mutants)', () => {
     const rules = [
       // The exceptions, and Rohan's ruling of 2026-10-21 that a goal answer and a quick-commerce answer are text only.
-      '- A question about what to take for a goal that names no product type, such as "What should I take for sleep?". recommend_stack answers it, because only it checks interactions.',
+      // The test of wiring.goal_exception_scope holds the goal exception.
       '- A request for products that can be delivered fast, such as from Blinkit. qc_deliverable_products answers it.',
       '- A request to buy a named product, when this prompt has the section # Buying on the phone. Follow that section. When you need the id of the product, take it from a find_products card, and skip publish_answer.',
       'Write the answers of recommend_stack and qc_deliverable_products in text only. Name each product in the text, with no link.',
@@ -233,6 +233,24 @@ describe('the system prompt with the answer engine on', () => {
     expect(PRODUCT_SEARCH_SECTION).toContain('   - When find_products returns no card, call publish_answer with no items. The card then shows why each product left.\n');
   });
 
+  // recommend_stack takes only the goals of its goal_id and no brand (its schema). Each other goal question takes the three tools.
+  it('sends a goal question to recommend_stack only for its goals, with no product type and no brand (wiring.goal_exception_scope)', () => {
+    const goals = (getCapabilityDefinition('recommend_stack')?.inputSchema.properties as { goal_id: { enum: string[] } }).goal_id.enum;
+    expect(goals).toEqual(['sleep', 'stress_anxiety', 'energy', 'focus_cognition', 'recovery_muscle', 'gut_digestion']);
+    expect(PRODUCT_SEARCH_SECTION).toContain(
+      `except these requests:\n- A question about what to take for a goal of recommend_stack (goal_id ${goals.join(', ')}) that names no product type and no brand, `
+      + 'such as "What should I take for sleep?". recommend_stack answers it, because only it checks interactions.\n',
+    );
+    expect(PRODUCT_SEARCH_SECTION).toContain(
+      '\nEach other goal question also takes the three tools, such as a goal that recommend_stack does not take, or a goal with a brand.\n',
+    );
+    // On the find path, the goal of each such request is a prefer condition, not only the goal of a request with a product type.
+    expect(PRODUCT_SEARCH_SECTION).toContain('\n   - Add the goal of the request, such as sleep in "best magnesium for sleep", as one condition with the need "prefer". ');
+    expect(recommendStackLine(ANSWER_ENGINE_SYSTEM_PROMPT)).toContain(
+      ' FOR A GOAL (sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion) and names no product type and no brand. ',
+    );
+  });
+
   it('makes the shape ERROR / TOOL FAILURE agree with the steps when the product search does not work (wiring.search_down_shape)', () => {
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(
       '\n12  ERROR / TOOL FAILURE — handled by the frontend, never by you, except in one case. '
@@ -279,29 +297,21 @@ describe('the system prompt with the answer engine on', () => {
     expect(COMPLETE_SYSTEM_PROMPT).not.toContain('has not checked');
   });
 
+  const recommendStackLine = (prompt: string) => prompt.split('\n').find((text) => text.startsWith('- recommend_stack: '));
+
   it('sends a request with a product type and a goal to find_products, and a goal alone to recommend_stack (wiring.goal_or_product_request)', () => {
-    // The section: the exception, the path, and the goal in the plan.
-    expect(PRODUCT_SEARCH_SECTION).toContain(
-      'except these requests:\n- A question about what to take for a goal that names no product type, such as "What should I take for sleep?". '
-      + 'recommend_stack answers it, because only it checks interactions.\n',
-    );
+    // The routing sentence, unchanged and in one place, the section: it waits for a safety ruling of Rohan.
     expect(PRODUCT_SEARCH_SECTION).toContain(
       '\nA request that names a product type and a goal, such as "best magnesium for sleep", is a request for products, so the three tools answer it.\n',
     );
-    expect(PRODUCT_SEARCH_SECTION).toContain(
-      '\n   - Add the goal of a request that names a product type, such as sleep in "best magnesium for sleep", as one condition with the need "prefer". '
-      + 'Give it the words that a label or a claim would use for the goal as search lines.\n',
-    );
-    // The line of recommend_stack, with the engine on only.
-    const line = (prompt: string) => prompt.split('\n').find((text) => text.startsWith('- recommend_stack: '));
-    expect(line(ANSWER_ENGINE_SYSTEM_PROMPT)).toBe(
-      '- recommend_stack: the goal-stack engine. Use it — not find_products — whenever the user asks what to take FOR A GOAL '
-      + '(sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion) and names no product type. '
-      + 'It ranks categories by evidence, picks a product for each, and runs the interaction check against any health_flags you pass. '
-      + 'Pass diet, health_flags, and budget_inr whenever you know them from <context> or the conversation.',
-    );
-    // The routing sentence is in one place, the section: it waits for a safety ruling of Rohan.
     expect(count(ANSWER_ENGINE_SYSTEM_PROMPT, 'names a product type and a goal')).toBe(1);
+    // The goal becomes a prefer condition of the plan.
+    expect(PRODUCT_SEARCH_SECTION).toMatch(/\n {3}- Add the goal of [^\n]*, as one condition with the need "prefer"\. Give it the words that a label or a claim would use for the goal as search lines\.\n/);
+    // The line of recommend_stack, with the engine on only: a request with a product type is not its request.
+    const line = recommendStackLine;
+    expect(line(ANSWER_ENGINE_SYSTEM_PROMPT)).toMatch(
+      /^- recommend_stack: the goal-stack engine\. Use it — not find_products — whenever the user asks what to take FOR A GOAL \([^)]*\) and names no product type\b/,
+    );
     expect(line(COMPLETE_SYSTEM_PROMPT)).toBe(
       '- recommend_stack: the goal-stack engine. Use it — not search_products — whenever the user asks what to take FOR A GOAL '
       + '(sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion). '
@@ -390,6 +400,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18025, 'sha256:692e362061af3f54b9472cc8407b2193c727c960c1ed460bd6a347bc6733d812']);
+      .toEqual([18263, 'sha256:f38817a67dfd1db0a6849ce973832db3febdda5d3a3a19dfa59c0b8883dba6ae']);
   });
 });

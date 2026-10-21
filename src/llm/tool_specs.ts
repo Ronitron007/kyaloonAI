@@ -7,7 +7,7 @@ import { CategoryContextArgs, FindProductsArgs, PublishAnswerArgs } from '../ans
 import { BUYING_DEFINITIONS, toModelSchema } from '../buying/tools';
 import {
   KYALOON_CATEGORIES, PRODUCT_SORT_KEYS,
-  ACTIVITY_LEVELS, GENDERS, DIETARY_PREFERENCES,
+  ACTIVITY_LEVELS, GENDERS, DIETARY_PREFERENCES, RECOMMEND_STACK_GOALS,
 } from './constants';
 import { withEdits, type PromptEdit } from './system_prompt';
 
@@ -230,7 +230,7 @@ const DATA_TOOL_SPECS: CapabilityDefinition[] = [
       properties: {
         goal_id: {
           type: 'string',
-          enum: ['sleep', 'stress_anxiety', 'energy', 'focus_cognition', 'recovery_muscle', 'gut_digestion'],
+          enum: [...RECOMMEND_STACK_GOALS],
           description: 'The goal to build a stack for. Only these six have an efficacy matrix.',
         },
         diet: {
@@ -684,7 +684,7 @@ export const ANSWER_ENGINE_TOOL_EDITS: Readonly<Record<string, readonly PromptEd
     // with a product type and a goal to the three tools is only in # Product search: it waits for a safety ruling of Rohan.
     {
       from: 'REQUIRED whenever the user asks what to take for a goal ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). ',
-      to: 'REQUIRED whenever the user asks what to take for a goal and names no product type ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). ',
+      to: 'REQUIRED whenever the user asks what to take for a goal of goal_id and names no product type and no brand ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). ',
     },
     {
       from: 'Do NOT use search_products for those: it has no evidence ranking and NO interaction check against the user\'s medications. ',
