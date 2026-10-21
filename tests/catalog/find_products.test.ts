@@ -319,6 +319,21 @@ describe('parsePool and parseCards', () => {
     ]);
   });
 
+  it('leaves out a product with a criterion weight that is not above 0 and at most 1 as invalid catalog data, also when the weights sum to 1', () => {
+    // The pack gate needs each weight above 0 and at most 1. A single weight of 1 meets that rule.
+    const rows = [
+      { ...POOL_ROW, crit: { dosage: [6, 1.2], form: [4, -0.2] } },
+      { ...POOL_ROW, id: product(2), crit: { dosage: [6, 1], form: [4, 0] } },
+      { ...POOL_ROW, id: product(3), crit: { dosage: [6, 1] } },
+    ];
+    const read = parsePool({ left: [], rows, attributes: [], unfound: [] });
+    expect([read.rows.map((row) => row.product_id), read.invalid, read.dropped]).toEqual([[product(3)], 2, 0]);
+    const result = run(request(), { ...read, attributes: POOL_ATTRIBUTES });
+    expect(result.ranked.map(({ card }) => [card.product_id, card.fit])).toEqual([[product(3), 0.6]]);
+    expect(result.left_out).toEqual([{ reason: 'invalid catalog data', kind: 'not_checked', count: 2 }]);
+    expect(result.dropped_rows).toBe(0);
+  });
+
   it('keeps an evidence row whose criterion is no code, with no criterion, and drops an entry with no pointer', () => {
     const read = parseCards({
       rows: [{

@@ -287,10 +287,10 @@ export function buildCardsQuery(productIds: readonly ProductId[], queries: Condi
 // row is the exception: the fit needs every criterion row of the eval, and a fit of the other rows
 // gives their weights more share. So a product with a criterion row that does not parse leaves as
 // invalid catalog data, and the row still counts in dropped_rows (#58 verify,
-// find.criterion_drop_rescales_fit). The criterion rows of a product also take the weight-sum rule
-// of the pack gate, so a row that is not in the database, an extra row or a wrong weight makes the
-// product leave the same way (#58 verify, find.criterion_row_absent_rescales_fit). A product with no
-// criterion row has no fit, and the rank counts it as not graded.
+// find.criterion_drop_rescales_fit). The criterion rows of a product also take the weight rules of
+// the pack gate, so a row that is not in the database, an extra row or a wrong weight makes the
+// product leave the same way, with no dropped row (#58 verify, find.criterion_row_absent_rescales_fit).
+// A product with no criterion row has no fit, and the rank counts it as not graded.
 
 /**
  * The pack gate refuses a pack whose weights do not sum to 1 within this (RealDose checkStructure,
@@ -299,8 +299,10 @@ export function buildCardsQuery(productIds: readonly ProductId[], queries: Condi
  * that the gate accepts.
  */
 const WEIGHT_SUM_TOLERANCE = 1e-6;
-const weightsSumToOne = (criteria: readonly { weight: number }[]) =>
-  Math.abs(criteria.reduce((sum, { weight }) => sum + weight, 0) - 1) <= WEIGHT_SUM_TOLERANCE;
+/** The weight rules of the pack gate: each weight is above 0 and at most 1 (RealDose PackUniversalSchema), and the sum is 1. */
+const weightsPassTheGate = (criteria: readonly { weight: number }[]) =>
+  criteria.every(({ weight }) => weight > 0 && weight <= 1)
+  && Math.abs(criteria.reduce((sum, { weight }) => sum + weight, 0) - 1) <= WEIGHT_SUM_TOLERANCE;
 
 const Finite = z.number();
 const AnyNumber = z.custom<number>((value) => typeof value === 'number');
@@ -368,8 +370,8 @@ export type PoolProduct = {
 
 /**
  * What the pool statement returned. `invalid` counts the products whose own fields or criterion
- * rows do not parse, or whose criterion weights do not sum to 1, and `dropped` the entries that do
- * not parse, criterion rows included.
+ * rows do not parse, or whose criterion weights break a weight rule of the pack gate, and `dropped`
+ * the entries that do not parse, criterion rows included.
  */
 export type Pool = {
   left: z.infer<typeof LeftRow>[];
@@ -421,7 +423,7 @@ export function parsePool(raw: unknown): Pool {
     const { id, ords, final, text, crit, qty, hits, price } = row.data;
     const criterionRows = crit === null ? [] : Object.entries(crit);
     const criteria = some(CriterionRead, criterionRows);
-    if (criteria.length < criterionRows.length || (criteria.length > 0 && !weightsSumToOne(criteria))) continue;
+    if (criteria.length < criterionRows.length || (criteria.length > 0 && !weightsPassTheGate(criteria))) continue;
     rows.push({
       product_id: id, ords, eval_final: final, text_hit: text,
       criteria,
