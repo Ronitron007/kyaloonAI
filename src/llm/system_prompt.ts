@@ -298,9 +298,14 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
       + 'A request that names a product type and a goal, such as "best magnesium for sleep", goes to find_products, as # Product search says.',
   },
   // render_products and the other product display tools leave the tool list. publish_answer shows the products of a find.
+  // A find with no card also goes to publish_answer: its card shows the left-out counts (`mvp.app_card`), and the gate
+  // passes zero items for zero cards (decisions.tsv, publish_answer part 1). So show_supplement_suggestions never shows a find
+  // (wiring.no_card_two_tools).
   {
     from: '- display tools (render_products, show_supplement_suggestions): render UI and usually complete the response. render_products renders any product set (recommend / detail / compare); show_supplement_suggestions is the no-products category fallback.',
-    to: '- display tools (publish_answer, show_supplement_suggestions): render UI and usually complete the response. publish_answer shows the products of a find_products result (recommend / detail / compare); show_supplement_suggestions is the no-products category fallback.',
+    to: '- display tools (publish_answer, show_supplement_suggestions): render UI and usually complete the response. '
+      + 'publish_answer shows the products of a find_products result (recommend / detail / compare), and the reasons when that result has no card; '
+      + 'show_supplement_suggestions is the no-products category fallback, never for a find_products result.',
   },
   // A "best X for Y" request with no product type, such as "best supplements for sleep", is a goal question, and the
   // section sends it to recommend_stack. So the shape RECOMMENDATION covers only a product type (wiring.generic_goal_two_paths).

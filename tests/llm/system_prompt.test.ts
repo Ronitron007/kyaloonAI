@@ -200,6 +200,18 @@ describe('the system prompt with the answer engine on', () => {
     );
   });
 
+  // RealDose 01-design.md `mvp.app_card`: the card shows the left-out counts. decisions.tsv, publish_answer part 1: the gate
+  // passes zero items for zero cards. So a find with no card goes to publish_answer, never to show_supplement_suggestions.
+  it('gives a find with no card one tool, publish_answer (wiring.no_card_two_tools)', () => {
+    const line = ANSWER_ENGINE_SYSTEM_PROMPT.split('\n').find((text) => text.startsWith('- display tools ('));
+    expect(line).toBe(
+      '- display tools (publish_answer, show_supplement_suggestions): render UI and usually complete the response. '
+      + 'publish_answer shows the products of a find_products result (recommend / detail / compare), and the reasons when that result has no card; '
+      + 'show_supplement_suggestions is the no-products category fallback, never for a find_products result.',
+    );
+    expect(PRODUCT_SEARCH_SECTION).toContain('   - When find_products returns no card, call publish_answer with no items. The card then shows why each product left.\n');
+  });
+
   it('limits the shape RECOMMENDATION to a request that names a product type (wiring.generic_goal_two_paths)', () => {
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain('\n02  RECOMMENDATION — "best X for Y", when X names a product type\n');
     expect(COMPLETE_SYSTEM_PROMPT).toContain('\n02  RECOMMENDATION — "best X for Y"\n');
@@ -352,6 +364,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18346, 'sha256:5b9b3fad21ba51d6496527f7ad3c14e1854e3259122d5742b166a64f9f02e11a']);
+      .toEqual([18426, 'sha256:ca3ed4284954776ae0107be0460edd529f1b68690126eef0cae20a28bbc0262f']);
   });
 });
