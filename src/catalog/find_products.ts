@@ -235,7 +235,8 @@ export function buildPoolQuery(request: ResolvedRequest, queries: ConditionQueri
 /**
  * The card data of the shown products, in the order of the rank: name, brand, price, amazon_in
  * listings and their packs, the displayed attributes of the home node with their quantity rows,
- * and the 3 best evidence rows of each condition by ts_rank_cd. Each row gets its tsvector once.
+ * and the 3 best evidence rows of each condition by ts_rank_cd. Each row gets its tsvector once:
+ * OFFSET 0 keeps the planner from putting to_tsvector back into each condition test and each rank.
  */
 const CARDS_SQL = [
   `WITH top AS MATERIALIZED (SELECT t.id AS product_id, t.n, p.product_name, p.brand_id, p.home_node_id, p.current_eval_id AS eval_id`
@@ -248,7 +249,7 @@ const CARDS_SQL = [
   + ` WHERE bl.retailer_key = '${RETAILER}')`,
   `, ranked AS (SELECT cq.cond, t.product_id, e.pointer, e.criterion, e.body, row_number() OVER (PARTITION BY cq.cond, t.product_id`
   + ` ORDER BY ts_rank_cd(v.doc, cq.tq) DESC, e.pointer COLLATE "C") AS n FROM top t JOIN public.evidence e ON e.eval_id = t.eval_id`
-  + ` CROSS JOIN LATERAL (SELECT to_tsvector('english', e.body) AS doc) v JOIN cq ON v.doc @@ cq.tq)`,
+  + ` CROSS JOIN LATERAL (SELECT to_tsvector('english', e.body) AS doc OFFSET 0) v JOIN cq ON v.doc @@ cq.tq)`,
   `, hits AS (SELECT r.product_id, json_agg(json_build_object('cond', r.cond, 'pointer', r.pointer, 'criterion', r.criterion, 'body', r.body)`
   + ` ORDER BY r.cond, r.n) AS rows FROM ranked r WHERE r.n <= ${MAX_CONDITION_ROWS} GROUP BY r.product_id)`,
   `, qty AS (SELECT t.product_id, json_agg(json_build_array(e.key, e.num, e.unit, e.status) ORDER BY e.pointer COLLATE "C") AS rows`
