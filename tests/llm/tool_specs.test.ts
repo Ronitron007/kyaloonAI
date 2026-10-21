@@ -328,7 +328,6 @@ describe('the tool texts with the answer engine on', () => {
       + 'Runs on the RealDose API — it is the SAME engine behind the /goal/[id] page, so your stack matches the site exactly. '
       + 'REQUIRED whenever the user asks what to take for a goal and names no product type ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). '
       + 'Do NOT use find_products for those: it does not rank categories by their evidence for a goal, and it has NO interaction check against the user\'s medications. '
-      + 'A request that names a product type and a goal, such as "best magnesium for sleep", goes to find_products. '
       + 'Pass health_flags whenever a medication or condition is known from <context> or the conversation — they demote or remove categories '
       + '(ashwagandha is removed outright for anyone on thyroid medication). '
       + 'You MUST report every entry of the returned `blocked` array with its reason: a strong pick removed for safety is the most important thing in the answer. '
@@ -346,6 +345,10 @@ describe('the tool texts with the answer engine on', () => {
       'Retrieve data to compare multiple products by their IDs. Multi product comparison should '
       + 'use the comparison tool instead of get_product_detail. To show the products, use find_products and publish_answer, as # Product search says.',
     );
+  });
+
+  it('no tool text holds the routing sentence of a product type and a goal: it is only in # Product search (wiring.goal_or_product_request)', () => {
+    for (const s of TOOL_SPECS.map(withAnswerEngineText)) expect(s.description, s.name).not.toContain('names a product type and a goal');
   });
 
   it('no text names a tool of the old product path with the engine on, and every text keeps it with the engine off', () => {

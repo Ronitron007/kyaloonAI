@@ -268,9 +268,10 @@ describe('the system prompt with the answer engine on', () => {
       '- recommend_stack: the goal-stack engine. Use it — not find_products — whenever the user asks what to take FOR A GOAL '
       + '(sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion) and names no product type. '
       + 'It ranks categories by evidence, picks a product for each, and runs the interaction check against any health_flags you pass. '
-      + 'Pass diet, health_flags, and budget_inr whenever you know them from <context> or the conversation. '
-      + 'A request that names a product type and a goal, such as "best magnesium for sleep", goes to find_products, as # Product search says.',
+      + 'Pass diet, health_flags, and budget_inr whenever you know them from <context> or the conversation.',
     );
+    // The routing sentence is in one place, the section: it waits for a safety ruling of Rohan.
+    expect(count(ANSWER_ENGINE_SYSTEM_PROMPT, 'names a product type and a goal')).toBe(1);
     expect(line(COMPLETE_SYSTEM_PROMPT)).toBe(
       '- recommend_stack: the goal-stack engine. Use it — not search_products — whenever the user asks what to take FOR A GOAL '
       + '(sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion). '
@@ -364,6 +365,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18097, 'sha256:3967224e567cca4d0be540fdc1b0d691fdc4ca7c629fa9b1ae6767c6739d29b1']);
+      .toEqual([17964, 'sha256:b9da500a12c0b8cc01d64ae41768e1f85510eeaaa78fa1379f3fcbcfdae73dc0']);
   });
 });

@@ -287,15 +287,11 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
     to: '- product data tools (get_category_context, find_products, get_product_detail, compare_products)',
   },
   // A goal that names no product type stays with recommend_stack, and its answer is text only (Rohan, 2026-10-21).
-  // A request with a product type and a goal goes to find_products (wiring.goal_or_product_request).
+  // The sentence that sends a request with a product type and a goal to the three tools is only in the section, because
+  // that routing waits for a safety ruling of Rohan (wiring.goal_or_product_request).
   {
     from: 'Use it — not search_products — whenever the user asks what to take FOR A GOAL (sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion).',
     to: 'Use it — not find_products — whenever the user asks what to take FOR A GOAL (sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion) and names no product type.',
-  },
-  {
-    from: 'Pass diet, health_flags, and budget_inr whenever you know them from <context> or the conversation.',
-    to: 'Pass diet, health_flags, and budget_inr whenever you know them from <context> or the conversation. '
-      + 'A request that names a product type and a goal, such as "best magnesium for sleep", goes to find_products, as # Product search says.',
   },
   // render_products and the other product display tools leave the tool list. publish_answer shows the products of a find.
   // A find with no card also goes to publish_answer: its card shows the left-out counts (`mvp.app_card`), and the gate
