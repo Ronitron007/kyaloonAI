@@ -412,11 +412,17 @@ const ANSWER_TOOL_SPECS: CapabilityDefinition[] = [
     idempotency: 'non_idempotent',
     parallelism: 'serialize_by_run',
     parsesInput: true,
+    // tests/llm/answer_tools.test.ts checks this text against the gate and the notes of a refusal (publish.tool_text_stale).
     description:
-      'Publish the answer card for one find_id. Show at most 5 cards of that result, best first. For each item, claim facts of its card, ' +
-      'and give one verdict for each condition: meets, fails or unknown. A meets or fails verdict cites 1 or 2 evidence pointers of the card of that item. ' +
-      'Each number in the headline and the notes must be a value of the shown cards or the request, with its unit. ' +
-      'Result: published, the outcome and the item count, or each failure with its fix. After a second refusal, the card shows the top cards with no verdicts.',
+      'Publish the answer card for one find_id. Show at most 5 cards of that result. ' +
+      'Order the items best first, in the order of the find, among the cards that this chat did not show. ' +
+      'Add a card that this chat showed only when no other card fits, and put it after the others. ' +
+      'For each item, claim facts of its card, and give one verdict for each condition: meets, fails or unknown. ' +
+      'A meets or fails verdict cites 1 or 2 evidence pointers of the card of that item. ' +
+      'In the headline and the notes, use only these numbers: the facts, the price and the pack size of the shown cards, ' +
+      'the values of the constraints, and the counts of the products shown or left out. ' +
+      'Write each number with its unit, except a count of products. Do not quote the score or the fit of a card, or the age of its price. ' +
+      'Result: published, the outcome and the item count, or each failure with its fix. The note of a refusal tells what the next refusal does.',
     inputSchema: toModelSchema(PublishAnswerArgs),
   },
 ];
