@@ -309,9 +309,16 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
   },
   // A "best X for Y" request with no product type, such as "best supplements for sleep", is a goal question, and the
   // section sends it to recommend_stack. So the shape RECOMMENDATION covers only a product type (wiring.generic_goal_two_paths).
+  // A goal question that the section sends to the three tools also takes the shape RECOMMENDATION, and only a goal question
+  // that the section sends to recommend_stack takes the shape MULTI-STEP PROTOCOL (wiring.other_goal_shape). The goal scope
+  // itself stays in the section.
   {
     from: '02  RECOMMENDATION — "best X for Y"',
-    to: '02  RECOMMENDATION — "best X for Y", when X names a product type',
+    to: '02  RECOMMENDATION — "best X for Y", when X names a product type, and each goal question that # Product search sends to its three tools',
+  },
+  {
+    from: '07  MULTI-STEP PROTOCOL — "What should I take for sleep?"',
+    to: '07  MULTI-STEP PROTOCOL — "What should I take for sleep?", only for a goal question that # Product search sends to recommend_stack',
   },
   {
     from: '    Headline + 2-3 short paragraphs + render_products (3-5 products) + optional impl_note.',

@@ -260,8 +260,19 @@ describe('the system prompt with the answer engine on', () => {
     expect(COMPLETE_SYSTEM_PROMPT).toContain('\n12  ERROR / TOOL FAILURE — handled by the frontend, never by you.\n');
   });
 
+  // The section sends a goal with a brand, or a goal outside goal_id, to the three tools. The shapes follow the section.
+  it('gives MULTI-STEP PROTOCOL only the goal questions of recommend_stack, and RECOMMENDATION those of the three tools (wiring.other_goal_shape)', () => {
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(
+      '\n07  MULTI-STEP PROTOCOL — "What should I take for sleep?", only for a goal question that # Product search sends to recommend_stack\n',
+    );
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(
+      '\n02  RECOMMENDATION — "best X for Y", when X names a product type, and each goal question that # Product search sends to its three tools\n',
+    );
+    expect(COMPLETE_SYSTEM_PROMPT).toContain('\n07  MULTI-STEP PROTOCOL — "What should I take for sleep?"\n');
+  });
+
   it('limits the shape RECOMMENDATION to a request that names a product type (wiring.generic_goal_two_paths)', () => {
-    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain('\n02  RECOMMENDATION — "best X for Y", when X names a product type\n');
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain('\n02  RECOMMENDATION — "best X for Y", when X names a product type');
     expect(COMPLETE_SYSTEM_PROMPT).toContain('\n02  RECOMMENDATION — "best X for Y"\n');
   });
 
@@ -411,6 +422,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18340, 'sha256:60b959bfd72caf69a8c64c20e216d377c6dd8dca4c1f214f04207cf679f42e69']);
+      .toEqual([18484, 'sha256:d6e08637df094adcc61d322008f0d0066721d4c1f502b6124ca44fc4103d116e']);
   });
 });
