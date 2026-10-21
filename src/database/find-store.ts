@@ -3,26 +3,37 @@
 // refusals of its answers. Write only in the transaction that closes the tool call.
 import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
-import { parseFindResult, type FindResult } from '../answer';
+import type { z } from 'zod/v4';
+import { FindResult, MAX_STORED_FINDS } from '../answer';
 import { logEvent } from '../llm/log';
 import { findResults } from './schemas/chat';
 
-/** The newest finds that a chat keeps. */
-export const MAX_FIND_RESULTS = 20;
+/** A find result that parses with FindResult, so publish_answer can read it back. The store takes no other result. */
+const StorableFind = FindResult.brand<'StorableFind'>();
+export type StorableFind = z.infer<typeof StorableFind>;
+
+/**
+ * Parses a result before the store takes it. So a result that publish_answer could not read back
+ * fails at the find, and is never stored. A refusal gives the count of its zod issues.
+ */
+export function parseStorableFind(result: unknown): { ok: true; value: StorableFind } | { ok: false; issues: number } {
+  const parsed = StorableFind.safeParse(result);
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, issues: parsed.error.issues.length };
+}
 
 export interface StoredFind {
-  result: FindResult;
+  result: StorableFind;
   refusals: number;
 }
 
-function readResult(json: string): FindResult | null {
+function readResult(json: string): StorableFind | null {
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
     return null;
   }
-  const parsed = parseFindResult(raw);
+  const parsed = parseStorableFind(raw);
   return parsed.ok ? parsed.value : null;
 }
 
@@ -33,11 +44,11 @@ export class FindStore {
     this.db = drizzle(storage);
   }
 
-  /** Stores one result under its find id, with no refusal, and keeps the newest 20 rows of the chat. */
-  insert(result: FindResult, now: number): void {
+  /** Stores one parsed result under its find id, with no refusal, and keeps the newest rows of the chat. */
+  insert(result: StorableFind, now: number): void {
     this.db.insert(findResults).values({ find_id: result.find_id, created_at: now, result_json: JSON.stringify(result), refusals: 0 }).run();
     const newest = this.db.select({ find_id: findResults.find_id }).from(findResults)
-      .orderBy(desc(findResults.created_at), desc(sql`rowid`)).limit(MAX_FIND_RESULTS);
+      .orderBy(desc(findResults.created_at), desc(sql`rowid`)).limit(MAX_STORED_FINDS);
     this.db.delete(findResults).where(notInArray(findResults.find_id, newest)).run();
   }
 

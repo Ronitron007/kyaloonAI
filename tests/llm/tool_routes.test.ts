@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   DEFAULT_TOOL_ROUTES,
   TOOL_ROUTES_KEY,
+  answerToolsOn,
   disabledTools,
   loadToolRoutes,
   parseToolRoutes,
@@ -80,6 +81,23 @@ describe('the answer-engine group (mvp.wiring, the switch)', () => {
     const { routes, problems } = parseToolRoutes('{"find_products":"http","publish_answer":true,"get_category_context":"on"}');
     expect(disabledTools(routes)).toEqual(ANSWER_TOOLS);
     expect(problems).toHaveLength(3);
+  });
+
+  // review.route_group: the three tools switch as one group.
+  const partial = [
+    ['get_category_context'], ['find_products'], ['publish_answer'],
+    ['get_category_context', 'find_products'], ['get_category_context', 'publish_answer'], ['find_products', 'publish_answer'],
+  ];
+  it.each(partial)('keeps all three off when only %s is worker, and reports the partial group', (...on) => {
+    const { routes, problems } = parseToolRoutes(JSON.stringify(Object.fromEntries(on.map((tool) => [tool, 'worker']))));
+    expect(answerToolsOn(routes)).toBe(false);
+    expect(disabledTools(routes)).toEqual(ANSWER_TOOLS);
+    expect(problems).toEqual([`${on.length} of the 3 answer-engine routes are worker. The group needs all of them.`]);
+  });
+
+  it('keeps all three off for a partial group that bypasses the parser, as a test or a caller gives it', () => {
+    expect(disabledTools({ ...DEFAULT_TOOL_ROUTES, find_products: 'worker', publish_answer: 'worker' })).toEqual(ANSWER_TOOLS);
+    expect(disabledTools({ ...DEFAULT_TOOL_ROUTES, recommend_stack: 'disabled', get_category_context: 'worker' })).toEqual(['recommend_stack', ...ANSWER_TOOLS]);
   });
 
   it('keeps them off when the key is absent, the JSON is bad or the KV read throws', async () => {

@@ -7,6 +7,7 @@ import { buildStateBlock } from './state_block';
 import type { ToolSpec } from './tool_specs';
 import type { CapabilityKind, OutcomeKind } from '../database/call-ledger';
 import { isServerToolResultJson, renderSyntheticForModel } from './server-outcomes';
+import { isDisplayEffectTool } from './tool_specs';
 import { getCapabilityContract } from '../agent-contracts';
 import { COMPACT_EVERY, compactionPlan, type DeviceResult } from '../buying/compaction';
 
@@ -123,11 +124,18 @@ function jsonPayload(result: ToolResultBlock): unknown {
   return result.content.find((part) => part.type === 'json')?.json ?? null;
 }
 
-// A row with no ledger entry, as in a copied chat, takes the display ACK by its contract role. So a
-// render_answer_card that publish_answer delivered, which no model tool list offers, still gets one.
 function missingOutcome(use: ToolUseBlock, summary: CallSummary | undefined): string {
-  const display = summary !== undefined ? summary.outcome_kind === 'ack_only' : getCapabilityContract(use.name)?.role === 'display';
+  const display = summary !== undefined ? summary.outcome_kind === 'ack_only' : isDisplayEffectTool(use.name);
   return display ? DISPLAY_ACK : MISSING_RESULT;
+}
+
+/**
+ * A card that publish_answer delivered (`mvp.wiring`, the delivery): a render_answer_card with no
+ * result. The model never calls it. The model keeps its own publish_answer call and result, so the
+ * card and its ACK stay out of the provider history. A card can hold 32 KiB. The app history keeps it.
+ */
+function isDeliveredCard(block: ContentBlock, hasResult: boolean): boolean {
+  return block.type === 'tool_use' && block.name === 'render_answer_card' && !hasResult;
 }
 
 export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
@@ -179,7 +187,7 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
       for (const note of blocks.filter(isNoteBlock)) messages.push({ role: 'user', content: note.text });
       return;
     }
-    const uses = blocks.flatMap((block, b) => (block.type === 'tool_use' ? [{ block, key: `${r}:${b}` }] : []));
+    const uses = blocks.flatMap((block, b) => (block.type === 'tool_use' && !isDeliveredCard(block, results.has(`${r}:${b}`)) ? [{ block, key: `${r}:${b}` }] : []));
     const text = blocks.filter(isTextBlock).map((block) => block.text).join('');
     const assistant: Extract<OpenAIMessage, { role: 'assistant' }> = { role: 'assistant', content: text.length > 0 ? text : null };
     const ids = uses.map(({ block }) => providerCallId(block.name, position++));

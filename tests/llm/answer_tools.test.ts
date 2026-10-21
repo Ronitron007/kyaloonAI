@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { parseContract } from '../../src/agent-contracts';
-import { FindId, gateFallback, type FindResult } from '../../src/answer';
+import { FindId, gateFallback, toFindProductsResult, type FindResult } from '../../src/answer';
 import { CallLedger } from '../../src/database/call-ledger';
-import { FindStore } from '../../src/database/find-store';
-import { applyAnswerCommit, MAX_REFUSALS, runAnswerTool, type AnswerToolDeps } from '../../src/llm/answer_tools';
+import { FindStore, parseStorableFind } from '../../src/database/find-store';
+import { applyAnswerCommit, findOutput, MAX_REFUSALS, runAnswerTool, type AnswerToolDeps } from '../../src/llm/answer_tools';
 import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
 import { ToolCallError } from '../../src/realdose_api/client';
 import type { ToolUseBlock } from '../../src/wire/frames';
 import { fakeCatalogDb } from '../catalog/fake_db';
+import { wheyResult } from '../answer/fixtures';
+import { fullAnswer, largest } from '../answer/large-card';
 import { ANSWER_ROUTES_ON, badAnswer, CITRATE, FIND_ARGS, findCatalog, GLYCINATE, goodAnswer, SWEETENER_ROW } from './answer-kit';
 
 afterEach(() => vi.restoreAllMocks());
@@ -36,14 +38,17 @@ async function storedFind(ctx: DurableObjectState): Promise<FindResult> {
 }
 
 describe('runAnswerTool: the routes', () => {
-  it('refuses each tool with a disabled route, as with the default routes, and reads nothing', async () => {
+  it('refuses each tool unless all three routes are worker, as with the default routes, and reads nothing', async () => {
     quiet();
     await inChat('answer-tools-disabled', async (ctx) => {
       const catalog = findCatalog();
-      for (const name of ['get_category_context', 'find_products', 'publish_answer']) {
-        const out = runAnswerTool(call(name, {}), deps(ctx, { routes: DEFAULT_TOOL_ROUTES, openCatalogDb: () => catalog.db }));
-        await expect(out).rejects.toBeInstanceOf(ToolCallError);
-        await expect(out).rejects.toMatchObject({ outcome: 'disabled', modelText: 'Tool temporarily unavailable' });
+      const partial = { ...DEFAULT_TOOL_ROUTES, ...ANSWER_ROUTES_ON, publish_answer: 'disabled' as const };
+      for (const routes of [DEFAULT_TOOL_ROUTES, partial]) {
+        for (const name of ['get_category_context', 'find_products', 'publish_answer']) {
+          const out = runAnswerTool(call(name, {}), deps(ctx, { routes, openCatalogDb: () => catalog.db }));
+          await expect(out).rejects.toBeInstanceOf(ToolCallError);
+          await expect(out).rejects.toMatchObject({ outcome: 'disabled', modelText: 'Tool temporarily unavailable' });
+        }
       }
       expect(catalog.queries).toEqual([]);
     });
@@ -82,6 +87,25 @@ describe('runAnswerTool: get_category_context and find_products', () => {
         result: { errors: [{ path: '/conditions', message: 'Invalid input: expected array, received string' }] },
       });
     });
+  });
+
+  it('refuses a result that the store could not read back, with a tool error and nothing to store (review.find_unreadable)', () => {
+    const log = quiet();
+    const tooMany: FindResult = { ...wheyResult(), context: Array.from({ length: 11 }, () => wheyResult().context).flat() };
+    const thrown = (() => {
+      try {
+        return findOutput({ ok: true, stored: tooMany, result: toFindProductsResult(tooMany) });
+      } catch (err) {
+        return err;
+      }
+    })();
+    expect(thrown).toBeInstanceOf(ToolCallError);
+    expect(thrown).toMatchObject({
+      outcome: 'internal_error',
+      modelText: 'The result of this search could not be stored, so no answer can use it. Search again, or answer the shopper in text.',
+    });
+    expect(log.mock.calls.map((line) => String(line[0]))).toContain('{"event":"find_result_unstorable","failures":1}');
+    expect(findOutput({ ok: true, stored: wheyResult(), result: toFindProductsResult(wheyResult()) }).commit?.find?.find_id).toBe('find_1');
   });
 
   it('maps a catalog failure to friendly text and closes the connection', async () => {
@@ -165,8 +189,69 @@ describe('runAnswerTool: publish_answer', () => {
       expect(await runAnswerTool(call('publish_answer', goodAnswer('tu_9_0'), 'tu_4_0'), deps(ctx))).toEqual({
         result: {
           published: false,
-          failures: [{ rule: 'find_id', detail: 'No stored result has find_id "tu_9_0" in this chat. Use the find_id that find_products returned.' }],
+          failures: [{
+            rule: 'find_id',
+            detail: 'No stored result has find_id "tu_9_0" in this chat. A chat keeps only its newest 20 results. Call find_products again, and publish the find_id that it returns.',
+          }],
         },
+      });
+    });
+  });
+
+  it('tells the model to call find_products again for a find that the store no longer keeps (review.find_id_detail)', async () => {
+    quiet();
+    await inChat('publish-pruned', async (ctx) => {
+      await storedFind(ctx);
+      const finds = new FindStore(ctx.storage);
+      const newer = parseStorableFind(wheyResult());
+      if (!newer.ok) throw new Error('the fixture does not parse');
+      for (let n = 3; n <= 22; n += 1) finds.insert({ ...newer.value, find_id: FindId.parse(`tu_${n}_0`) }, 2_000 + n);
+      const out = await runAnswerTool(call('publish_answer', goodAnswer('tu_2_0'), 'tu_30_0'), deps(ctx));
+      expect(out.result).toMatchObject({ published: false, failures: [{ rule: 'find_id', detail: expect.stringContaining('Call find_products again') }] });
+      expect(out.commit).toBeUndefined();
+    });
+  });
+
+  it('sets the count of a find to 0 when a publish of it passes (review.count_never_resets)', async () => {
+    quiet();
+    await inChat('publish-reset', async (ctx) => {
+      await storedFind(ctx);
+      new FindStore(ctx.storage).setRefusals('tu_2_0', 0, 1);
+      const out = await runAnswerTool(call('publish_answer', goodAnswer('tu_2_0'), 'tu_6_0'), deps(ctx));
+      expect(out.result).toEqual({ published: true, outcome: 'matches', items: 1 });
+      expect(out.commit?.refusals).toEqual({ find_id: 'tu_2_0', from: 1, to: 0 });
+      ctx.storage.transactionSync(() => applyAnswerCommit(out.commit ?? {}, { storage: ctx.storage, run_id: 'turn-1', seq: 6, now: 5 }));
+      expect(new FindStore(ctx.storage).get('tu_2_0')?.refusals).toBe(0);
+    });
+  });
+
+  it('publishes the fallback card once: a third refusal in a row returns its failures and no second card', async () => {
+    quiet();
+    await inChat('publish-third', async (ctx) => {
+      await storedFind(ctx);
+      new FindStore(ctx.storage).setRefusals('tu_2_0', 0, 2);
+      expect(await runAnswerTool(call('publish_answer', badAnswer('tu_2_0'), 'tu_8_0'), deps(ctx))).toMatchObject({
+        result: {
+          published: false,
+          refusals: 3,
+          note: 'The fallback card of this find_id is already published. Fix each failure and call publish_answer again, or answer the shopper in text.',
+        },
+        commit: { refusals: { find_id: 'tu_2_0', from: 2, to: 3 } },
+      });
+    });
+  });
+
+  it('says what the trim took off a published card, as counts (review.trim_not_told)', async () => {
+    quiet();
+    await inChat('publish-trimmed', async (ctx) => {
+      const large = parseStorableFind(largest({ char: 'x', need: 'must', leftOut: 2 }));
+      if (!large.ok) throw new Error('the large fixture does not parse');
+      new FindStore(ctx.storage).insert(large.value, 1_000);
+      const out = await runAnswerTool(call('publish_answer', fullAnswer(large.value, 'x'), 'tu_4_0'), deps(ctx));
+      expect(out.result).toEqual({
+        published: true, outcome: 'matches', items: 5,
+        trimmed: { evidence: 25, cut_texts: 0, claims: 6, notes: 0 },
+        trim_note: 'To fit the size limit, the card left out the counted evidence entries, claims and notes, and it cut the counted evidence texts to 100 characters.',
       });
     });
   });
