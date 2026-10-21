@@ -20,7 +20,7 @@ import {
 } from '../answer/context_rank';
 import { CollectionContext, CollectionKind, ContextCriterion, ContextField, NearMiss, Related, type CategoryContextResult } from '../answer/stored';
 import { logEvent } from '../llm/log';
-import { CatalogQueryError, type CatalogDb, type SqlQuery } from './db';
+import { CatalogQueryError, inReadOnlyTransaction, statementTimeout, type CatalogDb, type SqlQuery } from './db';
 import { membersCtes } from './members';
 
 export type CategoryContextInput = { message: string; rewrite_terms: readonly string[] };
@@ -80,17 +80,20 @@ const sqlKeywordHit = (keyword: string) => {
   return `CASE WHEN ${last} ~ '^[0-9A-Za-z]+$' THEN lower(${last}) = ANY ($6::text[]) ELSE ${sqlPhraseIn(sqlNormalize(last))} END`;
 };
 
-const CHANNEL_SQL = [
-  `WITH texts AS (SELECT x.t FROM unnest($1::text[]) AS x(t))`,
-  `, terms AS (SELECT plainto_tsquery('english', pt.term) AS tq FROM unnest($3::text[]) AS pt(term))`,
-  `, q AS MATERIALIZED (SELECT DISTINCT p.id FROM terms JOIN public.products p ON p.search_vector @@ terms.tq WHERE numnode(terms.tq) > 0)`,
-  `, cols AS MATERIALIZED (SELECT 'type:' || n.slug AS id, 'type' AS kind, n.slug AS code, n.name, n.description`
+/** Every active collection, with the columns id, kind, code, name and description. find_products reads the names here too. */
+export const COLLECTIONS_SQL = `SELECT 'type:' || n.slug AS id, 'type' AS kind, n.slug AS code, n.name, n.description`
   + ` FROM public.category_nodes n WHERE n.status = 'active'`
   + ` UNION ALL SELECT 'ingredient:' || fam.slug, 'ingredient', fam.slug, fam.display_name, ''`
   + ` FROM public.active_families fam WHERE fam.status = 'active'`
   + ` UNION ALL SELECT 'combo:' || aset.key, 'combo', aset.key, aset.name, ''`
   + ` FROM public.active_sets aset WHERE aset.status = 'active' AND aset.name IS NOT NULL`
-  + ` UNION ALL SELECT 'brand:' || br.slug, 'brand', br.slug, br.name, '' FROM public.brands br WHERE br.status = 'active')`,
+  + ` UNION ALL SELECT 'brand:' || br.slug, 'brand', br.slug, br.name, '' FROM public.brands br WHERE br.status = 'active'`;
+
+const CHANNEL_SQL = [
+  `WITH texts AS (SELECT x.t FROM unnest($1::text[]) AS x(t))`,
+  `, terms AS (SELECT plainto_tsquery('english', pt.term) AS tq FROM unnest($3::text[]) AS pt(term))`,
+  `, q AS MATERIALIZED (SELECT DISTINCT p.id FROM terms JOIN public.products p ON p.search_vector @@ terms.tq WHERE numnode(terms.tq) > 0)`,
+  `, cols AS MATERIALIZED (${COLLECTIONS_SQL})`,
   `, labels AS (SELECT c.id, ${sqlNormalize('c.name')} AS label FROM cols c`
   + ` UNION SELECT 'ingredient:' || fam.slug, ${sqlNormalize('al.alias')} FROM public.active_families fam`
   + ` CROSS JOIN LATERAL unnest(fam.aliases) AS al(alias) WHERE fam.status = 'active')`,
@@ -228,17 +231,22 @@ const ContextRow = z.object({
   groups: z.array(z.unknown()),
   keywords: z.array(z.unknown()),
 });
-type ContextRow = z.infer<typeof ContextRow>;
+export type ContextRow = z.infer<typeof ContextRow>;
 const TagCount = z.object({ tag: z.string().min(1), products: Count });
 const GroupCount = z.object({ group: z.string().min(1), products: Count });
 const KeywordCount = z.object({ keyword: z.string().min(1), products: Count });
 
 /** Each entry parses on its own. A bad entry drops itself, not its collection. */
-function each<T>(schema: z.ZodType<T>, values: readonly unknown[]): T[] {
+export function each<T>(schema: z.ZodType<T>, values: readonly unknown[]): T[] {
   return values.flatMap((value) => {
     const parsed = schema.safeParse(value);
     return parsed.success ? [parsed.data] : [];
   });
+}
+
+/** The rows of the context statement by collection id. A row that does not parse is left out. */
+export function contextRows(raw: unknown): Map<string, ContextRow> {
+  return new Map(each(ContextRow, Array.isArray(raw) ? raw : []).map((row) => [row.id, row]));
 }
 
 function toContext(scored: Scored, row: ContextRow, texts: readonly string[]): unknown {
@@ -254,12 +262,14 @@ function toContext(scored: Scored, row: ContextRow, texts: readonly string[]): u
   };
 }
 
-const best = (scored: readonly Scored[], key: 'score' | 'name_score' | 'product_score') => round3(Math.max(0, ...scored.map((s) => s[key])));
+/** The context of one collection from its scores and its context row, or null when there is no row or it does not parse. */
+export function collectionContext(scored: Scored, row: ContextRow | undefined, texts: readonly string[]): CollectionContext | null {
+  if (row === undefined) return null;
+  const parsed = CollectionContext.safeParse(toContext(scored, row, texts));
+  return parsed.success ? parsed.data : null;
+}
 
-const BEGIN: SqlQuery = { text: `BEGIN READ ONLY; SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT_MS}ms'`, values: [] };
-const COMMIT: SqlQuery = { text: 'COMMIT', values: [] };
-const ROLLBACK: SqlQuery = { text: 'ROLLBACK', values: [] };
-const timeoutLeft = (ms: number): SqlQuery => ({ text: `SET LOCAL statement_timeout = '${ms}ms'`, values: [] });
+const best = (scored: readonly Scored[], key: 'score' | 'name_score' | 'product_score') => round3(Math.max(0, ...scored.map((s) => s[key])));
 
 type Run = { scored: Scored[]; failures: number; reason: 'timeout' | 'invalid_rows' | null };
 
@@ -276,7 +286,7 @@ export async function getCategoryContext(db: CatalogDb, input: CategoryContextIn
   const run: Run = { scored: [], failures: 0, reason: null };
   let result: CategoryContextResult | undefined;
   try {
-    result = texts.length === 0 ? noMatch() : await inTransaction(db, () => rank(db, input, texts, run, () => started + STATEMENT_TIMEOUT_MS - now()));
+    result = texts.length === 0 ? noMatch() : await inReadOnlyTransaction(db, STATEMENT_TIMEOUT_MS, () => rank(db, input, texts, run, () => started + STATEMENT_TIMEOUT_MS - now()));
     return result;
   } catch (err) {
     if (!(err instanceof CatalogQueryError && err.kind === 'timeout')) throw err;
@@ -302,18 +312,6 @@ export async function getCategoryContext(db: CatalogDb, input: CategoryContextIn
 const noMatch = (): CategoryContextResult => ({ outcome: 'no_match', collections: [], near_misses: [] });
 const degraded = (): CategoryContextResult => ({ outcome: 'degraded', collections: [], near_misses: [] });
 
-async function inTransaction<T>(db: CatalogDb, work: () => Promise<T>): Promise<T> {
-  await db.query(BEGIN);
-  try {
-    const value = await work();
-    await db.query(COMMIT);
-    return value;
-  } catch (err) {
-    await db.query(ROLLBACK).catch(() => undefined);
-    throw err;
-  }
-}
-
 async function rank(db: CatalogDb, input: CategoryContextInput, texts: readonly string[], run: Run, left: () => number): Promise<CategoryContextResult> {
   const [row] = await db.query(buildChannelQuery(texts, productTerms(input)));
   const channels = ChannelRow.parse(row);
@@ -326,13 +324,12 @@ async function rank(db: CatalogDb, input: CategoryContextInput, texts: readonly 
   // The context statement gets only the time that the channel statement left.
   const remaining = Math.floor(left());
   if (remaining < 1) throw new CatalogQueryError('timeout', 'the context budget ran out before the context statement');
-  await db.query(timeoutLeft(remaining));
+  await db.query(statementTimeout(remaining));
   const [contextRow] = await db.query<{ context: unknown }>(buildContextQuery(passed, texts));
-  const rows = new Map(each(ContextRow, Array.isArray(contextRow?.context) ? contextRow.context : []).map((r) => [r.id, r]));
+  const rows = contextRows(contextRow?.context);
   const collections = passed.flatMap((s) => {
-    const contextOf = rows.get(s.id);
-    const parsed = contextOf === undefined ? undefined : CollectionContext.safeParse(toContext(s, contextOf, texts));
-    if (parsed?.success) return [parsed.data];
+    const context = collectionContext(s, rows.get(s.id), texts);
+    if (context !== null) return [context];
     run.failures += 1;
     return [];
   });

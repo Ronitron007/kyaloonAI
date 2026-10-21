@@ -15,7 +15,7 @@ describe('parseFindResult', () => {
     const followUp = parseFindProductsArgs({
       collections: [{ id: 'type:whey-protein', need: 'must' }],
       constraints: [{ attribute: 'price_per_pack', op: 'lte', value: { shape: 'amount', num: 1500, unit: 'INR' }, need: 'must' }],
-      text: null, objective: { kind: 'best_fit' }, tilts: [], mentions: [], unresolved: [],
+      conditions: [], text: null, objective: { kind: 'best_fit' }, tilts: [], mentions: [], unresolved: [],
     });
     const profile = { populations: [], dietary_preferences: [], allergies: [] };
     const checked = stored.ok && followUp.ok ? checkPlan({ args: followUp.value, context: stored.value.context, profile }) : null;

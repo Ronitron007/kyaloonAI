@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
+import { CollectionId, ConditionId, type ResolvedRequest } from '../../src/answer';
 import { buildChannelQuery, buildContextQuery } from '../../src/catalog/category_context';
+import { buildCollectionsQuery, buildFindQuery } from '../../src/catalog/find_products';
 import {
   CATALOG_CONTRACT,
   CONTEXT_CONTRACT,
+  FIND_CONTRACT,
   DETAIL_PRODUCT_COLUMNS,
   EVALUATION_COLUMNS,
   EVALUATION_FILTER_COLUMNS,
@@ -103,5 +106,36 @@ describe('get_category_context SQL', () => {
     expect(outside(reads('SELECT p.tags, p.price_inr, br.slug, br.logo_url FROM public.products p JOIN public.brands br ON true').columns)).toEqual([
       { table: 'products', column: 'price_inr' }, { table: 'brands', column: 'logo_url' },
     ]);
+  });
+});
+
+describe('find_products SQL', () => {
+  const request: ResolvedRequest = {
+    collections: [{ id: CollectionId.parse('type:magnesium'), need: 'must' }], constraints: [],
+    conditions: [{ id: ConditionId.parse('no_soy'), text: 'No soy', need: 'must', search: ['soy'] }],
+    text: { query: 'glycinate', need: 'must' }, objective: { kind: 'best_fit' }, tilts: [], mentions: [], unresolved: [], populations: [],
+  };
+  const collectionsSql = buildCollectionsQuery(['type:magnesium']).text;
+  const contextSql = buildContextQuery([{ id: 'type:magnesium', kind: 'type' }], []).text;
+  const findSql = buildFindQuery(request).text;
+
+  it.each([['collections', collectionsSql], ['find', findSql]])('the %s statement reads only relations and columns that the contract names', (_name, sql) => {
+    const { relations, columns } = reads(sql);
+    expect(relations.length).toBeGreaterThan(0);
+    for (const relation of relations) expect(Object.keys(CATALOG_CONTRACT)).toContain(relation);
+    expect(outside(columns)).toEqual([]);
+  });
+
+  it('reads every relation and column that FIND_CONTRACT names, so the contract holds no stale entry', () => {
+    const read = [collectionsSql, contextSql, findSql].flatMap((sql) => reads(sql).columns).map(({ table, column }) => `${table}.${column}`);
+    const named = Object.entries(FIND_CONTRACT).flatMap(([table, columns]) => columns.map((column) => `${table}.${column}`));
+    expect(named.filter((entry) => !read.includes(entry))).toEqual([]);
+  });
+
+  it('searches the evidence with the expression of the GIN index evidence_search, and ranks rows with ts_rank_cd', () => {
+    expect(findSql).toContain("JOIN public.evidence e ON to_tsvector('english', e.body) @@ cq.tq");
+    expect(findSql).toContain("phraseto_tsquery('english', l.line)");
+    expect(findSql).toContain("ts_rank_cd(to_tsvector('english', e.body), cq.tq) AS rank");
+    expect(findSql).toContain('ORDER BY mt.rank DESC, mt.pointer COLLATE "C"');
   });
 });

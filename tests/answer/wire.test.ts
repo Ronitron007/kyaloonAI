@@ -101,7 +101,7 @@ describe('the gate builds only cards that the contract takes', () => {
   it('clamps a negative price age at 0, and leaves out a price and a left-out count that the contract refuses', () => {
     const result = {
       ...withCard(0, { price: { paise: paise(184900), status: 'ok', age_h: -0.2 } }),
-      left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 0 }],
+      left_out: [{ reason: 'over ₹2,000', count: 4, kind: 'checked' as const }, { reason: 'held for pregnancy', count: 0, kind: 'checked' as const }],
     };
     const tooHigh = { ...result, ranked: result.ranked.map((entry, i) => (i === 1 ? { ...entry, card: { ...entry.card, price: { paise: paise(100_000_001), status: 'ok' as const, age_h: 5 } } } : entry)) };
     const gated = gate(CLEAN_ANSWER, tooHigh);

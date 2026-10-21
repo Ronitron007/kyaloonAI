@@ -10,6 +10,7 @@ const plan = {
     { attribute: 'whey_form', op: 'in', value: { shape: 'choice', codes: ['isolate', 'hydrolysed'] }, need: 'prefer' },
     { attribute: 'protein_per_serving_g', op: 'between', value: { shape: 'range', low: 20, high: 30, unit: 'g' }, need: 'prefer' },
   ],
+  conditions: [{ id: 'no_artificial_sweetener', text: 'No artificial sweetener', need: 'must', search: ['artificial sweetener', 'sucralose'] }],
   text: null,
   objective: { kind: 'best_fit' },
   tilts: [{ criterion: 'dosage', delta: 0.05, reason: 'request' }],
@@ -74,6 +75,48 @@ describe('parseFindProductsArgs', () => {
     expect(parseFindProductsArgs(empty)).toEqual({
       ok: false,
       errors: [{ path: '/constraints/0/value/codes', message: 'Too small: expected array to have >=1 items' }],
+    });
+  });
+
+  it('reads the conditions, each with its search lines', () => {
+    const parsed = parseFindProductsArgs(plan);
+    expect(parsed.ok && parsed.value.conditions).toEqual([
+      { id: 'no_artificial_sweetener', text: 'No artificial sweetener', need: 'must', search: ['artificial sweetener', 'sucralose'] },
+    ]);
+  });
+
+  it('refuses more than 5 conditions, and a condition with no search line or more than 8', () => {
+    const condition = (id: string, search: string[]) => ({ id, text: 'No soy', need: 'prefer', search });
+    const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => condition(id, ['soy']));
+    expect(parseFindProductsArgs({ ...plan, conditions: six })).toEqual({
+      ok: false, errors: [{ path: '/conditions', message: 'Too big: expected array to have <=5 items' }],
+    });
+    expect(parseFindProductsArgs({ ...plan, conditions: [condition('a', []), condition('b', Array.from({ length: 9 }, () => 'soy'))] })).toEqual({
+      ok: false,
+      errors: [
+        { path: '/conditions/0/search', message: 'Too small: expected array to have >=1 items' },
+        { path: '/conditions/1/search', message: 'Too big: expected array to have <=8 items' },
+      ],
+    });
+  });
+
+  it('refuses a condition text over 120 characters, a search line over 60, and a line break', () => {
+    const bad = { id: 'no_soy', text: 'x'.repeat(121), need: 'must', search: ['y'.repeat(61), 'soy\nlecithin'] };
+    expect(parseFindProductsArgs({ ...plan, conditions: [bad] })).toEqual({
+      ok: false,
+      errors: [
+        { path: '/conditions/0/text', message: 'Too big: expected string to have <=120 characters' },
+        { path: '/conditions/0/search/0', message: 'Too big: expected string to have <=60 characters' },
+        { path: '/conditions/0/search/1', message: 'Write one line of text.' },
+      ],
+    });
+  });
+
+  it('refuses a condition id off the code pattern, and an id that is listed twice', () => {
+    const condition = (id: string) => ({ id, text: 'No soy', need: 'must', search: ['soy'] });
+    expect(parseFindProductsArgs({ ...plan, conditions: [condition('No-Soy')] }).ok).toBe(false);
+    expect(parseFindProductsArgs({ ...plan, conditions: [condition('no_soy'), condition('no_soy')] })).toEqual({
+      ok: false, errors: [{ path: '/conditions/1/id', message: '"no_soy" is listed twice. Give each condition its own id.' }],
     });
   });
 

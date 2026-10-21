@@ -1,5 +1,5 @@
 // get_category_context on a throwaway PostgreSQL 18 cluster, as a login in chat_catalog_read. The
-// cluster is built from RealDose api/src/db/schema.sql at c8341abe and loads
+// database catalog is built from RealDose api/src/db/schema.sql at ef430b15 and loads
 // fixtures/category_context.sql. Run scripts/catalog-test-db.sh with the locale c and with the
 // locale icu, then set CATALOG_TEST_DATABASE_URL. Without the URL, the file skips.
 import { env } from 'cloudflare:test';

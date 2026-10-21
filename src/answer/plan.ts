@@ -209,6 +209,14 @@ export function checkPlan(input: { args: FindProductsArgs; context: CategoryCont
   });
   const constraints = withProfile(resolved, profile, errors);
 
+  // A condition holds what no field holds, so its id never names a field.
+  const fieldCodes = new Set<string>(index.fields.keys());
+  args.conditions.forEach(({ id }, i) => {
+    if (fieldCodes.has(id)) {
+      errors.push({ path: `/conditions/${i}/id`, message: `"${id}" is a field of the category context. Use a constraint on that field, or give the condition another id.` });
+    }
+  });
+
   if (args.objective.kind !== 'best_fit') {
     const field = index.fields.get(args.objective.attribute);
     const comparable = codesWhere(index.fields, 'comparable');

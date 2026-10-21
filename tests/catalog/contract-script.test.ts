@@ -7,7 +7,7 @@ describe('check-catalog-contract', () => {
     const queries = contractQueries();
     expect(queries.map((q) => q.view)).toEqual([
       'llm_products', 'llm_evaluations', 'products', 'brands', 'category_nodes', 'active_families', 'active_sets', 'criterion_scores',
-      'node_attributes', 'attributes',
+      'node_attributes', 'attributes', 'product_evals', 'current_prices', 'buy_links', 'packs', 'evidence',
     ]);
     for (const q of queries) {
       const columns = CATALOG_CONTRACT[q.view].map((c) => `"${c}"`).join(', ');

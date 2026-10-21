@@ -42,6 +42,27 @@ export function toCatalogQueryError(err: unknown): CatalogQueryError {
   return new CatalogQueryError(kind, message);
 }
 
+/** Sets the time of each later statement of the open transaction. */
+export function statementTimeout(ms: number): SqlQuery {
+  return { text: `SET LOCAL statement_timeout = '${Math.floor(ms)}ms'`, values: [] };
+}
+
+/**
+ * Runs `work` in one read-only transaction, in which a statement gets at most `timeoutMs`, and
+ * commits. When `work` throws, the transaction rolls back and the error propagates.
+ */
+export async function inReadOnlyTransaction<T>(db: CatalogDb, timeoutMs: number, work: () => Promise<T>): Promise<T> {
+  await db.query({ text: `BEGIN READ ONLY; ${statementTimeout(timeoutMs).text}`, values: [] });
+  try {
+    const value = await work();
+    await db.query({ text: 'COMMIT', values: [] });
+    return value;
+  } catch (err) {
+    await db.query({ text: 'ROLLBACK', values: [] }).catch(() => undefined);
+    throw err;
+  }
+}
+
 export function catalogGetTypeParser(oid: number, format?: string): (text: string) => unknown {
   const parser = CATALOG_TEXT_PARSERS[oid];
   if (parser !== undefined) return parser;

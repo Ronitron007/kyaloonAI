@@ -37,9 +37,10 @@ export default defineConfig({
           SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
           // Node 06 section 9.1: the buying gate stays off. Agent tests turn it on for one ChatDO.
           BUYING_AGENT_ENABLED: 'false',
-          // The catalog database tests run against a throwaway cluster only when this is set
+          // The catalog database tests run against a throwaway cluster only when these are set
           // (scripts/catalog-test-db.sh). They skip otherwise.
           CATALOG_TEST_DATABASE_URL: process.env.CATALOG_TEST_DATABASE_URL ?? '',
+          FIND_PRODUCTS_TEST_DATABASE_URL: process.env.FIND_PRODUCTS_TEST_DATABASE_URL ?? '',
         },
       },
     }),

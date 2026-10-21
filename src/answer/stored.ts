@@ -3,8 +3,8 @@ import { JsonValue } from '../agent-contracts';
 import { CONTEXT_THRESHOLDS } from './context_rank';
 import { Paise } from './money';
 import {
-  AmountValue, AttributeCode, BlockId, CollectionId, Constraint, CriterionCode, FindId, FindProductsArgs, FlagValue, PackId, parseWith, Population,
-  ProductId, RangeValue, RatioValue, ScaleId, SpanValue, UnitCode, ValueCode, VocabularyId, type Parsed,
+  AmountValue, AttributeCode, BlockId, CollectionId, ConditionId, Constraint, CriterionCode, FindId, FindProductsArgs, FlagValue, PackId, parseWith,
+  Population, ProductId, RangeValue, RatioValue, ScaleId, SpanValue, UnitCode, ValueCode, VocabularyId, type Parsed,
 } from './schema';
 
 export const MAX_CARDS = 20;
@@ -78,6 +78,20 @@ export type Price = z.infer<typeof Price>;
 export const CardFact = stated({ attribute: AttributeCode, label: z.string().min(1), unit: UnitCode.optional() });
 export type CardFact = z.infer<typeof CardFact>;
 
+/** The best evidence rows per condition per product, and the rows per card (`mvp.find_products`, limits). */
+export const MAX_CONDITION_ROWS = 3;
+export const MAX_CARD_EVIDENCE = 12;
+export const MAX_EVIDENCE_TEXT = 300;
+
+/** One evidence row that the search found for one condition. The model reads `text` and cites `pointer`. */
+export const CardEvidence = z.strictObject({
+  pointer: z.string().min(1),
+  condition: ConditionId,
+  criterion: CriterionCode.nullable(),
+  text: z.string().min(1).max(MAX_EVIDENCE_TEXT),
+});
+export type CardEvidence = z.infer<typeof CardEvidence>;
+
 export const Card = z.strictObject({
   product_id: ProductId,
   name: z.string().min(1),
@@ -91,6 +105,7 @@ export const Card = z.strictObject({
   fit: z.number().min(0).max(1),
   eval_final: z.number().min(0).max(10),
   facts: z.array(CardFact).max(MAX_CARD_FACTS),
+  evidence: z.array(CardEvidence).max(MAX_CARD_EVIDENCE),
 });
 export type Card = z.infer<typeof Card>;
 
@@ -169,7 +184,11 @@ export type CategoryContextResult = z.infer<typeof CategoryContextResult>;
 export const ResolvedRequest = FindProductsArgs.extend({ constraints: z.array(Constraint), populations: z.array(Population) });
 export type ResolvedRequest = z.infer<typeof ResolvedRequest>;
 
-export const LeftOut = z.strictObject({ reason: z.string().min(1), count: z.number().int().min(0) });
+/** checked: code checked the products and each one failed. not_checked: code could not check them. */
+export const LeftOutKind = z.enum(['checked', 'not_checked']);
+export type LeftOutKind = z.infer<typeof LeftOutKind>;
+
+export const LeftOut = z.strictObject({ reason: z.string().min(1), count: z.number().int().min(0), kind: LeftOutKind });
 export type LeftOut = z.infer<typeof LeftOut>;
 
 /** What find_products stores in ChatDO under find_id: the gate and a follow-up plan read it back. */

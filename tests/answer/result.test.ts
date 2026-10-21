@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { outcomeOf, toFindProductsResult, type FindResult } from '../../src/answer';
+import { ConditionId, outcomeOf, toFindProductsResult, type FindResult } from '../../src/answer';
 import { attr, coll, product, wheyResult } from './fixtures';
 
 type Item = FindResult['ranked'][number];
@@ -37,6 +37,30 @@ describe('outcomeOf', () => {
     expect(outcomeOf(only((items) => items.map(failed)))).toBe('no_fit');
   });
 
+  const sweetener = (need: 'must' | 'prefer') => ({
+    id: ConditionId.parse('no_artificial_sweetener'), text: 'No artificial sweetener', need, search: ['artificial sweetener', 'sucralose'],
+  });
+
+  it('unknown, never matches, while a must condition waits for the model\'s verdict', () => {
+    const result = wheyResult();
+    expect(outcomeOf({ ...result, request: { ...result.request, conditions: [sweetener('must')] } })).toBe('unknown');
+  });
+
+  it('matches with a prefer condition, which the verdict of the model does not gate', () => {
+    const result = wheyResult();
+    expect(outcomeOf({ ...result, request: { ...result.request, conditions: [sweetener('prefer')] } })).toBe('matches');
+  });
+
+  it('unknown: no card meets, and code could not check some products', () => {
+    expect(outcomeOf(only(() => [], { left_out: [{ reason: 'not graded', count: 94, kind: 'not_checked' }] }))).toBe('unknown');
+    expect(outcomeOf(only(() => [], { left_out: [{ reason: 'ranked below the top 20', count: 3, kind: 'not_checked' }] }))).toBe('unknown');
+  });
+
+  it('no_fit: no card, and code checked each product that left', () => {
+    expect(outcomeOf(only(() => [], { left_out: [{ reason: 'fails the Price per pack check', count: 9, kind: 'checked' }] }))).toBe('no_fit');
+    expect(outcomeOf(only(() => [], { left_out: [{ reason: 'not graded', count: 0, kind: 'not_checked' }] }))).toBe('no_fit');
+  });
+
   it('unresolved_identity: a named product was not found', () => {
     expect(outcomeOf(only((items) => items, { unfound_mentions: [product(9)] }))).toBe('unresolved_identity');
   });
@@ -53,7 +77,7 @@ describe('toFindProductsResult', () => {
       find_id: 'find_1',
       outcome: 'matches',
       cards: result.ranked.map((item) => item.card),
-      left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 1 }],
+      left_out: [{ reason: 'over ₹2,000', count: 4, kind: 'checked' }, { reason: 'held for pregnancy', count: 1, kind: 'checked' }],
       related: [],
     });
   });

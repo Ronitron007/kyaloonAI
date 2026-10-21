@@ -168,7 +168,7 @@ describe('gateAnswer: the numbers that may appear', () => {
     const creatine = { attribute: attr('creatine_g'), label: 'Creatine per serving', unit: unit('g'), value: amount(24, 'g'), comparator: 'eq' as const };
     return {
       ...base,
-      left_out: [{ reason: 'over ₹2,000', count: 7 }],
+      left_out: [{ reason: 'over ₹2,000', count: 7, kind: 'checked' }],
       ranked: [1, 2, 3, 4, 5].map((n) => ({
         candidate_blocks: [],
         card: { ...acme.card, product_id: product(n), name: `Creatine ${n}`, brand: 'Acme', pack: { id: pack(n), size: '250 g' }, facts: [creatine] },
