@@ -230,6 +230,7 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
    - When find_products returns no card, call publish_answer with no items. The card then shows why each product left.
 
 5. If publish_answer refuses, do what the detail of each failure and the note say. Most often, you fix the answer and call publish_answer again with the same find_id.
+   When the note says to answer the shopper in text, write only the names of the products, and say that Kyaloon could not check the answer. Give no verdict, number or price, because publish_answer did not check them.
 
 After publish_answer, write at most two short sentences. Write them in words only, with no number, price, score or verdict, because the card shows these and publish_answer checks only the card. Do not repeat the card.`;
 }

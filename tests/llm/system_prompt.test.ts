@@ -276,6 +276,15 @@ describe('the system prompt with the answer engine on', () => {
     expect(prefer.replace('each with the need "prefer":', 'each with the need "must":')).toBe(PRODUCT_SEARCH_SECTION);
   });
 
+  // The notes FALLBACK_SHOWN_NOTE, TOO_LARGE_SHOWN_NOTE and NO_CARD_NOTE of src/llm/answer_tools.ts say to answer in text.
+  it('limits a text answer after a refusal to the product names and one sentence that Kyaloon could not check it (wiring.text_after_refusal)', () => {
+    const step5 = PRODUCT_SEARCH_SECTION.slice(PRODUCT_SEARCH_SECTION.indexOf('\n5. If publish_answer refuses'), PRODUCT_SEARCH_SECTION.indexOf('\nAfter publish_answer, write'));
+    expect(step5).toContain(
+      '\n   When the note says to answer the shopper in text, write only the names of the products, and say that Kyaloon could not check the answer. '
+      + 'Give no verdict, number or price, because publish_answer did not check them.\n',
+    );
+  });
+
   it('has no safety_status rule with the engine on, and the static prompt keeps it (review_wiring.safety_rule)', () => {
     expect(COMPLETE_SYSTEM_PROMPT).toContain('- Never recommend a product whose safety_status is "fail".\n');
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).not.toContain('safety_status');
@@ -317,6 +326,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([17625, 'sha256:21a578fbafa330d24dee9857e7babc471b56a0ea1d98875450c96eb7310427b0']);
+      .toEqual([17842, 'sha256:bba480c1e67d3662335a61ecaab67e04727e7008b89e8d158bb45dd738100b6b']);
   });
 });
