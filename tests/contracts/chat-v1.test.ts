@@ -319,6 +319,20 @@ describe('public tool inputs', () => {
     conditionError({ evidence: [{ criterion: null, text: 'x'.repeat(301) }] }, 'out_of_bounds', 'evidence/0/text');
   });
 
+  it('a meets or fails verdict cites evidence, and an evidence entry occurs once in a condition', () => {
+    for (const verdict of ['meets', 'fails']) {
+      expect(errorsOf('RenderAnswerCardInput', withCondition({ verdict, evidence: [] }))).toEqual([
+        { code: 'out_of_bounds', path: '/items/0/conditions/0/evidence', rule: 'shape.RenderAnswerCardInput.items.conditions.evidence' },
+      ]);
+    }
+    expect(parseContract('RenderAnswerCardInput', withCondition({ verdict: 'unknown', evidence: [] })).ok).toBe(true);
+    const [entry] = NO_SWEETENER.evidence;
+    expect(errorsOf('RenderAnswerCardInput', withCondition({ evidence: [entry, { ...entry }] }))).toEqual([
+      { code: 'invalid_format', path: '/items/0/conditions/0/evidence/1', rule: 'shape.RenderAnswerCardInput.items.conditions.evidence' },
+    ]);
+    expect(parseContract('RenderAnswerCardInput', withCondition({ evidence: [entry, { ...entry, criterion: null }] })).ok).toBe(true);
+  });
+
   it('a condition id occurs once in an item, and may occur again in another item', () => {
     const twice = cardWithItem(0, { conditions: [NO_SWEETENER, { ...NO_SWEETENER, need: 'prefer' }] });
     expect(errorsOf('RenderAnswerCardInput', twice)).toEqual([

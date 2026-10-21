@@ -978,6 +978,14 @@ function answerCondition() {
     need: z.enum(['must', 'prefer']),
     verdict: z.enum(['meets', 'fails', 'unknown']),
     evidence: z.array(obj({ criterion: answerCode().nullable(), text: line(1, MAX_EVIDENCE_TEXT) })).max(MAX_CONDITION_EVIDENCE),
+  }).superRefine((condition, ctx) => {
+    if (condition.verdict !== 'unknown' && condition.evidence.length === 0) issue(ctx, 'out_of_bounds', ['evidence']);
+    const entries = new Set<string>();
+    condition.evidence.forEach((entry, k) => {
+      const key = JSON.stringify([entry.criterion, entry.text]);
+      if (entries.has(key)) issue(ctx, 'invalid_format', ['evidence', k]);
+      entries.add(key);
+    });
   });
 }
 

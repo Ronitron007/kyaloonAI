@@ -1184,6 +1184,146 @@
     }
   },
   {
+    "fixture_id": "input-answer-card-unknown-and-shared-evidence",
+    "schema": "RenderAnswerCardInput",
+    "valid": true,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "unknown",
+              "evidence": []
+            },
+            {
+              "id": "no_added_sugar",
+              "label": "No added sugar",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            },
+            {
+              "id": "no_sucralose",
+              "label": "No sucralose",
+              "need": "prefer",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-meets-no-evidence",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": []
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/evidence",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.evidence"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-duplicate-evidence",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                },
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/evidence/1",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.evidence"
+    }
+  },
+  {
     "fixture_id": "input-answer-card-evidence-no-criterion",
     "schema": "RenderAnswerCardInput",
     "valid": false,
