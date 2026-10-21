@@ -1,5 +1,5 @@
 // Shared test samples: the three observation examples of spec 11.4 and the read example of release 4
-// spec 7.4, each with its structured snapshot, one task, and the release 5 answer card.
+// spec 7.4, each with its structured snapshot, one task, and the release 6 answer card.
 // All names and contact values are synthetic.
 import type { BrowserStep, RenderAnswerCardInput, StepResult, Target, TaskSpec } from '../../src/agent-contracts';
 
@@ -221,6 +221,8 @@ export const ANSWER_CARD: RenderAnswerCardInput = {
         { attribute: 'diet_vegetarian', label: 'diet_vegetarian', value: { shape: 'flag', on: true }, comparator: 'eq' },
       ],
       block: '3c000000-0000-4000-8000-000000000002',
+      eval_final: 7.6,
+      conditions: [],
     },
     {
       product_id: '1a000000-0000-4000-8000-000000000002',
@@ -230,6 +232,8 @@ export const ANSWER_CARD: RenderAnswerCardInput = {
       health: [],
       claims: [{ attribute: 'protein_per_serving_g', label: 'Protein per serving', unit: 'g', value: { shape: 'amount', num: 25.5, unit: 'g' }, comparator: 'eq' }],
       block: null,
+      eval_final: 7,
+      conditions: [],
     },
   ],
   left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 1 }],

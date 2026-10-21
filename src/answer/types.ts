@@ -1,4 +1,6 @@
-import type { AllergenCode, AmountValue, BlockId, CollectionId, DietCode, FindId, FlagValue, PackId, Population, ProductId, RangeValue, RatioValue, SpanValue } from './schema';
+import type {
+  AllergenCode, AmountValue, BlockId, CollectionId, CriterionCode, DietCode, FindId, FlagValue, Need, PackId, Population, ProductId, RangeValue, RatioValue, SpanValue,
+} from './schema';
 import type { Card, CardFact, ChoiceValue, ConstraintResult, HealthResult, Lane, LeftOut, Price, Related, StepValue, Via } from './stored';
 
 export type TextValue = { shape: 'text'; text: string };
@@ -33,6 +35,14 @@ export type FindProductsResult = {
   related: Related[];
 };
 
+export type AnswerCondition = {
+  id: string;
+  label: string;
+  need: Need;
+  verdict: Tri;
+  evidence: { criterion: CriterionCode | null; text: string }[];
+};
+
 export type AnswerItem = {
   product_id: ProductId;
   rank: number;
@@ -41,6 +51,8 @@ export type AnswerItem = {
   health: Card['health'];
   claims: CardFact[];
   block: BlockId | null;
+  eval_final: number | null;
+  conditions: AnswerCondition[];
 };
 
 export type AnswerCard = {

@@ -29,8 +29,8 @@ const CLEAN_ANSWER: PublishAnswerArgs = {
 
 const storedOnly = (result: FindResult) => (id: FindId) => (id === result.find_id ? result : undefined);
 
-describe('the answer card on the wire (release 5)', () => {
-  it('AnswerCard is the release 5 wire shape', () => {
+describe('the answer card on the wire (release 6)', () => {
+  it('AnswerCard is the release 6 wire shape', () => {
     expectTypeOf<Plain<AnswerCard>>().toEqualTypeOf<Plain<RenderAnswerCardInput>>();
   });
 

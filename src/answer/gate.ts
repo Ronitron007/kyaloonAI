@@ -215,6 +215,8 @@ export function gateAnswer(input: {
         price: card.price === null ? null : { ...card.price, age_h: card.price.age_h === null ? null : Math.max(0, card.price.age_h) },
         health: card.health,
         claims: claims.flatMap((claim) => card.facts.find((fact) => fact.attribute === claim) ?? []),
+        eval_final: card.eval_final,
+        conditions: [],
       })),
       left_out: result.left_out,
       notes: args.notes,

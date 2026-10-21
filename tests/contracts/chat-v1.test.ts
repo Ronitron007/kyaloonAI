@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_TOOL_INPUT_BYTES,
   normalizeDirectUserMsg,
   parseContract,
+  utf8ByteLength,
   validateHumanAnswer,
   type DirectUserMsg,
   type MultipleChoiceQuestionsInput,
@@ -25,6 +27,14 @@ const cardWithItem = (index: number, change: object) => ({
   ...ANSWER_CARD,
   items: ANSWER_CARD.items.map((item, i) => (i === index ? { ...item, ...change } : item)),
 });
+const NO_SWEETENER = {
+  id: 'no_artificial_sweetener',
+  label: 'No artificial sweetener',
+  need: 'must',
+  verdict: 'meets',
+  evidence: [{ criterion: 'additive_profile', text: 'Sweetener: none named on the label.' }],
+} as const;
+const withCondition = (change: object) => cardWithItem(0, { conditions: [{ ...NO_SWEETENER, ...change }] });
 
 describe('direct v1 client frames', () => {
   it('accepts a user message with text and one mentions block', () => {
@@ -277,5 +287,79 @@ describe('public tool inputs', () => {
         { code: 'invalid_format', path: '/left_out/0/reason', rule: 'shape.RenderAnswerCardInput.left_out.reason' },
       ]);
     }
+  });
+
+  it('an answer item has a score of 0 to 10 or null', () => {
+    for (const score of [0, 10, null]) expect(parseContract('RenderAnswerCardInput', cardWithItem(0, { eval_final: score })).ok).toBe(true);
+    for (const score of [-0.1, 10.5]) {
+      expect(errorsOf('RenderAnswerCardInput', cardWithItem(0, { eval_final: score }))).toEqual([
+        { code: 'out_of_bounds', path: '/items/0/eval_final', rule: 'shape.RenderAnswerCardInput.items.eval_final' },
+      ]);
+    }
+    const noScore = { ...ANSWER_CARD, items: ANSWER_CARD.items.map(({ eval_final: _score, ...item }) => item) };
+    expect(errorsOf('RenderAnswerCardInput', noScore)).toContainEqual(
+      { code: 'invalid_type', path: '/items/0/eval_final', rule: 'shape.RenderAnswerCardInput.items.eval_final' },
+    );
+  });
+
+  it('a condition has a code, a one-line label, a need, a verdict and evidence lines of at most 300 units', () => {
+    const card = withCondition({ evidence: [{ criterion: null, text: 'x'.repeat(300) }] });
+    expect(parseContract('RenderAnswerCardInput', card)).toEqual({ ok: true, value: card });
+    const conditionError = (change: object, code: string, at: string) => {
+      const field = at.split('/').filter((part) => !/^\d+$/.test(part)).join('.');
+      expect(errorsOf('RenderAnswerCardInput', withCondition(change))).toEqual([
+        { code, path: `/items/0/conditions/0/${at}`, rule: `shape.RenderAnswerCardInput.items.conditions.${field}` },
+      ]);
+    };
+    conditionError({ id: 'No sweetener' }, 'invalid_format', 'id');
+    conditionError({ label: 'No\nsweetener' }, 'invalid_format', 'label');
+    conditionError({ need: 'nice_to_have' }, 'invalid_format', 'need');
+    conditionError({ evidence: [{ criterion: 'Additive profile', text: 'Sweetener: none.' }] }, 'invalid_format', 'evidence/0/criterion');
+    conditionError({ evidence: [{ criterion: null, text: '   ' }] }, 'invalid_format', 'evidence/0/text');
+    conditionError({ evidence: [{ criterion: null, text: 'x'.repeat(301) }] }, 'out_of_bounds', 'evidence/0/text');
+  });
+
+  it('a condition id occurs once in an item, and may occur again in another item', () => {
+    const twice = cardWithItem(0, { conditions: [NO_SWEETENER, { ...NO_SWEETENER, need: 'prefer' }] });
+    expect(errorsOf('RenderAnswerCardInput', twice)).toEqual([
+      { code: 'invalid_format', path: '/items/0/conditions/1/id', rule: 'shape.RenderAnswerCardInput.items.conditions.id' },
+    ]);
+    const onEach = { ...ANSWER_CARD, items: ANSWER_CARD.items.map((item) => ({ ...item, conditions: [NO_SWEETENER] })) };
+    expect(parseContract('RenderAnswerCardInput', onEach).ok).toBe(true);
+  });
+
+  it('a card with every field but the claims at its limit fits a live frame, and the byte cap bounds a larger card', () => {
+    const code = (head: string, n: number) => `${head}${String(n).padStart(63, '0')}`;
+    const full = (char: string) => ({
+      find_id: 'f'.repeat(64),
+      outcome: 'unresolved_identity',
+      headline: char.repeat(200),
+      items: [1, 2, 3, 4, 5].map((rank) => ({
+        product_id: `1a000000-0000-4000-8000-${String(rank).padStart(12, '0')}`,
+        rank,
+        lane: 'unknown',
+        price: { paise: 100_000_000, status: 'unresolved', age_h: 12345.678 },
+        health: [],
+        claims: [],
+        block: `3c000000-0000-4000-8000-${String(rank).padStart(12, '0')}`,
+        eval_final: 9.99,
+        conditions: [0, 1, 2, 3, 4].map((j) => ({
+          id: code('c', j),
+          label: char.repeat(200),
+          need: 'prefer',
+          verdict: 'unknown',
+          evidence: [0, 1].map((k) => ({ criterion: code('k', k), text: char.repeat(300) })),
+        })),
+      })),
+      left_out: [],
+      notes: [char.repeat(200), char.repeat(200), char.repeat(200)],
+    });
+    const largest = full('x');
+    expect(utf8ByteLength(JSON.stringify(largest))).toBeLessThanOrEqual(MAX_TOOL_INPUT_BYTES);
+    expect(parseContract('RenderAnswerCardInput', largest)).toEqual({ ok: true, value: largest });
+    // A live frame also holds the input to depth 8 and 100 keys per object.
+    const frame = { type: 'tool_use', seq: 1, block: { type: 'tool_use', id: 'toolu_1', name: 'render_answer_card', input: largest } };
+    expect(parseContract('AgentToolUseFrame', frame).ok).toBe(true);
+    expect(errorsOf('RenderAnswerCardInput', full('é'))).toEqual([{ code: 'out_of_bounds', path: '', rule: 'shape.RenderAnswerCardInput.$' }]);
   });
 });
