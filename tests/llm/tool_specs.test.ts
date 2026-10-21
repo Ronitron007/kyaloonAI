@@ -326,8 +326,9 @@ describe('the tool texts with the answer engine on', () => {
     expect(withAnswerEngineText(spec('recommend_stack')).description).toBe(
       'Build a personalized, evidence-ranked supplement stack for ONE health goal, returning the specific products to buy. '
       + 'Runs on the RealDose API — it is the SAME engine behind the /goal/[id] page, so your stack matches the site exactly. '
-      + 'REQUIRED whenever the user asks what to take for a goal ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). '
+      + 'REQUIRED whenever the user asks what to take for a goal and names no product type ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). '
       + 'Do NOT use find_products for those: it does not rank categories by their evidence for a goal, and it has NO interaction check against the user\'s medications. '
+      + 'A request that names a product type and a goal, such as "best magnesium for sleep", goes to find_products. '
       + 'Pass health_flags whenever a medication or condition is known from <context> or the conversation — they demote or remove categories '
       + '(ashwagandha is removed outright for anyone on thyroid medication). '
       + 'You MUST report every entry of the returned `blocked` array with its reason: a strong pick removed for safety is the most important thing in the answer. '
@@ -353,6 +354,8 @@ describe('the tool texts with the answer engine on', () => {
     const offered = TOOL_SPECS.filter((s) => !oldPath.includes(s.name)).map(withAnswerEngineText);
     for (const s of offered) expect(named(JSON.stringify(s)).filter((name) => oldPath.includes(name)), s.name).toEqual([]);
     expect(spec('recommend_stack').description).toContain('use render_products to display them');
+    expect(spec('recommend_stack').description).toContain('REQUIRED whenever the user asks what to take for a goal ("what should I take for sleep?"');
+    expect(spec('recommend_stack').description).not.toContain('names no product type');
     expect(spec('qc_deliverable_products').description).toContain('Rows are search_products-shaped');
     expect(spec('compare_products').description).toContain('Use show_product_comparison to display the results.');
   });

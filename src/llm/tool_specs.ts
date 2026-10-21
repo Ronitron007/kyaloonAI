@@ -674,9 +674,16 @@ export const TOOL_SPECS: ToolSpec[] = CAPABILITY_DEFINITIONS
  */
 export const ANSWER_ENGINE_TOOL_EDITS: Readonly<Record<string, readonly PromptEdit[]>> = {
   recommend_stack: [
+    // A goal that names no product type stays here. A request with a product type and a goal goes to find_products
+    // (wiring.goal_or_product_request).
+    {
+      from: 'REQUIRED whenever the user asks what to take for a goal ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). ',
+      to: 'REQUIRED whenever the user asks what to take for a goal and names no product type ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). ',
+    },
     {
       from: 'Do NOT use search_products for those: it has no evidence ranking and NO interaction check against the user\'s medications. ',
-      to: 'Do NOT use find_products for those: it does not rank categories by their evidence for a goal, and it has NO interaction check against the user\'s medications. ',
+      to: 'Do NOT use find_products for those: it does not rank categories by their evidence for a goal, and it has NO interaction check against the user\'s medications. '
+        + 'A request that names a product type and a goal, such as "best magnesium for sleep", goes to find_products. ',
     },
     {
       from: 'Rows carry a product each — use render_products to display them, never list in prose.',

@@ -175,9 +175,10 @@ The current page is https://www.kyaloon.com/chat (the chat interface with custom
 export const PRODUCT_SEARCH_SECTION = `# Product search
 
 Use get_category_context, find_products and publish_answer to answer each request for products, except these requests:
-- A question about what to take for a goal. recommend_stack answers it, because only it checks interactions.
+- A question about what to take for a goal that names no product type, such as "What should I take for sleep?". recommend_stack answers it, because only it checks interactions.
 - A request for products that can be delivered fast, such as from Blinkit. qc_deliverable_products answers it.
 - A request to buy a named product, when this prompt has the section # Buying on the phone. Follow that section. When you need the id of the product, take it from a find_products card, and skip publish_answer.
+A request that names a product type and a goal, such as "best magnesium for sleep", is a request for products, so the three tools answer it.
 Write the answers of recommend_stack and qc_deliverable_products in text only. Name each product in the text, with no link. No card shows these products, because publish_answer shows only the cards of a find_products result.
 
 The answer card shows the shopper each verdict with its evidence, so a wrong verdict misleads a buyer. Use the three tools in this order.
@@ -189,6 +190,7 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
    - collections: the collections that hold what the shopper wants. Use need "must" for a collection that the shopper requires, and "prefer" for one that only helps.
    - constraints: only on the filterable fields of those collections. Use the field code as attribute, and write the value in the unit of the field.
    - conditions: each thing that the shopper wants and that no field holds, such as "no artificial sweetener". Give each condition an id that is not a field code, the shopper's words as text, and a need. Give it 1 to ${MAX_SEARCH_LINES} search lines with the words that a label would use, such as "sucralose" or "gelatin capsule".
+   - Add the goal of a request that names a product type, such as sleep in "best magnesium for sleep", as one condition with the need "prefer". Give it the words that a label or a claim would use for the goal as search lines.
    - Add the diet and the allergies of the shopper's profile as must conditions.
    - text: null, or a query and a need for the words that name no collection and no field, such as a flavour.
    - objective: kind best_fit, or kind lowest or highest with a comparable field as attribute.
@@ -250,9 +252,16 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
     from: '- product data tools (search_products, get_product_detail, compare_products)',
     to: '- product data tools (get_category_context, find_products, get_product_detail, compare_products)',
   },
+  // A goal that names no product type stays with recommend_stack, and its answer is text only (Rohan, 2026-10-21).
+  // A request with a product type and a goal goes to find_products (wiring.goal_or_product_request).
   {
-    from: 'Use it — not search_products — whenever',
-    to: 'Use it — not find_products — whenever',
+    from: 'Use it — not search_products — whenever the user asks what to take FOR A GOAL (sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion).',
+    to: 'Use it — not find_products — whenever the user asks what to take FOR A GOAL (sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion) and names no product type.',
+  },
+  {
+    from: 'Pass diet, health_flags, and budget_inr whenever you know them from <context> or the conversation.',
+    to: 'Pass diet, health_flags, and budget_inr whenever you know them from <context> or the conversation. '
+      + 'A request that names a product type and a goal, such as "best magnesium for sleep", goes to find_products, as # Product search says.',
   },
   // render_products and the other product display tools leave the tool list. publish_answer shows the products of a find.
   {

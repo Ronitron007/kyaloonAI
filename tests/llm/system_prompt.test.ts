@@ -127,7 +127,7 @@ describe('the system prompt with the answer engine on', () => {
   it('keeps the rules of the section, each as one sentence (review_wiring.surviving_mutants)', () => {
     const rules = [
       // The exceptions, and Rohan's ruling of 2026-10-21 that a goal answer and a quick-commerce answer are text only.
-      '- A question about what to take for a goal. recommend_stack answers it, because only it checks interactions.',
+      '- A question about what to take for a goal that names no product type, such as "What should I take for sleep?". recommend_stack answers it, because only it checks interactions.',
       '- A request for products that can be delivered fast, such as from Blinkit. qc_deliverable_products answers it.',
       '- A request to buy a named product, when this prompt has the section # Buying on the phone. Follow that section. When you need the id of the product, take it from a find_products card, and skip publish_answer.',
       'Write the answers of recommend_stack and qc_deliverable_products in text only. Name each product in the text, with no link.',
@@ -192,6 +192,36 @@ describe('the system prompt with the answer engine on', () => {
     expect(COMPLETE_SYSTEM_PROMPT).not.toContain('has not checked');
   });
 
+  it('sends a request with a product type and a goal to find_products, and a goal alone to recommend_stack (wiring.goal_or_product_request)', () => {
+    // The section: the exception, the path, and the goal in the plan.
+    expect(PRODUCT_SEARCH_SECTION).toContain(
+      'except these requests:\n- A question about what to take for a goal that names no product type, such as "What should I take for sleep?". '
+      + 'recommend_stack answers it, because only it checks interactions.\n',
+    );
+    expect(PRODUCT_SEARCH_SECTION).toContain(
+      '\nA request that names a product type and a goal, such as "best magnesium for sleep", is a request for products, so the three tools answer it.\n',
+    );
+    expect(PRODUCT_SEARCH_SECTION).toContain(
+      '\n   - Add the goal of a request that names a product type, such as sleep in "best magnesium for sleep", as one condition with the need "prefer". '
+      + 'Give it the words that a label or a claim would use for the goal as search lines.\n',
+    );
+    // The line of recommend_stack, with the engine on only.
+    const line = (prompt: string) => prompt.split('\n').find((text) => text.startsWith('- recommend_stack: '));
+    expect(line(ANSWER_ENGINE_SYSTEM_PROMPT)).toBe(
+      '- recommend_stack: the goal-stack engine. Use it — not find_products — whenever the user asks what to take FOR A GOAL '
+      + '(sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion) and names no product type. '
+      + 'It ranks categories by evidence, picks a product for each, and runs the interaction check against any health_flags you pass. '
+      + 'Pass diet, health_flags, and budget_inr whenever you know them from <context> or the conversation. '
+      + 'A request that names a product type and a goal, such as "best magnesium for sleep", goes to find_products, as # Product search says.',
+    );
+    expect(line(COMPLETE_SYSTEM_PROMPT)).toBe(
+      '- recommend_stack: the goal-stack engine. Use it — not search_products — whenever the user asks what to take FOR A GOAL '
+      + '(sleep, stress/anxiety, energy, focus/memory, workout recovery, gut/digestion). '
+      + 'It ranks categories by evidence, picks a product for each, and runs the interaction check against any health_flags you pass. '
+      + 'Pass diet, health_flags, and budget_inr whenever you know them from <context> or the conversation.',
+    );
+  });
+
   it('has no safety_status rule with the engine on, and the static prompt keeps it (review_wiring.safety_rule)', () => {
     expect(COMPLETE_SYSTEM_PROMPT).toContain('- Never recommend a product whose safety_status is "fail".\n');
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).not.toContain('safety_status');
@@ -233,6 +263,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([15908, 'sha256:93161b06a28e932fa3a2ab6b4317433f015e916cbcfd5d57d2f41e96ad22f033']);
+      .toEqual([16502, 'sha256:544229263b47deb0fbb344f3cfb8d347592a87dfe910c186d1f5af6678236400']);
   });
 });
