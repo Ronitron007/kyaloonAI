@@ -18,6 +18,7 @@ import {
   CONTEXT_THRESHOLDS, cutCollections, normalizeText, rankVocabulary, round3, scoreCollection, SEPARATOR_RANGES, STRIP_RANGES,
   type ChannelCounts, type Scored,
 } from '../answer/context_rank';
+import { parseCategoryContextArgs, type ArgError } from '../answer/schema';
 import { CollectionContext, CollectionKind, ContextCriterion, ContextField, NearMiss, Related, type CategoryContextResult } from '../answer/stored';
 import { logEvent } from '../llm/log';
 import { CatalogQueryError, inReadOnlyTransaction, statementTimeout, type CatalogDb, type SqlQuery } from './db';
@@ -307,6 +308,17 @@ export async function getCategoryContext(db: CatalogDb, input: CategoryContextIn
       duration_ms: now() - started,
     });
   }
+}
+
+/**
+ * get_category_context as a chat tool: the adapter from the model input. A parse failure returns its
+ * errors to the model, as find_products does, and logs the code invalid_args.
+ */
+export async function runCategoryContext(db: CatalogDb, input: unknown, now: () => number = Date.now): Promise<CategoryContextResult | { errors: ArgError[] }> {
+  const parsed = parseCategoryContextArgs(input);
+  if (parsed.ok) return getCategoryContext(db, parsed.value, now);
+  logEvent('category_context', { outcome: 'invalid_args', count: 0, failures: parsed.errors.length, reason: 'invalid_args' });
+  return { errors: parsed.errors };
 }
 
 const noMatch = (): CategoryContextResult => ({ outcome: 'no_match', collections: [], near_misses: [] });

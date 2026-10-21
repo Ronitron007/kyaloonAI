@@ -9,8 +9,10 @@ export {
   ATTRIBUTE_SOURCES, checkTyped, isPackPrice, priceValue, quantityValue, rankNumber, rowValue, typedValue,
   type AttributeRow, type AttributeSource, type QuantityRow, type Typed, type ValidFact,
 } from './typed';
-export { outcomeOf, toFindProductsResult } from './result';
-export { fallbackAnswer, FALLBACK_ITEMS, gateAnswer, parseAnswerCard, withBlocks, type GateFailure, type GateRule } from './gate';
+export { answerOutcome, outcomeOf, toFindProductsResult, type ShownItem } from './result';
+export {
+  cardBytes, fallbackAnswer, FALLBACK_ITEMS, gateAnswer, gateFallback, parseAnswerCard, SHORT_EVIDENCE_TEXT, withBlocks, type Gated, type GateFailure, type GateResult, type GateRule,
+} from './gate';
 export {
   CONTEXT_THRESHOLDS, cutCollections, joinScores, keywordGroup, keywordHit, nameScore, normalizeText, phraseIn, productScore, rankVocabulary, round3,
   scoreCollection, type ChannelCounts, type NameMatch, type RankedVocabulary, type Scored, type VocabularyCounts,

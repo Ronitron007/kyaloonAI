@@ -20,6 +20,7 @@ import { ToolCallError } from '../realdose_api/client';
 import type { ContentBlock, ToolUseBlock } from '../wire/frames';
 import { deriveDeviceActivity } from '../agent-contracts';
 import { buildAgentActivityBlock } from './agent_activity';
+import { applyAnswerCommit, isAnswerTool, runAnswerTool, type AnswerCommit } from './answer_tools';
 import { SETUP_CALL_TIMEOUT_MS, boundedAwait } from './bounded';
 import { planBatch, type BatchPlan } from './call-policy';
 import { LostRace, closeCall } from './closure';
@@ -83,7 +84,7 @@ export interface DispatchCtx {
 }
 
 export type ToolDispatchResult =
-  | { ok: true; tool_use_id: string; result: object | string }
+  | { ok: true; tool_use_id: string; result: object | string; commit?: AnswerCommit }
   | { ok: false; tool_use_id: string; error: string };
 
 /** A write found that another path owns the run now. */
@@ -386,19 +387,32 @@ async function runServerCall(
   );
   const ok = outcome.kind === 'value' && outcome.value.ok;
   const finished = buildAgentActivityBlock(block, ok ? 'complete' : 'error');
-  const closed = ctx.storage.transactionSync(() => {
-    if (!fence.current()) return false;
-    const now = Date.now();
-    const close = outcome.kind === 'value'
-      ? { kind: 'accepted' as const, content_json: JSON.stringify(toolResultContent(outcome.value)), digest: null }
-      : { kind: 'synthetic' as const, result: synthesizeResult({ tool_use_id: call.tool_use_id, tool_name: call.name, call_input: call.input, cause: 'no_response', issued: true, now }) };
-    const out = closeCall(store, ledger, { tool_use_id: call.tool_use_id, outcome: close, result_turn_id: null, continuation: { kind: 'none' }, now });
-    if (!out.closed) return false;
-    store.appendBlocks(seq, [finished]);
-    return true;
-  });
-  if (!closed) return 'stale';
+  let cards: ToolUseBlock[];
+  try {
+    // A throw rolls back every write of the close, the writes of an answer tool included.
+    cards = ctx.storage.transactionSync((): ToolUseBlock[] => {
+      if (!fence.current()) throw new StaleAttempt();
+      const now = Date.now();
+      const value = outcome.kind === 'value' ? outcome.value : null;
+      const delivered = value?.ok === true && value.commit !== undefined
+        ? applyAnswerCommit(value.commit, { storage: ctx.storage, run_id: run.turn_id, seq, now })
+        : [];
+      if (delivered === 'moved') throw new StaleAttempt();
+      const close = value !== null
+        ? { kind: 'accepted' as const, content_json: JSON.stringify(toolResultContent(value)), digest: null }
+        : { kind: 'synthetic' as const, result: synthesizeResult({ tool_use_id: call.tool_use_id, tool_name: call.name, call_input: call.input, cause: 'no_response', issued: true, now }) };
+      const out = closeCall(store, ledger, { tool_use_id: call.tool_use_id, outcome: close, result_turn_id: null, continuation: { kind: 'none' }, now });
+      if (!out.closed) throw new StaleAttempt();
+      // mvp.wiring (the delivery): a published answer card goes out as a display call after the activity line.
+      store.appendBlocks(seq, [finished, ...delivered]);
+      return delivered;
+    });
+  } catch (err) {
+    if (err instanceof StaleAttempt) return 'stale';
+    throw err;
+  }
   sink.emit({ type: 'agent_activity', seq, block: finished });
+  for (const card of cards) sink.emit({ type: 'tool_use', seq, block: card });
   if (call.name === 'update_user_profile' && outcome.kind === 'value' && outcome.value.ok && isRecord(outcome.value.result)) {
     return { profile: outcome.value.result };
   }
@@ -438,7 +452,7 @@ function sourceInput(input: Record<string, unknown>): 'user' | 'agent_inferred' 
 }
 
 function executorName(name: string, ctx: DispatchCtx): string {
-    if (isServerDataTool(name) && ctx.serverTools !== undefined) {
+    if (isServerDataTool(name) && !isAnswerTool(name) && ctx.serverTools !== undefined) {
         return serverToolExecutor(name, ctx.serverTools.routes);
     }
     return getCapabilityDefinition(name)?.executor ?? 'unknown';
@@ -453,8 +467,14 @@ export async function dispatchInternalTool(block: ToolUseBlock, ctx: DispatchCtx
   try {
     if (!isInternalTool(block.name)) throw new Error('unknown internal tool');
     let result: object | string;
+    let commit: AnswerCommit | undefined;
     let httpStatus: number | undefined;
-    if (isServerDataTool(block.name)) {
+    if (isAnswerTool(block.name)) {
+      if (ctx.serverTools === undefined) throw new Error('no server tool dependencies');
+      const out = await runAnswerTool(block, { storage: ctx.storage, routes: ctx.serverTools.routes, openCatalogDb: ctx.serverTools.openCatalogDb });
+      result = out.result;
+      commit = out.commit;
+    } else if (isServerDataTool(block.name)) {
       if (ctx.serverTools === undefined) throw new Error('no server tool dependencies');
       const out = await dispatchServerTool(block, { user_id: ctx.user_id, chat_id: ctx.chat_id, turn_id: ctx.turn_id }, ctx.serverTools);
       result = out.result;
@@ -463,7 +483,7 @@ export async function dispatchInternalTool(block: ToolUseBlock, ctx: DispatchCtx
       result = await dispatchCore(block, ctx);
     }
     logEvent('tool_dispatch', { ...logBase, outcome: 'ok', http_status: httpStatus ?? null, latency_ms: Date.now() - start });
-    return { ok: true, tool_use_id: block.id, result };
+    return { ok: true, tool_use_id: block.id, result, ...(commit === undefined ? {} : { commit }) };
   } catch (err) {
     const toolError = err instanceof ToolCallError ? err : undefined;
     logEvent('tool_dispatch', { ...logBase, outcome: toolError?.outcome ?? 'internal_error', http_status: toolError?.httpStatus ?? null, latency_ms: Date.now() - start });

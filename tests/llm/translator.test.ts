@@ -346,6 +346,18 @@ describe('toOpenAI: one outcome for each provider call (spec 5.3)', () => {
     expect(tools.map((m) => (m as { content: string }).content)).toEqual([DISPLAY_ACK, MISSING_RESULT]);
   });
 
+  it('acknowledges a stored answer card with no ledger row, as in a copied chat', () => {
+    const history = [
+      row(1, 'assistant', [
+        { type: 'tool_use', id: 'tu_1_0', name: 'publish_answer', input: {} },
+        { type: 'tool_use', id: 'tu_1_1', name: 'render_answer_card', input: {} },
+      ]),
+      row(2, 'user', [{ type: 'tool_result', tool_use_id: 'tu_1_0', content: [{ type: 'text', text: '{"published":true}' }] }]),
+    ];
+    const tools = toOpenAI({ ...base, history }).filter((m) => m.role === 'tool');
+    expect(tools.map((m) => (m as { content: string }).content)).toEqual(['{"published":true}', DISPLAY_ACK]);
+  });
+
   it('renders a synthetic outcome as its note', () => {
     const synthetic = { source: 'server', tool_use_id: 'tu_1_0', cause: 'dropped_parallel', note: 'Not run. Another call in the same response ran first. Call it again if you still need it.', created_at: '2026-10-04T09:00:00Z' };
     const history = [

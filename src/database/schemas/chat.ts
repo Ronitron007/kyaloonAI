@@ -183,6 +183,17 @@ export const buyingTasks = sqliteTable(
   ],
 );
 
+// RealDose design 2026-10-21-find-products-mvp, `mvp.wiring` (the store): one row for each
+// find_products call of this chat. The find id is the tool_use_id of the call. publish_answer reads
+// the result back and counts its refusals. The newest 20 rows stay. A result never goes into
+// chat_meta.state_json, because that goes into every prompt.
+export const findResults = sqliteTable('find_results', {
+  find_id: text('find_id').primaryKey(),
+  created_at: integer('created_at').notNull(),
+  result_json: text('result_json').notNull(),
+  refusals: integer('refusals').notNull().default(0),
+});
+
 export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;
 export type ChatMeta = typeof chatMeta.$inferSelect;

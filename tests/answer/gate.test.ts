@@ -15,8 +15,8 @@ function answer(overrides: Partial<PublishAnswerArgs> = {}): PublishAnswerArgs {
     find_id: findId('find_1'),
     headline: 'Acme Raw Whey Isolate is the best vegetarian whey under ₹2,000, at ₹1,849.',
     items: [
-      { product_id: ACME, claims: [attr('protein_per_serving_g'), attr('diet_vegetarian')] },
-      { product_id: BRAND_C, claims: [attr('protein_per_serving_g')] },
+      { product_id: ACME, claims: [attr('protein_per_serving_g'), attr('diet_vegetarian')], verdicts: [] },
+      { product_id: BRAND_C, claims: [attr('protein_per_serving_g')], verdicts: [] },
     ],
     notes: ['Brand C Whey 100% has 25.5 g protein, but its label does not say if it is vegetarian.', '4 more are over budget.'],
     ...overrides,
@@ -69,6 +69,8 @@ describe('gateAnswer: a clean answer', () => {
         notes: ['Brand C Whey 100% has 25.5 g protein, but its label does not say if it is vegetarian.', '4 more are over budget.'],
       },
       dropped: [],
+      trimmed: 0,
+      fallback: false,
     });
   });
 
@@ -89,7 +91,7 @@ describe('gateAnswer: each rule refuses its case', () => {
 
   it('rule 2: each item is a card of that result, shown once', () => {
     expect(failuresOf(answer({
-      items: [{ product_id: ACME, claims: [] }, { product_id: product(9), claims: [] }, { product_id: ACME, claims: [] }],
+      items: [{ product_id: ACME, claims: [], verdicts: [] }, { product_id: product(9), claims: [], verdicts: [] }, { product_id: ACME, claims: [], verdicts: [] }],
       notes: [],
     }))).toEqual([
       { rule: 'item_on_result', detail: `Item 2: product ${product(9)} is not a card of this result. Show only products from the cards of find_id "find_1".` },
@@ -99,7 +101,7 @@ describe('gateAnswer: each rule refuses its case', () => {
 
   it('rule 3: each claim names a fact on the card of that item', () => {
     expect(failuresOf(answer({
-      items: [{ product_id: ACME, claims: [attr('whey_form'), attr('sugar_g'), attr('sugar_g')] }],
+      items: [{ product_id: ACME, claims: [attr('whey_form'), attr('sugar_g'), attr('sugar_g')], verdicts: [] }],
       notes: [],
     }))).toEqual([
       { rule: 'claim_on_card', detail: 'Item 1 claims "whey_form", which is not a fact on the card of Acme Raw Whey Isolate. Its facts are: protein_per_serving_g, diet_vegetarian, sugar_g.' },
@@ -116,7 +118,7 @@ describe('gateAnswer: each rule refuses its case', () => {
   });
 
   it('rule 4: a fact of a card that the answer does not show is not a shown value', () => {
-    expect(failuresOf(answer({ items: [{ product_id: ACME, claims: [] }], notes: ['Another one has 25.5 g protein.'] }))).toEqual([
+    expect(failuresOf(answer({ items: [{ product_id: ACME, claims: [], verdicts: [] }], notes: ['Another one has 25.5 g protein.'] }))).toEqual([
       withUnit('Note 1', '25.5 g'),
     ]);
   });
@@ -175,7 +177,7 @@ describe('gateAnswer: the numbers that may appear', () => {
       })),
     };
   }
-  const allFive = [1, 2, 3, 4, 5].map((n) => ({ product_id: product(n), claims: [] }));
+  const allFive = [1, 2, 3, 4, 5].map((n) => ({ product_id: product(n), claims: [], verdicts: [] }));
   const failuresForFive = (headline: string) => failuresOf(answer({ headline, items: allFive, notes: [] }), fiveCreatineCards());
 
   it('a bare number may equal the count of products shown, but a rank gives no pass', () => {
@@ -193,7 +195,7 @@ describe('gateAnswer: the numbers that may appear', () => {
 
   it('a unit one or two words after a word that names no unit still makes the number unit-bearing', () => {
     expect(failuresIn('It has 4 more grams of protein.')).toEqual([withUnit('The headline', '4 more grams')]);
-    const three = [ACME, BRAND_C, product(3)].map((product_id) => ({ product_id, claims: [] }));
+    const three = [ACME, BRAND_C, product(3)].map((product_id) => ({ product_id, claims: [], verdicts: [] }));
     expect(failuresOf(answer({ headline: 'Take 3 a day.', items: three, notes: [] }))).toEqual([unknownUnit('The headline', '3 a day', 'a day')]);
     expect(failuresOf(answer({ headline: 'The top 3 picks.', items: three, notes: ['4 more are over budget, and 1 is held.'] }))).toEqual([]);
   });
@@ -278,7 +280,7 @@ describe('fallbackAnswer', () => {
     expect(fallbackAnswer({ ...result, ranked: items })).toEqual({
       find_id: 'find_1',
       headline: 'At least one of these products meets all that you asked for. Each card shows its checks.',
-      items: [10, 11, 12, 13, 14].map((n) => ({ product_id: product(n), claims: ['protein_per_serving_g', 'diet_vegetarian', 'sugar_g'] })),
+      items: [10, 11, 12, 13, 14].map((n) => ({ product_id: product(n), claims: ['protein_per_serving_g', 'diet_vegetarian', 'sugar_g'], verdicts: [] })),
       notes: [],
     });
   });

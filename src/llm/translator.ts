@@ -7,7 +7,6 @@ import { buildStateBlock } from './state_block';
 import type { ToolSpec } from './tool_specs';
 import type { CapabilityKind, OutcomeKind } from '../database/call-ledger';
 import { isServerToolResultJson, renderSyntheticForModel } from './server-outcomes';
-import { isDisplayEffectTool } from './tool_specs';
 import { getCapabilityContract } from '../agent-contracts';
 import { COMPACT_EVERY, compactionPlan, type DeviceResult } from '../buying/compaction';
 
@@ -124,8 +123,10 @@ function jsonPayload(result: ToolResultBlock): unknown {
   return result.content.find((part) => part.type === 'json')?.json ?? null;
 }
 
+// A row with no ledger entry, as in a copied chat, takes the display ACK by its contract role. So a
+// render_answer_card that publish_answer delivered, which no model tool list offers, still gets one.
 function missingOutcome(use: ToolUseBlock, summary: CallSummary | undefined): string {
-  const display = summary !== undefined ? summary.outcome_kind === 'ack_only' : isDisplayEffectTool(use.name);
+  const display = summary !== undefined ? summary.outcome_kind === 'ack_only' : getCapabilityContract(use.name)?.role === 'display';
   return display ? DISPLAY_ACK : MISSING_RESULT;
 }
 

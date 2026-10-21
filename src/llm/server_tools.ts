@@ -53,17 +53,22 @@ export function serverToolExecutor(name: string, routes: ToolRoutes): ServerTool
   return CATALOG_TOOLS[name] !== undefined && routes[name] !== 'http' ? 'catalog_db' : 'realdose_api';
 }
 
-async function runCatalogTool(tool: CatalogTool, block: ToolUseBlock, deps: ServerToolDeps): Promise<object> {
-  const friendly = friendlyToolError(block.name);
+/** Opens one catalog connection for one tool call and closes it. A failure becomes one ToolCallError with friendly text. */
+export async function withCatalogDb<T>(tool: string, deps: Pick<ServerToolDeps, 'openCatalogDb'>, work: (db: CatalogDb) => Promise<T>): Promise<T> {
+  const friendly = friendlyToolError(tool);
   const db = deps.openCatalogDb();
   try {
-    return await tool(block.input as Record<string, unknown>, { db, shape: deps.shape });
+    return await work(db);
   } catch (err) {
     if (err instanceof CatalogQueryError) throw new ToolCallError(err.kind, friendly, err.message);
     throw new ToolCallError('internal_error', friendly, err instanceof Error ? err.message : String(err));
   } finally {
     await db.close();
   }
+}
+
+function runCatalogTool(tool: CatalogTool, block: ToolUseBlock, deps: ServerToolDeps): Promise<object> {
+  return withCatalogDb(block.name, deps, (db) => tool(block.input as Record<string, unknown>, { db, shape: deps.shape }));
 }
 
 export async function dispatchServerTool(

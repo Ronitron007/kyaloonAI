@@ -7,6 +7,8 @@ import {
   parseToolRoutes,
 } from '../../src/llm/tool_routes';
 
+const ANSWER_TOOLS = ['get_category_context', 'find_products', 'publish_answer'];
+
 function fakeKv(get: () => Promise<string | null>): KVNamespace {
   return { get: vi.fn(get) } as unknown as KVNamespace;
 }
@@ -17,6 +19,7 @@ describe('parseToolRoutes (T-K11)', () => {
     expect(DEFAULT_TOOL_ROUTES).toEqual({
       search_products: 'worker', get_product_detail: 'worker', compare_products: 'worker',
       recommend_stack: 'http', qc_deliverable_products: 'http', get_prices: 'http', get_buy_targets: 'http',
+      get_category_context: 'disabled', find_products: 'disabled', publish_answer: 'disabled',
     });
   });
 
@@ -29,12 +32,12 @@ describe('parseToolRoutes (T-K11)', () => {
 
   it('disables an external tool', () => {
     const { routes } = parseToolRoutes('{"recommend_stack":"disabled"}');
-    expect(disabledTools(routes)).toEqual(['recommend_stack']);
+    expect(disabledTools(routes)).toEqual(['recommend_stack', ...ANSWER_TOOLS]);
   });
 
   it('disables get_buy_targets (the kill switch reaches the buying lookup)', () => {
     const { routes, problems } = parseToolRoutes('{"get_buy_targets":"disabled"}');
-    expect(disabledTools(routes)).toEqual(['get_buy_targets']);
+    expect(disabledTools(routes)).toEqual(['get_buy_targets', ...ANSWER_TOOLS]);
     expect(problems).toEqual([]);
   });
 
@@ -60,8 +63,31 @@ describe('parseToolRoutes (T-K11)', () => {
     });
   });
 
-  it('lists no disabled tool by default', () => {
-    expect(disabledTools(DEFAULT_TOOL_ROUTES)).toEqual([]);
+  it('lists only the answer-engine tools as disabled by default', () => {
+    expect(disabledTools(DEFAULT_TOOL_ROUTES)).toEqual(ANSWER_TOOLS);
+  });
+});
+
+describe('the answer-engine group (mvp.wiring, the switch)', () => {
+  it('turns each tool on with worker, and keeps the other routes', () => {
+    const { routes, problems } = parseToolRoutes('{"get_category_context":"worker","find_products":"worker","publish_answer":"worker"}');
+    expect(problems).toEqual([]);
+    expect(disabledTools(routes)).toEqual([]);
+    expect(routes.search_products).toBe('worker');
+  });
+
+  it('refuses http or any other value for them, and keeps them off', () => {
+    const { routes, problems } = parseToolRoutes('{"find_products":"http","publish_answer":true,"get_category_context":"on"}');
+    expect(disabledTools(routes)).toEqual(ANSWER_TOOLS);
+    expect(problems).toHaveLength(3);
+  });
+
+  it('keeps them off when the key is absent, the JSON is bad or the KV read throws', async () => {
+    expect(disabledTools(parseToolRoutes(null).routes)).toEqual(ANSWER_TOOLS);
+    expect(disabledTools(parseToolRoutes('{bad').routes)).toEqual(ANSWER_TOOLS);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    expect(disabledTools(await loadToolRoutes(fakeKv(async () => { throw new Error('kv down'); })))).toEqual(ANSWER_TOOLS);
+    log.mockRestore();
   });
 });
 

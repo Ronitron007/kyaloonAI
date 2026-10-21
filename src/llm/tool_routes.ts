@@ -1,7 +1,7 @@
 import { logEvent } from './log';
 // Per-tool routing switch (spec 2026-10-03 §14.2). KV_CONFIG key
 // `tool_routes` holds JSON, read once per runTurn:
-//   worker   — a catalog tool runs in the Worker (catalog tools only)
+//   worker   — the tool runs in the Worker (catalog and answer-engine tools only)
 //   http     — the tool runs on RealDose /internal/chat-tools/<tool>
 //   disabled — the tool leaves the model's tool list for the turn
 //              (get_buy_targets: every buying tool and the buying section)
@@ -14,15 +14,20 @@ export const TOOL_ROUTES_KEY = 'tool_routes';
 
 const CATALOG_ROUTABLE = ['search_products', 'get_product_detail', 'compare_products'] as const;
 const EXTERNAL_ROUTABLE = ['recommend_stack', 'qc_deliverable_products', 'get_prices', 'get_buy_targets'] as const;
+// RealDose design 2026-10-21-find-products-mvp, `mvp.wiring` (the switch): off by default. With no
+// KV entry, a bad entry or a failed read, these tools stay off.
+const ANSWER_ROUTABLE = ['get_category_context', 'find_products', 'publish_answer'] as const;
 
 const ALLOWED: Readonly<Record<string, readonly ToolRoute[]>> = {
   ...Object.fromEntries(CATALOG_ROUTABLE.map((tool) => [tool, ['worker', 'http', 'disabled'] as const])),
   ...Object.fromEntries(EXTERNAL_ROUTABLE.map((tool) => [tool, ['http', 'disabled'] as const])),
+  ...Object.fromEntries(ANSWER_ROUTABLE.map((tool) => [tool, ['worker', 'disabled'] as const])),
 };
 
 export const DEFAULT_TOOL_ROUTES: ToolRoutes = {
   ...Object.fromEntries(CATALOG_ROUTABLE.map((tool) => [tool, 'worker' as const])),
   ...Object.fromEntries(EXTERNAL_ROUTABLE.map((tool) => [tool, 'http' as const])),
+  ...Object.fromEntries(ANSWER_ROUTABLE.map((tool) => [tool, 'disabled' as const])),
 };
 
 export function parseToolRoutes(raw: string | null): { routes: ToolRoutes; problems: string[] } {

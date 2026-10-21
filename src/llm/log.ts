@@ -15,6 +15,8 @@ const ALLOWED: ReadonlySet<string> = new Set([
   'best_score', 'cut_score', 'name_top_score', 'product_top_score',
   // find_products: counts only (`mvp.find_products`).
   'graded', 'checked', 'not_checked', 'conditions', 'evidence_rows',
+  // publish_answer: counts only (`mvp.publish_answer`).
+  'refusals', 'trimmed',
 ]);
 const MAX_STRING = 128;
 

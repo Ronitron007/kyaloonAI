@@ -141,13 +141,35 @@ export const FindProductsArgs = z.strictObject({
 });
 export type FindProductsArgs = z.infer<typeof FindProductsArgs>;
 
+export const MAX_ITEM_VERDICTS = 5;
+export const MAX_VERDICT_EVIDENCE = 2;
+
+/** The judgment of the model on one condition for one product (`mvp.publish_answer`, input). It cites evidence rows of the card by pointer. */
+export const Verdict = z.strictObject({
+  condition: ConditionId,
+  verdict: z.enum(['meets', 'fails', 'unknown']),
+  evidence: z.array(z.string().min(1).max(256)).max(MAX_VERDICT_EVIDENCE),
+});
+export type Verdict = z.infer<typeof Verdict>;
+
 export const PublishAnswerArgs = z.strictObject({
   find_id: FindId,
   headline: line(200),
-  items: z.array(z.strictObject({ product_id: ProductId, claims: z.array(AttributeCode).max(8) })).max(5),
+  items: z.array(z.strictObject({
+    product_id: ProductId,
+    claims: z.array(AttributeCode).max(8),
+    verdicts: z.array(Verdict).max(MAX_ITEM_VERDICTS),
+  })).max(5),
   notes: z.array(line(200)).max(3),
 });
 export type PublishAnswerArgs = z.infer<typeof PublishAnswerArgs>;
+
+/** What get_category_context reads (`context.contract`): the shopper message and the plain product words of the model. */
+export const CategoryContextArgs = z.strictObject({
+  message: z.string().max(2000),
+  rewrite_terms: z.array(z.string().max(100)).max(10),
+});
+export type CategoryContextArgs = z.infer<typeof CategoryContextArgs>;
 
 export interface ArgError {
   path: string;
@@ -174,4 +196,8 @@ export function parseFindProductsArgs(input: unknown): Parsed<FindProductsArgs> 
 
 export function parsePublishAnswerArgs(input: unknown): Parsed<PublishAnswerArgs> {
   return parseWith(PublishAnswerArgs, input);
+}
+
+export function parseCategoryContextArgs(input: unknown): Parsed<CategoryContextArgs> {
+  return parseWith(CategoryContextArgs, input);
 }

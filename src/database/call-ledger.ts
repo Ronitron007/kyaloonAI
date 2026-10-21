@@ -1,6 +1,6 @@
 // Node 07 spec 4.1 and 4.3: the durable tool-call ledger and the result receipts.
 // The database is the authority. Every guard is in the SQL WHERE clause, not in a JavaScript pre-read.
-import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, max } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import { toolCalls, toolResultReceipts, type ReceiptRow, type StoredGuardVerdict, type ToolCallRow } from './schemas/chat';
 
@@ -53,6 +53,12 @@ export class CallLedger {
 
   listAll(): LedgerCall[] {
     return this.db.select().from(toolCalls).orderBy(asc(toolCalls.assistant_seq), asc(toolCalls.tool_index)).all();
+  }
+
+  /** The first free position in the response of one assistant row: one past its highest call. */
+  nextToolIndex(assistant_seq: number): number {
+    const [row] = this.db.select({ highest: max(toolCalls.tool_index) }).from(toolCalls).where(eq(toolCalls.assistant_seq, assistant_seq)).all();
+    return (row?.highest ?? -1) + 1;
   }
 
   listOpenForRun(run_id: string): LedgerCall[] {

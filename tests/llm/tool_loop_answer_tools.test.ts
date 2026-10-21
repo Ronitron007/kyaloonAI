@@ -1,0 +1,171 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { env, runInDurableObject } from 'cloudflare:test';
+import { parseContract } from '../../src/agent-contracts';
+import { CallLedger } from '../../src/database/call-ledger';
+import { ChatStore } from '../../src/database/chat-store';
+import { FindStore } from '../../src/database/find-store';
+import { runTurn, type ClaimedRun, type TurnDeps } from '../../src/llm/tool_loop';
+import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
+import { DISPLAY_ACK, MISSING_RESULT, toOpenAI } from '../../src/llm/translator';
+import { projectPublicMessages } from '../../src/wire/public-content';
+import type { ServerFrame, ToolUseBlock } from '../../src/wire/frames';
+import { ANSWER_ROUTES_ON, badAnswer, FIND_ARGS, findCatalog, GLYCINATE, goodAnswer, SWEETENER } from './answer-kit';
+import { callsReply, queueReplies, seedClaimedRun, textReply } from './loop-kit';
+
+// RealDose design 2026-10-21-find-products-mvp, `mvp.publish_answer` and `mvp.wiring`: the three
+// tools inside ChatDO, from the model call to the stored find, the delivered card and the replay.
+
+afterEach(() => vi.restoreAllMocks());
+
+const ANSWER_TOOLS = ['get_category_context', 'find_products', 'publish_answer'];
+
+function socketFrames(ctx: DurableObjectState): ServerFrame[] {
+  const out: ServerFrame[] = [];
+  const pair = new WebSocketPair();
+  ctx.acceptWebSocket(pair[1]);
+  pair[1].serializeAttachment({ v: 1, mode: 'legacy', user_id: 'u1', chat_id: 'c' });
+  const send = pair[1].send.bind(pair[1]);
+  pair[1].send = ((message: string) => {
+    out.push(JSON.parse(message) as ServerFrame);
+    return send(message);
+  }) as typeof pair[1]['send'];
+  return out;
+}
+
+async function inChat<T>(name: string, work: (ctx: DurableObjectState) => Promise<T>): Promise<T> {
+  return runInDurableObject(env.CHAT_DO.get(env.CHAT_DO.idFromName(name)), async (_, ctx) => work(ctx));
+}
+
+const routesOn = { ...DEFAULT_TOOL_ROUTES, ...ANSWER_ROUTES_ON };
+const deps = (over: Partial<TurnDeps> = {}): TurnDeps => ({ toolRoutes: routesOn, openCatalogDb: () => findCatalog().db, ...over });
+
+const cards = (frames: readonly ServerFrame[]): ToolUseBlock[] =>
+  frames.flatMap((frame) => (frame.type === 'tool_use' && frame.block.name === 'render_answer_card' ? [frame.block] : []));
+
+function toolMessages(ctx: DurableObjectState) {
+  const messages = toOpenAI({ history: new ChatStore(ctx.storage).listMessages(), calls: new CallLedger(ctx.storage).listAll(), systemPrompt: 's', state: {}, profile: {} });
+  const names = new Map(messages.flatMap((message) => (message.role === 'assistant' ? (message.tool_calls ?? []).map((tc) => [tc.id, tc.function.name] as const) : [])));
+  return messages.flatMap((message) => (message.role === 'tool' ? [{ name: names.get(message.tool_call_id), content: message.content }] : []));
+}
+
+/** Finishes the claimed run, then stores and claims the next turn of the chat. */
+function nextTurn(ctx: DurableObjectState, done: ClaimedRun, turnId: string): ClaimedRun {
+  const store = new ChatStore(ctx.storage);
+  store.finishRun(done.turn_id, done.lease_generation, 'completed', null, Date.now());
+  store.insertUserMessage({ turn_id: turnId, content_json: JSON.stringify([{ type: 'text', text: 'and without sweetener?' }]), created_at: Date.now() });
+  store.createPendingTurnRun({ turn_id: turnId, user_id: 'u1', chat_id: done.chat_id, now: Date.now() });
+  const run = store.claimNextRunnable(Date.now());
+  if (run === undefined) throw new Error('no claim');
+  return { turn_id: run.turn_id, user_id: run.user_id, chat_id: run.chat_id, lease_generation: run.lease_generation };
+}
+
+describe('the answer-engine tools in the tool loop', () => {
+  it('with the default routes, the model is not offered the three tools', async () => {
+    const ai = queueReplies(() => textReply('Hello'));
+    await inChat('answer-loop-off', async (ctx) => {
+      await runTurn(ctx, env, seedClaimedRun(ctx, 'answer-loop-off'), { toolRoutes: DEFAULT_TOOL_ROUTES });
+    });
+    const offered = (ai.mock.calls[0]?.[1] as { tools: Array<{ function: { name: string } }> }).tools.map((tool) => tool.function.name);
+    expect(offered).toEqual(expect.arrayContaining(['search_products', 'render_products']));
+    expect(offered.filter((name) => ANSWER_TOOLS.includes(name))).toEqual([]);
+  });
+
+  it('with the routes on, the model is offered the three tools with their zod schemas', async () => {
+    const ai = queueReplies(() => textReply('Hello'));
+    await inChat('answer-loop-on', async (ctx) => {
+      await runTurn(ctx, env, seedClaimedRun(ctx, 'answer-loop-on'), { toolRoutes: routesOn });
+    });
+    const offered = (ai.mock.calls[0]?.[1] as { tools: Array<{ function: { name: string; parameters: { required?: string[] } } }> }).tools;
+    expect(offered.filter((tool) => ANSWER_TOOLS.includes(tool.function.name)).map((tool) => [tool.function.name, tool.function.parameters.required])).toEqual([
+      ['get_category_context', ['message', 'rewrite_terms']],
+      ['find_products', ['collections', 'constraints', 'conditions', 'text', 'objective', 'tilts', 'mentions', 'unresolved']],
+      ['publish_answer', ['find_id', 'headline', 'items', 'notes']],
+    ]);
+  });
+
+  it('find_products then publish_answer: one stored find, one card that release 6 takes, and a replay with no missing result', async () => {
+    const ai = queueReplies(
+      () => callsReply([{ name: 'find_products', args: FIND_ARGS }]),
+      () => callsReply([{ name: 'publish_answer', args: goodAnswer('tu_2_0') }]),
+      () => textReply('Here is the pick.'),
+    );
+    const out = await inChat('answer-loop-publish', async (ctx) => {
+      const frames = socketFrames(ctx);
+      const outcome = await runTurn(ctx, env, seedClaimedRun(ctx, 'answer-loop-publish'), deps());
+      const ledger = new CallLedger(ctx.storage);
+      return {
+        outcome,
+        finds: ctx.storage.sql.exec('SELECT find_id, refusals FROM find_results').toArray(),
+        cards: cards(frames),
+        activity: frames.flatMap((frame) => (frame.type === 'agent_activity' ? [[frame.block.name, frame.block.status]] : [])),
+        cardCall: ledger.get('tu_4_1'),
+        replay: toolMessages(ctx),
+        history: projectPublicMessages(new ChatStore(ctx.storage).listMessages(), ledger.listAll()),
+      };
+    });
+
+    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(out.finds).toEqual([{ find_id: 'tu_2_0', refusals: 0 }]);
+    expect(out.cards).toHaveLength(1);
+    const [card] = out.cards;
+    expect(card?.id).toBe('tu_4_1');
+    const parsed = parseContract('RenderAnswerCardInput', card?.input);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.ok && parsed.value).toMatchObject({
+      find_id: 'tu_2_0',
+      outcome: 'matches',
+      headline: 'Magnesium Glycinate names no sweetener on its label.',
+      items: [{
+        product_id: GLYCINATE, rank: 1, lane: 'match', eval_final: 7.4, block: null,
+        claims: [{ attribute: 'magnesium_per_serving_mg', value: { shape: 'amount', num: 250, unit: 'mg' } }],
+        conditions: [{ id: SWEETENER, label: 'No artificial sweetener', need: 'must', verdict: 'meets', evidence: [{ criterion: 'additive_profile', text: 'The label names no sweetener.' }] }],
+      }],
+      left_out: [{ reason: 'not graded', count: 25 }],
+    });
+    expect(out.activity).toEqual([['find_products', 'running'], ['find_products', 'complete'], ['publish_answer', 'running'], ['publish_answer', 'complete']]);
+    expect(out.cardCall).toMatchObject({ tool_name: 'render_answer_card', capability_kind: 'display', status: 'closed', outcome_kind: 'ack_only', assistant_seq: 4, tool_index: 1 });
+
+    // The replay to the model: each call has its result, and the card has the display ACK.
+    expect(out.replay.map((message) => message.name)).toEqual(['find_products', 'publish_answer', 'render_answer_card']);
+    expect(out.replay.map((message) => message.content)).not.toContain(MISSING_RESULT);
+    expect(out.replay[2]?.content).toBe(DISPLAY_ACK);
+    expect(JSON.parse(out.replay[1]?.content ?? '{}')).toEqual({ published: true, outcome: 'matches', items: 1 });
+    expect(ai).toHaveBeenCalledTimes(3);
+
+    // The app history keeps the card and the activity lines, and none of the three server calls.
+    const blocks = out.history.flatMap((message) => message.content);
+    expect(blocks.flatMap((block) => (block.type === 'tool_use' ? [block.name] : []))).toEqual(['render_answer_card']);
+    expect(blocks.some((block) => block.type === 'tool_result')).toBe(false);
+  });
+
+  it('a second turn with two refused publishes gets the fallback card', async () => {
+    queueReplies(
+      () => callsReply([{ name: 'find_products', args: FIND_ARGS }]),
+      () => textReply('I found two products.'),
+      () => callsReply([{ name: 'publish_answer', args: badAnswer('tu_2_0') }]),
+      () => callsReply([{ name: 'publish_answer', args: badAnswer('tu_2_0') }]),
+      () => textReply('Here are the top products.'),
+    );
+    const out = await inChat('answer-loop-fallback', async (ctx) => {
+      const first = seedClaimedRun(ctx, 'answer-loop-fallback');
+      await runTurn(ctx, env, first, deps());
+      const frames = socketFrames(ctx);
+      const outcome = await runTurn(ctx, env, nextTurn(ctx, first, 'turn-2'), deps());
+      return { outcome, frames, refusals: new FindStore(ctx.storage).get('tu_2_0')?.refusals, replay: toolMessages(ctx) };
+    });
+
+    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(out.refusals).toBe(2);
+    const delivered = cards(out.frames);
+    expect(delivered).toHaveLength(1);
+    const parsed = parseContract('RenderAnswerCardInput', delivered[0]?.input);
+    expect(parsed.ok && [parsed.value.outcome, parsed.value.headline, parsed.value.items.map((item) => [item.product_id, item.conditions.map((c) => c.verdict)])]).toEqual([
+      'unknown',
+      'These products might fit, but some facts are not confirmed.',
+      [[GLYCINATE, ['unknown']], ['1a000000-0000-4000-8000-000000000002', ['unknown']]],
+    ]);
+    const publishes = out.replay.filter((message) => message.name === 'publish_answer').map((message) => JSON.parse(message.content) as Record<string, unknown>);
+    expect(publishes.map((result) => [result['published'], result['refusals'], result['fallback']])).toEqual([[false, 1, undefined], [true, undefined, true]]);
+    expect(out.replay.map((message) => message.content)).not.toContain(MISSING_RESULT);
+  });
+});
