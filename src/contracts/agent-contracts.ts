@@ -978,6 +978,14 @@ function answerCondition() {
     need: z.enum(['must', 'prefer']),
     verdict: z.enum(['meets', 'fails', 'unknown']),
     evidence: z.array(obj({ criterion: answerCode().nullable(), text: line(1, MAX_EVIDENCE_TEXT) })).max(MAX_CONDITION_EVIDENCE),
+  }).superRefine((condition, ctx) => {
+    if (condition.verdict !== 'unknown' && condition.evidence.length === 0) issue(ctx, 'out_of_bounds', ['evidence']);
+    const entries = new Set<string>();
+    condition.evidence.forEach((entry, k) => {
+      const key = JSON.stringify([entry.criterion, entry.text]);
+      if (entries.has(key)) issue(ctx, 'invalid_format', ['evidence', k]);
+      entries.add(key);
+    });
   });
 }
 
@@ -1016,6 +1024,10 @@ function answerClaim() {
  * The gated answer card. The app gets name, brand and image by product_id, as for
  * render_products. It shows price, score, lane, health, claims and conditions from this card only,
  * because the gate checked these values.
+ *
+ * A producer keeps the whole card within MAX_TOOL_INPUT_BYTES, because the field limits permit a
+ * larger card. A text limit counts UTF-16 code units. When a producer cuts a text, the text and its
+ * "…" must fit the limit, and the cut must not split a surrogate pair.
  */
 export const RenderAnswerCardInput = displayInput({
   find_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),

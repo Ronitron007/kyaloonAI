@@ -2,8 +2,8 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod/v4';
 import { parseContract, type RenderAnswerCardInput } from '../../src/agent-contracts';
 import {
-  fallbackAnswer, gateAnswer, parseAnswerCard, withBlocks, type AnswerCard, type BlockId, type Card, type CardFact, type FindId, type FindResult, type ProductId,
-  type PublishAnswerArgs, type UnitCode,
+  fallbackAnswer, gateAnswer, parseAnswerCard, withBlocks, type AnswerCard, type AnswerCondition, type BlockId, type Card, type CardFact, type FindId,
+  type FindResult, type ProductId, type PublishAnswerArgs, type UnitCode,
 } from '../../src/answer';
 import { ANSWER_CARD } from '../contracts/samples';
 import { amount, attr, block, findId, paise, product, scale, unit, vocab, wheyResult } from './fixtures';
@@ -29,8 +29,13 @@ const CLEAN_ANSWER: PublishAnswerArgs = {
 
 const storedOnly = (result: FindResult) => (id: FindId) => (id === result.find_id ? result : undefined);
 
+type ContractCondition = RenderAnswerCardInput['items'][number]['conditions'][number];
+
 describe('the answer card on the wire (release 6)', () => {
   it('AnswerCard is the release 6 wire shape', () => {
+    // The card lock alone misses a change in an evidence entry, and TypeScript reuses that result
+    // for a later lock on the same types. So the condition lock comes first.
+    expectTypeOf<Plain<AnswerCondition>>().toEqualTypeOf<Plain<ContractCondition>>();
     expectTypeOf<Plain<AnswerCard>>().toEqualTypeOf<Plain<RenderAnswerCardInput>>();
   });
 
