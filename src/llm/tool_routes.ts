@@ -6,6 +6,8 @@ import { logEvent } from './log';
 //   disabled — the tool leaves the model's tool list for the turn
 //              (get_buy_targets: every buying tool and the buying section)
 // A missing key, or a bad entry, falls back to the defaults below.
+// When get_category_context, find_products and publish_answer are all worker, the answer engine is
+// on: the old product path leaves the tool list, and the prompt gets its product search section.
 
 export type ToolRoute = 'worker' | 'http' | 'disabled';
 export type ToolRoutes = Readonly<Record<string, ToolRoute>>;
@@ -71,6 +73,18 @@ export async function loadToolRoutes(kv: KVNamespace): Promise<ToolRoutes> {
     logEvent('tool_routes_invalid', { count: problems.length });
   }
   return routes;
+}
+
+/** RealDose design 2026-10-21-find-products-mvp, `mvp.wiring` (the old product path): these tools leave the tool list of a turn when the answer engine is on. */
+export const OLD_PRODUCT_PATH = ['search_products', 'render_products', 'show_product_recommendations'] as const;
+
+/**
+ * `mvp.wiring`: the answer engine is on only when all three of its tools run in the Worker. Then
+ * the old product path leaves the tool list and the prompt gets its section. A partial entry
+ * changes neither: each answer tool still follows its own route.
+ */
+export function answerEngineOn(routes: ToolRoutes): boolean {
+  return ANSWER_ROUTABLE.every((tool) => routes[tool] === 'worker');
 }
 
 /** `get_buy_targets: disabled` switches off the whole buying surface: every buying tool and the buying section. */

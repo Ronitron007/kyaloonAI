@@ -30,9 +30,9 @@ import { runModelStep, type ModelFailureCode, type ModelStepResult, type StreamL
 import { dispatchServerTool, redactPersistedToolInputs, serverToolExecutor, type ServerToolDeps } from './server_tools';
 import { synthesizeResult } from './server-outcomes';
 import { createSink, type StreamSink } from './stream';
-import { COMPLETE_SYSTEM_PROMPT } from './system_prompt';
+import { ANSWER_ENGINE_SYSTEM_PROMPT, COMPLETE_SYSTEM_PROMPT } from './system_prompt';
 import { TOOL_SPECS, getCapabilityDefinition, isInternalTool, isServerDataTool, type ToolSpec } from './tool_specs';
-import { DEFAULT_TOOL_ROUTES, buyingSwitchedOff, disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
+import { DEFAULT_TOOL_ROUTES, OLD_PRODUCT_PATH, answerEngineOn, buyingSwitchedOff, disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
 import { toOpenAI, toOpenAITools } from './translator';
 import { checkCall, inputDigest, type CheckedCall, type ValidCall } from './validate-call';
 
@@ -144,7 +144,10 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const ledger = new CallLedger(ctx.storage);
   const setupMs = deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS;
   const routes = deps.toolRoutes ?? await readToolRoutes(env, setupMs);
-  const disabled = new Set(disabledTools(routes));
+  // mvp.wiring: with the answer engine on, the old product path leaves and the prompt gets its section.
+  const engineOn = answerEngineOn(routes);
+  const disabled = new Set([...disabledTools(routes), ...(engineOn ? OLD_PRODUCT_PATH : [])]);
+  const basePrompt = engineOn ? ANSWER_ENGINE_SYSTEM_PROMPT : COMPLETE_SYSTEM_PROMPT;
   const buyingOff = buyingSwitchedOff(routes);
   const chatSpecs = TOOL_SPECS.filter((spec) => !disabled.has(spec.name));
   const serverTools = buildServerToolDeps(env, routes, deps, new Set(chatSpecs.map((spec) => spec.name)));
@@ -164,7 +167,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
     const tools = toOpenAITools(offeredSpecs);
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
-    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state, profile });
+    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: basePrompt + surface.systemSuffix, state, profile });
     const projected = projectedUsage(messages, tools);
     const gate = store.transaction((tx): { step: number; admission: StepAdmission } | null => {
       if (!fence.current()) return null;
