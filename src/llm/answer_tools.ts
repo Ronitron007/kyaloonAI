@@ -134,6 +134,7 @@ type PublishFailure = { rule: GateRule | 'input'; detail: string };
 
 const REFUSED_NOTE = 'Fix each failure, then call publish_answer again with the same find_id. '
   + 'After one more refusal, the card shows the top cards with their facts and no verdicts.';
+const NO_NEW_CARD_NOTE = 'Fix each failure, then call publish_answer again with the same find_id. After one more refusal, no new card shows.';
 const FALLBACK_NOTE = {
   card_refused: 'The answer did not fit the limits of a card. The card shows the top cards with their facts and no verdicts.',
   second_refusal: 'The answer was refused twice. The card shows the top cards with their facts and no verdicts.',
@@ -184,7 +185,11 @@ async function publishAnswer(input: unknown, finds: FindStore): Promise<AnswerTo
     return published(gated, 'card_refused', change({ refusals: 0, fallback_sent: true }));
   }
   const refusals = from.refusals + 1;
-  if (refusals < MAX_REFUSALS) return refused(gated.failures, { commit: change({ refusals, fallback_sent: from.fallback_sent }), note: REFUSED_NOTE });
+  if (refusals < MAX_REFUSALS) {
+    // The note promises the fallback card only when one more refusal publishes it (`verify.refused_note_after_fallback`).
+    const fallbackNext = !from.fallback_sent && gateFallback(stored.result) !== null;
+    return refused(gated.failures, { commit: change({ refusals, fallback_sent: from.fallback_sent }), note: fallbackNext ? REFUSED_NOTE : NO_NEW_CARD_NOTE });
+  }
   if (from.fallback_sent) {
     return refused(gated.failures, { commit: change({ refusals, fallback_sent: true }), note: FALLBACK_SHOWN_NOTE, reason: 'fallback_sent' });
   }
