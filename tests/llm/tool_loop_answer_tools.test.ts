@@ -232,6 +232,43 @@ describe('the answer-engine tools in the tool loop', () => {
     expect(out.frames.filter((frame) => frame.type === 'agent_activity' && frame.block.status !== 'running').map((frame) => frame.type === 'agent_activity' && frame.block.name)).toEqual(['find_products']);
   });
 
+  it('the worst malformed publish of 32 KiB: the refusal counts, and the stored result and the next request stay small (verify.error_list_unbounded)', async () => {
+    const base = { find_id: 'tu_2_0', headline: 'One pick.', notes: [] };
+    const fill = (item: unknown, size: number) => {
+      const empty = JSON.stringify({ ...base, items: [] }).length;
+      return { ...base, items: Array<unknown>(Math.floor((32_768 - empty) / size)).fill(item) };
+    };
+    // Zeros give one zod issue for each item. Empty objects give three, as no item has its three fields.
+    const zeros = fill(0, 2);
+    const objects = fill({}, 3);
+    expect([JSON.stringify(zeros).length, JSON.stringify(objects).length].every((bytes) => bytes <= 32_768)).toBe(true);
+    const ai = queueReplies(
+      () => callsReply([{ name: 'find_products', args: FIND_ARGS }]),
+      () => callsReply([{ name: 'publish_answer', args: zeros }]),
+      () => callsReply([{ name: 'publish_answer', args: objects }]),
+      () => textReply('Here are the top products.'),
+    );
+    const out = await inChat('answer-loop-worst', async (ctx) => {
+      const outcome = await runTurn(ctx, env, seedClaimedRun(ctx, 'answer-loop-worst'), deps());
+      const results = ['tu_4_0', 'tu_6_0'].map((id) => ctx.storage.sql.exec("SELECT content_json FROM messages WHERE role = 'user' AND content_json LIKE ?", `%"tool_use_id":"${id}"%`).toArray().map((row) => String(row['content_json'])));
+      return { outcome, results, find: new FindStore(ctx.storage).get('tu_2_0') };
+    });
+
+    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(out.find).toMatchObject({ refusals: 2, fallback_sent: true });
+    for (const rows of out.results) {
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.length).toBeLessThan(6_000);
+    }
+    const second = JSON.parse(JSON.parse(out.results[1]?.[0] ?? '[]')[0].content[0].text) as Record<string, unknown>;
+    expect(second).toMatchObject({ published: true, fallback: true });
+    const first = JSON.parse(JSON.parse(out.results[0]?.[0] ?? '[]')[0].content[0].text) as Record<string, unknown>;
+    expect([first['refusals'], (first['failures'] as unknown[]).length, (first['more_failures'] as number) > 16_000]).toEqual([1, 20, true]);
+    // Each later request holds the two inputs of 32 KiB, and the small results.
+    const sizes = ai.mock.calls.map((callArgs) => JSON.stringify((callArgs[1] as { messages: unknown[] }).messages).length);
+    expect(sizes.slice(2).every((bytes) => bytes < 120_000)).toBe(true);
+  });
+
   it('a route group that is partly on offers none of the three tools (review.route_group)', async () => {
     const ai = queueReplies(() => textReply('Hello'));
     await inChat('answer-loop-partial', async (ctx) => {

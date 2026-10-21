@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "18ff4b1d-8e56-425f-960f-d7a3d4c3cde0",
+  "id": "6c6867f4-c230-410b-9345-5ba1bb346f4b",
   "prevId": "6f860c15-b418-4e8b-be00-af003363ca04",
   "tables": {
     "buying_tasks": {
@@ -393,6 +393,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "fallback_sent": {
+          "name": "fallback_sent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {},

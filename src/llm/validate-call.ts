@@ -42,7 +42,8 @@ export interface InvalidCall extends CallBase {
 
 export type CheckedCall = ValidCall | InvalidCall;
 
-const MAX_PATHS = 20;
+/** The most paths of one refused call. The answer tools give at most this many errors too. */
+export const MAX_PATHS = 20;
 
 export function checkCall(call: StreamedCall, offered: ReadonlyMap<string, ToolSpec>): CheckedCall {
   // A provider can stream a call with no name. It is still a call, and the provider history needs a name.
