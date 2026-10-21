@@ -181,11 +181,12 @@ describe('decide: the left-out reasons', () => {
     ];
     const result = run(req, { rows, left, invalid: 1 });
     expect(result.ranked).toHaveLength(20);
+    // Product 31 has a v3 eval and no criterion row, so it counts as invalid catalog data, not as not graded.
     expect(result.left_out).toEqual([
-      { reason: 'not graded', kind: 'not_checked', count: 29 },
+      { reason: 'not graded', kind: 'not_checked', count: 28 },
       { reason: 'not in Wellbeing Nutrition', kind: 'checked', count: 5 },
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 3 },
       { reason: 'does not match the search words', kind: 'not_checked', count: 2 },
-      { reason: 'invalid catalog data', kind: 'not_checked', count: 2 },
       { reason: 'category not known yet', kind: 'not_checked', count: 1 },
       { reason: 'fails the Magnesium per serving check', kind: 'checked', count: 1 },
       { reason: 'ranked below the top 20', kind: 'not_checked', count: 1 },
@@ -301,22 +302,34 @@ describe('parsePool and parseCards', () => {
     expect(result.dropped_rows).toBe(0);
     expect(toFindProductsResult(result).outcome).toBe('unknown');
     // An extra row, a wrong weight and a sum 1.1e-6 above 1 leave too. A sum 9e-7 above 1 stays, as the
-    // pack gate accepts it. A product with no criterion row has no fit, and the rank counts it as not graded.
+    // pack gate accepts it.
     const rows = [
       { ...POOL_ROW, id: product(2), crit: { ...POOL_ROW.crit, purity: [7, 0.2] } },
       { ...POOL_ROW, id: product(3), crit: { dosage: [6, 0.6], form: [4, 0.39] } },
       { ...POOL_ROW, id: product(4), crit: { dosage: [6, 0.6], form: [4, 0.4000011] } },
       { ...POOL_ROW, id: product(5), crit: { dosage: [6, 0.6], form: [4, 0.4000009] } },
-      { ...POOL_ROW, id: product(6), crit: null },
     ];
     const read = parsePool({ left: [], rows, attributes: [], unfound: [] });
-    expect([read.rows.map((row) => row.product_id), read.invalid, read.dropped]).toEqual([[product(5), product(6)], 3, 0]);
+    expect([read.rows.map((row) => row.product_id), read.invalid, read.dropped]).toEqual([[product(5)], 3, 0]);
     const mixed = run(request(), { ...read, attributes: POOL_ATTRIBUTES });
     expect(mixed.ranked.map(({ card }) => [card.product_id, card.fit])).toEqual([[product(5), 0.52]]);
-    expect(mixed.left_out).toEqual([
-      { reason: 'invalid catalog data', kind: 'not_checked', count: 3 },
-      { reason: 'not graded', kind: 'not_checked', count: 1 },
+    expect(mixed.left_out).toEqual([{ reason: 'invalid catalog data', kind: 'not_checked', count: 3 }]);
+  });
+
+  it('leaves out a v3 product with no criterion row as invalid catalog data, and keeps not graded for a product with no v3 eval', () => {
+    // The pool statement gives the criterion rows of an eval with none as null. Both products have a v3 eval,
+    // so "not graded" would be wrong (#58 verify, verify.fix_round_3.not_graded).
+    const read = parsePool({
+      left: [{ reason: 'not_graded', ord: null, count: 2 }], rows: [{ ...POOL_ROW, crit: null }, { ...POOL_ROW, id: product(2), crit: {} }], attributes: [], unfound: [],
+    });
+    expect([read.rows, read.invalid, read.dropped]).toEqual([[], 2, 0]);
+    const result = run(request(), { ...read, attributes: POOL_ATTRIBUTES });
+    expect(result.ranked).toEqual([]);
+    expect(result.left_out).toEqual([
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 2 },
+      { reason: 'not graded', kind: 'not_checked', count: 2 },
     ]);
+    expect(toFindProductsResult(result).outcome).toBe('unknown');
   });
 
   it('leaves out a product with a criterion weight that is not above 0 and at most 1 as invalid catalog data, also when the weights sum to 1', () => {
