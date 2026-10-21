@@ -166,7 +166,7 @@ describe('the system prompt with the answer engine on', () => {
     const conditionText = find.properties.conditions.items.properties.text.maxLength;
     expect([items, notes, pointers, search.minItems, search.maxItems, conditions, conditionText]).toEqual([5, 3, 2, 1, 8, 5, 120]);
     expect(PRODUCT_SEARCH_SECTION).toContain(`the shopper's words as text of at most ${conditionText} characters, and a need.`);
-    expect(PRODUCT_SEARCH_SECTION).toContain(`Fill the ${conditions} places of conditions in this order:`);
+    expect(PRODUCT_SEARCH_SECTION).toContain(`Fill the ${conditions} places of conditions by need:`);
     expect(PRODUCT_SEARCH_SECTION).toContain(`a one-line headline, at most ${items} items, and at most ${notes} notes:`);
     expect(PRODUCT_SEARCH_SECTION).toContain(`with the pointers of the evidence entries that you used, at most ${pointers}.`);
     expect(PRODUCT_SEARCH_SECTION).toContain(`Give it ${search.minItems} to ${search.maxItems} search lines`);
@@ -322,14 +322,11 @@ describe('the system prompt with the answer engine on', () => {
 
   // decisions.tsv "Design calls (wiring, part 3)": the diet and each allergy become must conditions. A verdict cites at most
   // MAX_VERDICT_EVIDENCE pointers, so one condition for many allergens cannot show proof for each of them.
-  it('takes the diet and each allergy of the profile as one condition each, first, with their need from one constant (review_wiring.profile_conditions)', () => {
-    for (const rule of [
+  it('takes the diet and each allergy of the profile as one condition each, with their need from one constant (review_wiring.profile_conditions)', () => {
+    expect(PRODUCT_SEARCH_SECTION).toContain(
       '\n   - Add the shopper\'s profile as conditions, each with the need "must": the diet (profile.dietary_preferences) as one condition, '
-        + 'and each allergy (profile.allergies) as one condition.\n',
-      // The places in order. A condition that does not fit is named, never dropped in silence.
-      '\n   - Fill the 5 places of conditions in this order: the diet, then each allergy, then the conditions of the request. '
-        + 'Name in a note of publish_answer each condition that does not fit, because the answer did not check it.\n',
-    ]) expect(PRODUCT_SEARCH_SECTION, rule).toContain(rule);
+      + 'and each allergy (profile.allergies) as one condition.\n',
+    );
     for (const gone of ['together as one condition', 'free of each allergen', 'When the allergies do not fit', 'as must conditions']) {
       expect(PRODUCT_SEARCH_SECTION, gone).not.toContain(gone);
     }
@@ -339,6 +336,20 @@ describe('the system prompt with the answer engine on', () => {
     const prefer = productSearchSection('prefer');
     expect(prefer).not.toBe(PRODUCT_SEARCH_SECTION);
     expect(prefer.replace('each with the need "prefer":', 'each with the need "must":')).toBe(PRODUCT_SEARCH_SECTION);
+  });
+
+  // The verify of fix round 3: with the need "prefer", the order "diet, allergies, request" let a prefer allergy take the
+  // place of a must condition of the request. The order goes by need first, for each value of PROFILE_CONDITION_NEED.
+  it('fills the places of conditions by need first, then the profile before the request, also when the profile need is prefer (wiring.request_condition_order)', () => {
+    const order = '\n   - Fill the 5 places of conditions by need: each must condition comes before each prefer condition. '
+      + 'Inside one need, put the diet first, then each allergy, then the conditions of the request. '
+      + 'Name in a note of publish_answer each condition that does not fit, because the answer did not check it.\n';
+    for (const need of ['must', 'prefer'] as const) {
+      const section = productSearchSection(need);
+      expect(section, need).toContain(`each with the need "${need}": the diet (profile.dietary_preferences) as one condition`);
+      expect(section, need).toContain(order);
+      expect(section, need).not.toContain('in this order: the diet, then each allergy, then the conditions of the request');
+    }
   });
 
   // A catalog failure gives the text "Tool temporarily unavailable" (friendlyToolError), and the model can fix nothing in that call.
@@ -400,6 +411,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18263, 'sha256:f38817a67dfd1db0a6849ce973832db3febdda5d3a3a19dfa59c0b8883dba6ae']);
+      .toEqual([18340, 'sha256:60b959bfd72caf69a8c64c20e216d377c6dd8dca4c1f214f04207cf679f42e69']);
   });
 });
