@@ -49,28 +49,30 @@ const LIFE_EXTENSION = '6f94d797-e21c-431d-bfbf-eb2ddcafc772';
 const LIFE_EXTENSION_EVAL = '3eacdf20-5b3d-4d8a-b367-d9502ec7af9e';
 
 /**
- * Runs `work` while one criterion row of an eval is not in the database, then puts the row back
- * from its own text. The login of the tests reads only, so the change runs as the superuser
- * postgres, which scripts/catalog-test-db.sh makes with trust auth on 127.0.0.1. The tool still
- * runs as the login. A database on another host gets no change.
+ * Runs `work` while criterion rows of an eval are not in the database, then puts the rows back from
+ * their own text. With no criterion, every row of the eval goes. The login of the tests reads only,
+ * so the change runs as the superuser postgres, which scripts/catalog-test-db.sh makes with trust
+ * auth on 127.0.0.1. The tool still runs as the login. A database on another host gets no change.
  */
-async function withoutCriterionRow<T>(evalId: string, criterion: string, work: () => Promise<T>): Promise<T> {
+async function withoutCriterionRows<T>(evalId: string, criterion: string | null, work: () => Promise<T>): Promise<T> {
   const url = new URL(DATABASE_URL);
-  if (url.hostname !== '127.0.0.1') throw new Error('this test changes a fixture row, so it runs only on the cluster of scripts/catalog-test-db.sh');
+  if (url.hostname !== '127.0.0.1') throw new Error('this test changes fixture rows, so it runs only on the cluster of scripts/catalog-test-db.sh');
   url.username = 'postgres';
   const admin = createCatalogDb(url.toString());
   try {
-    const gone = await admin.query<{ row: string }>({
-      text: 'DELETE FROM public.criterion_scores cs WHERE cs.eval_id = $1 AND cs.criterion_id = $2 RETURNING to_jsonb(cs)::text AS row',
+    const [gone] = await admin.query<{ rows: string | null }>({
+      text: 'WITH gone AS (DELETE FROM public.criterion_scores cs WHERE cs.eval_id = $1 AND ($2::text IS NULL OR cs.criterion_id = $2) RETURNING cs.*)'
+        + ' SELECT jsonb_agg(to_jsonb(g))::text AS rows FROM gone g',
       values: [evalId, criterion],
     });
-    if (gone.length !== 1) throw new Error(`expected 1 ${criterion} row of the eval ${evalId}, found ${gone.length}`);
+    const rows = gone?.rows ?? null;
+    if (rows === null) throw new Error(`the eval ${evalId} has no criterion row${criterion === null ? '' : ` ${criterion}`} to delete`);
     try {
       return await work();
     } finally {
       await admin.query({
-        text: 'INSERT INTO public.criterion_scores SELECT * FROM jsonb_populate_record(NULL::public.criterion_scores, $1::jsonb)',
-        values: [gone[0]?.row],
+        text: 'INSERT INTO public.criterion_scores SELECT * FROM jsonb_populate_recordset(NULL::public.criterion_scores, $1::jsonb)',
+        values: [rows],
       });
     }
   } finally {
@@ -298,7 +300,7 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
   // (level 7, weight 0.2), Life Extension Neuro-Mag stayed the first card, with the fit 0.856 of its
   // other 5 rows. Its 6 rows give 0.825.
   it('leaves out a product whose criterion rows do not sum to 1 as invalid catalog data, also when the plan mentions it', async () => {
-    const [byType, byMention] = await withoutCriterionRow(LIFE_EXTENSION_EVAL, 'safety_interactions', async () => [
+    const [byType, byMention] = await withoutCriterionRows(LIFE_EXTENSION_EVAL, 'safety_interactions', async () => [
       await find(plan({ collections: [{ id: 'type:magnesium', need: 'must' }] })),
       await find(plan({ mentions: [LIFE_EXTENSION] })),
     ] as const);
@@ -315,6 +317,24 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
     // No parse dropped a row: the row is not in the database.
     expect([byType.stored.dropped_rows, byMention.stored.dropped_rows]).toEqual([0, 0]);
     // The row is back, so the other tests read the fixture as it loads.
+    expect(await sql('SELECT count(*)::int AS n FROM public.criterion_scores WHERE eval_id = $1', [LIFE_EXTENSION_EVAL])).toEqual([{ n: 6 }]);
+  });
+
+  // The verify of fix round 3 (verify.fix_round_3.not_graded): with no criterion row, Life Extension
+  // Neuro-Mag counted as not graded, which the design keeps for a product with no v3 eval.
+  it('leaves out a v3 product with no criterion row as invalid catalog data, not as not graded', async () => {
+    const [byType, byMention] = await withoutCriterionRows(LIFE_EXTENSION_EVAL, null, async () => [
+      await find(plan({ collections: [{ id: 'type:magnesium', need: 'must' }] })),
+      await find(plan({ mentions: [LIFE_EXTENSION] })),
+    ] as const);
+    expect(byType.result.cards).toHaveLength(15);
+    expect(byType.result.left_out).toEqual([
+      { reason: 'not graded', kind: 'not_checked', count: 25 },
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 1 },
+    ]);
+    expect([byMention.result.outcome, byMention.result.cards, byMention.result.left_out]).toEqual([
+      'unknown', [], [{ reason: 'invalid catalog data', kind: 'not_checked', count: 1 }],
+    ]);
     expect(await sql('SELECT count(*)::int AS n FROM public.criterion_scores WHERE eval_id = $1', [LIFE_EXTENSION_EVAL])).toEqual([{ n: 6 }]);
   });
 });
