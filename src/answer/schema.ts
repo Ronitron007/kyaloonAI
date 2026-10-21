@@ -108,6 +108,7 @@ export const Tilt = z.strictObject({ criterion: CriterionCode, delta: z.number()
 export type Tilt = z.infer<typeof Tilt>;
 
 export const MAX_CONDITIONS = 5;
+export const MAX_CONDITION_TEXT = 120;
 export const MAX_SEARCH_LINES = 8;
 
 export const ConditionId = z.string().regex(CODE).brand<'ConditionId'>();
@@ -116,7 +117,7 @@ export type ConditionId = z.infer<typeof ConditionId>;
 /** What the shopper wants that no attribute holds (`mvp.find_products`). Code searches the evidence with `search`, and the model judges the rows. */
 export const Condition = z.strictObject({
   id: ConditionId,
-  text: line(120),
+  text: line(MAX_CONDITION_TEXT),
   need: Need,
   search: z.array(line(60)).min(1).max(MAX_SEARCH_LINES),
 });

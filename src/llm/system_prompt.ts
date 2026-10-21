@@ -13,7 +13,9 @@
 // ANSWER_ENGINE_SYSTEM_PROMPT below instead. COMPLETE_SYSTEM_PROMPT stays the
 // prompt of every other turn, byte for byte.
 
-import { MAX_ANSWER_ITEMS, MAX_ANSWER_NOTES, MAX_SEARCH_LINES, MAX_VERDICT_EVIDENCE } from '../answer/schema';
+import {
+  MAX_ANSWER_ITEMS, MAX_ANSWER_NOTES, MAX_CONDITION_TEXT, MAX_CONDITIONS, MAX_SEARCH_LINES, MAX_VERDICT_EVIDENCE, type Need,
+} from '../answer/schema';
 import { CATEGORY_DISPLAY_LIST, CATEGORY_COMBO_LIST } from './categories.gen';
 
 export const COMPLETE_SYSTEM_PROMPT: string =
@@ -169,10 +171,19 @@ The current page is https://www.kyaloon.com/chat (the chat interface with custom
 // ── The answer engine (RealDose design 2026-10-21-find-products-mvp, `mvp.wiring`, the prompt) ──
 
 /**
+ * The need of the conditions that the shopper's profile adds to each find: the diet, and all the allergies
+ * (review_wiring.profile_conditions). This line is the one place of that need. The design call is must, so that
+ * missing evidence never passes an allergy. Rohan may change it to prefer.
+ */
+export const PROFILE_CONDITION_NEED: Need = 'must';
+
+/**
  * The section on the three answer-engine tools. Only a turn with the answer engine on gets it, as the
  * buying section. The limits come from the schemas of the tools, so a schema change moves the text too.
+ * The section takes the need of the profile conditions as its one input (PROFILE_CONDITION_NEED).
  */
-export const PRODUCT_SEARCH_SECTION = `# Product search
+export function productSearchSection(profileNeed: Need): string {
+  return `# Product search
 
 Use get_category_context, find_products and publish_answer to answer each request for products, except these requests:
 - A question about what to take for a goal that names no product type, such as "What should I take for sleep?". recommend_stack answers it, because only it checks interactions.
@@ -189,9 +200,11 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
 2. Call find_products with what the context returned:
    - collections: the collections that hold what the shopper wants. Use need "must" for a collection that the shopper requires, and "prefer" for one that only helps.
    - constraints: only on the filterable fields of those collections. Use the field code as attribute, and write the value in the unit of the field.
-   - conditions: each thing that the shopper wants and that no field holds, such as "no artificial sweetener". Give each condition an id that is not a field code, the shopper's words as text, and a need. Give it 1 to ${MAX_SEARCH_LINES} search lines with the words that a label would use, such as "sucralose" or "gelatin capsule".
+   - conditions: each thing that the shopper wants and that no field holds, such as "no artificial sweetener". Give each condition an id that is not a field code, the shopper's words as text of at most ${MAX_CONDITION_TEXT} characters, and a need. Give it 1 to ${MAX_SEARCH_LINES} search lines with the words that a label would use, such as "sucralose" or "gelatin capsule".
    - Add the goal of a request that names a product type, such as sleep in "best magnesium for sleep", as one condition with the need "prefer". Give it the words that a label or a claim would use for the goal as search lines.
-   - Add the diet and the allergies of the shopper's profile as must conditions.
+   - Add the shopper's profile as at most 2 conditions, each with the need "${profileNeed}": the diet (profile.dietary_preferences) as one condition, and all the allergies (profile.allergies) together as one condition. The allergy condition meets only when its evidence says that the product is free of each allergen.
+   - The conditions of the request take the other places, up to ${MAX_CONDITIONS} conditions in all. When they do not fit, keep the profile conditions, and name in a note of publish_answer each condition of the request that the answer did not check.
+   - When the allergies do not fit the text or the search lines of one condition, never drop an allergy in silence. Name in a note of publish_answer each allergy that the answer did not check.
    - text: null, or a query and a need for the words that name no collection and no field, such as a flavour.
    - objective: kind best_fit, or kind lowest or highest with a comparable field as attribute.
    - tilts: an empty list, or a delta for each criterion of the context that the shopper stresses.
@@ -217,6 +230,9 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
 5. If publish_answer refuses, do what the detail of each failure and the note say. Most often, you fix the answer and call publish_answer again with the same find_id.
 
 After publish_answer, write at most two short sentences. Write them in words only, with no number, price, score or verdict, because the card shows these and publish_answer checks only the card. Do not repeat the card.`;
+}
+
+export const PRODUCT_SEARCH_SECTION: string = productSearchSection(PROFILE_CONDITION_NEED);
 
 export interface PromptEdit {
   from: string;
