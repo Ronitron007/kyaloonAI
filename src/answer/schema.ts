@@ -148,6 +148,8 @@ export type FindProductsArgs = z.infer<typeof FindProductsArgs>;
 
 export const MAX_ITEM_VERDICTS = 5;
 export const MAX_VERDICT_EVIDENCE = 2;
+export const MAX_ANSWER_ITEMS = 5;
+export const MAX_ANSWER_NOTES = 3;
 
 /** The judgment of the model on one condition for one product (`mvp.publish_answer`, input). It cites evidence rows of the card by pointer. */
 export const Verdict = z.strictObject({
@@ -164,8 +166,8 @@ export const PublishAnswerArgs = z.strictObject({
     product_id: ProductId,
     claims: z.array(AttributeCode).max(8),
     verdicts: z.array(Verdict).max(MAX_ITEM_VERDICTS),
-  })).max(5),
-  notes: z.array(line(200)).max(3),
+  })).max(MAX_ANSWER_ITEMS),
+  notes: z.array(line(200)).max(MAX_ANSWER_NOTES),
 });
 export type PublishAnswerArgs = z.infer<typeof PublishAnswerArgs>;
 

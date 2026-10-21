@@ -31,12 +31,18 @@ import { dispatchServerTool, redactPersistedToolInputs, serverToolExecutor, type
 import { synthesizeResult } from './server-outcomes';
 import { createSink, type StreamSink } from './stream';
 import { ANSWER_ENGINE_SYSTEM_PROMPT, COMPLETE_SYSTEM_PROMPT } from './system_prompt';
-import { TOOL_SPECS, getCapabilityDefinition, isInternalTool, isServerDataTool, type ToolSpec } from './tool_specs';
+import { TOOL_SPECS, getCapabilityDefinition, isInternalTool, isServerDataTool, withAnswerEngineText, type ToolSpec } from './tool_specs';
 import { DEFAULT_TOOL_ROUTES, OLD_PRODUCT_PATH, answerToolsOn, buyingSwitchedOff, disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
 import { toOpenAI, toOpenAITools } from './translator';
 import { checkCall, inputDigest, type CheckedCall, type ValidCall } from './validate-call';
 
 export const ITERATION_CAP = 5;
+/**
+ * The model steps of a turn with the answer engine on (review_wiring.step_cap). The flow takes 4:
+ * get_category_context, find_products, publish_answer and the closing text. One find_products retry
+ * and one publish_answer refusal add 2. One step is spare, for example for a memory call.
+ */
+export const ANSWER_ENGINE_ITERATION_CAP = 7;
 export const SERVER_CALL_TIMEOUT_MS = 120_000;
 const KIMI_MODEL = '@cf/moonshotai/kimi-k2.6';
 const EMPTY_PROFILE: Record<string, unknown> = {};
@@ -54,7 +60,8 @@ export type RunTurnOutcome =
   | { status: 'completed' }
   | { status: 'closing_spent' }
   | { status: 'waiting'; tool_use_id: string; role: 'human' | 'device' }
-  | { status: 'limit'; scope: 'chat' | 'task' }
+  /** answer: the chat cap of a turn with the answer engine on, ANSWER_ENGINE_ITERATION_CAP. */
+  | { status: 'limit'; scope: 'chat' | 'answer' | 'task' }
   | { status: 'failed'; code: 'internal_error' }
   | { status: 'infra_failed'; code: InfraFailureCode }
   | { status: 'stale' };
@@ -144,12 +151,14 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const ledger = new CallLedger(ctx.storage);
   const setupMs = deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS;
   const routes = deps.toolRoutes ?? await readToolRoutes(env, setupMs);
-  // mvp.wiring: with the answer engine on, the old product path leaves and the prompt gets its section.
+  // mvp.wiring: with the answer engine on, the old product path leaves, the tool texts and the prompt
+  // change, and the turn gets more model steps. With the engine off, the turn sends what it sent before.
   const engineOn = answerToolsOn(routes);
   const disabled = new Set([...disabledTools(routes), ...(engineOn ? OLD_PRODUCT_PATH : [])]);
   const basePrompt = engineOn ? ANSWER_ENGINE_SYSTEM_PROMPT : COMPLETE_SYSTEM_PROMPT;
+  const stepCap = engineOn ? ANSWER_ENGINE_ITERATION_CAP : ITERATION_CAP;
   const buyingOff = buyingSwitchedOff(routes);
-  const chatSpecs = TOOL_SPECS.filter((spec) => !disabled.has(spec.name));
+  const chatSpecs = TOOL_SPECS.filter((spec) => !disabled.has(spec.name)).map((spec) => (engineOn ? withAnswerEngineText(spec) : spec));
   const serverTools = buildServerToolDeps(env, routes, deps, new Set(chatSpecs.map((spec) => spec.name)));
   let profile = EMPTY_PROFILE;
   try {
@@ -178,7 +187,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     if (gate === null) return { status: 'stale' };
     const { step, admission } = gate;
     if (admission.kind === 'refused') return admission.reason === 'closing' ? { status: 'closing_spent' } : { status: 'limit', scope: 'task' };
-    if (admission.kind === 'chat' && step > ITERATION_CAP) return { status: 'limit', scope: 'chat' };
+    if (admission.kind === 'chat' && step > stepCap) return { status: 'limit', scope: engineOn ? 'answer' : 'chat' };
     const taskId = admission.kind === 'chat' ? null : admission.task_id;
     const { seq } = store.reserveAssistantRow(Date.now());
     if (!store.renewLease(run.turn_id, run.lease_generation, Date.now())) return { status: 'stale' };

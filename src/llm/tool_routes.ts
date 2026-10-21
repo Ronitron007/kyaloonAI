@@ -78,8 +78,13 @@ export async function loadToolRoutes(kv: KVNamespace): Promise<ToolRoutes> {
   return routes;
 }
 
-/** RealDose design 2026-10-21-find-products-mvp, `mvp.wiring` (the old product path): these tools leave the tool list of a turn when answerToolsOn is true. */
-export const OLD_PRODUCT_PATH = ['search_products', 'render_products', 'show_product_recommendations'] as const;
+/**
+ * RealDose design 2026-10-21-find-products-mvp, `mvp.wiring` (the old product path): these tools leave the
+ * tool list of a turn when answerToolsOn is true. The design names the first three. The two other product
+ * display tools leave too, so that publish_answer is the only product card of such a turn
+ * (review_wiring.detail_compare_path).
+ */
+export const OLD_PRODUCT_PATH = ['search_products', 'render_products', 'show_product_recommendations', 'show_product_detail', 'show_product_comparison'] as const;
 
 /** `get_buy_targets: disabled` switches off the whole buying surface: every buying tool and the buying section. */
 export function buyingSwitchedOff(routes: ToolRoutes): boolean {

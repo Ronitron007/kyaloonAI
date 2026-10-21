@@ -14,6 +14,8 @@ export const FIXED_ERRORS = {
   llm_unavailable: 'The model is not available now. Try again.',
   internal_error: 'Something went wrong. Try again.',
   iteration_cap_reached: 'agent did not produce a user-visible response in 5 iterations',
+  // The cap of a turn with the answer engine on, ANSWER_ENGINE_ITERATION_CAP (review_wiring.step_cap).
+  answer_iteration_cap_reached: 'agent did not produce a user-visible response in 7 iterations',
   task_limit: 'The purchase task reached its limit of steps, time or cost, so it stopped.',
 } as const;
 
@@ -24,6 +26,7 @@ const WIRE_CODES: Readonly<Record<RunErrorCode, ChatErrorCode>> = {
   llm_unavailable: 'llm_unavailable',
   internal_error: 'internal_error',
   iteration_cap_reached: 'iteration_cap_reached',
+  answer_iteration_cap_reached: 'iteration_cap_reached',
   task_limit: 'iteration_cap_reached',
 };
 export type RunEnd = { kind: 'none' } | { kind: 'end'; reason: AgentTurnEndFrame['reason']; error: RunErrorCode | null };
@@ -48,7 +51,7 @@ export function applyRunOutcome(store: TxChatStore, ledger: CallLedger, run: Cla
       return { kind: 'end', reason: 'waiting_tool', error: null };
     case 'limit': {
       if (!store.isLeaseCurrent(id, gen)) return NONE;
-      const error: RunErrorCode = outcome.scope === 'task' ? 'task_limit' : 'iteration_cap_reached';
+      const error: RunErrorCode = outcome.scope === 'task' ? 'task_limit' : outcome.scope === 'answer' ? 'answer_iteration_cap_reached' : 'iteration_cap_reached';
       repairOpenCalls(store, ledger, id, null, now);
       store.finishRun(id, gen, 'failed', error, now);
       hooks.onRunEnded(store, id, 'limit', now);

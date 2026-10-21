@@ -4,7 +4,8 @@ import { parseContract } from '../../src/agent-contracts';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
 import { FindStore } from '../../src/database/find-store';
-import { runTurn, type ClaimedRun, type TurnDeps } from '../../src/llm/tool_loop';
+import { announceRunEnd, applyRunOutcome, FIXED_ERRORS } from '../../src/llm/run-outcome';
+import { ANSWER_ENGINE_ITERATION_CAP, ITERATION_CAP, runTurn, type ClaimedRun, type TurnDeps } from '../../src/llm/tool_loop';
 import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
 import { DISPLAY_ACK, MISSING_RESULT, toOpenAI } from '../../src/llm/translator';
 import { projectPublicMessages } from '../../src/wire/public-content';
@@ -276,5 +277,73 @@ describe('the answer-engine tools in the tool loop', () => {
     });
     const offered = (ai.mock.calls[0]?.[1] as { tools: Array<{ function: { name: string } }> }).tools.map((tool) => tool.function.name);
     expect(offered.filter((name) => ANSWER_TOOLS.includes(name))).toEqual([]);
+  });
+});
+
+// review_wiring.step_cap: a turn with the answer engine on has ANSWER_ENGINE_ITERATION_CAP model steps. The flow takes
+// 4 (get_category_context, find_products, publish_answer, the closing text). One find_products retry and one refused
+// publish add 2. One step is spare.
+describe('the step cap of a turn with the answer engine on', () => {
+  const memoryCall = () => callsReply([{ name: 'update_chat_state', args: { updates: { primary_goal: 'sleep' } } }]);
+
+  it('is 7 with the engine on and stays 5 with the engine off, and each cap has its own copy', () => {
+    expect([ANSWER_ENGINE_ITERATION_CAP, ITERATION_CAP]).toEqual([7, 5]);
+    expect(FIXED_ERRORS.answer_iteration_cap_reached).toBe(`agent did not produce a user-visible response in ${ANSWER_ENGINE_ITERATION_CAP} iterations`);
+    expect(FIXED_ERRORS.iteration_cap_reached).toBe(`agent did not produce a user-visible response in ${ITERATION_CAP} iterations`);
+  });
+
+  it('the flow with one find_products retry, one refused publish and one memory call completes, with one card', async () => {
+    const ai = queueReplies(
+      () => callsReply([{ name: 'get_category_context', args: { message: 'magnesium with no sweetener', rewrite_terms: ['magnesium'] } }]),
+      () => callsReply([{ name: 'find_products', args: { ...FIND_ARGS, objective: { kind: 'cheapest' } } }]),
+      () => callsReply([{ name: 'find_products', args: FIND_ARGS }]),
+      () => callsReply([{ name: 'publish_answer', args: badAnswer('tu_6_0') }]),
+      () => callsReply([{ name: 'publish_answer', args: goodAnswer('tu_6_0') }]),
+      memoryCall,
+      () => textReply('Ask me about the dose next.'),
+    );
+    const out = await inChat('answer-cap-fits', async (ctx) => {
+      const frames = socketFrames(ctx);
+      const outcome = await runTurn(ctx, env, seedClaimedRun(ctx, 'answer-cap-fits'), deps());
+      return { outcome, frames, replay: toolMessages(ctx) };
+    });
+
+    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(ai).toHaveBeenCalledTimes(ANSWER_ENGINE_ITERATION_CAP);
+    expect(out.replay.map((message) => message.name)).toEqual(['get_category_context', 'find_products', 'find_products', 'publish_answer', 'publish_answer', 'update_chat_state']);
+    const results = out.replay.map((message) => JSON.parse(message.content) as Record<string, unknown>);
+    expect(Object.keys(results[1] ?? {})).toEqual(['errors']);
+    expect([results[3]?.['published'], results[4]?.['published']]).toEqual([false, true]);
+    expect(cards(out.frames)).toHaveLength(1);
+  });
+
+  it('one model step more ends the turn at the cap, with the copy of the engine cap on the closed code', async () => {
+    const ai = queueReplies(...Array.from({ length: ANSWER_ENGINE_ITERATION_CAP + 1 }, () => memoryCall));
+    const out = await inChat('answer-cap-over', async (ctx) => {
+      const run = seedClaimedRun(ctx, 'answer-cap-over');
+      const outcome = await runTurn(ctx, env, run, deps());
+      const frames = socketFrames(ctx);
+      const end = new ChatStore(ctx.storage).transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, outcome, Date.now()));
+      announceRunEnd(ctx, run.turn_id, end);
+      return { outcome, end, frames };
+    });
+
+    expect(ai).toHaveBeenCalledTimes(ANSWER_ENGINE_ITERATION_CAP);
+    expect(out.outcome).toEqual({ status: 'limit', scope: 'answer' });
+    expect(out.end).toEqual({ kind: 'end', reason: 'limit', error: 'answer_iteration_cap_reached' });
+    expect(out.frames.find((frame) => frame.type === 'error')).toMatchObject({ code: 'iteration_cap_reached', message: FIXED_ERRORS.answer_iteration_cap_reached });
+  });
+
+  it('with the engine off, the cap stays at 5 steps, with the copy of today', async () => {
+    const ai = queueReplies(...Array.from({ length: ITERATION_CAP + 1 }, () => memoryCall));
+    const out = await inChat('answer-cap-off', async (ctx) => {
+      const run = seedClaimedRun(ctx, 'answer-cap-off');
+      const outcome = await runTurn(ctx, env, run, { toolRoutes: DEFAULT_TOOL_ROUTES });
+      return { outcome, end: new ChatStore(ctx.storage).transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, outcome, Date.now())) };
+    });
+
+    expect(ai).toHaveBeenCalledTimes(ITERATION_CAP);
+    expect(out.outcome).toEqual({ status: 'limit', scope: 'chat' });
+    expect(out.end).toEqual({ kind: 'end', reason: 'limit', error: 'iteration_cap_reached' });
   });
 });
