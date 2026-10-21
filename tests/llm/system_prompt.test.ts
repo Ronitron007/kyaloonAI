@@ -166,6 +166,19 @@ describe('the system prompt with the answer engine on', () => {
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(`publish_answer with a find_products result (at most ${items} products, see # Product search)`);
   });
 
+  it('sends an error of get_category_context to a fixed call, never to the no_data block (wiring.context_error_no_data)', () => {
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(
+      '- If a tool returns zero results or errors, use the no_data block (shape 10) — never fabricate. '
+      + 'For find_products and publish_answer, and for an error of get_category_context, follow # Product search instead.\n',
+    );
+    const step1 = PRODUCT_SEARCH_SECTION.slice(PRODUCT_SEARCH_SECTION.indexOf('\n1. Call get_category_context'), PRODUCT_SEARCH_SECTION.indexOf('\n2. Call find_products'));
+    expect(step1).toContain(
+      '\n   If get_category_context returns errors, fix each error and call it again. '
+      + 'Never answer an error with the no_data block, because an error does not show that we have no data.\n',
+    );
+    expect(COMPLETE_SYSTEM_PROMPT).toContain('- If a tool returns zero results or errors, use the no_data block (shape 10) — never fabricate.\n');
+  });
+
   it('has no safety_status rule with the engine on, and the static prompt keeps it (review_wiring.safety_rule)', () => {
     expect(COMPLETE_SYSTEM_PROMPT).toContain('- Never recommend a product whose safety_status is "fail".\n');
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).not.toContain('safety_status');
@@ -207,6 +220,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([15261, 'sha256:8b7876edd1af5ea6bf04ba74677445dc5c5a7474c160700c78bae4629a019ade']);
+      .toEqual([15479, 'sha256:1e6b2ff69acf97e9844ddf97d447ece0a3b527bc2e1c90516d76fa5155dc7706']);
   });
 });
