@@ -318,15 +318,17 @@ describe('parsePool and parseCards', () => {
 
   it('leaves out a v3 product with no criterion row as invalid catalog data, and keeps not graded for a product with no v3 eval', () => {
     // The pool statement gives the criterion rows of an eval with none as null. Both products have a v3 eval,
-    // so "not graded" would be wrong (#58 verify, verify.fix_round_3.not_graded).
+    // so "not graded" would be wrong (#58 verify, verify.fix_round_3.not_graded). The pool statement also
+    // counts 3 such products that a must ingredient or combo leaves as invalid (verify.zero_rows).
     const read = parsePool({
-      left: [{ reason: 'not_graded', ord: null, count: 2 }], rows: [{ ...POOL_ROW, crit: null }, { ...POOL_ROW, id: product(2), crit: {} }], attributes: [], unfound: [],
+      left: [{ reason: 'not_graded', ord: null, count: 2 }, { reason: 'invalid', ord: 1, count: 3 }],
+      rows: [{ ...POOL_ROW, crit: null }, { ...POOL_ROW, id: product(2), crit: {} }], attributes: [], unfound: [],
     });
     expect([read.rows, read.invalid, read.dropped]).toEqual([[], 2, 0]);
     const result = run(request(), { ...read, attributes: POOL_ATTRIBUTES });
     expect(result.ranked).toEqual([]);
     expect(result.left_out).toEqual([
-      { reason: 'invalid catalog data', kind: 'not_checked', count: 2 },
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 5 },
       { reason: 'not graded', kind: 'not_checked', count: 2 },
     ]);
     expect(toFindProductsResult(result).outcome).toBe('unknown');
