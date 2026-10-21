@@ -229,13 +229,20 @@ describe('the answer-engine tools (mvp.wiring, the capability list)', () => {
     ]);
   });
 
-  it('the call check passes a publish with verdicts, and refuses an unknown key that the tool parser would also refuse', () => {
+  it('the call check sends each malformed call of the three tools to the parser of the tool, and still keeps the contract bound', () => {
     const offered = new Map(TOOL_SPECS.map((spec) => [spec.name, spec]));
+    const check = (name: string, args: unknown) => checkCall({ tool_use_id: 'tu_4_0', tool_index: 0, name, arguments: JSON.stringify(args) }, offered);
     const item = { product_id: '1a000000-0000-4000-8000-000000000001', claims: [], verdicts: [{ condition: 'no_sweetener', verdict: 'meets', evidence: ['/criteria/4/facts/0'] }] };
     const args = { find_id: 'tu_2_0', headline: 'One pick.', items: [item], notes: [] };
-    expect(checkCall({ tool_use_id: 'tu_4_0', tool_index: 0, name: 'publish_answer', arguments: JSON.stringify(args) }, offered)).toMatchObject({ valid: true, role: 'server' });
-    expect(checkCall({ tool_use_id: 'tu_4_0', tool_index: 0, name: 'publish_answer', arguments: JSON.stringify({ ...args, items: [{ ...item, score: 9 }] }) }, offered))
-      .toMatchObject({ valid: false, reason: 'invalid_input', paths: ['/items/0/*'] });
+    expect(['get_category_context', 'find_products', 'publish_answer'].map((name) => getCapabilityDefinition(name)?.parsesInput)).toEqual([true, true, true]);
+    expect(check('publish_answer', args)).toMatchObject({ valid: true, role: 'server' });
+    // review.shape_refusal_not_counted: these reach publish_answer, which refuses them and counts the refusal.
+    expect(check('publish_answer', { ...args, items: [{ ...item, verdicts: undefined }] })).toMatchObject({ valid: true });
+    expect(check('publish_answer', { ...args, items: [{ ...item, verdicts: [{ ...item.verdicts[0], verdict: 'likely' }] }] })).toMatchObject({ valid: true });
+    expect(check('find_products', { collections: 'whey' })).toMatchObject({ valid: true });
+    expect(check('publish_answer', 'not an object')).toMatchObject({ valid: false, reason: 'not_object' });
+    expect(check('publish_answer', { ...args, headline: 'x'.repeat(40_000) })).toMatchObject({ valid: false, reason: 'too_large' });
+    expect(check('search_products', { limit: 'five' })).toMatchObject({ valid: false, reason: 'invalid_input', paths: ['/limit'] });
   });
 });
 

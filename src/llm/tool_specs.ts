@@ -54,6 +54,11 @@ export interface CapabilityDefinition extends ToolSpec {
   progressVisible?: boolean;
   idempotency: CapabilityIdempotency;
   parallelism: CapabilityParallelism;
+  /**
+   * The tool parses its whole input with its own zod schema and returns each error to the model.
+   * So the call check does not read its JSON Schema, and each malformed call reaches the tool.
+   */
+  parsesInput?: true;
 }
 
 export interface CapabilitySnapshot {
@@ -375,6 +380,7 @@ const ANSWER_TOOL_SPECS: CapabilityDefinition[] = [
     progressVisible: true,
     idempotency: 'read_only',
     parallelism: 'serialize_by_run',
+    parsesInput: true,
     description:
       'Find the product collections that can hold what the shopper wants: types, ingredients, combos and brands, best first. ' +
       'Send the shopper message, and your plain product words in rewrite_terms. ' +
@@ -389,6 +395,7 @@ const ANSWER_TOOL_SPECS: CapabilityDefinition[] = [
     progressVisible: true,
     idempotency: 'non_idempotent',
     parallelism: 'serialize_by_run',
+    parsesInput: true,
     description:
       'Find and rank the graded products for one plan. Choose the collections, and the fields of the constraints, from a get_category_context result. ' +
       'A constraint checks one field. A condition is a need that no field holds: code searches the evidence of each product with its search words, ' +
@@ -403,6 +410,7 @@ const ANSWER_TOOL_SPECS: CapabilityDefinition[] = [
     progressVisible: true,
     idempotency: 'non_idempotent',
     parallelism: 'serialize_by_run',
+    parsesInput: true,
     description:
       'Publish the answer card for one find_id. Show at most 5 cards of that result, best first. For each item, claim facts of its card, ' +
       'and give one verdict for each condition: meets, fails or unknown. A meets or fails verdict cites 1 or 2 evidence pointers of the card of that item. ' +
@@ -702,6 +710,11 @@ export function isInternalTool(name: string): boolean {
 
 export function getCapabilityDefinition(name: string): CapabilityDefinition | undefined {
   return CAPABILITY_BY_NAME.get(name);
+}
+
+/** True for a tool that parses its own input (`parsesInput`). */
+export function parsesOwnInput(name: string): boolean {
+  return CAPABILITY_BY_NAME.get(name)?.parsesInput === true;
 }
 
 export function isServerDataTool(name: string): boolean {

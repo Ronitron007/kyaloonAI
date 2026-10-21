@@ -9,7 +9,7 @@
 //    markdown subset (see "Markdown contract" below); markdown IS the output
 //    format now, not a prohibited one.
 //
-// When the answer engine is on (tool_routes.ts, answerEngineOn), the turn uses
+// When the answer engine is on (tool_routes.ts, answerToolsOn), the turn uses
 // ANSWER_ENGINE_SYSTEM_PROMPT below instead. COMPLETE_SYSTEM_PROMPT stays the
 // prompt of every other turn, byte for byte.
 

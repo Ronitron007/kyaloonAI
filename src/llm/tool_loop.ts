@@ -32,7 +32,7 @@ import { synthesizeResult } from './server-outcomes';
 import { createSink, type StreamSink } from './stream';
 import { ANSWER_ENGINE_SYSTEM_PROMPT, COMPLETE_SYSTEM_PROMPT } from './system_prompt';
 import { TOOL_SPECS, getCapabilityDefinition, isInternalTool, isServerDataTool, type ToolSpec } from './tool_specs';
-import { DEFAULT_TOOL_ROUTES, OLD_PRODUCT_PATH, answerEngineOn, buyingSwitchedOff, disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
+import { DEFAULT_TOOL_ROUTES, OLD_PRODUCT_PATH, answerToolsOn, buyingSwitchedOff, disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
 import { toOpenAI, toOpenAITools } from './translator';
 import { checkCall, inputDigest, type CheckedCall, type ValidCall } from './validate-call';
 
@@ -145,7 +145,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const setupMs = deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS;
   const routes = deps.toolRoutes ?? await readToolRoutes(env, setupMs);
   // mvp.wiring: with the answer engine on, the old product path leaves and the prompt gets its section.
-  const engineOn = answerEngineOn(routes);
+  const engineOn = answerToolsOn(routes);
   const disabled = new Set([...disabledTools(routes), ...(engineOn ? OLD_PRODUCT_PATH : [])]);
   const basePrompt = engineOn ? ANSWER_ENGINE_SYSTEM_PROMPT : COMPLETE_SYSTEM_PROMPT;
   const buyingOff = buyingSwitchedOff(routes);

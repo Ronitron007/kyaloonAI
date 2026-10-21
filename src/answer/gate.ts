@@ -6,7 +6,7 @@ import { answerOutcome } from './result';
 import {
   ratioIn, type AttributeCode, type BlockId, type Bound, type ConditionId, type FindId, type ProductId, type PublishAnswerArgs, type UnitCode, type Verdict,
 } from './schema';
-import { MAX_CARD_FACTS, MAX_EVIDENCE_TEXT, type Card, type CardEvidence, type FindResult } from './stored';
+import { MAX_CARD_FACTS, MAX_EVIDENCE_TEXT, MAX_STORED_FINDS, type Card, type CardEvidence, type FindResult } from './stored';
 import type { AnswerCard, AnswerCondition, AnswerOutcome, GatedAnswer, Value } from './types';
 import { DAY, displayed, INR, PRODUCTS, type Displayed } from './units';
 
@@ -189,8 +189,25 @@ function trimsOf(answer: GatedAnswer, musts: ReadonlySet<string>): Trim[] {
   ];
 }
 
-/** `trimmed` counts the trim steps that made the card smaller. */
-type Deliverable = { answer: GatedAnswer; dropped: ContractError[]; trimmed: number };
+/** What the trim took off a card, as counts: evidence entries, evidence texts cut a second time, claims and notes. */
+export type Trimmed = { evidence: number; cut_texts: number; claims: number; notes: number };
+
+/** The trim keeps a prefix of the evidence of each condition, so each kept entry compares with the entry at its index. */
+function trimmedOf(before: GatedAnswer, after: GatedAnswer): Trimmed {
+  const counts: Trimmed = { evidence: 0, cut_texts: 0, claims: 0, notes: before.notes.length - after.notes.length };
+  before.items.forEach((item, i) => {
+    const kept = after.items[i];
+    counts.claims += item.claims.length - (kept?.claims.length ?? 0);
+    item.conditions.forEach((condition, j) => {
+      const entries = kept?.conditions[j]?.evidence ?? [];
+      counts.evidence += condition.evidence.length - entries.length;
+      counts.cut_texts += entries.filter((entry, k) => entry.text !== condition.evidence[k]?.text).length;
+    });
+  });
+  return counts;
+}
+
+type Deliverable = { answer: GatedAnswer; dropped: ContractError[]; trimmed: Trimmed };
 
 /**
  * The card that the contract takes, or null. Bad stored parts leave first, then the trim runs until
@@ -200,17 +217,11 @@ function deliverable(built: GatedAnswer, result: FindResult): Deliverable | null
   const { answer: cleaned, dropped } = withoutRefusedParts(built);
   const musts = new Set<string>(result.request.constraints.filter((constraint) => constraint.need === 'must').map((constraint) => constraint.attribute));
   let answer = cleaned;
-  let bytes = cardBytes(answer);
-  let trimmed = 0;
   for (const trim of trimsOf(cleaned, musts)) {
-    if (bytes <= MAX_TOOL_INPUT_BYTES) break;
-    const next = trim(answer);
-    const nextBytes = cardBytes(next);
-    if (nextBytes < bytes) trimmed += 1;
-    answer = next;
-    bytes = nextBytes;
+    if (cardBytes(answer) <= MAX_TOOL_INPUT_BYTES) break;
+    answer = trim(answer);
   }
-  return parseAnswerCard(withBlocks(answer, new Map())).ok ? { answer, dropped, trimmed } : null;
+  return parseAnswerCard(withBlocks(answer, new Map())).ok ? { answer, dropped, trimmed: trimmedOf(cleaned, answer) } : null;
 }
 
 // ── The rules ──
@@ -356,7 +367,7 @@ function answerOf(args: PublishAnswerArgs, result: FindResult, shown: readonly S
   };
 }
 
-export type Gated = { ok: true; answer: GatedAnswer; dropped: ContractError[]; trimmed: number; fallback: boolean };
+export type Gated = { ok: true; answer: GatedAnswer; dropped: ContractError[]; trimmed: Trimmed; fallback: boolean };
 export type GateResult = Gated | { ok: false; failures: GateFailure[] };
 
 const NO_CARD_FITS: GateFailure = {
@@ -376,7 +387,14 @@ export function gateAnswer(input: {
   const { args } = input;
   const result = input.storedInThisChat(args.find_id);
   if (result === undefined) {
-    return { ok: false, failures: [{ rule: 'find_id', detail: `No stored result has find_id "${args.find_id}" in this chat. Use the find_id that find_products returned.` }] };
+    return {
+      ok: false,
+      failures: [{
+        rule: 'find_id',
+        detail: `No stored result has find_id "${args.find_id}" in this chat. A chat keeps only its newest ${MAX_STORED_FINDS} results. `
+          + 'Call find_products again, and publish the find_id that it returns.',
+      }],
+    };
   }
   const checked = checkAnswer(args, result);
   if (checked.failures.length > 0) return { ok: false, failures: checked.failures };

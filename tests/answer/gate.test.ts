@@ -69,7 +69,7 @@ describe('gateAnswer: a clean answer', () => {
         notes: ['Brand C Whey 100% has 25.5 g protein, but its label does not say if it is vegetarian.', '4 more are over budget.'],
       },
       dropped: [],
-      trimmed: 0,
+      trimmed: { evidence: 0, cut_texts: 0, claims: 0, notes: 0 },
       fallback: false,
     });
   });
@@ -85,7 +85,7 @@ describe('gateAnswer: each rule refuses its case', () => {
   it('rule 1: find_id names a stored result of this chat', () => {
     expect(failuresOf(answer({ find_id: findId('find_7') }))).toEqual([{
       rule: 'find_id',
-      detail: 'No stored result has find_id "find_7" in this chat. Use the find_id that find_products returned.',
+      detail: 'No stored result has find_id "find_7" in this chat. A chat keeps only its newest 20 results. Call find_products again, and publish the find_id that it returns.',
     }]);
   });
 

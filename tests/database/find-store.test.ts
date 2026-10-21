@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { FindId, type FindResult } from '../../src/answer';
-import { FindStore, MAX_FIND_RESULTS } from '../../src/database/find-store';
+import { FindId, MAX_STORED_FINDS, type FindResult } from '../../src/answer';
+import { FindStore, parseStorableFind, type StorableFind } from '../../src/database/find-store';
 import { migrations } from '../../src/database/migrations-list';
 import { wheyResult } from '../answer/fixtures';
 
@@ -14,7 +14,11 @@ async function inChat<T>(name: string, work: (ctx: DurableObjectState) => T | Pr
   return runInDurableObject(stub, async (_, ctx) => work(ctx));
 }
 
-const resultOf = (id: string): FindResult => ({ ...wheyResult(), find_id: FindId.parse(id) });
+function resultOf(id: string): StorableFind {
+  const parsed = parseStorableFind({ ...wheyResult(), find_id: FindId.parse(id) });
+  if (!parsed.ok) throw new Error('the fixture does not parse');
+  return parsed.value;
+}
 
 describe('migration 9: find_results', () => {
   it('registers 0008_find_results as migration 9, the last one', () => {
@@ -37,22 +41,28 @@ describe('FindStore', () => {
     expect(read).toEqual([{ result: resultOf('tu_2_0'), refusals: 0 }, undefined]);
   });
 
-  it(`keeps the newest ${MAX_FIND_RESULTS} rows of the chat`, async () => {
+  it(`keeps the newest ${MAX_STORED_FINDS} rows of the chat`, async () => {
     const kept = await inChat('finds-prune', (ctx) => {
       const finds = new FindStore(ctx.storage);
-      for (let n = 1; n <= MAX_FIND_RESULTS + 2; n += 1) finds.insert(resultOf(`tu_${n}_0`), 1_000 + n);
+      for (let n = 1; n <= MAX_STORED_FINDS + 2; n += 1) finds.insert(resultOf(`tu_${n}_0`), 1_000 + n);
       return ctx.storage.sql.exec('SELECT find_id FROM find_results ORDER BY created_at').toArray().map((row) => row['find_id']);
     });
-    expect(kept).toEqual(Array.from({ length: MAX_FIND_RESULTS }, (_, i) => `tu_${i + 3}_0`));
+    expect(kept).toEqual(Array.from({ length: MAX_STORED_FINDS }, (_, i) => `tu_${i + 3}_0`));
   });
 
   it('keeps the later insert of two in the same millisecond', async () => {
     const kept = await inChat('finds-same-ms', (ctx) => {
       const finds = new FindStore(ctx.storage);
-      for (let n = 1; n <= MAX_FIND_RESULTS + 1; n += 1) finds.insert(resultOf(`tu_${n}_0`), 5_000);
-      return [finds.get('tu_1_0'), finds.get(`tu_${MAX_FIND_RESULTS + 1}_0`)?.refusals];
+      for (let n = 1; n <= MAX_STORED_FINDS + 1; n += 1) finds.insert(resultOf(`tu_${n}_0`), 5_000);
+      return [finds.get('tu_1_0'), finds.get(`tu_${MAX_STORED_FINDS + 1}_0`)?.refusals];
     });
     expect(kept).toEqual([undefined, 0]);
+  });
+
+  it('takes only a result that parses with FindResult, so publish_answer can read each stored row back', () => {
+    const tooMany: FindResult = { ...wheyResult(), context: Array.from({ length: 11 }, () => wheyResult().context[0]).flatMap((entry) => (entry === undefined ? [] : [entry])) };
+    expect(parseStorableFind(tooMany)).toEqual({ ok: false, issues: 1 });
+    expect(parseStorableFind(wheyResult()).ok).toBe(true);
   });
 
   it('sets the refusal count only from the count that it expects', async () => {

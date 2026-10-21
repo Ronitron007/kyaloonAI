@@ -11,7 +11,8 @@ export {
 } from './typed';
 export { answerOutcome, outcomeOf, toFindProductsResult, type ShownItem } from './result';
 export {
-  cardBytes, fallbackAnswer, FALLBACK_ITEMS, gateAnswer, gateFallback, parseAnswerCard, SHORT_EVIDENCE_TEXT, withBlocks, type Gated, type GateFailure, type GateResult, type GateRule,
+  cardBytes, fallbackAnswer, FALLBACK_ITEMS, gateAnswer, gateFallback, parseAnswerCard, SHORT_EVIDENCE_TEXT, withBlocks, type Gated, type GateFailure, type GateResult,
+  type GateRule, type Trimmed,
 } from './gate';
 export {
   CONTEXT_THRESHOLDS, cutCollections, joinScores, keywordGroup, keywordHit, nameScore, normalizeText, phraseIn, productScore, rankVocabulary, round3,

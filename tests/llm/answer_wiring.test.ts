@@ -91,16 +91,11 @@ describe('one turn of the answer-engine switch (mvp.wiring)', () => {
     expect(toolNamesIn(out.system)).toEqual(expect.arrayContaining(['get_category_context', 'find_products', 'publish_answer', 'recommend_stack']));
   });
 
-  it('with find_products on and publish_answer off: each tool follows its own route, and the old path and the prompt stay as today', async () => {
+  it('with find_products on and publish_answer off: none of the three tools, the old product path, and the prompt of today', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(env.KV_CONFIG, 'get').mockResolvedValue(kvEntry({ ...ALL_ON, publish_answer: 'disabled' }) as never);
     const out = await turnRequest('wiring-partial');
-    expect(out.tools).toEqual([
-      'update_chat_state', 'update_user_profile', 'lookup_supplement_facts', 'lookup_safety',
-      'recommend_stack', 'qc_deliverable_products', 'search_products', 'get_product_detail', 'compare_products',
-      'get_category_context', 'find_products',
-      'render_products', 'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
-      'show_supplement_suggestions', 'show_multiple_choice_questions',
-    ]);
+    expect(out.tools).toEqual(OFF_TOOLS);
     expect(out.system).toBe(COMPLETE_SYSTEM_PROMPT);
   });
 

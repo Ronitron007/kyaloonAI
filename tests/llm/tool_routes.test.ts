@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   DEFAULT_TOOL_ROUTES,
   TOOL_ROUTES_KEY,
-  answerEngineOn,
+  answerToolsOn,
   disabledTools,
   loadToolRoutes,
   parseToolRoutes,
@@ -83,6 +83,23 @@ describe('the answer-engine group (mvp.wiring, the switch)', () => {
     expect(problems).toHaveLength(3);
   });
 
+  // review.route_group: the three tools switch as one group.
+  const partial = [
+    ['get_category_context'], ['find_products'], ['publish_answer'],
+    ['get_category_context', 'find_products'], ['get_category_context', 'publish_answer'], ['find_products', 'publish_answer'],
+  ];
+  it.each(partial)('keeps all three off when only %s is worker, and reports the partial group', (...on) => {
+    const { routes, problems } = parseToolRoutes(JSON.stringify(Object.fromEntries(on.map((tool) => [tool, 'worker']))));
+    expect(answerToolsOn(routes)).toBe(false);
+    expect(disabledTools(routes)).toEqual(ANSWER_TOOLS);
+    expect(problems).toEqual([`${on.length} of the 3 answer-engine routes are worker. The group needs all of them.`]);
+  });
+
+  it('keeps all three off for a partial group that bypasses the parser, as a test or a caller gives it', () => {
+    expect(disabledTools({ ...DEFAULT_TOOL_ROUTES, find_products: 'worker', publish_answer: 'worker' })).toEqual(ANSWER_TOOLS);
+    expect(disabledTools({ ...DEFAULT_TOOL_ROUTES, recommend_stack: 'disabled', get_category_context: 'worker' })).toEqual(['recommend_stack', ...ANSWER_TOOLS]);
+  });
+
   it('keeps them off when the key is absent, the JSON is bad or the KV read throws', async () => {
     expect(disabledTools(parseToolRoutes(null).routes)).toEqual(ANSWER_TOOLS);
     expect(disabledTools(parseToolRoutes('{bad').routes)).toEqual(ANSWER_TOOLS);
@@ -114,24 +131,5 @@ describe('loadToolRoutes', () => {
     expect(routes).toEqual(DEFAULT_TOOL_ROUTES);
     expect(log.mock.calls.map((call) => String(call[0])).join('\n')).toContain('tool_routes_read_failed');
     log.mockRestore();
-  });
-});
-
-describe('answerEngineOn (mvp.wiring, the old product path and the prompt)', () => {
-  it('is on only when all three answer-engine tools run in the Worker', () => {
-    expect(answerEngineOn(parseToolRoutes('{"get_category_context":"worker","find_products":"worker","publish_answer":"worker"}').routes)).toBe(true);
-    expect(answerEngineOn(parseToolRoutes('{"get_category_context":"worker","find_products":"worker","publish_answer":"worker","get_buy_targets":"disabled"}').routes)).toBe(true);
-  });
-
-  it('is off with no entry, a bad entry, a failed read, or any of the three off', async () => {
-    expect(answerEngineOn(DEFAULT_TOOL_ROUTES)).toBe(false);
-    expect(answerEngineOn(parseToolRoutes('{bad').routes)).toBe(false);
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    expect(answerEngineOn(await loadToolRoutes(fakeKv(async () => { throw new Error('kv down'); })))).toBe(false);
-    log.mockRestore();
-    for (const off of ANSWER_TOOLS) {
-      const routes = parseToolRoutes(JSON.stringify(Object.fromEntries(ANSWER_TOOLS.map((tool) => [tool, tool === off ? 'disabled' : 'worker'])))).routes;
-      expect(answerEngineOn(routes), off).toBe(false);
-    }
   });
 });
