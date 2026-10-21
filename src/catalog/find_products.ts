@@ -46,12 +46,14 @@ type Reason = Pick<LeftOut, 'reason' | 'kind'>;
 
 /**
  * The reasons of left_out. The answer card shows them to the shopper, so they name a collection or
- * an attribute by its name (#46 review, find.left_out_shows_codes).
+ * an attribute by its name (#46 review, find.left_out_shows_codes). A word miss is not_checked: the
+ * product can state the thing in other words, such as "KSM-66" for "KSM66". Code cannot verify it,
+ * and "cannot verify" stays apart from "does not match" (RealDose invariant 11).
  */
 export const LEFT_OUT = {
   notIn: (collection: string): Reason => ({ reason: `not in ${collection}`, kind: 'checked' }),
   noHome: { reason: 'category not known yet', kind: 'not_checked' },
-  noTextMatch: { reason: 'does not match the search words', kind: 'checked' },
+  noTextMatch: { reason: 'does not match the search words', kind: 'not_checked' },
   notGraded: { reason: 'not graded', kind: 'not_checked' },
   fails: (label: string): Reason => ({ reason: `fails the ${label} check`, kind: 'checked' }),
   belowTop: { reason: `ranked below the top ${MAX_CARDS}`, kind: 'not_checked' },

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  AttributeCode, CollectionId, ConditionId, CriterionCode, FindId, ProductId, UnitCode, type AttributeRow, type Condition, type Constraint, type ResolvedRequest,
+  AttributeCode, CollectionId, ConditionId, CriterionCode, FindId, ProductId, toFindProductsResult, UnitCode, type AttributeRow, type Condition, type Constraint,
+  type ResolvedRequest,
 } from '../../src/answer';
 import { CatalogQueryError, type SqlQuery } from '../../src/catalog/db';
 import { decide, findProducts, FIND_TIMEOUT_MS, fitOf, LEFT_OUT, type Found, type PoolProduct } from '../../src/catalog/find_products';
@@ -155,7 +156,7 @@ describe('decide: the left-out reasons', () => {
     expect(result.left_out).toEqual([
       { reason: 'not graded', kind: 'not_checked', count: 29 },
       { reason: 'not in Wellbeing Nutrition', kind: 'checked', count: 5 },
-      { reason: 'does not match the search words', kind: 'checked', count: 2 },
+      { reason: 'does not match the search words', kind: 'not_checked', count: 2 },
       { reason: 'category not known yet', kind: 'not_checked', count: 1 },
       { reason: 'fails the Magnesium per serving check', kind: 'checked', count: 1 },
       { reason: 'invalid catalog data', kind: 'not_checked', count: 1 },
@@ -166,6 +167,15 @@ describe('decide: the left-out reasons', () => {
   it('names a reason by the label of the attribute and the name of the collection', () => {
     expect(LEFT_OUT.fails('Price per pack')).toEqual({ reason: 'fails the Price per pack check', kind: 'checked' });
     expect(LEFT_OUT.notIn('Magnesium')).toEqual({ reason: 'not in Magnesium', kind: 'checked' });
+  });
+
+  // RealDose invariant 11: "KSM66" does not match "KSM-66" by the words, but code cannot verify that
+  // the product lacks it. So the miss is not_checked, and with no card the outcome stays unknown.
+  it('counts a word miss of a must text as not_checked, so the outcome stays unknown', () => {
+    expect(LEFT_OUT.noTextMatch).toEqual({ reason: 'does not match the search words', kind: 'not_checked' });
+    const result = run(request({ text: { query: 'KSM66', need: 'must' } }), { left: [{ reason: 'no_text', ord: null, count: 4 }] });
+    expect(result.left_out).toEqual([{ reason: 'does not match the search words', kind: 'not_checked', count: 4 }]);
+    expect(toFindProductsResult(result).outcome).toBe('unknown');
   });
 
   it('leaves out a card that does not parse as invalid catalog data', () => {

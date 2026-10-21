@@ -128,7 +128,7 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
     expect(result.left_out).toEqual([
       { reason: 'not in Carbamide Forte', kind: 'checked', count: 37 },
       { reason: 'not in Magnesium', kind: 'checked', count: 9 },
-      { reason: 'does not match the search words', kind: 'checked', count: 1 },
+      { reason: 'does not match the search words', kind: 'not_checked', count: 1 },
     ]);
   });
 
