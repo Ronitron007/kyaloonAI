@@ -302,6 +302,12 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
     from: '- display tools (render_products, show_supplement_suggestions): render UI and usually complete the response. render_products renders any product set (recommend / detail / compare); show_supplement_suggestions is the no-products category fallback.',
     to: '- display tools (publish_answer, show_supplement_suggestions): render UI and usually complete the response. publish_answer shows the products of a find_products result (recommend / detail / compare); show_supplement_suggestions is the no-products category fallback.',
   },
+  // A "best X for Y" request with no product type, such as "best supplements for sleep", is a goal question, and the
+  // section sends it to recommend_stack. So the shape RECOMMENDATION covers only a product type (wiring.generic_goal_two_paths).
+  {
+    from: '02  RECOMMENDATION — "best X for Y"',
+    to: '02  RECOMMENDATION — "best X for Y", when X names a product type',
+  },
   {
     from: '    Headline + 2-3 short paragraphs + render_products (3-5 products) + optional impl_note.',
     to: `    publish_answer with a find_products result (at most ${MAX_ANSWER_ITEMS} products, see # Product search) + at most 2 short sentences.`,

@@ -200,6 +200,11 @@ describe('the system prompt with the answer engine on', () => {
     );
   });
 
+  it('limits the shape RECOMMENDATION to a request that names a product type (wiring.generic_goal_two_paths)', () => {
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain('\n02  RECOMMENDATION — "best X for Y", when X names a product type\n');
+    expect(COMPLETE_SYSTEM_PROMPT).toContain('\n02  RECOMMENDATION — "best X for Y"\n');
+  });
+
   it('gives the text rule of the find step the exception for the outcome degraded (wiring.degraded_text_rule)', () => {
     expect(PRODUCT_SEARCH_SECTION).toContain(
       '\n   - text: null, or a query and a need for the words that name no collection and no field, such as a flavour. '
@@ -347,6 +352,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18317, 'sha256:6bf6ac9eced2f65cbb30c40d9ab0b5a0c203b26e9ef8ea72feeb38581b8f6ca2']);
+      .toEqual([18346, 'sha256:5b9b3fad21ba51d6496527f7ad3c14e1854e3259122d5742b166a64f9f02e11a']);
   });
 });
