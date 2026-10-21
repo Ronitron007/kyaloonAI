@@ -206,6 +206,8 @@ export const FindResult = z.strictObject({
    * The catalog entries that did not parse, such as an evidence row, a quantity row or an attribute
    * row. Each one left the result alone: a product with such a row stayed (#58 review,
    * find.entry_drop_unreported). A product whose own fields do not parse is in left_out instead.
+   * A criterion row counts here too, but its product leaves as invalid catalog data in left_out:
+   * the fit needs every criterion row (#58 verify, find.criterion_drop_rescales_fit).
    */
   dropped_rows: z.number().int().min(0),
 });

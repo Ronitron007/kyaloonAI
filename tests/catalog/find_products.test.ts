@@ -262,17 +262,29 @@ describe('parsePool and parseCards', () => {
 
   it('keeps a product whose entry does not parse, drops the entry, and counts it', () => {
     // A number past the range of a double reads as Infinity. Its row stays, and its typed value says shape_mismatch.
-    const row = { ...POOL_ROW, crit: { dosage: [6, 0.6], 'Bad Code': [4, 0.4] }, qty: [['magnesium_per_serving_mg', Infinity, 'mg', 'ok'], [7, 1, null, null]], hits: [0, 'x'] };
+    const row = { ...POOL_ROW, qty: [['magnesium_per_serving_mg', Infinity, 'mg', 'ok'], [7, 1, null, null]], hits: [0, 'x'] };
     const read = parsePool({ left: [{ reason: 'gone', ord: null, count: 1 }], rows: [row], attributes: [{ key: 'Bad Key' }], unfound: [] });
     expect(read.rows.map((entry) => [entry.criteria.length, entry.quantities, entry.must_hits])).toEqual([
-      [1, [{ key: 'magnesium_per_serving_mg', num: Infinity, unit: 'mg', status: 'ok' }], [0]],
+      [2, [{ key: 'magnesium_per_serving_mg', num: Infinity, unit: 'mg', status: 'ok' }], [0]],
     ]);
-    // The left row, the criterion, the quantity row, the hit and the attribute: 5 entries.
-    expect(read.dropped).toBe(5);
+    // The left row, the quantity row, the hit and the attribute: 4 entries.
+    expect(read.dropped).toBe(4);
     expect(read.invalid).toBe(0);
     const result = run(request({ constraints: [atLeast200] }), { ...read, attributes: POOL_ATTRIBUTES });
     expect(result.ranked[0]?.card.constraints).toEqual([{ attribute: 'magnesium_per_serving_mg', outcome: 'unknown', reason: 'shape_mismatch' }]);
-    expect(result.dropped_rows).toBe(5);
+    expect(result.dropped_rows).toBe(4);
+  });
+
+  it('leaves out a product with a criterion row that does not parse as invalid catalog data, and counts the row', () => {
+    // The fit of all 3 rows is 0.56. The fit of the 2 rows that parse would be 0.525, and no card may show it.
+    const row = { ...POOL_ROW, crit: { dosage: [6, 0.5], form: [4, 0.3], 'Safety Interactions': [7, 0.2] } };
+    const read = parsePool({ left: [], rows: [row], attributes: [], unfound: [] });
+    expect([read.rows, read.invalid, read.dropped]).toEqual([[], 1, 1]);
+    const result = run(request(), { ...read, attributes: POOL_ATTRIBUTES });
+    expect(result.ranked).toEqual([]);
+    expect(result.left_out).toEqual([{ reason: 'invalid catalog data', kind: 'not_checked', count: 1 }]);
+    expect(result.dropped_rows).toBe(1);
+    expect(toFindProductsResult(result).outcome).toBe('unknown');
   });
 
   it('keeps an evidence row whose criterion is no code, with no criterion, and drops an entry with no pointer', () => {
@@ -376,6 +388,19 @@ describe('findProducts', () => {
       { id: 'type:magnesium', kind: 'type', name: 'Magnesium', description: 'Magnesium for sleep.', parent: 'type:minerals' }, 0,
       { name: null, name_score: 0, product_score: 0, matched_products: 0 },
     ]]);
+  });
+
+  it('stores the count of a criterion row that does not parse, and reads no card data for its product', async () => {
+    logLines();
+    const pool = { ...POOL_RESULT, rows: POOL_RESULT.rows.map((row) => ({ ...row, crit: { ...row.crit, 'Safety Interactions': [7, 0.2] } })) };
+    const { db, queries } = fakeCatalogDb({ respond: respond({ pool }) });
+    const out = await findProducts(db, ARGS, { findId, now: () => NOW });
+    expect(out.ok && out.stored.dropped_rows).toBe(1);
+    expect(out.ok && out.result.left_out).toEqual([
+      { reason: 'not graded', kind: 'not_checked', count: 25 },
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 1 },
+    ]);
+    expect(queries.some((q) => q.text.startsWith('WITH top AS'))).toBe(false);
   });
 
   it('reads no card data when no product can become a card', async () => {

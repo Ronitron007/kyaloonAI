@@ -188,6 +188,17 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
     expect(result.left_out).toEqual([{ reason: 'not graded', kind: 'not_checked', count: 25 }]);
   });
 
+  it('counts a must combo that a product without a grading set misses as not graded, so the outcome stays unknown', async () => {
+    // No v3 magnesium product has the set of ZMA. The 16 with a grading set leave as checked, and the 25 with none as not_checked.
+    const { result } = await find(plan({ collections: [{ id: 'type:magnesium', need: 'must' }, { id: 'combo:magnesium+pyridoxine+zinc', need: 'must' }] }));
+    expect(result.cards).toEqual([]);
+    expect(result.left_out).toEqual([
+      { reason: 'not graded', kind: 'not_checked', count: 25 },
+      { reason: 'not in ZMA', kind: 'checked', count: 16 },
+    ]);
+    expect(result.outcome).toBe('unknown');
+  });
+
   it('puts the evidence rows of a condition best first by ts_rank_cd, and the products with a row first', async () => {
     const chelated = { id: 'chelated_glycinate', text: 'A chelated glycinate', need: 'must', search: ['glycinate', 'bisglycinate', 'chelated'] };
     const { result } = await find(plan({ collections: [{ id: 'type:magnesium', need: 'must' }], conditions: [chelated] }));
@@ -285,7 +296,10 @@ async function warm(args: unknown): Promise<{ ms: number; poolBytes: number; out
 // The time check at the scale of the design (`mvp.find_products`, limits): 6,834 v3 products and
 // 573,831 evidence rows (CATALOG_TEST_SCALE=200). The inputs are the ones of the review of #58, and
 // one bound on a typed value. Each one must complete within the budget of 2 s, so its outcome is
-// never failure.
+// never failure. The rows of its pool statement must stay at most POOL_ROOM times their size after
+// the fix round of #58 (find.pool_payload). A larger pool needs a deliberate new size here.
+const POOL_ROOM = 1.25;
+
 describe.skipIf(SCALE_URL === '')('find_products at the scale of the design', () => {
   const magnesium = plan({
     collections: [{ id: 'type:magnesium', need: 'must' }],
@@ -302,13 +316,20 @@ describe.skipIf(SCALE_URL === '')('find_products at the scale of the design', ()
     objective: { kind: 'highest', attribute: 'withanolide_percent' },
   });
 
-  it.each([['magnesium with common words', magnesium], ['one mention', oneMention], ['4 types with a rare word', fourTypes], ['a fact bound with an objective', factBound]])(
-    'completes %s within the budget of 2 s',
-    async (name, args) => {
+  // The last number of each input is the size of its pool rows after the fix round, in bytes.
+  it.each([
+    ['magnesium with common words', magnesium, 881_615],
+    ['one mention', oneMention, 458],
+    ['4 types with a rare word', fourTypes, 1_760_388],
+    ['a fact bound with an objective', factBound, 819_373],
+  ])(
+    'completes %s within the budget of 2 s, with pool rows near their size after the fix round',
+    async (name, args, fixRoundBytes) => {
       const { ms, poolBytes, out } = await warm(args);
       console.info(`scale, ${name}: ${Math.round(ms)} ms warm, pool statement ${poolBytes} bytes, ${out.result.cards.length} cards, ${out.result.outcome}`);
       expect(out.result.outcome).not.toBe('failure');
       expect(ms).toBeLessThan(FIND_TIMEOUT_MS);
+      expect(poolBytes).toBeLessThanOrEqual(fixRoundBytes * POOL_ROOM);
     },
   );
 });

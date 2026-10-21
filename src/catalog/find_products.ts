@@ -283,7 +283,11 @@ export function buildCardsQuery(productIds: readonly ProductId[], queries: Condi
 // ── Parsing the rows ──
 // Each row and each entry parses on its own (#46 review, find.parse_throws). A product whose own
 // fields do not parse leaves as invalid catalog data. An entry that does not parse leaves alone,
-// and the result counts it in dropped_rows (#58 review, find.entry_drop_unreported).
+// and the result counts it in dropped_rows (#58 review, find.entry_drop_unreported). A criterion
+// row is the exception: the fit needs every criterion row of the eval, and a fit of the other rows
+// gives their weights more share. So a product with a criterion row that does not parse leaves as
+// invalid catalog data, and the row still counts in dropped_rows (#58 verify,
+// find.criterion_drop_rescales_fit).
 
 const Finite = z.number();
 const AnyNumber = z.custom<number>((value) => typeof value === 'number');
@@ -349,7 +353,10 @@ export type PoolProduct = {
   price: PriceRow | null;
 };
 
-/** What the pool statement returned. `invalid` counts the products whose own fields do not parse, and `dropped` the entries that do not. */
+/**
+ * What the pool statement returned. `invalid` counts the products whose own fields or criterion
+ * rows do not parse, and `dropped` the entries that do not parse, criterion rows included.
+ */
 export type Pool = {
   left: z.infer<typeof LeftRow>[];
   rows: PoolProduct[];
@@ -398,9 +405,12 @@ export function parsePool(raw: unknown): Pool {
     const row = PoolRow.safeParse(value);
     if (!row.success) continue;
     const { id, ords, final, text, crit, qty, hits, price } = row.data;
+    const criterionRows = crit === null ? [] : Object.entries(crit);
+    const criteria = some(CriterionRead, criterionRows);
+    if (criteria.length < criterionRows.length) continue;
     rows.push({
       product_id: id, ords, eval_final: final, text_hit: text,
-      criteria: some(CriterionRead, crit === null ? null : Object.entries(crit)),
+      criteria,
       quantities: some(QuantityRead, qty),
       must_hits: some(z.number().int().min(0), hits),
       price,
