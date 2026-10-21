@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { parseContract, utf8ByteLength } from '../../src/agent-contracts';
-import { FindId, gateFallback, toFindProductsResult, type FindResult } from '../../src/answer';
+import { FindId, gateAnswer, gateFallback, toFindProductsResult, type FindResult, type PublishAnswerArgs } from '../../src/answer';
 import { CallLedger } from '../../src/database/call-ledger';
 import { FindStore, parseStorableFind } from '../../src/database/find-store';
-import { applyAnswerCommit, findOutput, MAX_REFUSALS, runAnswerTool, type AnswerToolDeps } from '../../src/llm/answer_tools';
+import { applyAnswerCommit, findOutput, MAX_REFUSALS, runAnswerTool, type AnswerToolDeps, type AnswerToolOutput } from '../../src/llm/answer_tools';
 import { DEFAULT_TOOL_ROUTES } from '../../src/llm/tool_routes';
+import { getCapabilityDefinition } from '../../src/llm/tool_specs';
 import { ToolCallError } from '../../src/realdose_api/client';
 import type { ToolUseBlock } from '../../src/wire/frames';
 import { fakeCatalogDb } from '../catalog/fake_db';
-import { wheyResult } from '../answer/fixtures';
+import { product, wheyResult } from '../answer/fixtures';
 import { fullAnswer, largest } from '../answer/large-card';
 import { ANSWER_ROUTES_ON, badAnswer, CITRATE, FIND_ARGS, findCatalog, GLYCINATE, goodAnswer, SWEETENER_ROW } from './answer-kit';
 
@@ -349,6 +350,121 @@ describe('runAnswerTool: publish_answer', () => {
     });
     const lines = log.mock.calls.map((line) => String(line[0]));
     expect(lines).toEqual(['{"event":"publish_answer","outcome":"refused","count":0,"failures":1,"refusals":1,"reason":null}']);
+  });
+});
+
+describe('the text of publish_answer says only what the code does (publish.tool_text_stale)', () => {
+  const text = getCapabilityDefinition('publish_answer')?.description ?? '';
+  const whey = wheyResult();
+  /** The gate on an answer to the whey find that shows `items`, with no claims, verdicts or notes. */
+  const gated = (headline: string, items = [product(1), product(2), product(3)]) => gateAnswer({
+    args: { find_id: whey.find_id, headline, notes: [], items: items.map((product_id) => ({ product_id, claims: [], verdicts: [] })) } satisfies PublishAnswerArgs,
+    storedInThisChat: (id) => (id === whey.find_id ? whey : undefined),
+  });
+
+  it('names the numbers that the gate allows, and the gate refuses the numbers that it tells the model not to quote', () => {
+    expect(text).toContain('In the headline and the notes, use only these numbers: the facts, the price and the pack size of the shown cards, '
+      + 'the values of the constraints, and the counts of the products shown or left out. Write each number with its unit, except a count of products. '
+      + 'Do not quote the score or the fit of a card, or the age of its price.');
+    // The 3 shown cards: Acme has 27 g protein, ₹1,849, 1 kg, fit 0.756 and score 7.6. The price of Brand D Whey is 216 hours (9 days) old.
+    // The request has a price of at most ₹2,000, and 4 products are left out over it.
+    const rows: Array<[string, string]> = [
+      ['a fact', 'Acme Raw Whey Isolate has 27 g protein.'],
+      ['a price', 'Acme Raw Whey Isolate costs ₹1,849.'],
+      ['a pack size', 'Brand D Whey comes in a 2 kg pack.'],
+      ['a value of a constraint', 'Each costs at most ₹2,000.'],
+      ['the count shown, with no unit', 'These 3 are whey powders.'],
+      ['a count left out, with no unit', '4 more cost too much.'],
+      ['a fact with no unit', 'Its protein per serving is 27.'],
+      ['the score', 'Acme Raw Whey Isolate scores 7.6.'],
+      ['the fit', 'Acme Raw Whey Isolate has a fit of 0.756.'],
+      ['the age of a price', 'The price of Brand D Whey is 9 days old.'],
+    ];
+    expect(rows.map(([what, headline]) => {
+      const out = gated(headline);
+      return [what, out.ok ? 'passes' : out.failures.map((failure) => failure.rule)];
+    })).toEqual([
+      ['a fact', 'passes'],
+      ['a price', 'passes'],
+      ['a pack size', 'passes'],
+      ['a value of a constraint', 'passes'],
+      ['the count shown, with no unit', 'passes'],
+      ['a count left out, with no unit', 'passes'],
+      ['a fact with no unit', ['number']],
+      ['the score', ['number']],
+      ['the fit', ['number']],
+      ['the age of a price', ['number']],
+    ]);
+  });
+
+  it('gives the order rule, and the card keeps the order of the items, so a card that the chat showed stays after the others (wiring.order_rules_conflict)', () => {
+    expect(text).toContain('Order the items best first, in the order of the find, among the cards that this chat did not show. '
+      + 'Add a card that this chat showed only when no other card fits, and put it after the others.');
+    // The find ranks Acme first. When the chat showed Acme before, the answer puts it last, and the card keeps that order.
+    const out = gated('Two new picks, and one that you saw.', [product(2), product(3), product(1)]);
+    expect(out.ok ? out.answer.items.map((item) => [item.product_id, item.rank]) : out.failures).toEqual([[product(2), 1], [product(3), 2], [product(1), 3]]);
+  });
+
+  // Each note of a refusal, and whether it says that the next refusal shows a card. Only one note promises the fallback card.
+  const NEXT_SHOWS_CARD: ReadonlyMap<string, boolean> = new Map([
+    ['Fix each failure, then call publish_answer again with the same find_id. After one more refusal, the card shows the top cards with their facts and no verdicts.', true],
+    [NO_NEW_CARD, false],
+    [FALLBACK_SHOWN, false],
+    ['No card can show this result. Answer the shopper in text.', false],
+    ['The answer did not fit the limits of a card, and the fallback card of this find_id is already published. Publish a shorter answer, or answer the shopper in text.', false],
+  ]);
+
+  /** Sends each answer in turn and closes each call, as the loop does. Each entry: the result, and whether the call published a card. */
+  async function sendAll(ctx: DurableObjectState, answers: readonly unknown[]): Promise<Array<{ result: Record<string, unknown>; card: boolean }>> {
+    const outs: Array<{ result: Record<string, unknown>; card: boolean }> = [];
+    for (const [k, args] of answers.entries()) {
+      const n = 4 + 2 * k;
+      const out: AnswerToolOutput = await runAnswerTool(call('publish_answer', args, `tu_${n}_0`), deps(ctx));
+      ctx.storage.transactionSync(() => applyAnswerCommit(out.commit ?? {}, { storage: ctx.storage, run_id: 'turn-1', seq: n, now: 5 }));
+      outs.push({ result: out.result as Record<string, unknown>, card: out.commit?.card !== undefined });
+    }
+    return outs;
+  }
+
+  /** A large stored find. With 40 reasons left out its fallback card fits, and with 60 it does not. */
+  async function largeFind(ctx: DurableObjectState, leftOut: number) {
+    const large = parseStorableFind(largest({ char: '₹', need: 'prefer', leftOut }));
+    if (!large.ok) throw new Error('the large fixture does not parse');
+    new FindStore(ctx.storage).insert(large.value, 1_000);
+    return large.value;
+  }
+
+  it('promises no card after a refusal: the note of each refusal of a stored find says what the next refusal does', async () => {
+    quiet();
+    expect(text.split(/(?<=\.) /).filter((sentence) => /refus/i.test(sentence))).toEqual(['The note of a refusal tells what the next refusal does.']);
+
+    const runs = [
+      // A find whose fallback card can go out: four refusals in a row.
+      await inChat('publish-text-fallback-next', async (ctx) => {
+        await storedFind(ctx);
+        return sendAll(ctx, [badAnswer('tu_2_0'), badAnswer('tu_2_0'), badAnswer('tu_2_0'), badAnswer('tu_2_0')]);
+      }),
+      // A find whose fallback card went out for an oversized answer: refusals, then the oversized answer again.
+      await inChat('publish-text-fallback-sent', async (ctx) => {
+        const large = await largeFind(ctx, 40);
+        const bad = badAnswer(large.find_id);
+        const oversized = fullAnswer(large, '₹');
+        return sendAll(ctx, [oversized, bad, bad, oversized, bad]);
+      }),
+      // A find whose fallback card does not fit.
+      await inChat('publish-text-no-fallback', async (ctx) => {
+        const large = await largeFind(ctx, 60);
+        return sendAll(ctx, [badAnswer(large.find_id), badAnswer(large.find_id), badAnswer(large.find_id)]);
+      }),
+    ];
+
+    // Each refusal that a call follows: its note, and whether that next call published a card.
+    const pairs = runs.flatMap((outs) => outs.flatMap(({ result }, k) => {
+      const next = outs[k + 1];
+      return result['published'] === false && next !== undefined ? [[result['note'], next.card] as const] : [];
+    }));
+    expect(pairs).toEqual(pairs.map(([note]) => [note, typeof note === 'string' ? NEXT_SHOWS_CARD.get(note) : undefined]));
+    expect(new Set(pairs.map(([note]) => note))).toEqual(new Set(NEXT_SHOWS_CARD.keys()));
   });
 });
 
