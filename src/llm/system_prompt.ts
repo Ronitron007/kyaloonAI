@@ -236,7 +236,8 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
 
 When get_category_context or find_products returns an error, follow these rules:
 - An error in the errors list of a result names an input field, also when its path is empty. Fix each such error, and call the tool again.
-- An error with no errors list, such as "Tool temporarily unavailable", names no input field. Call the tool once more. If that call also returns an error that names no input field, tell the shopper that the product search does not work now.
+- The note "Not run. The call input is not valid." is an input error too, because the input was not a JSON object or was too large. Fix the input, and call the tool again.
+- Any other error with no errors list, such as "Tool temporarily unavailable", names no input field. Call the tool once more. If that call also returns an error that names no input field, tell the shopper that the product search does not work now.
 - Never answer an error with the no_data block, because an error does not show that we have no data.
 
 After publish_answer, write at most two short sentences. Write them in words only, with no number, price, score or verdict, because the card shows these and publish_answer checks only the card. Do not repeat the card.`;

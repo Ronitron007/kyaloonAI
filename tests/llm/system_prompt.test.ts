@@ -5,6 +5,7 @@ import { sha256Tagged } from '../../src/llm/hashing';
 import {
   ANSWER_ENGINE_EDITS, ANSWER_ENGINE_SYSTEM_PROMPT, COMPLETE_SYSTEM_PROMPT, PRODUCT_SEARCH_SECTION, PROFILE_CONDITION_NEED, productSearchSection,
 } from '../../src/llm/system_prompt';
+import { invalidInputNote } from '../../src/llm/server-outcomes';
 import { OLD_PRODUCT_PATH } from '../../src/llm/tool_routes';
 import { CAPABILITY_DEFINITIONS, TOOL_SPECS, getCapabilityDefinition } from '../../src/llm/tool_specs';
 
@@ -196,13 +197,12 @@ describe('the system prompt with the answer engine on', () => {
 
   // The verify of fix round 3: a second error with a path can be fixed, and "The plan names nothing to search" has the path "".
   it('states the error rules once for both tools, and stops only after two errors that name no input field (wiring.second_error)', () => {
-    expect(errorRules()).toBe(
-      '\nWhen get_category_context or find_products returns an error, follow these rules:\n'
-      + '- An error in the errors list of a result names an input field, also when its path is empty. Fix each such error, and call the tool again.\n'
-      + '- An error with no errors list, such as "Tool temporarily unavailable", names no input field. Call the tool once more. '
-      + 'If that call also returns an error that names no input field, tell the shopper that the product search does not work now.\n'
-      + '- Never answer an error with the no_data block, because an error does not show that we have no data.\n',
+    expect(errorRules()).toMatch(/^\nWhen get_category_context or find_products returns an error, follow these rules:\n/);
+    expect(errorRules()).toContain('\n- An error in the errors list of a result names an input field, also when its path is empty. Fix each such error, and call the tool again.\n');
+    expect(errorRules()).toMatch(
+      /\n- (An|Any other) error with no errors list, such as "Tool temporarily unavailable", names no input field\. Call the tool once more\. If that call also returns an error that names no input field, tell the shopper that the product search does not work now\.\n/,
     );
+    expect(errorRules()).toMatch(/\n- Never answer an error with the no_data block, because an error does not show that we have no data\.\n$/);
     // Said once: the steps hold no copy of these rules.
     for (const step of [step1(), step2()]) {
       expect(step).not.toMatch(/returns errors|once more|does not work now/);
@@ -366,9 +366,17 @@ describe('the system prompt with the answer engine on', () => {
   // A catalog failure gives the text "Tool temporarily unavailable" (friendlyToolError), and the model can fix nothing in that call.
   it('allows one more call after an error that names no input field, for get_category_context and find_products (wiring.context_retry_unbounded)', () => {
     expect(errorRules()).toMatch(/^\nWhen get_category_context or find_products returns an error, follow these rules:\n/);
+    expect(errorRules()).toMatch(
+      /\n- (An|Any other) error with no errors list, such as "Tool temporarily unavailable", names no input field\. Call the tool once more\. If that call also returns an error that names no input field, tell the shopper that the product search does not work now\.\n/,
+    );
+  });
+
+  // The call check gives this note, with no errors list, when the input is not a JSON object or is too large (validate-call.ts).
+  it('names the note of a call input that is not valid as an input error that the model fixes (wiring.invalid_input_counts_as_down)', () => {
+    expect(invalidInputNote([])).toBe('Not run. The call input is not valid.');
     expect(errorRules()).toContain(
-      '\n- An error with no errors list, such as "Tool temporarily unavailable", names no input field. Call the tool once more. '
-      + 'If that call also returns an error that names no input field, tell the shopper that the product search does not work now.\n',
+      `\n- The note "${invalidInputNote([])}" is an input error too, because the input was not a JSON object or was too large. Fix the input, and call the tool again.\n`
+      + '- Any other error with no errors list, such as "Tool temporarily unavailable", names no input field.',
     );
   });
 
@@ -444,6 +452,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18975, 'sha256:388062bb1b232b6fae940df1ff0806ca88ba19281a36c26a4767369438ca711d']);
+      .toEqual([19154, 'sha256:9a9a07424acce9f78dce31752c53f590c74bfa09e069ee70a9c23b3858af36dc']);
   });
 });
