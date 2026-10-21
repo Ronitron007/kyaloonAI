@@ -262,6 +262,16 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
     to: '- If a tool returns zero results or errors, use the no_data block (shape 10) — never fabricate. For find_products and publish_answer, follow # Product search instead. '
       + 'Also follow it when get_category_context returns errors, the outcome degraded, or near misses.',
   },
+  // A statement about a named product in text has no gate, so it takes the evidence rule of the section, in every shape
+  // (wiring.text_answer_outside_gate). A general question about an ingredient or a category is not about a named product.
+  {
+    from: "- Never invent citations. If you don't have a real reference, omit the footnote.",
+    to: "- Never invent citations. If you don't have a real reference, omit the footnote.\n"
+      + '- Base each statement about a named product only on data that a tool returned in this chat, because no gate checks an answer in text. '
+      + 'This covers each fact, claim, verdict and number, and each answer to "Does it work?". '
+      + 'When that data does not say, say that Kyaloon has not checked it. '
+      + 'A general question about an ingredient or a category, such as "Is creatine vegan?", stays outside this rule.',
+  },
   // The gate refuses an answer with no item while cards exist, so a card that the chat showed can come back (review_wiring.shown_ids).
   // The order rule itself is in step 4 of the section, once, so the prompt gives one order (wiring.order_rules_conflict).
   {
@@ -288,16 +298,6 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
   {
     from: '- display tools (render_products, show_supplement_suggestions): render UI and usually complete the response. render_products renders any product set (recommend / detail / compare); show_supplement_suggestions is the no-products category fallback.',
     to: '- display tools (publish_answer, show_supplement_suggestions): render UI and usually complete the response. publish_answer shows the products of a find_products result (recommend / detail / compare); show_supplement_suggestions is the no-products category fallback.',
-  },
-  // A yes or no answer about a named product is a verdict with no gate, so it takes the evidence rule of step 3 of the
-  // section (wiring.text_answer_outside_gate). A general question about an ingredient or a category is not about a product.
-  {
-    from: '    1-2 sentences. No headline. No card. No sources.',
-    to: '    1-2 sentences. No headline. No card. No sources.\n'
-      + '    A yes or no answer about a named product, such as "Is this product vegan?", is a verdict on that product. '
-      + 'Base it only on data that a tool returned in this chat, never on your own knowledge of the product. '
-      + 'When that data does not say, say that Kyaloon has not checked it. '
-      + 'A question about an ingredient or a category in general, such as "Is creatine vegan?", is not a verdict on a product, so this rule does not apply to it.',
   },
   {
     from: '    Headline + 2-3 short paragraphs + render_products (3-5 products) + optional impl_note.',

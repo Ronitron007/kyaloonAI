@@ -210,16 +210,18 @@ describe('the system prompt with the answer engine on', () => {
     );
   });
 
-  it('bases a yes or no answer about a named product only on data that a tool returned (wiring.text_answer_outside_gate)', () => {
-    const rule = '    A yes or no answer about a named product, such as "Is this product vegan?", is a verdict on that product. '
-      + 'Base it only on data that a tool returned in this chat, never on your own knowledge of the product. '
+  it('bases each statement about a named product, in every shape, only on data that a tool returned (wiring.text_answer_outside_gate)', () => {
+    const rule = '- Base each statement about a named product only on data that a tool returned in this chat, because no gate checks an answer in text. '
+      + 'This covers each fact, claim, verdict and number, and each answer to "Does it work?". '
       + 'When that data does not say, say that Kyaloon has not checked it. '
-      + 'A question about an ingredient or a category in general, such as "Is creatine vegan?", is not a verdict on a product, so this rule does not apply to it.';
-    // The rule sits in shape 01, where the model writes a yes or no answer.
-    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(
-      `01  QUICK ANSWER — yes/no, 1-fact lookup ("Is creatine vegan?")\n    1-2 sentences. No headline. No card. No sources.\n${rule}\n\n02  RECOMMENDATION`,
-    );
-    expect(COMPLETE_SYSTEM_PROMPT).toContain('    1-2 sentences. No headline. No card. No sources.\n\n02  RECOMMENDATION');
+      + 'A general question about an ingredient or a category, such as "Is creatine vegan?", stays outside this rule.';
+    // A hard rule applies to every shape. It sits after the rule on citations.
+    const hardRules = ANSWER_ENGINE_SYSTEM_PROMPT.slice(ANSWER_ENGINE_SYSTEM_PROMPT.indexOf('# Hard rules'), ANSWER_ENGINE_SYSTEM_PROMPT.indexOf('# Capabilities overview'));
+    expect(hardRules).toContain(`- Never invent citations. If you don't have a real reference, omit the footnote.\n${rule}\n`);
+    expect(count(ANSWER_ENGINE_SYSTEM_PROMPT, 'has not checked')).toBe(1);
+    // The rule for yes or no answers only is gone, and the static prompt has no such rule.
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).not.toContain('A yes or no answer about a named product');
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain('    1-2 sentences. No headline. No card. No sources.\n\n02  RECOMMENDATION');
     expect(COMPLETE_SYSTEM_PROMPT).not.toContain('has not checked');
   });
 
@@ -315,6 +317,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([17659, 'sha256:db4fa3a1de9aa78c5a2c63e21c29cfe1ba2333ddd20d7e758a0cc3fcfde4f3c9']);
+      .toEqual([17625, 'sha256:21a578fbafa330d24dee9857e7babc471b56a0ea1d98875450c96eb7310427b0']);
   });
 });
