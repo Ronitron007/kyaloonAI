@@ -2,6 +2,7 @@
 
 Release 4 changes sections 7, 11, 12 and 13: see `2026-10-10-contract-release-4-design.md`.
 Release 5 adds the answer card display input to sections 5.3 and 6.1: see `2026-10-15-contract-release-5-design.md`.
+Release 6 adds three server rows to section 6.1, and a score and conditions to each answer card item: see the section `mvp.contract` of [RealDose `2026-10-21-find-products-mvp/01-design.md`](https://github.com/Ronitron007/RealDose/blob/staging/docs/superpowers/specs/2026-10-21-find-products-mvp/01-design.md).
 
 Transcribed from the Notion draft [Spec v2 · 06 Shared contracts · 2026-10-04](https://app.notion.com/p/3ef0f33f442e8136a9e3fd1c29afdaa0). This file is the repo copy of that page. It does not change runtime behavior.
 
