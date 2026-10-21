@@ -384,6 +384,14 @@ describe('the system prompt with the answer engine on', () => {
     );
   });
 
+  // A goal question with no product type names no product word. The tool, not the model, then picks the collections.
+  it('sends the goal words of the shopper, as they are, for a goal question with no product type (wiring.goal_only_product_words)', () => {
+    expect(step1()).toContain(
+      '\n   For a goal question with no product type, write the goal words of the shopper in rewrite_terms as they are, such as "skin" in "What should I take for my skin?". '
+      + 'Add no product type of your own, so that the tool, not you, picks the collections.\n',
+    );
+  });
+
   // A thrown error gives "The tool failed. Try again or answer without it." (tool_loop.ts), and a timeout gives the note of
   // server_no_response. A timed-out call applies no commit, so one more call cannot send a second card.
   it('gives an error of publish_answer one more call, then the limit of a refusal note (wiring.publish_error_text)', () => {
@@ -436,6 +444,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18728, 'sha256:596072459d2bdacbc4e7f1121cfe610d7235592b54c28a2e69b3c68ff4c855b7']);
+      .toEqual([18975, 'sha256:388062bb1b232b6fae940df1ff0806ca88ba19281a36c26a4767369438ca711d']);
   });
 });

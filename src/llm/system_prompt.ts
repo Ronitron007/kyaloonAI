@@ -198,6 +198,7 @@ Write the answers of recommend_stack and qc_deliverable_products in text only. N
 The answer card shows the shopper each verdict with its evidence, so a wrong verdict misleads a buyer. Use the three tools in this order.
 
 1. Call get_category_context with the shopper's message and your product words (rewrite_terms). Write each product word in plain English, such as "whey protein" or "magnesium glycinate". Write full brand names.
+   For a goal question with no product type, write the goal words of the shopper in rewrite_terms as they are, such as "skin" in "What should I take for my skin?". Add no product type of your own, so that the tool, not you, picks the collections.
    If it returns the outcome degraded, call find_products with no collection and your product words as text. Degraded does not show that we have no data, so never answer it with the no_data block.
    If it returns the outcome no_match with near misses (collections that almost matched), ask the shopper whether one of them is what they want. Use show_multiple_choice_questions, with the name of each near miss as an option.
 
