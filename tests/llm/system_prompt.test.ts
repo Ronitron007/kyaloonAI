@@ -276,6 +276,20 @@ describe('the system prompt with the answer engine on', () => {
     expect(prefer.replace('each with the need "prefer":', 'each with the need "must":')).toBe(PRODUCT_SEARCH_SECTION);
   });
 
+  // A catalog failure gives the text "Tool temporarily unavailable" (friendlyToolError), and the model can fix nothing in that call.
+  it('allows one more call after an error that names no input field, in the context step and the find step (wiring.context_retry_unbounded)', () => {
+    expect(step1()).toContain(
+      '\n   After an error that names no input field, such as "Tool temporarily unavailable", call get_category_context only once more. '
+      + 'If that call returns an error too, tell the shopper that the product search does not work now.\n',
+    );
+    const step2 = PRODUCT_SEARCH_SECTION.slice(PRODUCT_SEARCH_SECTION.indexOf('\n2. Call find_products'), PRODUCT_SEARCH_SECTION.indexOf('\n3. Read the cards'));
+    expect(step2).toContain(
+      '\n   If find_products returns errors, fix each error and call it again.\n'
+      + '   After an error that names no input field, call find_products only once more. '
+      + 'If that call returns an error too, tell the shopper that the product search does not work now.\n',
+    );
+  });
+
   // The notes FALLBACK_SHOWN_NOTE, TOO_LARGE_SHOWN_NOTE and NO_CARD_NOTE of src/llm/answer_tools.ts say to answer in text.
   it('limits a text answer after a refusal to the product names and one sentence that Kyaloon could not check it (wiring.text_after_refusal)', () => {
     const step5 = PRODUCT_SEARCH_SECTION.slice(PRODUCT_SEARCH_SECTION.indexOf('\n5. If publish_answer refuses'), PRODUCT_SEARCH_SECTION.indexOf('\nAfter publish_answer, write'));
@@ -326,6 +340,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([17842, 'sha256:bba480c1e67d3662335a61ecaab67e04727e7008b89e8d158bb45dd738100b6b']);
+      .toEqual([18239, 'sha256:91c0c9f9ecb3a3e5d336f856fb196579aafefcb56caa85a1a79cb8188a2251e9']);
   });
 });
