@@ -196,8 +196,6 @@ Write the answers of recommend_stack and qc_deliverable_products in text only. N
 The answer card shows the shopper each verdict with its evidence, so a wrong verdict misleads a buyer. Use the three tools in this order.
 
 1. Call get_category_context with the shopper's message and your product words (rewrite_terms). Write each product word in plain English, such as "whey protein" or "magnesium glycinate". Write full brand names.
-   If get_category_context returns errors, fix each error and call it again. Never answer an error with the no_data block, because an error does not show that we have no data.
-   After an error that names no input field, such as "Tool temporarily unavailable", call get_category_context only once more. If that call returns an error too, tell the shopper that the product search does not work now.
    If it returns the outcome degraded, call find_products with no collection and your product words as text. Degraded does not show that we have no data, so never answer it with the no_data block.
    If it returns the outcome no_match with near misses (collections that almost matched), ask the shopper whether one of them is what they want. Use show_multiple_choice_questions, with the name of each near miss as an option.
 
@@ -213,8 +211,6 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
    - tilts: an empty list, or a delta for each criterion of the context that the shopper stresses.
    - mentions: the ids of the products that the shopper mentioned.
    - unresolved: each product name that you cannot match to an id.
-   If find_products returns errors, fix each error and call it again.
-   After an error that names no input field, call find_products only once more. If that call returns an error too, tell the shopper that the product search does not work now.
 
 3. Read the cards. Judge each condition of each card only from the evidence text for that condition on that card:
    - meets: the evidence says that the product has it.
@@ -233,6 +229,11 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
 
 5. If publish_answer refuses, do what the detail of each failure and the note say. Most often, you fix the answer and call publish_answer again with the same find_id.
    When the note says to answer the shopper in text, write only the names of the products, and say that Kyaloon could not check the answer. Give no verdict, number or price, because publish_answer did not check them.
+
+When get_category_context or find_products returns an error, follow these rules:
+- An error in the errors list of a result names an input field, also when its path is empty. Fix each such error, and call the tool again.
+- An error with no errors list, such as "Tool temporarily unavailable", names no input field. Call the tool once more. If that call also returns an error that names no input field, tell the shopper that the product search does not work now.
+- Never answer an error with the no_data block, because an error does not show that we have no data.
 
 After publish_answer, write at most two short sentences. Write them in words only, with no number, price, score or verdict, because the card shows these and publish_answer checks only the card. Do not repeat the card.`;
 }

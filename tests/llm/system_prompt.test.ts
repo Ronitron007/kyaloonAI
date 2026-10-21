@@ -143,7 +143,7 @@ describe('the system prompt with the answer engine on', () => {
       '- In the headline and the notes, use only these numbers: the facts, the price and the pack size of the shown cards, the values of the constraints, and the counts of the products shown or left out. Write each number with its unit, except a count of products.',
       '- Do not quote the score or the fit of a card, or the age of its price. The card shows the score and the price, and publish_answer refuses these numbers in the text.',
       // A fixed call after an error or a refusal, as the failure says (review_wiring.retry_find_id).
-      'If find_products returns errors, fix each error and call it again.',
+      '- An error in the errors list of a result names an input field, also when its path is empty. Fix each such error, and call the tool again.',
       '5. If publish_answer refuses, do what the detail of each failure and the note say. Most often, you fix the answer and call publish_answer again with the same find_id.',
       // The text after the card (review_wiring.closing_text).
       'After publish_answer, write at most two short sentences. Write them in words only, with no number, price, score or verdict, because the card shows these and publish_answer checks only the card. Do not repeat the card.',
@@ -177,17 +177,38 @@ describe('the system prompt with the answer engine on', () => {
   const noDataRule = (prompt: string) => prompt.split('\n').find((line) => line.startsWith('- If a tool returns zero results or errors'));
   const contextExceptions = () => noDataRule(ANSWER_ENGINE_SYSTEM_PROMPT)?.split('Also follow it when get_category_context returns ')[1];
   const step1 = () => PRODUCT_SEARCH_SECTION.slice(PRODUCT_SEARCH_SECTION.indexOf('\n1. Call get_category_context'), PRODUCT_SEARCH_SECTION.indexOf('\n2. Call find_products'));
+  const step2 = () => PRODUCT_SEARCH_SECTION.slice(PRODUCT_SEARCH_SECTION.indexOf('\n2. Call find_products'), PRODUCT_SEARCH_SECTION.indexOf('\n3. Read the cards'));
+  // The one block of error rules for get_category_context and find_products (wiring.second_error).
+  const errorRules = () => PRODUCT_SEARCH_SECTION.slice(
+    PRODUCT_SEARCH_SECTION.indexOf('\nWhen get_category_context or find_products returns an error, follow these rules:\n'),
+    PRODUCT_SEARCH_SECTION.indexOf('\nAfter publish_answer, write'),
+  );
 
   it('sends an error of get_category_context to a fixed call, never to the no_data block (wiring.context_error_no_data)', () => {
     expect(noDataRule(ANSWER_ENGINE_SYSTEM_PROMPT)).toMatch(
       /^- If a tool returns zero results or errors, use the no_data block \(shape 10\) — never fabricate\. For find_products and publish_answer, follow # Product search instead\. Also follow it when get_category_context returns /,
     );
     expect(contextExceptions()).toMatch(/^errors\b/);
-    expect(step1()).toContain(
-      '\n   If get_category_context returns errors, fix each error and call it again. '
-      + 'Never answer an error with the no_data block, because an error does not show that we have no data.\n',
-    );
+    expect(errorRules()).toContain('\n- An error in the errors list of a result names an input field, also when its path is empty. Fix each such error, and call the tool again.\n');
+    expect(errorRules()).toContain('\n- Never answer an error with the no_data block, because an error does not show that we have no data.\n');
     expect(noDataRule(COMPLETE_SYSTEM_PROMPT)).toBe('- If a tool returns zero results or errors, use the no_data block (shape 10) — never fabricate.');
+  });
+
+  // The verify of fix round 3: a second error with a path can be fixed, and "The plan names nothing to search" has the path "".
+  it('states the error rules once for both tools, and stops only after two errors that name no input field (wiring.second_error)', () => {
+    expect(errorRules()).toBe(
+      '\nWhen get_category_context or find_products returns an error, follow these rules:\n'
+      + '- An error in the errors list of a result names an input field, also when its path is empty. Fix each such error, and call the tool again.\n'
+      + '- An error with no errors list, such as "Tool temporarily unavailable", names no input field. Call the tool once more. '
+      + 'If that call also returns an error that names no input field, tell the shopper that the product search does not work now.\n'
+      + '- Never answer an error with the no_data block, because an error does not show that we have no data.\n',
+    );
+    // Said once: the steps hold no copy of these rules.
+    for (const step of [step1(), step2()]) {
+      expect(step).not.toMatch(/returns errors|once more|does not work now/);
+    }
+    expect(count(PRODUCT_SEARCH_SECTION, 'once more')).toBe(1);
+    expect(count(PRODUCT_SEARCH_SECTION, 'does not work now')).toBe(1);
   });
 
   // RealDose docs/superpowers/specs/2026-10-19-category-context/01-design.md, `context.failures`: on degraded, the model
@@ -311,16 +332,11 @@ describe('the system prompt with the answer engine on', () => {
   });
 
   // A catalog failure gives the text "Tool temporarily unavailable" (friendlyToolError), and the model can fix nothing in that call.
-  it('allows one more call after an error that names no input field, in the context step and the find step (wiring.context_retry_unbounded)', () => {
-    expect(step1()).toContain(
-      '\n   After an error that names no input field, such as "Tool temporarily unavailable", call get_category_context only once more. '
-      + 'If that call returns an error too, tell the shopper that the product search does not work now.\n',
-    );
-    const step2 = PRODUCT_SEARCH_SECTION.slice(PRODUCT_SEARCH_SECTION.indexOf('\n2. Call find_products'), PRODUCT_SEARCH_SECTION.indexOf('\n3. Read the cards'));
-    expect(step2).toContain(
-      '\n   If find_products returns errors, fix each error and call it again.\n'
-      + '   After an error that names no input field, call find_products only once more. '
-      + 'If that call returns an error too, tell the shopper that the product search does not work now.\n',
+  it('allows one more call after an error that names no input field, for get_category_context and find_products (wiring.context_retry_unbounded)', () => {
+    expect(errorRules()).toMatch(/^\nWhen get_category_context or find_products returns an error, follow these rules:\n/);
+    expect(errorRules()).toContain(
+      '\n- An error with no errors list, such as "Tool temporarily unavailable", names no input field. Call the tool once more. '
+      + 'If that call also returns an error that names no input field, tell the shopper that the product search does not work now.\n',
     );
   });
 
@@ -374,6 +390,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18105, 'sha256:fd11a3862090ccdf780c2afecf569b7c910175bcc909827b8379a9bf1a74e8f4']);
+      .toEqual([18025, 'sha256:692e362061af3f54b9472cc8407b2193c727c960c1ed460bd6a347bc6733d812']);
   });
 });
