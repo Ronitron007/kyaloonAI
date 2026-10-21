@@ -207,7 +207,7 @@ describe('the system prompt with the answer engine on', () => {
     for (const step of [step1(), step2()]) {
       expect(step).not.toMatch(/returns errors|once more|does not work now/);
     }
-    expect(count(PRODUCT_SEARCH_SECTION, 'once more')).toBe(1);
+    expect(count(PRODUCT_SEARCH_SECTION, 'Call the tool once more.')).toBe(1);
     expect(count(PRODUCT_SEARCH_SECTION, 'does not work now')).toBe(1);
   });
 
@@ -373,11 +373,25 @@ describe('the system prompt with the answer engine on', () => {
   });
 
   // The notes FALLBACK_SHOWN_NOTE, TOO_LARGE_SHOWN_NOTE and NO_CARD_NOTE of src/llm/answer_tools.ts say to answer in text.
+  const step5 = () => PRODUCT_SEARCH_SECTION.slice(
+    PRODUCT_SEARCH_SECTION.indexOf('\n5. If publish_answer refuses'),
+    PRODUCT_SEARCH_SECTION.indexOf('\nWhen get_category_context or find_products returns an error'),
+  );
+
   it('limits a text answer after a refusal to the product names and one sentence that Kyaloon could not check it (wiring.text_after_refusal)', () => {
-    const step5 = PRODUCT_SEARCH_SECTION.slice(PRODUCT_SEARCH_SECTION.indexOf('\n5. If publish_answer refuses'), PRODUCT_SEARCH_SECTION.indexOf('\nAfter publish_answer, write'));
-    expect(step5).toContain(
-      '\n   When the note says to answer the shopper in text, write only the names of the products, and say that Kyaloon could not check the answer. '
-      + 'Give no verdict, number or price, because publish_answer did not check them.\n',
+    expect(step5()).toMatch(
+      /\n {3}When a note says to answer the shopper in text, [^\n]*write only the names of the products, and say that Kyaloon could not check the answer\. Give no verdict, number or price, because publish_answer did not check them\.\n/,
+    );
+  });
+
+  // A thrown error gives "The tool failed. Try again or answer without it." (tool_loop.ts), and a timeout gives the note of
+  // server_no_response. A timed-out call applies no commit, so one more call cannot send a second card.
+  it('gives an error of publish_answer one more call, then the limit of a refusal note (wiring.publish_error_text)', () => {
+    expect(step5()).toContain(
+      '\n   If publish_answer returns an error instead of a result, such as "The tool failed. Try again or answer without it." or "The tool did not answer in time.", '
+      + 'call it once more with the same find_id.\n'
+      + '   When a note says to answer the shopper in text, or when that second call also returns an error, write only the names of the products, '
+      + 'and say that Kyaloon could not check the answer. Give no verdict, number or price, because publish_answer did not check them.\n',
     );
   });
 
@@ -422,6 +436,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([18484, 'sha256:d6e08637df094adcc61d322008f0d0066721d4c1f502b6124ca44fc4103d116e']);
+      .toEqual([18728, 'sha256:596072459d2bdacbc4e7f1121cfe610d7235592b54c28a2e69b3c68ff4c855b7']);
   });
 });

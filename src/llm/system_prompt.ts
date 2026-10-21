@@ -230,7 +230,8 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
    - When find_products returns no card, call publish_answer with no items. The card then shows why each product left.
 
 5. If publish_answer refuses, do what the detail of each failure and the note say. Most often, you fix the answer and call publish_answer again with the same find_id.
-   When the note says to answer the shopper in text, write only the names of the products, and say that Kyaloon could not check the answer. Give no verdict, number or price, because publish_answer did not check them.
+   If publish_answer returns an error instead of a result, such as "The tool failed. Try again or answer without it." or "The tool did not answer in time.", call it once more with the same find_id.
+   When a note says to answer the shopper in text, or when that second call also returns an error, write only the names of the products, and say that Kyaloon could not check the answer. Give no verdict, number or price, because publish_answer did not check them.
 
 When get_category_context or find_products returns an error, follow these rules:
 - An error in the errors list of a result names an input field, also when its path is empty. Fix each such error, and call the tool again.
