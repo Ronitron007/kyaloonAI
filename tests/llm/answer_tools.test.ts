@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { parseContract } from '../../src/agent-contracts';
+import { parseContract, utf8ByteLength } from '../../src/agent-contracts';
 import { FindId, gateFallback, toFindProductsResult, type FindResult } from '../../src/answer';
 import { CallLedger } from '../../src/database/call-ledger';
 import { FindStore, parseStorableFind } from '../../src/database/find-store';
@@ -18,6 +18,10 @@ afterEach(() => vi.restoreAllMocks());
 const quiet = () => vi.spyOn(console, 'log').mockImplementation(() => undefined);
 const state = (refusals: number, fallback_sent = false) => ({ refusals, fallback_sent });
 const call = (name: string, input: unknown, id = 'tu_2_0'): ToolUseBlock => ({ type: 'tool_use', id, name, input: input as object });
+
+// The notes of a refusal when one more refusal publishes no fallback card.
+const NO_NEW_CARD = 'Fix each failure, then call publish_answer again with the same find_id. After one more refusal, no new card shows.';
+const FALLBACK_SHOWN = 'The fallback card of this find_id is already published. Fix each failure and call publish_answer again, or answer the shopper in text.';
 
 async function inChat<T>(name: string, work: (ctx: DurableObjectState) => T | Promise<T>): Promise<T> {
   const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName(name));
@@ -264,14 +268,60 @@ describe('runAnswerTool: publish_answer', () => {
         outs.push(out);
       }
       expect(outs.map((out) => [out.result, out.commit?.card === undefined])).toEqual([
-        [expect.objectContaining({ published: false, refusals: 1 }), true],
-        [expect.objectContaining({ published: false, refusals: 2, note: expect.stringContaining('already published') }), true],
+        // The first refusal promises no fallback card, as none comes (verify.refused_note_after_fallback).
+        [expect.objectContaining({ published: false, refusals: 1, note: NO_NEW_CARD }), true],
+        [expect.objectContaining({ published: false, refusals: 2, note: FALLBACK_SHOWN }), true],
         [{
           published: false, refusals: 0,
           note: 'The answer did not fit the limits of a card, and the fallback card of this find_id is already published. Publish a shorter answer, or answer the shopper in text.',
         }, true],
       ]);
       expect(new FindStore(ctx.storage).get(id)).toMatchObject({ refusals: 0, fallback_sent: true });
+    });
+  });
+
+  it('keeps the fallback flag at a pass: an oversized answer, a pass and two refusals send one fallback card (verify.flag_after_pass_untested)', async () => {
+    quiet();
+    await inChat('publish-flag-after-pass', async (ctx) => {
+      const large = parseStorableFind(largest({ char: '₹', need: 'prefer', leftOut: 40 }));
+      if (!large.ok) throw new Error('the large fixture does not parse');
+      new FindStore(ctx.storage).insert(large.value, 1_000);
+      const id = large.value.find_id;
+      const pass = { find_id: id, headline: 'One pick.', items: [{ product_id: large.value.ranked[0]?.card.product_id, claims: [], verdicts: [] }], notes: [] };
+      const outs = [];
+      for (const [n, args] of [[4, fullAnswer(large.value, '₹')], [6, pass], [8, badAnswer(id)], [10, badAnswer(id)]] as const) {
+        const out = await runAnswerTool(call('publish_answer', args, `tu_${n}_0`), deps(ctx));
+        ctx.storage.transactionSync(() => applyAnswerCommit(out.commit ?? {}, { storage: ctx.storage, run_id: 'turn-1', seq: n, now: 5 }));
+        outs.push(out);
+      }
+      expect(outs.map((out) => [out.result, out.commit?.card === undefined])).toEqual([
+        [expect.objectContaining({ published: true, fallback: true }), false],
+        [{ published: true, outcome: 'matches', items: 1 }, false],
+        [expect.objectContaining({ published: false, refusals: 1, note: NO_NEW_CARD }), true],
+        [expect.objectContaining({ published: false, refusals: 2, note: FALLBACK_SHOWN }), true],
+      ]);
+      expect(new FindStore(ctx.storage).get(id)).toMatchObject({ refusals: 2, fallback_sent: true });
+    });
+  });
+
+  it('promises no fallback card when none fits the result: two refusals give no card (verify.refused_note_after_fallback)', async () => {
+    quiet();
+    await inChat('publish-no-fallback', async (ctx) => {
+      // 60 long reasons left out keep even the fallback card over the cap.
+      const large = parseStorableFind(largest({ char: '₹', need: 'prefer', leftOut: 60 }));
+      if (!large.ok) throw new Error('the large fixture does not parse');
+      expect(gateFallback(large.value)).toBeNull();
+      new FindStore(ctx.storage).insert(large.value, 1_000);
+      const outs = [];
+      for (const n of [4, 6]) {
+        const out = await runAnswerTool(call('publish_answer', badAnswer(large.value.find_id), `tu_${n}_0`), deps(ctx));
+        ctx.storage.transactionSync(() => applyAnswerCommit(out.commit ?? {}, { storage: ctx.storage, run_id: 'turn-1', seq: n, now: 5 }));
+        outs.push(out);
+      }
+      expect(outs.map((out) => [out.result, out.commit?.card === undefined])).toEqual([
+        [expect.objectContaining({ published: false, refusals: 1, note: NO_NEW_CARD }), true],
+        [expect.objectContaining({ published: false, refusals: 2, note: 'No card can show this result. Answer the shopper in text.' }), true],
+      ]);
     });
   });
 
@@ -328,6 +378,20 @@ describe('the errors that go back to the model (verify.error_list_unbounded)', (
         expect(result[moreKey]).toBeGreaterThan(16_000);
       }
       expect(catalog.queries).toEqual([]);
+    });
+  });
+
+  it('keeps the errors within 4 KiB of JSON when each text needs escapes (verify.byte_cap_untested)', async () => {
+    quiet();
+    await inChat('errors-bytes', async (ctx) => {
+      // Each item has an unknown key of control characters, and JSON writes each one as \u0001, in 6 bytes.
+      // The three failures take 1,368 + 1,368 + 1,361 = 4,097 bytes of JSON, 1 byte more than 4 KiB. So the result keeps two.
+      const keys = ['\u0001'.repeat(218), '\u0001'.repeat(218), `${'\u0001'.repeat(216)}abcde`];
+      const failure = (i: number) => ({ rule: 'input', detail: `/items/${i}: Unrecognized key: "${keys[i]}"` });
+      expect([0, 1, 2].map((i) => utf8ByteLength(JSON.stringify(failure(i))))).toEqual([1_368, 1_368, 1_361]);
+      const items = keys.map((key) => ({ product_id: GLYCINATE, claims: [], verdicts: [], [key]: 1 }));
+      const out = await runAnswerTool(call('publish_answer', { find_id: 'tu_9_0', headline: 'One pick.', items, notes: [] }), deps(ctx));
+      expect(out.result).toEqual({ published: false, failures: [failure(0), failure(1)], more_failures: 1 });
     });
   });
 
