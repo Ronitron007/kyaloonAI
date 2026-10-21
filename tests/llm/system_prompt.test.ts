@@ -200,6 +200,16 @@ describe('the system prompt with the answer engine on', () => {
     );
   });
 
+  // The same design, `context.cut`: on no_match, the tool returns up to 3 near misses so that the model can ask the shopper.
+  // A no_match with no near miss is a result with no data, so the hard rule keeps the no_data block for it.
+  it('asks the shopper about the near misses of the outcome no_match (wiring.context_no_match_near_misses)', () => {
+    expect(contextExceptions()).toMatch(/\bnear misses\.$/);
+    expect(step1()).toContain(
+      '\n   If it returns the outcome no_match with near misses (collections that almost matched), ask the shopper whether one of them is what they want. '
+      + 'Use show_multiple_choice_questions, with the name of each near miss as an option.\n',
+    );
+  });
+
   it('bases a yes or no answer about a named product only on data that a tool returned (wiring.text_answer_outside_gate)', () => {
     const rule = '    A yes or no answer about a named product, such as "Is this product vegan?", is a verdict on that product. '
       + 'Base it only on data that a tool returned in this chat, never on your own knowledge of the product. '
@@ -305,6 +315,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([17418, 'sha256:285540426a943ee0b64e61efe611aee3dd38375e5b7958a1fb981b23dd71e65c']);
+      .toEqual([17659, 'sha256:db4fa3a1de9aa78c5a2c63e21c29cfe1ba2333ddd20d7e758a0cc3fcfde4f3c9']);
   });
 });

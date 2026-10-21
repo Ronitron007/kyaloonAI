@@ -197,6 +197,7 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
 1. Call get_category_context with the shopper's message and your product words (rewrite_terms). Write each product word in plain English, such as "whey protein" or "magnesium glycinate". Write full brand names.
    If get_category_context returns errors, fix each error and call it again. Never answer an error with the no_data block, because an error does not show that we have no data.
    If it returns the outcome degraded, call find_products with no collection and your product words as text. Degraded does not show that we have no data, so never answer it with the no_data block.
+   If it returns the outcome no_match with near misses (collections that almost matched), ask the shopper whether one of them is what they want. Use show_multiple_choice_questions, with the name of each near miss as an option.
 
 2. Call find_products with what the context returned:
    - collections: the collections that hold what the shopper wants. Use need "must" for a collection that the shopper requires, and "prefer" for one that only helps.
@@ -253,12 +254,13 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
     to: '',
   },
   // A find_products error, a publish_answer refusal and a get_category_context error get a fix and a new call, not the
-  // no_data block (wiring.context_error_no_data). The outcome degraded of get_category_context gets find_products by text, as the
-  // category-context design says (wiring.context_degraded_no_data).
+  // no_data block (wiring.context_error_no_data). As the category-context design says, the outcome degraded of
+  // get_category_context gets find_products by text (wiring.context_degraded_no_data), and the near misses of the outcome
+  // no_match get a question to the shopper (wiring.context_no_match_near_misses). A no_match with no near miss keeps no_data.
   {
     from: '- If a tool returns zero results or errors, use the no_data block (shape 10) — never fabricate.',
     to: '- If a tool returns zero results or errors, use the no_data block (shape 10) — never fabricate. For find_products and publish_answer, follow # Product search instead. '
-      + 'Also follow it when get_category_context returns errors or the outcome degraded.',
+      + 'Also follow it when get_category_context returns errors, the outcome degraded, or near misses.',
   },
   // The gate refuses an answer with no item while cards exist, so a card that the chat showed can come back (review_wiring.shown_ids).
   // The order rule itself is in step 4 of the section, once, so the prompt gives one order (wiring.order_rules_conflict).
