@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { hasControlCharacter, isWellFormedUnicode, jsonPointer } from '../agent-contracts';
+import { CONTEXT_THRESHOLDS } from './context_rank';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CODE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -130,7 +131,11 @@ const Conditions = z.array(Condition).max(MAX_CONDITIONS).superRefine((condition
 });
 
 export const FindProductsArgs = z.strictObject({
-  collections: z.array(z.strictObject({ id: CollectionId, need: Need })).max(10),
+  // The stored result holds the context of each chosen collection, and a context holds at most
+  // max_collections of them. A larger plan would store a result that no later read can parse.
+  collections: z.array(z.strictObject({ id: CollectionId, need: Need })).max(CONTEXT_THRESHOLDS.max_collections, {
+    error: `Choose at most ${CONTEXT_THRESHOLDS.max_collections} collections. The category context holds no more.`,
+  }),
   constraints: z.array(Constraint).max(20),
   conditions: Conditions,
   text: z.strictObject({ query: line(200), need: Need }).nullable(),

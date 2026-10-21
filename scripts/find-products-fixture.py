@@ -1,19 +1,12 @@
-"""Write tests/catalog/fixtures/find_products.sql from a read-only export of the live database.
+"""Write the SQL of the find_products fixture from the committed export.
 
-Usage: python3 -I scripts/find-products-fixture.py <export dir> tests/catalog/fixtures/find_products.sql
+Usage: python3 -I scripts/find-products-fixture.py tests/catalog/fixtures/find_products <out .sql>
 
-The export dir holds one JSON file per table, each a list of rows as PostgREST returns them:
-units, shapes, categories, brands, category_nodes, attributes, node_attributes, active_families,
-active_sets, composer_artifacts, products, product_evals, criterion_scores, current_prices, buy_links
-and packs. The fixture of 2026-10-21 came from such an export of the 6 types that hold v3 products.
-
-Rows: all exported rows. Columns: the ones the find_products and get_category_context
-statements read, the NOT NULL ones, and the keys of the rows. Trims:
-  * product_evals.envelope keeps criteria, data_gaps, adjustments and score_one_liner, the parts
-    that public.evidence_rows reads. verification and facet_tiers go.
-  * product_evals.tags (the rider), products' listing columns, buy_links' scrape columns and the
-    knowledge layer of active_families go. An active family keeps empty placeholders for the
-    columns that its CHECK needs.
+scripts/catalog-test-db.sh runs this script and loads its output. The export dir holds one JSON
+file per table, as scripts/find-products-export.py writes them: the real rows of the types that
+hold v3 products, read-only from live on 2026-10-21. The output loads them, fills the evidence
+rows and the search vectors as the live triggers write them, and adds the rows that the tests of
+the rules need and that live does not hold.
 """
 import json
 import sys
@@ -22,7 +15,7 @@ src, out = sys.argv[1], sys.argv[2]
 
 
 def load(name):
-    return json.load(open(f"{src}/{name}.json"))
+    return json.load(open(f"{src}/{name}.json", encoding="utf-8"))
 
 
 def q(value):
@@ -64,7 +57,8 @@ units = load("units")
 shapes = load("shapes")
 categories = sorted(load("categories"), key=lambda r: r["id"])
 brands = sorted(load("brands"), key=lambda r: r["id"])
-nodes = load("category_nodes")
+# A parent row before its children: order by the depth of the path.
+nodes = sorted(load("category_nodes"), key=lambda r: (r["path"].count("."), r["path"]))
 attributes = sorted(load("attributes"), key=lambda r: r["key"])
 node_attributes = sorted(load("node_attributes"), key=lambda r: (r["node_id"], r["attribute_id"]))
 families = sorted(load("active_families"), key=lambda r: r["slug"])
@@ -74,33 +68,19 @@ products = sorted(load("products"), key=lambda r: r["id"])
 evals = sorted(load("product_evals"), key=lambda r: r["id"])
 criterion_rows = sorted(load("criterion_scores"), key=lambda r: (r["eval_id"], r["criterion_id"]))
 prices = sorted(load("current_prices"), key=lambda r: (r["product_id"], r["retailer_key"]))
-# Only the amazon_in listings are read (the pack binding), and only the packs that they name.
-links = sorted((r for r in load("buy_links") if r["retailer_key"] == "amazon_in"), key=lambda r: r["id"])
-named = {r["pack_id"] for r in links}
-packs = sorted((r for r in load("packs") if r["id"] in named), key=lambda r: r["id"])
-
-# A parent row before its children: order by the depth of the path.
-nodes = sorted(nodes, key=lambda r: (r["path"].count("."), r["path"]))
+links = sorted(load("buy_links"), key=lambda r: r["id"])
+packs = sorted(load("packs"), key=lambda r: r["id"])
 
 v3 = sum(1 for p in products if p["current_eval_id"])
-sql = [f"""-- The find_products fixture, loaded as the superuser by scripts/catalog-test-db.sh into the database
--- find_products, built from RealDose api/src/db/schema.sql at ef430b15 (staging after
--- Ronitron007/RealDose#448, the table evidence). The tests read it back as a login in chat_catalog_read.
+sql = [f"""-- The find_products fixture, made by scripts/find-products-fixture.py from the committed export
+-- tests/catalog/fixtures/find_products. scripts/catalog-test-db.sh loads it as the superuser into
+-- the database find_products, and the tests read it back as a login in chat_catalog_read.
 --
--- The rows are real: a read-only export of the live database on 2026-10-21. It holds the
--- {len(products)} products of the 6 types that hold v3 products ({v3} v3 products), their brands and
--- categories, every category node, attribute and node attribute, the units, the families and
--- sets, the {len(evals)} current evals with the composer artifacts that they name, their criterion
--- rows, the prices, the amazon_in buy links and the packs that they name. The rows keep only the
--- columns that the statements read, the NOT NULL columns and the keys. An envelope keeps the parts that
--- public.evidence_rows reads (criteria, data_gaps, adjustments, score_one_liner). An active family
--- keeps empty placeholders for its knowledge layer.
---
--- The rows load with the triggers and the foreign key checks off (session_replication_role), so
--- the cycle of products and product_evals needs no order. Then the evidence rows come from
--- public.evidence_rows and the search vectors from products_search_trigger, as the live triggers
--- write them. scripts/find-products-fixture.py made this file from the export. Run it again, and do not
--- edit the file by hand.
+-- The rows are real: {len(products)} products of the types that hold v3 products ({v3} v3 products), with
+-- the rows that they name. They load with the triggers and the foreign key checks off
+-- (session_replication_role), so the cycle of products and product_evals needs no order. Then the
+-- evidence rows come from public.evidence_rows and the search vectors from products_search_trigger,
+-- as the live triggers write them. The last part adds the rows that the tests of the rules need.
 \\set ON_ERROR_STOP 1
 SET session_replication_role = replica;
 
@@ -127,12 +107,12 @@ sql.append(insert("node_attributes", ["node_id", "attribute_id", "filterable", "
 
 
 def family(r):
+    # An active family must have its knowledge layer (active_families_active_is_complete). The
+    # statements do not read it, so the export leaves it out, and these placeholders stand in.
     active = r["status"] == "active"
-    keep = lambda key, empty: q(r[key]) if r[key] is not None else empty  # noqa: E731
     return [q(r["slug"]), q(r["display_name"]), arr(r["aliases"] or []), arr(r["alias_keys"] or []), q(r["status"]),
-            keep("taxonomy_category", "NULL"), keep("macro_kind", "NULL"),
-            "'[]'::jsonb" if active else "NULL", "'{}'::jsonb" if active else "NULL",
-            keep("taxonomy_version", "NULL"), keep("grading_rule_version", "NULL"), keep("blob_key", "NULL")]
+            q(r["taxonomy_category"]), q(r["macro_kind"]), "'[]'::jsonb" if active else "NULL", "'{}'::jsonb" if active else "NULL",
+            q(r["taxonomy_version"]), q(r["grading_rule_version"]), q(r["blob_key"])]
 
 
 sql.append(insert("active_families", ["slug", "display_name", "aliases", "alias_keys", "status", "taxonomy_category", "macro_kind",
@@ -147,14 +127,15 @@ sql.append(insert("products", ["id", "category_id", "brand_id", "product_name", 
                                        q(r["current_eval_id"]), arr(r["tags"] or []), arr(r["keywords"] or [])]))
 
 
-def envelope(env):
-    return {k: env[k] for k in ENVELOPE_KEYS if k in env}
+def envelope(r):
+    # The export holds the parts of the envelope that public.evidence_rows reads. A missing part and a null part give the same rows.
+    return {k: r[k] for k in ENVELOPE_KEYS if r.get(k) is not None}
 
 
 sql.append(insert("product_evals", ["id", "product_id", "model", "ran_at", "final_score", "score", "envelope", "eval_kind",
                                     "pack_artifact_id", "layout_artifact_id", "pack_set_key", "created_at"], evals,
                   lambda r: [q(r["id"]), q(r["product_id"]), q(r["model"]), q(r["ran_at"]), q(r["final_score"]), jq(r["score"]),
-                             jq(envelope(r["envelope"])), q(r["eval_kind"]), q(r["pack_artifact_id"]), q(r["layout_artifact_id"]),
+                             jq(envelope(r)), q(r["eval_kind"]), q(r["pack_artifact_id"]), q(r["layout_artifact_id"]),
                              q(r["pack_set_key"]), q(r["created_at"])]))
 sql.append(insert("criterion_scores", ["eval_id", "product_id", "pack_artifact_id", "set_key", "criterion_id", "raw_level",
                                        "effective_level", "pack_weight"], criterion_rows,
@@ -178,6 +159,26 @@ FROM product_evals e CROSS JOIN LATERAL evidence_rows(e.envelope) AS r;
 
 -- products_search_trigger computes search_vector from the name, the brand, the category, the tags and the keywords.
 UPDATE products SET product_name = product_name;
+
+-- The rows that the tests of the rules need, and that live does not hold. They name no live row
+-- of the other tests.
+-- A product with no home node, of the brand Carbamide Forte: a brand holds it, and a type cannot
+-- check it (category not known yet).
+INSERT INTO products (id, category_id, brand_id, product_name)
+SELECT 'f1000000-0000-4000-8000-000000000001', p.category_id, p.brand_id, 'Fixture case: no home node'
+FROM products p WHERE p.id = 'd3f13294-7bba-4826-898d-7a6f339ef3e9';
+-- Two displayed attributes of the type magnesium that are not active: one node attribute is
+-- retired, and one attribute is retired. A quantity row of Triple Magnesium Complex (Slow) names
+-- each one, so a card shows it only when a filter of the card statement breaks.
+INSERT INTO attributes (id, key, label, shape, polarity, canonical_unit, denominator, meaning, source, status) VALUES
+  ('f1000000-0000-4000-8000-000000000002', 'fixture_case_node_retired', 'Fixture case, node retired', 'amount', 'neither', '1', 'none', 'A test row.', 'fact', 'active'),
+  ('f1000000-0000-4000-8000-000000000003', 'fixture_case_attribute_retired', 'Fixture case, attribute retired', 'amount', 'neither', '1', 'none', 'A test row.', 'fact', 'retired');
+INSERT INTO node_attributes (node_id, attribute_id, filterable, comparable, displayed, required, status)
+SELECT n.id, a.id, false, false, true, false, CASE a.key WHEN 'fixture_case_node_retired' THEN 'retired' ELSE 'active' END
+FROM category_nodes n CROSS JOIN attributes a WHERE n.slug = 'magnesium' AND a.key LIKE 'fixture\\_case\\_%';
+INSERT INTO evidence (eval_id, pointer, criterion, body, key, num, unit, status)
+SELECT p.current_eval_id, '/fixture_cases/' || a.key, NULL, a.label || ': 1', a.key, 1, NULL, 'ok'
+FROM products p CROSS JOIN attributes a WHERE p.id = 'd35aa921-73f1-4c58-b8d4-255ef48632fc' AND a.key LIKE 'fixture\\_case\\_%';
 
 -- Statistics, as the live database keeps them, so the plans of the tests do not depend on when autovacuum runs.
 ANALYZE;

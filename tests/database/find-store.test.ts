@@ -27,7 +27,7 @@ describe('migration 9: find_results', () => {
 
   it('creates the table with the find id, the time, the result and the refusal count', async () => {
     const columns = await inChat('mig9-columns', (ctx) => ctx.storage.sql.exec(`PRAGMA table_info('find_results')`).toArray().map((row) => [row['name'], row['notnull'], row['dflt_value']]));
-    expect(columns).toEqual([['find_id', 1, null], ['created_at', 1, null], ['result_json', 1, null], ['refusals', 1, '0']]);
+    expect(columns).toEqual([['find_id', 1, null], ['created_at', 1, null], ['result_json', 1, null], ['refusals', 1, '0'], ['fallback_sent', 1, 'false']]);
   });
 });
 
@@ -38,7 +38,7 @@ describe('FindStore', () => {
       finds.insert(resultOf('tu_2_0'), 1_000);
       return [finds.get('tu_2_0'), finds.get('tu_9_0')];
     });
-    expect(read).toEqual([{ result: resultOf('tu_2_0'), refusals: 0 }, undefined]);
+    expect(read).toEqual([{ result: resultOf('tu_2_0'), refusals: 0, fallback_sent: false }, undefined]);
   });
 
   it(`keeps the newest ${MAX_STORED_FINDS} rows of the chat`, async () => {
@@ -65,13 +65,18 @@ describe('FindStore', () => {
     expect(parseStorableFind(wheyResult()).ok).toBe(true);
   });
 
-  it('sets the refusal count only from the count that it expects', async () => {
+  it('sets the publish state only from the state that it expects', async () => {
+    const state = (refusals: number, fallback_sent = false) => ({ refusals, fallback_sent });
     const counts = await inChat('finds-refusals', (ctx) => {
       const finds = new FindStore(ctx.storage);
       finds.insert(resultOf('tu_2_0'), 1_000);
-      return [finds.setRefusals('tu_2_0', 0, 1), finds.setRefusals('tu_2_0', 0, 1), finds.get('tu_2_0')?.refusals, finds.setRefusals('tu_7_0', 0, 1)];
+      return [
+        finds.setState('tu_2_0', state(0), state(1)), finds.setState('tu_2_0', state(0), state(1)), finds.get('tu_2_0')?.refusals,
+        finds.setState('tu_2_0', state(1, true), state(2, true)), finds.setState('tu_2_0', state(1), state(2, true)), finds.get('tu_2_0')?.fallback_sent,
+        finds.setState('tu_7_0', state(0), state(1)),
+      ];
     });
-    expect(counts).toEqual([true, false, 1, false]);
+    expect(counts).toEqual([true, false, 1, false, true, true, false]);
   });
 
   it('reads a row that does not parse as absent, and logs a fixed code', async () => {

@@ -29,30 +29,45 @@ const CONTEXT_ROW = {
   tags: [], groups: [], keywords: [],
 };
 
-const pool = (product_id: string, name: string, evidence: unknown[]) => ({
-  product_id, name, brand: 'Acme', eval_final: 7.4, collections: ['type:magnesium'], text_hit: null, price: null, listings: [], packs: [],
-  criteria: [{ criterion: 'dosage', level: 7, weight: 0.6 }, { criterion: 'form', level: 6, weight: 0.4 }],
-  displayed: ['magnesium_per_serving_mg'],
-  quantities: [{ key: 'magnesium_per_serving_mg', num: 250, unit: 'mg', status: 'ok' }],
-  evidence,
+const MG = { key: 'magnesium_per_serving_mg', label: 'Magnesium per serving', shape: 'amount', unit: 'mg', denominator: 'per_serving', source: 'fact' };
+
+// The four statements of find_products: the plan, the context, the pool and the cards.
+const PLAN_ROW = {
+  collections: [{ id: 'type:magnesium', kind: 'type', name: 'Magnesium', description: 'Magnesium for sleep.' }],
+  text_words: null,
+  conditions: [{ cond: 0, words: 3, query: "('artifici' <-> 'sweeten') | ('sucralos')" }],
+};
+
+const poolRow = (id: string, hits: number[]) => ({
+  id, ords: [1], final: 7.4, text: null, crit: { dosage: [7, 0.6], form: [6, 0.4] }, qty: [['magnesium_per_serving_mg', 250, 'mg', 'ok']], hits, price: null,
 });
 
-const FOUND_ROW = {
+const POOL_RESULT = {
   left: [{ reason: 'not_graded', ord: null, count: 25 }],
-  rows: [
-    pool(GLYCINATE, 'Magnesium Glycinate', [{ cond: 0, pointer: SWEETENER_ROW, criterion: 'additive_profile', body: 'The label names no sweetener.' }]),
-    pool(CITRATE, 'Magnesium Citrate', []),
-  ],
-  attributes: [{ key: 'magnesium_per_serving_mg', label: 'Magnesium per serving', shape: 'amount', unit: 'mg', denominator: 'per_serving', source: 'fact' }],
+  rows: [poolRow(GLYCINATE, [0]), poolRow(CITRATE, [])],
+  attributes: [MG],
   unfound: [],
 };
 
+const cardRow = (id: string, name: string, evidence: unknown[]) => ({
+  id, name, brand: 'Acme', price: null, listings: [], packs: [], displayed: ['magnesium_per_serving_mg'], qty: [['magnesium_per_serving_mg', 250, 'mg', 'ok']], evidence,
+});
+
+const CARDS_RESULT = {
+  rows: [
+    cardRow(GLYCINATE, 'Magnesium Glycinate', [{ cond: 0, pointer: SWEETENER_ROW, criterion: 'additive_profile', body: 'The label names no sweetener.' }]),
+    cardRow(CITRATE, 'Magnesium Citrate', []),
+  ],
+  attributes: [MG],
+};
+
 function respond(q: SqlQuery): Record<string, unknown>[] {
-  // The channel statement of get_category_context also names a column collections, so it comes first.
+  // get_category_context: its channel statement finds no collection.
   if (q.text.includes('AS query_matches')) return [{ query_matches: 0, collections: [] }];
-  if (q.text.includes('AS collections')) return [{ collections: [{ id: 'type:magnesium', kind: 'type', name: 'Magnesium', description: 'Magnesium for sleep.' }] }];
+  if (q.text.includes('AS plan')) return [{ plan: PLAN_ROW }];
   if (q.text.includes('AS context')) return [{ context: [CONTEXT_ROW] }];
-  if (q.text.includes('AS result')) return [{ result: FOUND_ROW }];
+  if (q.text.startsWith('WITH req AS')) return [{ result: POOL_RESULT }];
+  if (q.text.startsWith('WITH top AS')) return [{ result: CARDS_RESULT }];
   return [];
 }
 

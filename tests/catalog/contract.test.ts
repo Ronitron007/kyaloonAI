@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { CollectionId, ConditionId, type ResolvedRequest } from '../../src/answer';
 import { buildChannelQuery, buildContextQuery } from '../../src/catalog/category_context';
-import { buildCollectionsQuery, buildFindQuery } from '../../src/catalog/find_products';
+import { buildCardsQuery, buildPlanQuery, buildPoolQuery } from '../../src/catalog/find_products';
 import {
   CATALOG_CONTRACT,
   CONTEXT_CONTRACT,
@@ -112,14 +112,19 @@ describe('get_category_context SQL', () => {
 describe('find_products SQL', () => {
   const request: ResolvedRequest = {
     collections: [{ id: CollectionId.parse('type:magnesium'), need: 'must' }], constraints: [],
-    conditions: [{ id: ConditionId.parse('no_soy'), text: 'No soy', need: 'must', search: ['soy'] }],
+    conditions: [
+      { id: ConditionId.parse('no_soy'), text: 'No soy', need: 'must', search: ['soy'] },
+      { id: ConditionId.parse('vegan'), text: 'Vegan', need: 'prefer', search: ['vegan'] },
+    ],
     text: { query: 'glycinate', need: 'must' }, objective: { kind: 'best_fit' }, tilts: [], mentions: [], unresolved: [], populations: [],
   };
-  const collectionsSql = buildCollectionsQuery(['type:magnesium']).text;
+  const queries = new Map([[0, "'soy'"], [1, "'vegan'"]]);
+  const planSql = buildPlanQuery(request).text;
   const contextSql = buildContextQuery([{ id: 'type:magnesium', kind: 'type' }], []).text;
-  const findSql = buildFindQuery(request).text;
+  const poolSql = buildPoolQuery(request, queries).text;
+  const cardsSql = buildCardsQuery([], queries).text;
 
-  it.each([['collections', collectionsSql], ['find', findSql]])('the %s statement reads only relations and columns that the contract names', (_name, sql) => {
+  it.each([['plan', planSql], ['pool', poolSql], ['cards', cardsSql]])('the %s statement reads only relations and columns that the contract names', (_name, sql) => {
     const { relations, columns } = reads(sql);
     expect(relations.length).toBeGreaterThan(0);
     for (const relation of relations) expect(Object.keys(CATALOG_CONTRACT)).toContain(relation);
@@ -127,15 +132,26 @@ describe('find_products SQL', () => {
   });
 
   it('reads every relation and column that FIND_CONTRACT names, so the contract holds no stale entry', () => {
-    const read = [collectionsSql, contextSql, findSql].flatMap((sql) => reads(sql).columns).map(({ table, column }) => `${table}.${column}`);
+    const read = [planSql, contextSql, poolSql, cardsSql].flatMap((sql) => reads(sql).columns).map(({ table, column }) => `${table}.${column}`);
     const named = Object.entries(FIND_CONTRACT).flatMap(([table, columns]) => columns.map((column) => `${table}.${column}`));
     expect(named.filter((entry) => !read.includes(entry))).toEqual([]);
   });
 
-  it('searches the evidence with the expression of the GIN index evidence_search, and ranks rows with ts_rank_cd', () => {
-    expect(findSql).toContain("JOIN public.evidence e ON to_tsvector('english', e.body) @@ cq.tq");
-    expect(findSql).toContain("phraseto_tsquery('english', l.line)");
-    expect(findSql).toContain("ts_rank_cd(to_tsvector('english', e.body), cq.tq) AS rank");
-    expect(findSql).toContain('ORDER BY mt.rank DESC, mt.pointer COLLATE "C"');
+  it('matches a must condition with the expression of the GIN index evidence_search and the query as a constant', () => {
+    expect(poolSql).toContain("hit0 AS MATERIALIZED (SELECT DISTINCT e.eval_id FROM public.evidence e WHERE to_tsvector('english', e.body) @@ $8::tsquery)");
+    // Only the must condition takes part in the rank, so the pool statement names no second query.
+    expect(poolSql).not.toContain('$9');
+    expect(buildPoolQuery(request, queries).values.slice(6)).toEqual([[0], "'soy'"]);
+  });
+
+  it('ranks the evidence rows of the shown products only, each row with one tsvector', () => {
+    expect(cardsSql).toContain("FROM top t JOIN public.evidence e ON e.eval_id = t.eval_id CROSS JOIN LATERAL (SELECT to_tsvector('english', e.body) AS doc OFFSET 0) v");
+    expect(cardsSql).toContain('ORDER BY ts_rank_cd(v.doc, cq.tq) DESC, e.pointer COLLATE "C"');
+    expect(buildCardsQuery([], queries).values).toEqual([[], [0, 1], ["'soy'", "'vegan'"]]);
+  });
+
+  it('makes one condition query of all the search lines', () => {
+    expect(planSql).toContain("string_agg(CASE WHEN numnode(l.tq) > 0 THEN '(' || l.tq::text || ')' END, ' | ' ORDER BY l.n) AS query");
+    expect(planSql).toContain("phraseto_tsquery('english', u.line)");
   });
 });

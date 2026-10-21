@@ -16,6 +16,7 @@ import { ANSWER_ROUTES_ON, badAnswer, CITRATE, FIND_ARGS, findCatalog, GLYCINATE
 afterEach(() => vi.restoreAllMocks());
 
 const quiet = () => vi.spyOn(console, 'log').mockImplementation(() => undefined);
+const state = (refusals: number, fallback_sent = false) => ({ refusals, fallback_sent });
 const call = (name: string, input: unknown, id = 'tu_2_0'): ToolUseBlock => ({ type: 'tool_use', id, name, input: input as object });
 
 async function inChat<T>(name: string, work: (ctx: DurableObjectState) => T | Promise<T>): Promise<T> {
@@ -126,7 +127,7 @@ describe('runAnswerTool: publish_answer', () => {
       await storedFind(ctx);
       const out = await runAnswerTool(call('publish_answer', goodAnswer('tu_2_0'), 'tu_4_0'), deps(ctx));
       expect(out.result).toEqual({ published: true, outcome: 'matches', items: 1 });
-      expect(out.commit?.refusals).toBeUndefined();
+      expect(out.commit?.state).toBeUndefined();
       expect(out.commit?.card?.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
       expect(parseContract('RenderAnswerCardInput', out.commit?.card?.input).ok).toBe(true);
       expect(out.commit?.card?.input.items[0]?.conditions).toEqual([
@@ -149,7 +150,7 @@ describe('runAnswerTool: publish_answer', () => {
           }],
           note: 'Fix each failure, then call publish_answer again with the same find_id. After one more refusal, the card shows the top cards with their facts and no verdicts.',
         },
-        commit: { refusals: { find_id: 'tu_2_0', from: 0, to: 1 } },
+        commit: { state: { find_id: 'tu_2_0', from: state(0), to: state(1) } },
       });
     });
   });
@@ -158,13 +159,13 @@ describe('runAnswerTool: publish_answer', () => {
     quiet();
     await inChat('publish-fallback', async (ctx) => {
       const find = await storedFind(ctx);
-      new FindStore(ctx.storage).setRefusals('tu_2_0', 0, 1);
+      new FindStore(ctx.storage).setState('tu_2_0', state(0), state(1));
       const out = await runAnswerTool(call('publish_answer', badAnswer('tu_2_0'), 'tu_6_0'), deps(ctx));
       expect(out.result).toEqual({
         published: true, outcome: 'unknown', items: 2, fallback: true,
         note: 'The answer was refused twice. The card shows the top cards with their facts and no verdicts.',
       });
-      expect(out.commit?.refusals).toEqual({ find_id: 'tu_2_0', from: 1, to: 2 });
+      expect(out.commit?.state).toEqual({ find_id: 'tu_2_0', from: state(1), to: state(2, true) });
       const fallback = gateFallback(find);
       expect(out.commit?.card?.input).toEqual(fallback === null ? null : { ...fallback.answer, items: fallback.answer.items.map((item) => ({ ...item, block: null })) });
       expect(out.commit?.card?.input.headline).toBe('These products might fit, but some facts are not confirmed.');
@@ -178,7 +179,7 @@ describe('runAnswerTool: publish_answer', () => {
       const out = await runAnswerTool(call('publish_answer', { ...goodAnswer('tu_2_0'), items: [{ product_id: GLYCINATE, claims: [] }] }, 'tu_4_0'), deps(ctx));
       expect(out).toMatchObject({
         result: { published: false, refusals: 1, failures: [{ rule: 'input', detail: '/items/0/verdicts: Invalid input: expected array, received undefined' }] },
-        commit: { refusals: { find_id: 'tu_2_0', from: 0, to: 1 } },
+        commit: { state: { find_id: 'tu_2_0', from: state(0), to: state(1) } },
       });
     });
   });
@@ -216,10 +217,10 @@ describe('runAnswerTool: publish_answer', () => {
     quiet();
     await inChat('publish-reset', async (ctx) => {
       await storedFind(ctx);
-      new FindStore(ctx.storage).setRefusals('tu_2_0', 0, 1);
+      new FindStore(ctx.storage).setState('tu_2_0', state(0), state(1));
       const out = await runAnswerTool(call('publish_answer', goodAnswer('tu_2_0'), 'tu_6_0'), deps(ctx));
       expect(out.result).toEqual({ published: true, outcome: 'matches', items: 1 });
-      expect(out.commit?.refusals).toEqual({ find_id: 'tu_2_0', from: 1, to: 0 });
+      expect(out.commit?.state).toEqual({ find_id: 'tu_2_0', from: state(1), to: state(0) });
       ctx.storage.transactionSync(() => applyAnswerCommit(out.commit ?? {}, { storage: ctx.storage, run_id: 'turn-1', seq: 6, now: 5 }));
       expect(new FindStore(ctx.storage).get('tu_2_0')?.refusals).toBe(0);
     });
@@ -229,15 +230,48 @@ describe('runAnswerTool: publish_answer', () => {
     quiet();
     await inChat('publish-third', async (ctx) => {
       await storedFind(ctx);
-      new FindStore(ctx.storage).setRefusals('tu_2_0', 0, 2);
-      expect(await runAnswerTool(call('publish_answer', badAnswer('tu_2_0'), 'tu_8_0'), deps(ctx))).toMatchObject({
+      new FindStore(ctx.storage).setState('tu_2_0', state(0), state(2, true));
+      const out = await runAnswerTool(call('publish_answer', badAnswer('tu_2_0'), 'tu_8_0'), deps(ctx));
+      expect(out).toMatchObject({
         result: {
           published: false,
           refusals: 3,
           note: 'The fallback card of this find_id is already published. Fix each failure and call publish_answer again, or answer the shopper in text.',
         },
-        commit: { refusals: { find_id: 'tu_2_0', from: 2, to: 3 } },
+        commit: { state: { find_id: 'tu_2_0', from: state(2, true), to: state(3, true) } },
       });
+      expect(out.commit?.card).toBeUndefined();
+    });
+  });
+
+  it('records the fallback that an oversized answer causes, and sends no second fallback for it (verify.fallback_twice)', async () => {
+    quiet();
+    await inChat('publish-fallback-once', async (ctx) => {
+      const large = parseStorableFind(largest({ char: '₹', need: 'prefer', leftOut: 40 }));
+      if (!large.ok) throw new Error('the large fixture does not parse');
+      new FindStore(ctx.storage).insert(large.value, 1_000);
+      const id = large.value.find_id;
+      const oversized = await runAnswerTool(call('publish_answer', fullAnswer(large.value, '₹'), 'tu_4_0'), deps(ctx));
+      expect(oversized.result).toMatchObject({ published: true, fallback: true });
+      expect(oversized.commit?.state).toEqual({ find_id: id, from: state(0), to: state(0, true) });
+      ctx.storage.transactionSync(() => applyAnswerCommit(oversized.commit ?? {}, { storage: ctx.storage, run_id: 'turn-1', seq: 4, now: 5 }));
+
+      // Two refusals in a row, then the same oversized answer again: no call sends a second fallback card.
+      const outs = [];
+      for (const [n, args] of [[6, badAnswer(id)], [8, badAnswer(id)], [10, fullAnswer(large.value, '₹')]] as const) {
+        const out = await runAnswerTool(call('publish_answer', args, `tu_${n}_0`), deps(ctx));
+        ctx.storage.transactionSync(() => applyAnswerCommit(out.commit ?? {}, { storage: ctx.storage, run_id: 'turn-1', seq: n, now: 5 }));
+        outs.push(out);
+      }
+      expect(outs.map((out) => [out.result, out.commit?.card === undefined])).toEqual([
+        [expect.objectContaining({ published: false, refusals: 1 }), true],
+        [expect.objectContaining({ published: false, refusals: 2, note: expect.stringContaining('already published') }), true],
+        [{
+          published: false, refusals: 0,
+          note: 'The answer did not fit the limits of a card, and the fallback card of this find_id is already published. Publish a shorter answer, or answer the shopper in text.',
+        }, true],
+      ]);
+      expect(new FindStore(ctx.storage).get(id)).toMatchObject({ refusals: 0, fallback_sent: true });
     });
   });
 
@@ -265,6 +299,47 @@ describe('runAnswerTool: publish_answer', () => {
     });
     const lines = log.mock.calls.map((line) => String(line[0]));
     expect(lines).toEqual(['{"event":"publish_answer","outcome":"refused","count":0,"failures":1,"refusals":1,"reason":null}']);
+  });
+});
+
+describe('the errors that go back to the model (verify.error_list_unbounded)', () => {
+  /** The input with `field` filled with zeros, as long as the whole input stays within the 32 KiB of a tool input. */
+  const zeros = (base: Record<string, unknown>, field: string) => {
+    const empty = JSON.stringify({ ...base, [field]: [] }).length;
+    return { ...base, [field]: Array<number>(Math.floor((32_768 - empty) / 2)).fill(0) };
+  };
+
+  it('each tool gives at most 20 errors within 4 KiB, and the count of the others', async () => {
+    quiet();
+    await inChat('errors-capped', async (ctx) => {
+      const catalog = findCatalog();
+      const inputs: Array<[string, Record<string, unknown>, string]> = [
+        ['get_category_context', zeros({ message: 'magnesium' }, 'rewrite_terms'), 'more_errors'],
+        ['find_products', zeros(FIND_ARGS, 'unresolved'), 'more_errors'],
+        ['publish_answer', zeros({ find_id: 'tu_9_0', headline: 'One pick.', notes: [] }, 'items'), 'more_failures'],
+      ];
+      for (const [name, input, moreKey] of inputs) {
+        expect(JSON.stringify(input).length).toBeLessThanOrEqual(32_768);
+        const out = await runAnswerTool(call(name, input), deps(ctx, { openCatalogDb: () => catalog.db }));
+        const result = out.result as Record<string, unknown>;
+        const list = (result['errors'] ?? result['failures']) as unknown[];
+        expect(list).toHaveLength(20);
+        expect(JSON.stringify(result).length).toBeLessThan(4_096 + 200);
+        expect(result[moreKey]).toBeGreaterThan(16_000);
+      }
+      expect(catalog.queries).toEqual([]);
+    });
+  });
+
+  it('cuts a long error text, such as a long unknown key in the zod message', async () => {
+    quiet();
+    await inChat('errors-cut', async (ctx) => {
+      const out = await runAnswerTool(call('get_category_context', { message: 'magnesium', rewrite_terms: [], ['k'.repeat(20_000)]: 1 }), deps(ctx));
+      const errors = (out.result as { errors: Array<{ path: string; message: string }> }).errors;
+      expect(errors).toHaveLength(1);
+      expect(errors[0]?.message.length).toBeLessThanOrEqual(300);
+      expect(errors[0]?.message.endsWith('…')).toBe(true);
+    });
   });
 });
 
@@ -296,7 +371,7 @@ describe('applyAnswerCommit: the writes in the closing transaction', () => {
     await inChat('commit-moved', async (ctx) => {
       await storedFind(ctx);
       const out = await runAnswerTool(call('publish_answer', badAnswer('tu_2_0'), 'tu_4_0'), deps(ctx));
-      new FindStore(ctx.storage).setRefusals('tu_2_0', 0, 1);
+      new FindStore(ctx.storage).setState('tu_2_0', state(0), state(1));
       const moved = ctx.storage.transactionSync(() => applyAnswerCommit(out.commit ?? {}, { storage: ctx.storage, run_id: 'turn-1', seq: 4, now: 5 }));
       expect(moved).toBe('moved');
       expect(new FindStore(ctx.storage).get('tu_2_0')?.refusals).toBe(1);

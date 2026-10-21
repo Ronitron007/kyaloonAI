@@ -139,5 +139,6 @@ export function wheyResult(): FindResult {
       },
     ],
     left_out: [{ reason: 'over ₹2,000', count: 4, kind: 'checked' }, { reason: 'held for pregnancy', count: 1, kind: 'checked' }],
+    dropped_rows: 0,
   };
 }

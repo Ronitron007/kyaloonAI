@@ -1,0 +1,2042 @@
+[
+{
+"criterion_id": "additive_profile",
+"effective_level": 5,
+"eval_id": "07519770-27d0-49ff-9b3b-c5bbadcae188",
+"pack_artifact_id": "0bab3796-62bb-43c3-806d-011fdf899451",
+"pack_weight": 0.08,
+"product_id": "554e3f94-e173-4c79-a5d3-77cd82b06e03",
+"raw_level": 5,
+"set_key": "whey-protein"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "07519770-27d0-49ff-9b3b-c5bbadcae188",
+"pack_artifact_id": "0bab3796-62bb-43c3-806d-011fdf899451",
+"pack_weight": 0.22,
+"product_id": "554e3f94-e173-4c79-a5d3-77cd82b06e03",
+"raw_level": 3,
+"set_key": "whey-protein"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "07519770-27d0-49ff-9b3b-c5bbadcae188",
+"pack_artifact_id": "0bab3796-62bb-43c3-806d-011fdf899451",
+"pack_weight": 0.3,
+"product_id": "554e3f94-e173-4c79-a5d3-77cd82b06e03",
+"raw_level": 6,
+"set_key": "whey-protein"
+},
+{
+"criterion_id": "form",
+"effective_level": 4,
+"eval_id": "07519770-27d0-49ff-9b3b-c5bbadcae188",
+"pack_artifact_id": "0bab3796-62bb-43c3-806d-011fdf899451",
+"pack_weight": 0.12,
+"product_id": "554e3f94-e173-4c79-a5d3-77cd82b06e03",
+"raw_level": 4,
+"set_key": "whey-protein"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "07519770-27d0-49ff-9b3b-c5bbadcae188",
+"pack_artifact_id": "0bab3796-62bb-43c3-806d-011fdf899451",
+"pack_weight": 0.1,
+"product_id": "554e3f94-e173-4c79-a5d3-77cd82b06e03",
+"raw_level": 6,
+"set_key": "whey-protein"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 2,
+"eval_id": "07519770-27d0-49ff-9b3b-c5bbadcae188",
+"pack_artifact_id": "0bab3796-62bb-43c3-806d-011fdf899451",
+"pack_weight": 0.18,
+"product_id": "554e3f94-e173-4c79-a5d3-77cd82b06e03",
+"raw_level": 2,
+"set_key": "whey-protein"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "0774f21c-26eb-49c4-9a61-75c1b89af09d",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.06,
+"product_id": "d5d6a4e9-f0ec-4573-85b2-5fb1547f60cc",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 4,
+"eval_id": "0774f21c-26eb-49c4-9a61-75c1b89af09d",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.16,
+"product_id": "d5d6a4e9-f0ec-4573-85b2-5fb1547f60cc",
+"raw_level": 4,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 9,
+"eval_id": "0774f21c-26eb-49c4-9a61-75c1b89af09d",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.28,
+"product_id": "d5d6a4e9-f0ec-4573-85b2-5fb1547f60cc",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 9,
+"eval_id": "0774f21c-26eb-49c4-9a61-75c1b89af09d",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.22,
+"product_id": "d5d6a4e9-f0ec-4573-85b2-5fb1547f60cc",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 9,
+"eval_id": "0774f21c-26eb-49c4-9a61-75c1b89af09d",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.08,
+"product_id": "d5d6a4e9-f0ec-4573-85b2-5fb1547f60cc",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 5,
+"eval_id": "0774f21c-26eb-49c4-9a61-75c1b89af09d",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.2,
+"product_id": "d5d6a4e9-f0ec-4573-85b2-5fb1547f60cc",
+"raw_level": 5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 5,
+"eval_id": "0be1a648-0d66-4cfc-b59e-ca0e8423a5c8",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.05,
+"product_id": "1ca26e07-d0c9-4658-9019-27358b63430d",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 4,
+"eval_id": "0be1a648-0d66-4cfc-b59e-ca0e8423a5c8",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.22,
+"product_id": "1ca26e07-d0c9-4658-9019-27358b63430d",
+"raw_level": 4,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "0be1a648-0d66-4cfc-b59e-ca0e8423a5c8",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.3,
+"product_id": "1ca26e07-d0c9-4658-9019-27358b63430d",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "0be1a648-0d66-4cfc-b59e-ca0e8423a5c8",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.15,
+"product_id": "1ca26e07-d0c9-4658-9019-27358b63430d",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "0be1a648-0d66-4cfc-b59e-ca0e8423a5c8",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.08,
+"product_id": "1ca26e07-d0c9-4658-9019-27358b63430d",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 3,
+"eval_id": "0be1a648-0d66-4cfc-b59e-ca0e8423a5c8",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.2,
+"product_id": "1ca26e07-d0c9-4658-9019-27358b63430d",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 4,
+"eval_id": "152de79f-e4f2-4e45-abcc-2e2b4103813c",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.07,
+"product_id": "1d2f2897-6350-4435-8907-d669fb52db3f",
+"raw_level": 4,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 5,
+"eval_id": "152de79f-e4f2-4e45-abcc-2e2b4103813c",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.16,
+"product_id": "1d2f2897-6350-4435-8907-d669fb52db3f",
+"raw_level": 5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 7,
+"eval_id": "152de79f-e4f2-4e45-abcc-2e2b4103813c",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.28,
+"product_id": "1d2f2897-6350-4435-8907-d669fb52db3f",
+"raw_level": 7,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 3,
+"eval_id": "152de79f-e4f2-4e45-abcc-2e2b4103813c",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.22,
+"product_id": "1d2f2897-6350-4435-8907-d669fb52db3f",
+"raw_level": 3,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "152de79f-e4f2-4e45-abcc-2e2b4103813c",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.07,
+"product_id": "1d2f2897-6350-4435-8907-d669fb52db3f",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 5,
+"eval_id": "152de79f-e4f2-4e45-abcc-2e2b4103813c",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.2,
+"product_id": "1d2f2897-6350-4435-8907-d669fb52db3f",
+"raw_level": 5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "2184a834-0bc6-4f68-bf87-1bf30bb59565",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.07,
+"product_id": "ab74115f-5ca3-47a5-9061-591c4a110271",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 4,
+"eval_id": "2184a834-0bc6-4f68-bf87-1bf30bb59565",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.16,
+"product_id": "ab74115f-5ca3-47a5-9061-591c4a110271",
+"raw_level": 4,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 6,
+"eval_id": "2184a834-0bc6-4f68-bf87-1bf30bb59565",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.28,
+"product_id": "ab74115f-5ca3-47a5-9061-591c4a110271",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 7,
+"eval_id": "2184a834-0bc6-4f68-bf87-1bf30bb59565",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.22,
+"product_id": "ab74115f-5ca3-47a5-9061-591c4a110271",
+"raw_level": 7,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "2184a834-0bc6-4f68-bf87-1bf30bb59565",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.07,
+"product_id": "ab74115f-5ca3-47a5-9061-591c4a110271",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 7,
+"eval_id": "2184a834-0bc6-4f68-bf87-1bf30bb59565",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.2,
+"product_id": "ab74115f-5ca3-47a5-9061-591c4a110271",
+"raw_level": 7,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 7,
+"eval_id": "25107489-f61b-44c5-b3c3-ccf2b4248842",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.06,
+"product_id": "1a57533f-49c9-4f4d-903f-dd8cb19ecc4e",
+"raw_level": 7,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "25107489-f61b-44c5-b3c3-ccf2b4248842",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.2,
+"product_id": "1a57533f-49c9-4f4d-903f-dd8cb19ecc4e",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 4,
+"eval_id": "25107489-f61b-44c5-b3c3-ccf2b4248842",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.28,
+"product_id": "1a57533f-49c9-4f4d-903f-dd8cb19ecc4e",
+"raw_level": 4,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 4,
+"eval_id": "25107489-f61b-44c5-b3c3-ccf2b4248842",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.2,
+"product_id": "1a57533f-49c9-4f4d-903f-dd8cb19ecc4e",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 8,
+"eval_id": "25107489-f61b-44c5-b3c3-ccf2b4248842",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.1,
+"product_id": "1a57533f-49c9-4f4d-903f-dd8cb19ecc4e",
+"raw_level": 8,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 3,
+"eval_id": "25107489-f61b-44c5-b3c3-ccf2b4248842",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.16,
+"product_id": "1a57533f-49c9-4f4d-903f-dd8cb19ecc4e",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 4,
+"eval_id": "252f2102-6081-4385-a830-be715afd1c28",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.07,
+"product_id": "797d31f2-96c5-4b4f-9ed5-380f16236653",
+"raw_level": 4,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 5,
+"eval_id": "252f2102-6081-4385-a830-be715afd1c28",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.16,
+"product_id": "797d31f2-96c5-4b4f-9ed5-380f16236653",
+"raw_level": 5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 6,
+"eval_id": "252f2102-6081-4385-a830-be715afd1c28",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.28,
+"product_id": "797d31f2-96c5-4b4f-9ed5-380f16236653",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "252f2102-6081-4385-a830-be715afd1c28",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.22,
+"product_id": "797d31f2-96c5-4b4f-9ed5-380f16236653",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "252f2102-6081-4385-a830-be715afd1c28",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.07,
+"product_id": "797d31f2-96c5-4b4f-9ed5-380f16236653",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 6,
+"eval_id": "252f2102-6081-4385-a830-be715afd1c28",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.2,
+"product_id": "797d31f2-96c5-4b4f-9ed5-380f16236653",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "2aa6c0ed-7f2b-44c6-a340-d6ed2b66add9",
+"pack_artifact_id": "7f85ae76-28f6-4fe2-a019-a5d483892bfe",
+"pack_weight": 0.1,
+"product_id": "4da140ec-02b9-4cbd-974a-15c3ea1adcb7",
+"raw_level": 6,
+"set_key": "glycine"
+},
+{
+"criterion_id": "communication",
+"effective_level": 4,
+"eval_id": "2aa6c0ed-7f2b-44c6-a340-d6ed2b66add9",
+"pack_artifact_id": "7f85ae76-28f6-4fe2-a019-a5d483892bfe",
+"pack_weight": 0.18,
+"product_id": "4da140ec-02b9-4cbd-974a-15c3ea1adcb7",
+"raw_level": 4,
+"set_key": "glycine"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 3,
+"eval_id": "2aa6c0ed-7f2b-44c6-a340-d6ed2b66add9",
+"pack_artifact_id": "7f85ae76-28f6-4fe2-a019-a5d483892bfe",
+"pack_weight": 0.3,
+"product_id": "4da140ec-02b9-4cbd-974a-15c3ea1adcb7",
+"raw_level": 3,
+"set_key": "glycine"
+},
+{
+"criterion_id": "form",
+"effective_level": 8,
+"eval_id": "2aa6c0ed-7f2b-44c6-a340-d6ed2b66add9",
+"pack_artifact_id": "7f85ae76-28f6-4fe2-a019-a5d483892bfe",
+"pack_weight": 0.08,
+"product_id": "4da140ec-02b9-4cbd-974a-15c3ea1adcb7",
+"raw_level": 8,
+"set_key": "glycine"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 3,
+"eval_id": "2aa6c0ed-7f2b-44c6-a340-d6ed2b66add9",
+"pack_artifact_id": "7f85ae76-28f6-4fe2-a019-a5d483892bfe",
+"pack_weight": 0.12,
+"product_id": "4da140ec-02b9-4cbd-974a-15c3ea1adcb7",
+"raw_level": 3,
+"set_key": "glycine"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 6,
+"eval_id": "2aa6c0ed-7f2b-44c6-a340-d6ed2b66add9",
+"pack_artifact_id": "7f85ae76-28f6-4fe2-a019-a5d483892bfe",
+"pack_weight": 0.22,
+"product_id": "4da140ec-02b9-4cbd-974a-15c3ea1adcb7",
+"raw_level": 6,
+"set_key": "glycine"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 9,
+"eval_id": "2bed51f9-d6a8-4f9f-90cd-ac0a612da3ff",
+"pack_artifact_id": "417ec80f-a95e-43f2-8056-7ad42e93d284",
+"pack_weight": 0.06,
+"product_id": "fac45c6b-cb02-4124-91a5-e3145f95771b",
+"raw_level": 9,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "2bed51f9-d6a8-4f9f-90cd-ac0a612da3ff",
+"pack_artifact_id": "417ec80f-a95e-43f2-8056-7ad42e93d284",
+"pack_weight": 0.1,
+"product_id": "fac45c6b-cb02-4124-91a5-e3145f95771b",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 4.5,
+"eval_id": "2bed51f9-d6a8-4f9f-90cd-ac0a612da3ff",
+"pack_artifact_id": "417ec80f-a95e-43f2-8056-7ad42e93d284",
+"pack_weight": 0.34,
+"product_id": "fac45c6b-cb02-4124-91a5-e3145f95771b",
+"raw_level": 4.5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 4,
+"eval_id": "2bed51f9-d6a8-4f9f-90cd-ac0a612da3ff",
+"pack_artifact_id": "417ec80f-a95e-43f2-8056-7ad42e93d284",
+"pack_weight": 0.24,
+"product_id": "fac45c6b-cb02-4124-91a5-e3145f95771b",
+"raw_level": 9,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "2bed51f9-d6a8-4f9f-90cd-ac0a612da3ff",
+"pack_artifact_id": "417ec80f-a95e-43f2-8056-7ad42e93d284",
+"pack_weight": 0.1,
+"product_id": "fac45c6b-cb02-4124-91a5-e3145f95771b",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 7,
+"eval_id": "2bed51f9-d6a8-4f9f-90cd-ac0a612da3ff",
+"pack_artifact_id": "417ec80f-a95e-43f2-8056-7ad42e93d284",
+"pack_weight": 0.16,
+"product_id": "fac45c6b-cb02-4124-91a5-e3145f95771b",
+"raw_level": 7,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "32867323-87c0-45f8-9c94-ab292f748611",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.07,
+"product_id": "d3f13294-7bba-4826-898d-7a6f339ef3e9",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "32867323-87c0-45f8-9c94-ab292f748611",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.21,
+"product_id": "d3f13294-7bba-4826-898d-7a6f339ef3e9",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "32867323-87c0-45f8-9c94-ab292f748611",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.28,
+"product_id": "d3f13294-7bba-4826-898d-7a6f339ef3e9",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 4,
+"eval_id": "32867323-87c0-45f8-9c94-ab292f748611",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.2,
+"product_id": "d3f13294-7bba-4826-898d-7a6f339ef3e9",
+"raw_level": 4,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "32867323-87c0-45f8-9c94-ab292f748611",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.09,
+"product_id": "d3f13294-7bba-4826-898d-7a6f339ef3e9",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 2,
+"eval_id": "32867323-87c0-45f8-9c94-ab292f748611",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.15,
+"product_id": "d3f13294-7bba-4826-898d-7a6f339ef3e9",
+"raw_level": 2,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 5.5,
+"eval_id": "357b1286-186d-40b9-be98-eddae08259bb",
+"pack_artifact_id": "4d93bac5-da43-4d83-b542-71e3c190410d",
+"pack_weight": 0.06,
+"product_id": "606a8038-b580-486e-8ed4-59b2790c7d00",
+"raw_level": 5.5,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 2.5,
+"eval_id": "357b1286-186d-40b9-be98-eddae08259bb",
+"pack_artifact_id": "4d93bac5-da43-4d83-b542-71e3c190410d",
+"pack_weight": 0.1,
+"product_id": "606a8038-b580-486e-8ed4-59b2790c7d00",
+"raw_level": 2.5,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "357b1286-186d-40b9-be98-eddae08259bb",
+"pack_artifact_id": "4d93bac5-da43-4d83-b542-71e3c190410d",
+"pack_weight": 0.33,
+"product_id": "606a8038-b580-486e-8ed4-59b2790c7d00",
+"raw_level": 8.5,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "357b1286-186d-40b9-be98-eddae08259bb",
+"pack_artifact_id": "4d93bac5-da43-4d83-b542-71e3c190410d",
+"pack_weight": 0.22,
+"product_id": "606a8038-b580-486e-8ed4-59b2790c7d00",
+"raw_level": 7,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "357b1286-186d-40b9-be98-eddae08259bb",
+"pack_artifact_id": "4d93bac5-da43-4d83-b542-71e3c190410d",
+"pack_weight": 0.1,
+"product_id": "606a8038-b580-486e-8ed4-59b2790c7d00",
+"raw_level": 6,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 7,
+"eval_id": "357b1286-186d-40b9-be98-eddae08259bb",
+"pack_artifact_id": "4d93bac5-da43-4d83-b542-71e3c190410d",
+"pack_weight": 0.19,
+"product_id": "606a8038-b580-486e-8ed4-59b2790c7d00",
+"raw_level": 7,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 5,
+"eval_id": "3b0e5c4c-2da8-4970-8ead-e4877d2ff8da",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.07,
+"product_id": "a4bbd122-6c3e-4d74-b4af-3beba3d0c2fc",
+"raw_level": 5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "3b0e5c4c-2da8-4970-8ead-e4877d2ff8da",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.16,
+"product_id": "a4bbd122-6c3e-4d74-b4af-3beba3d0c2fc",
+"raw_level": 3,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 3,
+"eval_id": "3b0e5c4c-2da8-4970-8ead-e4877d2ff8da",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.28,
+"product_id": "a4bbd122-6c3e-4d74-b4af-3beba3d0c2fc",
+"raw_level": 3,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 6,
+"eval_id": "3b0e5c4c-2da8-4970-8ead-e4877d2ff8da",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.22,
+"product_id": "a4bbd122-6c3e-4d74-b4af-3beba3d0c2fc",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "3b0e5c4c-2da8-4970-8ead-e4877d2ff8da",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.07,
+"product_id": "a4bbd122-6c3e-4d74-b4af-3beba3d0c2fc",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 6,
+"eval_id": "3b0e5c4c-2da8-4970-8ead-e4877d2ff8da",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.2,
+"product_id": "a4bbd122-6c3e-4d74-b4af-3beba3d0c2fc",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "3c27d6e1-7848-40a0-aa13-c71e6332633b",
+"pack_artifact_id": "dab19c18-ce7b-4828-992d-c556c9a80f57",
+"pack_weight": 0.06,
+"product_id": "0c3cf856-e75f-4ed1-90ca-0c74b18d85dc",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3.5,
+"eval_id": "3c27d6e1-7848-40a0-aa13-c71e6332633b",
+"pack_artifact_id": "dab19c18-ce7b-4828-992d-c556c9a80f57",
+"pack_weight": 0.1,
+"product_id": "0c3cf856-e75f-4ed1-90ca-0c74b18d85dc",
+"raw_level": 3.5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 6,
+"eval_id": "3c27d6e1-7848-40a0-aa13-c71e6332633b",
+"pack_artifact_id": "dab19c18-ce7b-4828-992d-c556c9a80f57",
+"pack_weight": 0.34,
+"product_id": "0c3cf856-e75f-4ed1-90ca-0c74b18d85dc",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "3c27d6e1-7848-40a0-aa13-c71e6332633b",
+"pack_artifact_id": "dab19c18-ce7b-4828-992d-c556c9a80f57",
+"pack_weight": 0.24,
+"product_id": "0c3cf856-e75f-4ed1-90ca-0c74b18d85dc",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "3c27d6e1-7848-40a0-aa13-c71e6332633b",
+"pack_artifact_id": "dab19c18-ce7b-4828-992d-c556c9a80f57",
+"pack_weight": 0.1,
+"product_id": "0c3cf856-e75f-4ed1-90ca-0c74b18d85dc",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 9,
+"eval_id": "3c27d6e1-7848-40a0-aa13-c71e6332633b",
+"pack_artifact_id": "dab19c18-ce7b-4828-992d-c556c9a80f57",
+"pack_weight": 0.16,
+"product_id": "0c3cf856-e75f-4ed1-90ca-0c74b18d85dc",
+"raw_level": 9,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 8,
+"eval_id": "3eacdf20-5b3d-4d8a-b367-d9502ec7af9e",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.05,
+"product_id": "6f94d797-e21c-431d-bfbf-eb2ddcafc772",
+"raw_level": 8,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 8,
+"eval_id": "3eacdf20-5b3d-4d8a-b367-d9502ec7af9e",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.22,
+"product_id": "6f94d797-e21c-431d-bfbf-eb2ddcafc772",
+"raw_level": 8,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 9,
+"eval_id": "3eacdf20-5b3d-4d8a-b367-d9502ec7af9e",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.3,
+"product_id": "6f94d797-e21c-431d-bfbf-eb2ddcafc772",
+"raw_level": 9,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 9,
+"eval_id": "3eacdf20-5b3d-4d8a-b367-d9502ec7af9e",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.15,
+"product_id": "6f94d797-e21c-431d-bfbf-eb2ddcafc772",
+"raw_level": 9,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 8,
+"eval_id": "3eacdf20-5b3d-4d8a-b367-d9502ec7af9e",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.08,
+"product_id": "6f94d797-e21c-431d-bfbf-eb2ddcafc772",
+"raw_level": 8,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 7,
+"eval_id": "3eacdf20-5b3d-4d8a-b367-d9502ec7af9e",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.2,
+"product_id": "6f94d797-e21c-431d-bfbf-eb2ddcafc772",
+"raw_level": 7,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 8.5,
+"eval_id": "41cf37a5-77c9-4cd5-a11c-512d7af37e4a",
+"pack_artifact_id": "e942b1c5-3b34-4d8e-a91a-1d9d31a9d442",
+"pack_weight": 0.06,
+"product_id": "d35aa921-73f1-4c58-b8d4-255ef48632fc",
+"raw_level": 8.5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "41cf37a5-77c9-4cd5-a11c-512d7af37e4a",
+"pack_artifact_id": "e942b1c5-3b34-4d8e-a91a-1d9d31a9d442",
+"pack_weight": 0.1,
+"product_id": "d35aa921-73f1-4c58-b8d4-255ef48632fc",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "41cf37a5-77c9-4cd5-a11c-512d7af37e4a",
+"pack_artifact_id": "e942b1c5-3b34-4d8e-a91a-1d9d31a9d442",
+"pack_weight": 0.34,
+"product_id": "d35aa921-73f1-4c58-b8d4-255ef48632fc",
+"raw_level": 6.5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 7,
+"eval_id": "41cf37a5-77c9-4cd5-a11c-512d7af37e4a",
+"pack_artifact_id": "e942b1c5-3b34-4d8e-a91a-1d9d31a9d442",
+"pack_weight": 0.24,
+"product_id": "d35aa921-73f1-4c58-b8d4-255ef48632fc",
+"raw_level": 8,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 7,
+"eval_id": "41cf37a5-77c9-4cd5-a11c-512d7af37e4a",
+"pack_artifact_id": "e942b1c5-3b34-4d8e-a91a-1d9d31a9d442",
+"pack_weight": 0.1,
+"product_id": "d35aa921-73f1-4c58-b8d4-255ef48632fc",
+"raw_level": 7,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 7,
+"eval_id": "41cf37a5-77c9-4cd5-a11c-512d7af37e4a",
+"pack_artifact_id": "e942b1c5-3b34-4d8e-a91a-1d9d31a9d442",
+"pack_weight": 0.16,
+"product_id": "d35aa921-73f1-4c58-b8d4-255ef48632fc",
+"raw_level": 7,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 8,
+"eval_id": "464db30c-b9d3-4c34-9368-091aab33e754",
+"pack_artifact_id": "a2989ad4-29ee-46eb-a1ed-9a94e8c2883e",
+"pack_weight": 0.05,
+"product_id": "2ba4c946-fe29-48ae-a33e-7bde1986f89b",
+"raw_level": 8,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 6,
+"eval_id": "464db30c-b9d3-4c34-9368-091aab33e754",
+"pack_artifact_id": "a2989ad4-29ee-46eb-a1ed-9a94e8c2883e",
+"pack_weight": 0.14,
+"product_id": "2ba4c946-fe29-48ae-a33e-7bde1986f89b",
+"raw_level": 6,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "464db30c-b9d3-4c34-9368-091aab33e754",
+"pack_artifact_id": "a2989ad4-29ee-46eb-a1ed-9a94e8c2883e",
+"pack_weight": 0.3,
+"product_id": "2ba4c946-fe29-48ae-a33e-7bde1986f89b",
+"raw_level": 5,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 4,
+"eval_id": "464db30c-b9d3-4c34-9368-091aab33e754",
+"pack_artifact_id": "a2989ad4-29ee-46eb-a1ed-9a94e8c2883e",
+"pack_weight": 0.19,
+"product_id": "2ba4c946-fe29-48ae-a33e-7bde1986f89b",
+"raw_level": 4,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 7,
+"eval_id": "464db30c-b9d3-4c34-9368-091aab33e754",
+"pack_artifact_id": "a2989ad4-29ee-46eb-a1ed-9a94e8c2883e",
+"pack_weight": 0.09,
+"product_id": "2ba4c946-fe29-48ae-a33e-7bde1986f89b",
+"raw_level": 7,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 4,
+"eval_id": "464db30c-b9d3-4c34-9368-091aab33e754",
+"pack_artifact_id": "a2989ad4-29ee-46eb-a1ed-9a94e8c2883e",
+"pack_weight": 0.23,
+"product_id": "2ba4c946-fe29-48ae-a33e-7bde1986f89b",
+"raw_level": 4,
+"set_key": "ashwagandha+magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 5,
+"eval_id": "58f26ca4-c5bc-4934-846b-496611bc5158",
+"pack_artifact_id": "be6f7c3b-120f-4c55-9d56-ba1a24f5480c",
+"pack_weight": 0.08,
+"product_id": "ca6fc15d-1f8a-48a8-bacd-536d6aeaf3d9",
+"raw_level": 5,
+"set_key": "dha+epa"
+},
+{
+"criterion_id": "communication",
+"effective_level": 6,
+"eval_id": "58f26ca4-c5bc-4934-846b-496611bc5158",
+"pack_artifact_id": "be6f7c3b-120f-4c55-9d56-ba1a24f5480c",
+"pack_weight": 0.18,
+"product_id": "ca6fc15d-1f8a-48a8-bacd-536d6aeaf3d9",
+"raw_level": 6,
+"set_key": "dha+epa"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 6,
+"eval_id": "58f26ca4-c5bc-4934-846b-496611bc5158",
+"pack_artifact_id": "be6f7c3b-120f-4c55-9d56-ba1a24f5480c",
+"pack_weight": 0.28,
+"product_id": "ca6fc15d-1f8a-48a8-bacd-536d6aeaf3d9",
+"raw_level": 6,
+"set_key": "dha+epa"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "58f26ca4-c5bc-4934-846b-496611bc5158",
+"pack_artifact_id": "be6f7c3b-120f-4c55-9d56-ba1a24f5480c",
+"pack_weight": 0.14,
+"product_id": "ca6fc15d-1f8a-48a8-bacd-536d6aeaf3d9",
+"raw_level": 6,
+"set_key": "dha+epa"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "58f26ca4-c5bc-4934-846b-496611bc5158",
+"pack_artifact_id": "be6f7c3b-120f-4c55-9d56-ba1a24f5480c",
+"pack_weight": 0.14,
+"product_id": "ca6fc15d-1f8a-48a8-bacd-536d6aeaf3d9",
+"raw_level": 6,
+"set_key": "dha+epa"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 6,
+"eval_id": "58f26ca4-c5bc-4934-846b-496611bc5158",
+"pack_artifact_id": "be6f7c3b-120f-4c55-9d56-ba1a24f5480c",
+"pack_weight": 0.18,
+"product_id": "ca6fc15d-1f8a-48a8-bacd-536d6aeaf3d9",
+"raw_level": 6,
+"set_key": "dha+epa"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 9,
+"eval_id": "5c684c42-30b7-4f6e-8ec5-79efd4951baf",
+"pack_artifact_id": "3c2ebc69-3021-4d6d-b502-6890d8163b9d",
+"pack_weight": 0.1,
+"product_id": "2a34c470-2c38-4a3d-aafe-17ff07d82f43",
+"raw_level": 9,
+"set_key": "glycine"
+},
+{
+"criterion_id": "communication",
+"effective_level": 5,
+"eval_id": "5c684c42-30b7-4f6e-8ec5-79efd4951baf",
+"pack_artifact_id": "3c2ebc69-3021-4d6d-b502-6890d8163b9d",
+"pack_weight": 0.1,
+"product_id": "2a34c470-2c38-4a3d-aafe-17ff07d82f43",
+"raw_level": 5,
+"set_key": "glycine"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 3,
+"eval_id": "5c684c42-30b7-4f6e-8ec5-79efd4951baf",
+"pack_artifact_id": "3c2ebc69-3021-4d6d-b502-6890d8163b9d",
+"pack_weight": 0.36,
+"product_id": "2a34c470-2c38-4a3d-aafe-17ff07d82f43",
+"raw_level": 3,
+"set_key": "glycine"
+},
+{
+"criterion_id": "form",
+"effective_level": 10,
+"eval_id": "5c684c42-30b7-4f6e-8ec5-79efd4951baf",
+"pack_artifact_id": "3c2ebc69-3021-4d6d-b502-6890d8163b9d",
+"pack_weight": 0.09,
+"product_id": "2a34c470-2c38-4a3d-aafe-17ff07d82f43",
+"raw_level": 10,
+"set_key": "glycine"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "5c684c42-30b7-4f6e-8ec5-79efd4951baf",
+"pack_artifact_id": "3c2ebc69-3021-4d6d-b502-6890d8163b9d",
+"pack_weight": 0.15,
+"product_id": "2a34c470-2c38-4a3d-aafe-17ff07d82f43",
+"raw_level": 6,
+"set_key": "glycine"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 7.5,
+"eval_id": "5c684c42-30b7-4f6e-8ec5-79efd4951baf",
+"pack_artifact_id": "3c2ebc69-3021-4d6d-b502-6890d8163b9d",
+"pack_weight": 0.2,
+"product_id": "2a34c470-2c38-4a3d-aafe-17ff07d82f43",
+"raw_level": 7.5,
+"set_key": "glycine"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "692fca71-887a-4a65-81d2-652657cbbc8f",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.07,
+"product_id": "4b9d50b3-cb9f-4e5d-80e6-497382e550cd",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 4,
+"eval_id": "692fca71-887a-4a65-81d2-652657cbbc8f",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.16,
+"product_id": "4b9d50b3-cb9f-4e5d-80e6-497382e550cd",
+"raw_level": 4,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 8,
+"eval_id": "692fca71-887a-4a65-81d2-652657cbbc8f",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.28,
+"product_id": "4b9d50b3-cb9f-4e5d-80e6-497382e550cd",
+"raw_level": 8,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 9,
+"eval_id": "692fca71-887a-4a65-81d2-652657cbbc8f",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.22,
+"product_id": "4b9d50b3-cb9f-4e5d-80e6-497382e550cd",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "692fca71-887a-4a65-81d2-652657cbbc8f",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.07,
+"product_id": "4b9d50b3-cb9f-4e5d-80e6-497382e550cd",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 4,
+"eval_id": "692fca71-887a-4a65-81d2-652657cbbc8f",
+"pack_artifact_id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"pack_weight": 0.2,
+"product_id": "4b9d50b3-cb9f-4e5d-80e6-497382e550cd",
+"raw_level": 4,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 9,
+"eval_id": "6cd075dc-6f30-4436-bf59-5901fe3c142b",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.05,
+"product_id": "b3679a01-f98a-47d8-a7a5-04ec855e889f",
+"raw_level": 9,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 5,
+"eval_id": "6cd075dc-6f30-4436-bf59-5901fe3c142b",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.22,
+"product_id": "b3679a01-f98a-47d8-a7a5-04ec855e889f",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "6cd075dc-6f30-4436-bf59-5901fe3c142b",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.3,
+"product_id": "b3679a01-f98a-47d8-a7a5-04ec855e889f",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 6,
+"eval_id": "6cd075dc-6f30-4436-bf59-5901fe3c142b",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.15,
+"product_id": "b3679a01-f98a-47d8-a7a5-04ec855e889f",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 8,
+"eval_id": "6cd075dc-6f30-4436-bf59-5901fe3c142b",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.08,
+"product_id": "b3679a01-f98a-47d8-a7a5-04ec855e889f",
+"raw_level": 8,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 4,
+"eval_id": "6cd075dc-6f30-4436-bf59-5901fe3c142b",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.2,
+"product_id": "b3679a01-f98a-47d8-a7a5-04ec855e889f",
+"raw_level": 4,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "6e1ee06d-e063-4f38-8af8-6a1bbb9179af",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.06,
+"product_id": "89e8e688-44fa-46fe-8e89-3b32153bd850",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "6e1ee06d-e063-4f38-8af8-6a1bbb9179af",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.16,
+"product_id": "89e8e688-44fa-46fe-8e89-3b32153bd850",
+"raw_level": 3,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "6e1ee06d-e063-4f38-8af8-6a1bbb9179af",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.28,
+"product_id": "89e8e688-44fa-46fe-8e89-3b32153bd850",
+"raw_level": 5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 6,
+"eval_id": "6e1ee06d-e063-4f38-8af8-6a1bbb9179af",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.22,
+"product_id": "89e8e688-44fa-46fe-8e89-3b32153bd850",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 8,
+"eval_id": "6e1ee06d-e063-4f38-8af8-6a1bbb9179af",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.08,
+"product_id": "89e8e688-44fa-46fe-8e89-3b32153bd850",
+"raw_level": 8,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 3,
+"eval_id": "6e1ee06d-e063-4f38-8af8-6a1bbb9179af",
+"pack_artifact_id": "0370c095-7732-446f-a14e-491f736a78a3",
+"pack_weight": 0.2,
+"product_id": "89e8e688-44fa-46fe-8e89-3b32153bd850",
+"raw_level": 3,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 3,
+"eval_id": "7d3b96e6-344c-4ab3-8975-d7110d007b6b",
+"pack_artifact_id": "2af28e97-cb90-4401-beae-1a5886499164",
+"pack_weight": 0.08,
+"product_id": "5009e79a-b5b1-447f-8270-88890535df85",
+"raw_level": 3,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "7d3b96e6-344c-4ab3-8975-d7110d007b6b",
+"pack_artifact_id": "2af28e97-cb90-4401-beae-1a5886499164",
+"pack_weight": 0.17,
+"product_id": "5009e79a-b5b1-447f-8270-88890535df85",
+"raw_level": 3,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 9,
+"eval_id": "7d3b96e6-344c-4ab3-8975-d7110d007b6b",
+"pack_artifact_id": "2af28e97-cb90-4401-beae-1a5886499164",
+"pack_weight": 0.22,
+"product_id": "5009e79a-b5b1-447f-8270-88890535df85",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 9,
+"eval_id": "7d3b96e6-344c-4ab3-8975-d7110d007b6b",
+"pack_artifact_id": "2af28e97-cb90-4401-beae-1a5886499164",
+"pack_weight": 0.16,
+"product_id": "5009e79a-b5b1-447f-8270-88890535df85",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 9,
+"eval_id": "7d3b96e6-344c-4ab3-8975-d7110d007b6b",
+"pack_artifact_id": "2af28e97-cb90-4401-beae-1a5886499164",
+"pack_weight": 0.13,
+"product_id": "5009e79a-b5b1-447f-8270-88890535df85",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 4,
+"eval_id": "7d3b96e6-344c-4ab3-8975-d7110d007b6b",
+"pack_artifact_id": "2af28e97-cb90-4401-beae-1a5886499164",
+"pack_weight": 0.24,
+"product_id": "5009e79a-b5b1-447f-8270-88890535df85",
+"raw_level": 4,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 5,
+"eval_id": "81c56730-a24b-4510-af52-8ef47501e86e",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.07,
+"product_id": "45d74844-4cf7-4a06-9fb6-a9bf384be37b",
+"raw_level": 5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "81c56730-a24b-4510-af52-8ef47501e86e",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.16,
+"product_id": "45d74844-4cf7-4a06-9fb6-a9bf384be37b",
+"raw_level": 3,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 7,
+"eval_id": "81c56730-a24b-4510-af52-8ef47501e86e",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.28,
+"product_id": "45d74844-4cf7-4a06-9fb6-a9bf384be37b",
+"raw_level": 7,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 8,
+"eval_id": "81c56730-a24b-4510-af52-8ef47501e86e",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.22,
+"product_id": "45d74844-4cf7-4a06-9fb6-a9bf384be37b",
+"raw_level": 8,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 7,
+"eval_id": "81c56730-a24b-4510-af52-8ef47501e86e",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.07,
+"product_id": "45d74844-4cf7-4a06-9fb6-a9bf384be37b",
+"raw_level": 7,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 6,
+"eval_id": "81c56730-a24b-4510-af52-8ef47501e86e",
+"pack_artifact_id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"pack_weight": 0.2,
+"product_id": "45d74844-4cf7-4a06-9fb6-a9bf384be37b",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 5.5,
+"eval_id": "8bc0fd38-f5a0-409c-a508-5e5dba10f449",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.07,
+"product_id": "b2e60f15-cbda-42b1-83e9-df07606b41ff",
+"raw_level": 5.5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3.5,
+"eval_id": "8bc0fd38-f5a0-409c-a508-5e5dba10f449",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.1,
+"product_id": "b2e60f15-cbda-42b1-83e9-df07606b41ff",
+"raw_level": 3.5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 9,
+"eval_id": "8bc0fd38-f5a0-409c-a508-5e5dba10f449",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.32,
+"product_id": "b2e60f15-cbda-42b1-83e9-df07606b41ff",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "8bc0fd38-f5a0-409c-a508-5e5dba10f449",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.24,
+"product_id": "b2e60f15-cbda-42b1-83e9-df07606b41ff",
+"raw_level": 7.5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "8bc0fd38-f5a0-409c-a508-5e5dba10f449",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.07,
+"product_id": "b2e60f15-cbda-42b1-83e9-df07606b41ff",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 9,
+"eval_id": "8bc0fd38-f5a0-409c-a508-5e5dba10f449",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.2,
+"product_id": "b2e60f15-cbda-42b1-83e9-df07606b41ff",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "93e8b7d1-97b0-480d-8f16-94d8f4909cce",
+"pack_artifact_id": "f6ed7575-2309-4cf2-97d3-51efad419d1d",
+"pack_weight": 0.08,
+"product_id": "7cc65aa5-9d2d-437a-96ca-a79db0538352",
+"raw_level": 6,
+"set_key": "vitamin-d"
+},
+{
+"criterion_id": "communication",
+"effective_level": 9,
+"eval_id": "93e8b7d1-97b0-480d-8f16-94d8f4909cce",
+"pack_artifact_id": "f6ed7575-2309-4cf2-97d3-51efad419d1d",
+"pack_weight": 0.08,
+"product_id": "7cc65aa5-9d2d-437a-96ca-a79db0538352",
+"raw_level": 9,
+"set_key": "vitamin-d"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 4.5,
+"eval_id": "93e8b7d1-97b0-480d-8f16-94d8f4909cce",
+"pack_artifact_id": "f6ed7575-2309-4cf2-97d3-51efad419d1d",
+"pack_weight": 0.32,
+"product_id": "7cc65aa5-9d2d-437a-96ca-a79db0538352",
+"raw_level": 4.5,
+"set_key": "vitamin-d"
+},
+{
+"criterion_id": "form",
+"effective_level": 8,
+"eval_id": "93e8b7d1-97b0-480d-8f16-94d8f4909cce",
+"pack_artifact_id": "f6ed7575-2309-4cf2-97d3-51efad419d1d",
+"pack_weight": 0.2,
+"product_id": "7cc65aa5-9d2d-437a-96ca-a79db0538352",
+"raw_level": 8,
+"set_key": "vitamin-d"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 8,
+"eval_id": "93e8b7d1-97b0-480d-8f16-94d8f4909cce",
+"pack_artifact_id": "f6ed7575-2309-4cf2-97d3-51efad419d1d",
+"pack_weight": 0.1,
+"product_id": "7cc65aa5-9d2d-437a-96ca-a79db0538352",
+"raw_level": 8,
+"set_key": "vitamin-d"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 7,
+"eval_id": "93e8b7d1-97b0-480d-8f16-94d8f4909cce",
+"pack_artifact_id": "f6ed7575-2309-4cf2-97d3-51efad419d1d",
+"pack_weight": 0.22,
+"product_id": "7cc65aa5-9d2d-437a-96ca-a79db0538352",
+"raw_level": 7,
+"set_key": "vitamin-d"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "94244d92-be3e-4553-aa84-c53106112d56",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.06,
+"product_id": "6e2c6b5c-3383-48ef-beee-700ba67ad6a3",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "94244d92-be3e-4553-aa84-c53106112d56",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.2,
+"product_id": "6e2c6b5c-3383-48ef-beee-700ba67ad6a3",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 6,
+"eval_id": "94244d92-be3e-4553-aa84-c53106112d56",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.28,
+"product_id": "6e2c6b5c-3383-48ef-beee-700ba67ad6a3",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "94244d92-be3e-4553-aa84-c53106112d56",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.2,
+"product_id": "6e2c6b5c-3383-48ef-beee-700ba67ad6a3",
+"raw_level": 7,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "94244d92-be3e-4553-aa84-c53106112d56",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.1,
+"product_id": "6e2c6b5c-3383-48ef-beee-700ba67ad6a3",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 5,
+"eval_id": "94244d92-be3e-4553-aa84-c53106112d56",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.16,
+"product_id": "6e2c6b5c-3383-48ef-beee-700ba67ad6a3",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "9a2a41ba-6cf6-4054-ad37-4477a61fe3a7",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.06,
+"product_id": "95e25e0a-e44f-4570-b78d-62ebdb18ba1f",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 4,
+"eval_id": "9a2a41ba-6cf6-4054-ad37-4477a61fe3a7",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.2,
+"product_id": "95e25e0a-e44f-4570-b78d-62ebdb18ba1f",
+"raw_level": 4,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "9a2a41ba-6cf6-4054-ad37-4477a61fe3a7",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.28,
+"product_id": "95e25e0a-e44f-4570-b78d-62ebdb18ba1f",
+"raw_level": 9,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "9a2a41ba-6cf6-4054-ad37-4477a61fe3a7",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.2,
+"product_id": "95e25e0a-e44f-4570-b78d-62ebdb18ba1f",
+"raw_level": 7,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "9a2a41ba-6cf6-4054-ad37-4477a61fe3a7",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.1,
+"product_id": "95e25e0a-e44f-4570-b78d-62ebdb18ba1f",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 5,
+"eval_id": "9a2a41ba-6cf6-4054-ad37-4477a61fe3a7",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.16,
+"product_id": "95e25e0a-e44f-4570-b78d-62ebdb18ba1f",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "a28c6e67-76a3-452d-8216-9d8d145144ad",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.07,
+"product_id": "d06e9d5e-33ea-4d6a-9785-88a93bd7e5ed",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3.5,
+"eval_id": "a28c6e67-76a3-452d-8216-9d8d145144ad",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.1,
+"product_id": "d06e9d5e-33ea-4d6a-9785-88a93bd7e5ed",
+"raw_level": 3.5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 6,
+"eval_id": "a28c6e67-76a3-452d-8216-9d8d145144ad",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.32,
+"product_id": "d06e9d5e-33ea-4d6a-9785-88a93bd7e5ed",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 7.5,
+"eval_id": "a28c6e67-76a3-452d-8216-9d8d145144ad",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.24,
+"product_id": "d06e9d5e-33ea-4d6a-9785-88a93bd7e5ed",
+"raw_level": 7.5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "a28c6e67-76a3-452d-8216-9d8d145144ad",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.07,
+"product_id": "d06e9d5e-33ea-4d6a-9785-88a93bd7e5ed",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 4,
+"eval_id": "a28c6e67-76a3-452d-8216-9d8d145144ad",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.2,
+"product_id": "d06e9d5e-33ea-4d6a-9785-88a93bd7e5ed",
+"raw_level": 4,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "a60b5579-ac77-4f76-9732-a4a21b188cdf",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.06,
+"product_id": "1f5e1294-ac5e-4692-b738-afe30c2ecfac",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 5,
+"eval_id": "a60b5579-ac77-4f76-9732-a4a21b188cdf",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.2,
+"product_id": "1f5e1294-ac5e-4692-b738-afe30c2ecfac",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 8,
+"eval_id": "a60b5579-ac77-4f76-9732-a4a21b188cdf",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.28,
+"product_id": "1f5e1294-ac5e-4692-b738-afe30c2ecfac",
+"raw_level": 8,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "a60b5579-ac77-4f76-9732-a4a21b188cdf",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.2,
+"product_id": "1f5e1294-ac5e-4692-b738-afe30c2ecfac",
+"raw_level": 7,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "a60b5579-ac77-4f76-9732-a4a21b188cdf",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.1,
+"product_id": "1f5e1294-ac5e-4692-b738-afe30c2ecfac",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 4,
+"eval_id": "a60b5579-ac77-4f76-9732-a4a21b188cdf",
+"pack_artifact_id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"pack_weight": 0.16,
+"product_id": "1f5e1294-ac5e-4692-b738-afe30c2ecfac",
+"raw_level": 4,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 4,
+"eval_id": "ae6d27c8-5f72-49ed-a327-1a12d4c38414",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.05,
+"product_id": "a3e84280-f541-4579-b71e-332d5dddb720",
+"raw_level": 4,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "ae6d27c8-5f72-49ed-a327-1a12d4c38414",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.22,
+"product_id": "a3e84280-f541-4579-b71e-332d5dddb720",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 7,
+"eval_id": "ae6d27c8-5f72-49ed-a327-1a12d4c38414",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.3,
+"product_id": "a3e84280-f541-4579-b71e-332d5dddb720",
+"raw_level": 7,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 7,
+"eval_id": "ae6d27c8-5f72-49ed-a327-1a12d4c38414",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.15,
+"product_id": "a3e84280-f541-4579-b71e-332d5dddb720",
+"raw_level": 7,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 8,
+"eval_id": "ae6d27c8-5f72-49ed-a327-1a12d4c38414",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.08,
+"product_id": "a3e84280-f541-4579-b71e-332d5dddb720",
+"raw_level": 8,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 3,
+"eval_id": "ae6d27c8-5f72-49ed-a327-1a12d4c38414",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.2,
+"product_id": "a3e84280-f541-4579-b71e-332d5dddb720",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "b1c9f280-1cd2-487f-859c-ec94f222adf6",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.05,
+"product_id": "51c69175-134b-4cac-86e2-8ae4cf754e5d",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 4,
+"eval_id": "b1c9f280-1cd2-487f-859c-ec94f222adf6",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.22,
+"product_id": "51c69175-134b-4cac-86e2-8ae4cf754e5d",
+"raw_level": 4,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "b1c9f280-1cd2-487f-859c-ec94f222adf6",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.3,
+"product_id": "51c69175-134b-4cac-86e2-8ae4cf754e5d",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "b1c9f280-1cd2-487f-859c-ec94f222adf6",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.15,
+"product_id": "51c69175-134b-4cac-86e2-8ae4cf754e5d",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "b1c9f280-1cd2-487f-859c-ec94f222adf6",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.08,
+"product_id": "51c69175-134b-4cac-86e2-8ae4cf754e5d",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 3,
+"eval_id": "b1c9f280-1cd2-487f-859c-ec94f222adf6",
+"pack_artifact_id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"pack_weight": 0.2,
+"product_id": "51c69175-134b-4cac-86e2-8ae4cf754e5d",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "b60cba93-2fe8-4839-b803-525b21e91891",
+"pack_artifact_id": "7901f910-4d1b-4dce-a674-dd5dbb5a33f5",
+"pack_weight": 0.07,
+"product_id": "87e53c6b-6b94-42df-b0ac-13865603b0e4",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3.5,
+"eval_id": "b60cba93-2fe8-4839-b803-525b21e91891",
+"pack_artifact_id": "7901f910-4d1b-4dce-a674-dd5dbb5a33f5",
+"pack_weight": 0.1,
+"product_id": "87e53c6b-6b94-42df-b0ac-13865603b0e4",
+"raw_level": 3.5,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 9,
+"eval_id": "b60cba93-2fe8-4839-b803-525b21e91891",
+"pack_artifact_id": "7901f910-4d1b-4dce-a674-dd5dbb5a33f5",
+"pack_weight": 0.32,
+"product_id": "87e53c6b-6b94-42df-b0ac-13865603b0e4",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 10,
+"eval_id": "b60cba93-2fe8-4839-b803-525b21e91891",
+"pack_artifact_id": "7901f910-4d1b-4dce-a674-dd5dbb5a33f5",
+"pack_weight": 0.24,
+"product_id": "87e53c6b-6b94-42df-b0ac-13865603b0e4",
+"raw_level": 10,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "b60cba93-2fe8-4839-b803-525b21e91891",
+"pack_artifact_id": "7901f910-4d1b-4dce-a674-dd5dbb5a33f5",
+"pack_weight": 0.07,
+"product_id": "87e53c6b-6b94-42df-b0ac-13865603b0e4",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 7,
+"eval_id": "b60cba93-2fe8-4839-b803-525b21e91891",
+"pack_artifact_id": "7901f910-4d1b-4dce-a674-dd5dbb5a33f5",
+"pack_weight": 0.2,
+"product_id": "87e53c6b-6b94-42df-b0ac-13865603b0e4",
+"raw_level": 7,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "e8069cfa-9d15-4011-af5b-dcac58ffa819",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.07,
+"product_id": "ed90dde3-69b7-4add-ac9a-9388f09cf575",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "communication",
+"effective_level": 3,
+"eval_id": "e8069cfa-9d15-4011-af5b-dcac58ffa819",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.21,
+"product_id": "ed90dde3-69b7-4add-ac9a-9388f09cf575",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 5,
+"eval_id": "e8069cfa-9d15-4011-af5b-dcac58ffa819",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.28,
+"product_id": "ed90dde3-69b7-4add-ac9a-9388f09cf575",
+"raw_level": 5,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "form",
+"effective_level": 5,
+"eval_id": "e8069cfa-9d15-4011-af5b-dcac58ffa819",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.2,
+"product_id": "ed90dde3-69b7-4add-ac9a-9388f09cf575",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "e8069cfa-9d15-4011-af5b-dcac58ffa819",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.09,
+"product_id": "ed90dde3-69b7-4add-ac9a-9388f09cf575",
+"raw_level": 6,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 3,
+"eval_id": "e8069cfa-9d15-4011-af5b-dcac58ffa819",
+"pack_artifact_id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"pack_weight": 0.15,
+"product_id": "ed90dde3-69b7-4add-ac9a-9388f09cf575",
+"raw_level": 3,
+"set_key": "magnesium"
+},
+{
+"criterion_id": "additive_profile",
+"effective_level": 6,
+"eval_id": "f2baf4b6-7bc2-47ce-81fb-66c24802c56b",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.07,
+"product_id": "86664090-5ff0-47d0-ab48-819fd8ea813f",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "communication",
+"effective_level": 10,
+"eval_id": "f2baf4b6-7bc2-47ce-81fb-66c24802c56b",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.1,
+"product_id": "86664090-5ff0-47d0-ab48-819fd8ea813f",
+"raw_level": 10,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "dosage",
+"effective_level": 9,
+"eval_id": "f2baf4b6-7bc2-47ce-81fb-66c24802c56b",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.32,
+"product_id": "86664090-5ff0-47d0-ab48-819fd8ea813f",
+"raw_level": 9,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "form",
+"effective_level": 6,
+"eval_id": "f2baf4b6-7bc2-47ce-81fb-66c24802c56b",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.24,
+"product_id": "86664090-5ff0-47d0-ab48-819fd8ea813f",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "formulation_cofactors",
+"effective_level": 6,
+"eval_id": "f2baf4b6-7bc2-47ce-81fb-66c24802c56b",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.07,
+"product_id": "86664090-5ff0-47d0-ab48-819fd8ea813f",
+"raw_level": 6,
+"set_key": "ashwagandha"
+},
+{
+"criterion_id": "safety_interactions",
+"effective_level": 4,
+"eval_id": "f2baf4b6-7bc2-47ce-81fb-66c24802c56b",
+"pack_artifact_id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"pack_weight": 0.2,
+"product_id": "86664090-5ff0-47d0-ab48-819fd8ea813f",
+"raw_level": 4,
+"set_key": "ashwagandha"
+}
+]

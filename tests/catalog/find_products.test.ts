@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  AttributeCode, CollectionId, ConditionId, CriterionCode, FindId, ProductId, UnitCode, type AttributeRow, type Condition, type Constraint, type ResolvedRequest,
+  AttributeCode, CollectionId, ConditionId, CriterionCode, FindId, ProductId, toFindProductsResult, UnitCode, type AttributeRow, type Condition, type Constraint,
+  type ResolvedRequest,
 } from '../../src/answer';
 import { CatalogQueryError, type SqlQuery } from '../../src/catalog/db';
-import { decide, findProducts, FIND_TIMEOUT_MS, fitOf, LEFT_OUT, type Found, type PoolProduct } from '../../src/catalog/find_products';
+import {
+  decide, findProducts, FIND_TIMEOUT_MS, fitOf, LEFT_OUT, parseCards, parsePool, type CardProduct, type CardRows, type Pool, type PoolProduct,
+} from '../../src/catalog/find_products';
 import { fakeCatalogDb } from './fake_db';
 
 afterEach(() => vi.restoreAllMocks());
@@ -27,11 +30,11 @@ const BRAND = coll('brand:wellbeing');
 const attribute = (key: string, label: string, shape: AttributeRow['shape'], unit: string | null, source: AttributeRow['source'], denominator: string | null): AttributeRow => ({
   key: attr(key), label, shape, unit: unit === null ? null : UnitCode.parse(unit), denominator, source,
 });
-const ATTRIBUTES = new Map([
-  attribute('price_per_pack', 'Price per pack', 'amount', 'paise', 'offer', 'per_size'),
-  attribute('price_per_serving', 'Price per serving', 'amount', 'paise', 'computed', 'per_serving'),
-  attribute('magnesium_per_serving_mg', 'Magnesium per serving', 'amount', 'mg', 'fact', 'per_serving'),
-].map((row) => [row.key, row]));
+const PRICE_PER_PACK = attribute('price_per_pack', 'Price per pack', 'amount', 'paise', 'offer', 'per_size');
+const MAGNESIUM_MG = attribute('magnesium_per_serving_mg', 'Magnesium per serving', 'amount', 'mg', 'fact', 'per_serving');
+// What the pool statement returns: the request's attributes and every offer attribute.
+const POOL_ATTRIBUTES = new Map([PRICE_PER_PACK, attribute('price_per_serving', 'Price per serving', 'amount', 'paise', 'offer', 'per_serving'), MAGNESIUM_MG]
+  .map((row) => [row.key, row]));
 
 function request(partial: Partial<ResolvedRequest> = {}): ResolvedRequest {
   return {
@@ -43,22 +46,35 @@ function request(partial: Partial<ResolvedRequest> = {}): ResolvedRequest {
 /** A v3 product of the pool: fit 0.52 by default (dosage 6 at 0.6, form 4 at 0.4). */
 function pool(n: number, partial: Partial<PoolProduct> = {}): PoolProduct {
   return {
-    product_id: product(n), name: `Magnesium ${n}`, brand: 'Acme', eval_final: 6, collections: [MAGNESIUM], text_hit: null, price: null,
-    listings: [], packs: [], criteria: [{ criterion: crit('dosage'), level: 6, weight: 0.6 }, { criterion: crit('form'), level: 4, weight: 0.4 }],
-    displayed: [], quantities: [], evidence: [], ...partial,
+    product_id: product(n), ords: [1], eval_final: 6, text_hit: null,
+    criteria: [{ criterion: crit('dosage'), level: 6, weight: 0.6 }, { criterion: crit('form'), level: 4, weight: 0.4 }],
+    quantities: [], must_hits: [], price: null, ...partial,
   };
 }
 
-const found = (partial: Partial<Found> = {}): Found => ({ left: [], rows: [], attributes: ATTRIBUTES, unfound: [], invalid: 0, dropped: 0, ...partial });
+function cardData(n: number, partial: Partial<CardProduct> = {}): CardProduct {
+  return { product_id: product(n), name: `Magnesium ${n}`, brand: 'Acme', price: null, listings: [], packs: [], displayed: [], quantities: [], evidence: [], ...partial };
+}
 
-const run = (req: ResolvedRequest, rows: Partial<Found>) => decide({
-  find_id: FindId.parse('find_1'), context: [], request: req, names: new Map([[MAGNESIUM, 'Magnesium'], [BRAND, 'Wellbeing Nutrition']]), found: found(rows), now: NOW,
-}).result;
+const poolOf = (partial: Partial<Pool> = {}): Pool => ({ left: [], rows: [], attributes: POOL_ATTRIBUTES, unfound: [], invalid: 0, dropped: 0, ...partial });
+
+/** The rank and the cards, with card data for each product of the pool unless `cards` gives other data. */
+function run(req: ResolvedRequest, partial: Partial<Pool>, cards: CardProduct[] = [], cardRows: Partial<CardRows> = {}) {
+  const thePool = poolOf(partial);
+  const rows = new Map(thePool.rows.map((row) => [row.product_id, cardData(Number(row.product_id.slice(-12)))]));
+  for (const data of cards) rows.set(data.product_id, data);
+  return decide({
+    find_id: FindId.parse('find_1'), context: [], request: req, names: new Map([[MAGNESIUM, 'Magnesium'], [BRAND, 'Wellbeing Nutrition']]),
+    pool: thePool, cards: { rows, attributes: new Map(), invalid: 0, dropped: 0, ...cardRows }, now: NOW,
+  });
+}
 
 const mg = (num: number) => ({ key: 'magnesium_per_serving_mg', num, unit: 'mg', status: 'ok' });
 const atLeast200: Constraint = { attribute: attr('magnesium_per_serving_mg'), op: 'gte', value: { shape: 'amount', num: 200, unit: UnitCode.parse('mg') }, need: 'must' };
 const sweetener: Condition = { id: ConditionId.parse('no_artificial_sweetener'), text: 'No artificial sweetener', need: 'must', search: ['sucralose'] };
-const hit = (pointer: string) => ({ cond: 0, pointer, criterion: crit('additive_profile'), body: 'No sweetener is named on the label.' });
+const vegan: Condition = { id: ConditionId.parse('vegan'), text: 'Vegan', need: 'prefer', search: ['vegan'] };
+const hit = (pointer: string, cond = 0) => ({ cond, pointer, criterion: crit('additive_profile'), body: 'No sweetener is named on the label.' });
+const okPrice = (inr: number) => ({ price_inr: inr, status: 'ok', is_stale: false, observed_at: '2026-10-21T00:00:00+00:00' });
 
 describe('fitOf', () => {
   it('is the mean of the effective levels weighted by the pack weights, over 10', () => {
@@ -70,7 +86,8 @@ describe('fitOf', () => {
     expect(fitOf(pool(1).criteria, [{ criterion: crit('dosage'), delta: 0.2, reason: 'request' }, { criterion: crit('form'), delta: -0.2, reason: 'request' }])).toBe(0.56);
   });
 
-  it('is null when no weight is above 0', () => {
+  it('is null with no criterion row, or when no weight is above 0', () => {
+    expect(fitOf([], [])).toBe(null);
     expect(fitOf([{ criterion: crit('dosage'), level: 6, weight: 0 }], [])).toBe(null);
   });
 });
@@ -103,16 +120,27 @@ describe('decide: the rank order', () => {
   });
 
   it('then the count of must conditions with at least one evidence row', () => {
-    expect(ids(request({ conditions: [sweetener] }), [pool(1, { criteria: fitOfLevel(9) }), pool(2, { criteria: fitOfLevel(2), evidence: [hit('/criteria/3/facts/1')] })]))
+    expect(ids(request({ conditions: [sweetener] }), [pool(1, { criteria: fitOfLevel(9) }), pool(2, { criteria: fitOfLevel(2), must_hits: [0] })]))
       .toEqual([product(2), product(1)]);
   });
 
+  it('never counts a prefer condition as a must condition', () => {
+    // Condition 1 is a prefer condition. Its row raises nothing, so the fit decides.
+    expect(ids(request({ conditions: [sweetener, vegan] }), [pool(1, { criteria: fitOfLevel(9) }), pool(2, { criteria: fitOfLevel(2), must_hits: [1] })]))
+      .toEqual([product(1), product(2)]);
+  });
+
   it('then the objective, with no value last: lowest price first, or highest amount first', () => {
-    const price = (inr: number) => ({ price_inr: inr, status: 'ok', is_stale: false, observed_at: '2026-10-21T00:00:00+00:00' });
     const lowest = request({ objective: { kind: 'lowest', attribute: attr('price_per_pack') } });
-    expect(ids(lowest, [pool(1, { price: price(900) }), pool(2), pool(3, { price: price(450) })])).toEqual([product(3), product(1), product(2)]);
+    expect(ids(lowest, [pool(1, { price: okPrice(900) }), pool(2), pool(3, { price: okPrice(450) })])).toEqual([product(3), product(1), product(2)]);
     const highest = request({ objective: { kind: 'highest', attribute: attr('magnesium_per_serving_mg') } });
     expect(ids(highest, [pool(1, { quantities: [mg(100)] }), pool(2), pool(3, { quantities: [mg(400)] })])).toEqual([product(3), product(1), product(2)]);
+  });
+
+  it('puts the objective before the prefer score', () => {
+    const req = request({ collections: [{ id: MAGNESIUM, need: 'must' }, { id: BRAND, need: 'prefer' }], objective: { kind: 'lowest', attribute: attr('price_per_pack') } });
+    // Product 2 is in the prefer collection, and product 1 is cheaper. The cheaper one ranks first.
+    expect(ids(req, [pool(1, { price: okPrice(450) }), pool(2, { ords: [1, 2], price: okPrice(900) })])).toEqual([product(1), product(2)]);
   });
 
   it('then the prefer score: prefer collections, a prefer text and prefer constraints that the product meets', () => {
@@ -123,8 +151,8 @@ describe('decide: the rank order', () => {
     });
     const rows = [
       pool(1, { criteria: fitOfLevel(9) }),
-      pool(2, { criteria: fitOfLevel(2), collections: [MAGNESIUM, BRAND] }),
-      pool(3, { criteria: fitOfLevel(2), collections: [MAGNESIUM, BRAND], text_hit: true, quantities: [mg(300)] }),
+      pool(2, { criteria: fitOfLevel(2), ords: [1, 2] }),
+      pool(3, { criteria: fitOfLevel(2), ords: [1, 2], text_hit: true, quantities: [mg(300)] }),
       pool(4, { criteria: fitOfLevel(2), text_hit: true }),
     ];
     expect(ids(req, rows)).toEqual([product(3), product(2), product(4), product(1)]);
@@ -142,6 +170,7 @@ describe('decide: the left-out reasons', () => {
       ...Array.from({ length: 21 }, (_, i) => pool(i + 1, { quantities: [mg(300)] })),
       pool(30, { quantities: [mg(100)] }),
       pool(31, { criteria: [] }),
+      pool(32, { eval_final: 11 }),
     ];
     const left = [
       { reason: 'not_in' as const, ord: 2, count: 5 },
@@ -155,10 +184,10 @@ describe('decide: the left-out reasons', () => {
     expect(result.left_out).toEqual([
       { reason: 'not graded', kind: 'not_checked', count: 29 },
       { reason: 'not in Wellbeing Nutrition', kind: 'checked', count: 5 },
-      { reason: 'does not match the search words', kind: 'checked', count: 2 },
+      { reason: 'does not match the search words', kind: 'not_checked', count: 2 },
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 2 },
       { reason: 'category not known yet', kind: 'not_checked', count: 1 },
       { reason: 'fails the Magnesium per serving check', kind: 'checked', count: 1 },
-      { reason: 'invalid catalog data', kind: 'not_checked', count: 1 },
       { reason: 'ranked below the top 20', kind: 'not_checked', count: 1 },
     ]);
   });
@@ -168,25 +197,34 @@ describe('decide: the left-out reasons', () => {
     expect(LEFT_OUT.notIn('Magnesium')).toEqual({ reason: 'not in Magnesium', kind: 'checked' });
   });
 
-  it('leaves out a card that does not parse as invalid catalog data', () => {
-    const result = run(request(), { rows: [pool(1, { eval_final: 11 }), pool(2)] });
+  // RealDose invariant 11: "KSM66" does not match "KSM-66" by the words, but code cannot verify that
+  // the product lacks it. So the miss is not_checked, and with no card the outcome stays unknown.
+  it('counts a word miss of a must text as not_checked, so the outcome stays unknown', () => {
+    expect(LEFT_OUT.noTextMatch).toEqual({ reason: 'does not match the search words', kind: 'not_checked' });
+    const result = run(request({ text: { query: 'KSM66', need: 'must' } }), { left: [{ reason: 'no_text', ord: null, count: 4 }] });
+    expect(result.left_out).toEqual([{ reason: 'does not match the search words', kind: 'not_checked', count: 4 }]);
+    expect(toFindProductsResult(result).outcome).toBe('unknown');
+  });
+
+  it('leaves out a card whose data does not parse as invalid catalog data, and shows the other cards', () => {
+    const result = run(request(), { rows: [pool(1), pool(2)] }, [cardData(1, { name: '' })]);
     expect(result.ranked.map(({ card }) => card.product_id)).toEqual([product(2)]);
     expect(result.left_out).toEqual([{ reason: 'invalid catalog data', kind: 'not_checked', count: 1 }]);
   });
 });
 
 describe('decide: the card', () => {
-  it('shows the price, the pack, the typed facts, the collections and the evidence of the conditions', () => {
-    const row = pool(1, {
+  it('shows the price, the pack, the typed facts, the collections and the evidence of each condition', () => {
+    const data = cardData(1, {
       price: { price_inr: 1259, status: 'ok', is_stale: false, observed_at: '2026-10-20T16:30:00+00:00' },
       listings: [packId(1)],
       packs: [{ id: packId(1), product_id: product(1), quantity: 60, unit: 'count' }],
       displayed: [attr('magnesium_per_serving_mg'), attr('price_per_pack'), attr('price_per_serving')],
       quantities: [mg(300)],
-      evidence: [hit('/criteria/3/facts/1')],
+      evidence: [hit('/criteria/3/facts/1'), { cond: 1, pointer: '/criteria/2/facts/0', criterion: null, body: 'The label says vegan.' }],
     });
-    const [entry] = run(request({ conditions: [sweetener] }), { rows: [row] }).ranked;
-    expect(entry?.card).toEqual({
+    const result = run(request({ conditions: [sweetener, vegan] }), { rows: [pool(1, { must_hits: [0] })] }, [data], { attributes: new Map([[MAGNESIUM_MG.key, MAGNESIUM_MG]]) });
+    expect(result.ranked[0]?.card).toEqual({
       product_id: product(1), name: 'Magnesium 1', brand: 'Acme', pack: { id: packId(1), size: '60 count' }, lane: 'match',
       reasons: [{ collection: 'type:magnesium', via: 'type' }], constraints: [], health: [],
       price: { paise: 125900, status: 'ok', age_h: 9.5 }, fit: 0.52, eval_final: 6,
@@ -194,12 +232,64 @@ describe('decide: the card', () => {
         { attribute: 'magnesium_per_serving_mg', label: 'Magnesium per serving', unit: 'mg', value: { shape: 'amount', num: 300, unit: 'mg' }, comparator: 'eq' },
         { attribute: 'price_per_pack', label: 'Price per pack', unit: 'paise', value: { shape: 'amount', num: 125900, unit: 'paise' }, comparator: 'eq' },
       ],
-      evidence: [{ pointer: '/criteria/3/facts/1', condition: 'no_artificial_sweetener', criterion: 'additive_profile', text: 'No sweetener is named on the label.' }],
+      evidence: [
+        { pointer: '/criteria/3/facts/1', condition: 'no_artificial_sweetener', criterion: 'additive_profile', text: 'No sweetener is named on the label.' },
+        { pointer: '/criteria/2/facts/0', condition: 'vegan', criterion: null, text: 'The label says vegan.' },
+      ],
     });
   });
 
-  it('keeps the unfound mentions for the outcome', () => {
-    expect(run(request(), { unfound: [product(9)] }).unfound_mentions).toEqual([product(9)]);
+  it('keeps the unfound mentions for the outcome, and the count of the dropped rows', () => {
+    const result = run(request(), { unfound: [product(9)], dropped: 2 }, [], { dropped: 1 });
+    expect(result.unfound_mentions).toEqual([product(9)]);
+    expect(result.dropped_rows).toBe(3);
+  });
+});
+
+describe('parsePool and parseCards', () => {
+  const POOL_ROW = {
+    id: product(1), ords: [1], final: 6, text: null, crit: { dosage: [6, 0.6], form: [4, 0.4] },
+    qty: [['magnesium_per_serving_mg', 250, 'mg', 'ok']], hits: [0], price: null,
+  };
+
+  it('reads a row of the pool statement', () => {
+    expect(parsePool({ left: [], rows: [POOL_ROW], attributes: [], unfound: [] }).rows).toEqual([{
+      product_id: product(1), ords: [1], eval_final: 6, text_hit: null,
+      criteria: [{ criterion: 'dosage', level: 6, weight: 0.6 }, { criterion: 'form', level: 4, weight: 0.4 }],
+      quantities: [{ key: 'magnesium_per_serving_mg', num: 250, unit: 'mg', status: 'ok' }], must_hits: [0], price: null,
+    }]);
+  });
+
+  it('keeps a product whose entry does not parse, drops the entry, and counts it', () => {
+    // A number past the range of a double reads as Infinity. Its row stays, and its typed value says shape_mismatch.
+    const row = { ...POOL_ROW, crit: { dosage: [6, 0.6], 'Bad Code': [4, 0.4] }, qty: [['magnesium_per_serving_mg', Infinity, 'mg', 'ok'], [7, 1, null, null]], hits: [0, 'x'] };
+    const read = parsePool({ left: [{ reason: 'gone', ord: null, count: 1 }], rows: [row], attributes: [{ key: 'Bad Key' }], unfound: [] });
+    expect(read.rows.map((entry) => [entry.criteria.length, entry.quantities, entry.must_hits])).toEqual([
+      [1, [{ key: 'magnesium_per_serving_mg', num: Infinity, unit: 'mg', status: 'ok' }], [0]],
+    ]);
+    // The left row, the criterion, the quantity row, the hit and the attribute: 5 entries.
+    expect(read.dropped).toBe(5);
+    expect(read.invalid).toBe(0);
+    const result = run(request({ constraints: [atLeast200] }), { ...read, attributes: POOL_ATTRIBUTES });
+    expect(result.ranked[0]?.card.constraints).toEqual([{ attribute: 'magnesium_per_serving_mg', outcome: 'unknown', reason: 'shape_mismatch' }]);
+    expect(result.dropped_rows).toBe(5);
+  });
+
+  it('keeps an evidence row whose criterion is no code, with no criterion, and drops an entry with no pointer', () => {
+    const read = parseCards({
+      rows: [{
+        id: product(1), name: 'Magnesium 1', brand: 'Acme', price: null, listings: [], packs: [], displayed: ['magnesium_per_serving_mg', 'Bad Key'], qty: [],
+        evidence: [{ cond: 0, pointer: '/criteria/3/facts/1', criterion: 'Additive Profile', body: 'No sweetener.' }, { cond: 0, criterion: null, body: 'x' }],
+      }],
+      attributes: [],
+    });
+    expect(read.rows.get(product(1))?.evidence).toEqual([{ cond: 0, pointer: '/criteria/3/facts/1', criterion: null, body: 'No sweetener.' }]);
+    expect(read.rows.get(product(1))?.displayed).toEqual(['magnesium_per_serving_mg']);
+    expect(read.dropped).toBe(2);
+  });
+
+  it('counts a product whose own fields do not parse as invalid', () => {
+    expect(parsePool({ left: [], rows: [{ ...POOL_ROW, id: 'nope' }], attributes: [], unfound: [] }).invalid).toBe(1);
   });
 });
 
@@ -216,17 +306,29 @@ const CONTEXT_ROW = {
   tags: [], groups: [], keywords: [],
 };
 
-const FOUND_ROW = {
+const PLAN_ROW = {
+  collections: [{ id: 'type:magnesium', kind: 'type', name: 'Magnesium', description: 'Magnesium for sleep.' }],
+  text_words: null,
+  conditions: [{ cond: 0, words: 3, query: "('artifici' <-> 'sweeten') | ('sucralos')" }],
+};
+
+const POOL_RESULT = {
   left: [{ reason: 'not_graded', ord: null, count: 25 }],
-  rows: [{ ...pool(1, { quantities: [mg(250)] }), product_id: product(1) }],
-  attributes: [...ATTRIBUTES.values()],
+  rows: [{ id: product(1), ords: [1], final: 6, text: null, crit: { dosage: [6, 0.6], form: [4, 0.4] }, qty: [['magnesium_per_serving_mg', 250, 'mg', 'ok']], hits: [], price: null }],
+  attributes: [{ key: 'magnesium_per_serving_mg', label: 'Magnesium per serving', shape: 'amount', unit: 'mg', denominator: 'per_serving', source: 'fact' }],
   unfound: [],
 };
 
-const respond = (answers: { collections?: unknown[]; context?: unknown[]; result?: unknown } = {}) => (q: SqlQuery) => {
-  if (q.text.includes('AS collections')) return [{ collections: answers.collections ?? [{ id: 'type:magnesium', kind: 'type', name: 'Magnesium', description: 'Magnesium for sleep.' }] }];
+const CARDS_RESULT = {
+  rows: [{ id: product(1), name: 'Magnesium 1', brand: 'Acme', price: null, listings: [], packs: [], displayed: [], qty: [], evidence: [] }],
+  attributes: [],
+};
+
+const respond = (answers: { plan?: unknown; context?: unknown[]; pool?: unknown; cards?: unknown } = {}) => (q: SqlQuery) => {
+  if (q.text.includes('AS plan')) return [{ plan: answers.plan ?? PLAN_ROW }];
   if (q.text.includes('AS context')) return [{ context: answers.context ?? [CONTEXT_ROW] }];
-  if (q.text.includes('AS result')) return [{ result: answers.result ?? FOUND_ROW }];
+  if (q.text.startsWith('WITH req AS')) return [{ result: answers.pool ?? POOL_RESULT }];
+  if (q.text.startsWith('WITH top AS')) return [{ result: answers.cards ?? CARDS_RESULT }];
   return [];
 };
 
@@ -244,27 +346,29 @@ describe('findProducts', () => {
   };
   const findId = FindId.parse('toolu_1');
 
-  it('reads the collections, the context and the pool in one read-only transaction, each statement within the time left of 2 s', async () => {
+  it('reads the plan, the context, the pool and the cards in one read-only snapshot, each statement within the time left of 2 s', async () => {
     logLines();
     const clock = clockOf(NOW);
     const answer = respond();
-    const { db, queries } = fakeCatalogDb({ respond: (q) => { if (q.values.length > 0) clock.advance(400); return answer(q); } });
+    const { db, queries } = fakeCatalogDb({ respond: (q) => { if (q.values.length > 0) clock.advance(300); return answer(q); } });
     const out = await findProducts(db, ARGS, { findId, now: clock.now });
     expect(FIND_TIMEOUT_MS).toBe(2000);
     expect(queries.map((q) => (q.values.length === 0 ? q.text : q.text.slice(0, 15)))).toEqual([
-      "BEGIN READ ONLY; SET LOCAL statement_timeout = '2000ms'",
+      "BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ; SET LOCAL statement_timeout = '2000ms'",
       'WITH cols AS (S',
-      "SET LOCAL statement_timeout = '1600ms'",
+      "SET LOCAL statement_timeout = '1700ms'",
       'WITH chosen AS ',
-      "SET LOCAL statement_timeout = '1200ms'",
+      "SET LOCAL statement_timeout = '1400ms'",
       'WITH req AS (SE',
+      "SET LOCAL statement_timeout = '1100ms'",
+      'WITH top AS MAT',
       'COMMIT',
     ]);
-    expect(queries[1]?.values).toEqual([['type:magnesium']]);
+    expect(queries[1]?.values).toEqual([['type:magnesium'], null, [0, 0], ['artificial sweetener', 'sucralose']]);
     expect(queries[3]?.values).toEqual([['type:magnesium'], ['type'], ['magnesium'], [], 5, []]);
-    expect(queries[5]?.values).toEqual([
-      ['type:magnesium'], ['must'], null, null, [], ['magnesium_per_serving_mg'], [0, 0], ['artificial sweetener', 'sucralose'],
-    ]);
+    // The condition is a prefer condition, so the pool statement takes no query.
+    expect(queries[5]?.values).toEqual([['type:magnesium'], ['must'], null, null, [], ['magnesium_per_serving_mg']]);
+    expect(queries[7]?.values).toEqual([[product(1)], [0], ["('artifici' <-> 'sweeten') | ('sucralos')"]]);
     expect(out.ok && out.result).toMatchObject({
       find_id: 'toolu_1', outcome: 'matches', left_out: [{ reason: 'not graded', kind: 'not_checked', count: 25 }],
     });
@@ -272,6 +376,14 @@ describe('findProducts', () => {
       { id: 'type:magnesium', kind: 'type', name: 'Magnesium', description: 'Magnesium for sleep.', parent: 'type:minerals' }, 0,
       { name: null, name_score: 0, product_score: 0, matched_products: 0 },
     ]]);
+  });
+
+  it('reads no card data when no product can become a card', async () => {
+    logLines();
+    const { db, queries } = fakeCatalogDb({ respond: respond({ pool: { ...POOL_RESULT, rows: [] } }) });
+    const out = await findProducts(db, ARGS, { findId, now: () => NOW });
+    expect(out.ok && out.result.cards).toEqual([]);
+    expect(queries.some((q) => q.text.startsWith('WITH top AS'))).toBe(false);
   });
 
   it('returns the parse errors, and reads nothing', async () => {
@@ -285,7 +397,7 @@ describe('findProducts', () => {
 
   it('returns the plan errors of a collection that is not active, and reads no pool', async () => {
     logLines();
-    const { db, queries } = fakeCatalogDb({ respond: respond({ collections: [] }) });
+    const { db, queries } = fakeCatalogDb({ respond: respond({ plan: { ...PLAN_ROW, collections: [] } }) });
     const out = await findProducts(db, ARGS, { findId });
     expect(out).toEqual({
       ok: false,
@@ -297,17 +409,36 @@ describe('findProducts', () => {
     expect(queries.map((q) => q.text.slice(0, 15))).toEqual(['BEGIN READ ONLY', 'WITH cols AS (S', 'COMMIT']);
   });
 
+  it('refuses a text or a condition with no word that the search can use, so nothing leaves on an empty query', async () => {
+    logLines();
+    const plan = { ...PLAN_ROW, text_words: 0, conditions: [{ cond: 0, words: 0, query: null }] };
+    const { db, queries } = fakeCatalogDb({ respond: respond({ plan }) });
+    const out = await findProducts(db, { ...ARGS, text: { query: 'for the', need: 'must' } }, { findId });
+    expect(out).toEqual({
+      ok: false,
+      errors: [
+        { path: '/text/query', message: '"for the" has no word that the search can use. Write product words, such as a name, a form or an ingredient.' },
+        {
+          path: '/conditions/0/search',
+          message: 'The search lines of "no_artificial_sweetener" have no word that the search can use. Write the words that a label states, such as "sucralose" or "lab tested".',
+        },
+      ],
+    });
+    expect(queries.some((q) => q.text.startsWith('WITH req AS'))).toBe(false);
+  });
+
   it('returns a result that did not complete when the budget runs out, and rolls back', async () => {
     const lines = logLines();
     const { db, queries } = fakeCatalogDb({
       respond: (q) => {
-        if (q.text.includes('AS result')) throw new CatalogQueryError('timeout', 'canceling statement due to statement timeout');
+        if (q.text.startsWith('WITH req AS')) throw new CatalogQueryError('timeout', 'canceling statement due to statement timeout');
         return respond()(q);
       },
     });
     const out = await findProducts(db, ARGS, { findId, now: () => NOW });
     expect(out.ok && out.result).toEqual({ find_id: 'toolu_1', outcome: 'failure', cards: [], left_out: [], related: [{ id: 'type:minerals', name: 'Minerals', relation: 'parent' }] });
     expect(out.ok && out.stored.request.constraints).toEqual([ARGS.constraints[0]]);
+    expect(out.ok && out.stored.dropped_rows).toBe(0);
     expect(queries.at(-1)?.text).toBe('ROLLBACK');
     expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ event: 'find_products', outcome: 'failure', reason: 'timeout' });
   });
@@ -330,7 +461,7 @@ describe('findProducts', () => {
 
   it('logs one find_products event with numbers and fixed codes only', async () => {
     const lines = logLines();
-    const { db } = fakeCatalogDb({ respond: respond() });
+    const { db } = fakeCatalogDb({ respond: respond({ plan: { ...PLAN_ROW, text_words: 2 } }) });
     await findProducts(db, { ...ARGS, text: { query: 'my secret goal', need: 'prefer' } }, { findId, now: () => NOW });
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0] ?? '{}')).toEqual({

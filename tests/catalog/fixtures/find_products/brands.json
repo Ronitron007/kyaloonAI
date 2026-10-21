@@ -1,0 +1,464 @@
+[
+{
+"id": "02c3d33c-c6ba-4840-badc-c1a1725479ca",
+"name": "HealthyHey Nutrition",
+"slug": "healthyhey-nutrition",
+"status": "active"
+},
+{
+"id": "02d19425-2ca5-4996-93b6-69476c0471cb",
+"name": "MyProtein",
+"slug": "myprotein",
+"status": "active"
+},
+{
+"id": "06fbc9d3-7918-4f7d-aaa2-0c9ba81be3ae",
+"name": "Blackmores",
+"slug": "blackmores",
+"status": "active"
+},
+{
+"id": "09723c0e-3175-45d4-90dd-399fda9fa8a6",
+"name": "Nature's Bounty",
+"slug": "nature-s-bounty",
+"status": "active"
+},
+{
+"id": "116c95e5-cb9f-4170-8a4a-4284b487daf0",
+"name": "Dr. Morepen",
+"slug": "dr-morepen",
+"status": "active"
+},
+{
+"id": "18dce292-28f9-41d4-9d4d-26093f651a5a",
+"name": "HK Vitals",
+"slug": "hk-vitals",
+"status": "active"
+},
+{
+"id": "19541c27-48ba-477d-b039-2d95b6464d73",
+"name": "Naturyz",
+"slug": "naturyz",
+"status": "active"
+},
+{
+"id": "1bfeea47-e372-4bdf-acff-8ad43e03acab",
+"name": "Himalayan Organics",
+"slug": "himalayan-organics",
+"status": "active"
+},
+{
+"id": "1d82378e-31a2-4bf4-90de-3c8e51dbd27d",
+"name": "Setu",
+"slug": "setu",
+"status": "active"
+},
+{
+"id": "1eca0ea3-9f1e-468b-be2c-fbff71bfd17b",
+"name": "Kerala Ayurveda",
+"slug": "kerala-ayurveda",
+"status": "active"
+},
+{
+"id": "211c0b60-86f9-45db-803d-db0887f3eee2",
+"name": "HK Vitals (HealthKart)",
+"slug": "hk-vitals-healthkart",
+"status": "active"
+},
+{
+"id": "24057542-46d3-4c37-8a1a-2e510c5e237b",
+"name": "The Stack",
+"slug": "the-stack",
+"status": "active"
+},
+{
+"id": "2bc0840b-0575-4285-a5fc-69fe09d9d00f",
+"name": "BSN",
+"slug": "bsn",
+"status": "active"
+},
+{
+"id": "321f84cc-3a09-4cb3-9823-2527a2e30aa1",
+"name": "NUTROVA",
+"slug": "nutrova",
+"status": "active"
+},
+{
+"id": "3390587f-e2a7-4ec7-9d05-4993b13ac7f6",
+"name": "GNC",
+"slug": "gnc",
+"status": "active"
+},
+{
+"id": "36e52dc1-e921-4fe0-9af5-e4c0b16b2593",
+"name": "Biotrex",
+"slug": "biotrex",
+"status": "active"
+},
+{
+"id": "3f0db627-7a8e-4cab-a78d-ad1108a354af",
+"name": "Patanjali",
+"slug": "patanjali",
+"status": "active"
+},
+{
+"id": "3ffed5ca-3abd-4c4c-949e-075bfc35e185",
+"name": "Nutrabay",
+"slug": "nutrabay",
+"status": "active"
+},
+{
+"id": "46ad5467-9534-4a78-8ec4-0e68f5634cdc",
+"name": "Sinew Nutrition",
+"slug": "sinew-nutrition",
+"status": "active"
+},
+{
+"id": "4d793937-0d98-41d9-87d4-90b5c5ca41d3",
+"name": "Isopure",
+"slug": "isopure",
+"status": "active"
+},
+{
+"id": "557b495e-a0ac-4c5d-9a0b-def86af3a34b",
+"name": "Ripped Up Nutrition",
+"slug": "ripped-up-nutrition",
+"status": "active"
+},
+{
+"id": "57f077e4-92d0-4f51-9a0a-66c11ee57de6",
+"name": "iThrive Essentials",
+"slug": "ithrive-essentials",
+"status": "active"
+},
+{
+"id": "5a417bab-d535-4b5d-8e66-6c987c0511ad",
+"name": "Wellbeing Nutrition",
+"slug": "wellbeing-nutrition",
+"status": "active"
+},
+{
+"id": "5abbd8a9-96da-4872-917f-0dd5debfc26a",
+"name": "Nordic Naturals",
+"slug": "nordic-naturals",
+"status": "active"
+},
+{
+"id": "5c82d878-2bfc-40fc-ac96-b88005994016",
+"name": "Solgar",
+"slug": "solgar",
+"status": "active"
+},
+{
+"id": "5fbbd25f-6d5f-47a8-9940-a210fcfeed77",
+"name": "TrueBasics",
+"slug": "truebasics",
+"status": "active"
+},
+{
+"id": "5fefa4d3-b310-420a-bc30-1f039d3f8a03",
+"name": "MuscleTech",
+"slug": "muscletech",
+"status": "active"
+},
+{
+"id": "65cf4e01-b13a-4eec-82a2-abceec06b000",
+"name": "GNC Pro Performance",
+"slug": "gnc-pro-performance",
+"status": "active"
+},
+{
+"id": "683fec7e-6e70-46a7-8508-c98d71328638",
+"name": "Scitec Nutrition",
+"slug": "scitec-nutrition",
+"status": "active"
+},
+{
+"id": "6a20ed33-0260-4dcb-beb5-3bad72ed1ea8",
+"name": "INLIFE",
+"slug": "inlife",
+"status": "active"
+},
+{
+"id": "6bce1bcb-276c-4325-8e4a-760ce47fdfbc",
+"name": "AS-IT-IS Nutrition",
+"slug": "as-it-is-nutrition",
+"status": "active"
+},
+{
+"id": "70483e6e-a711-4c17-b265-50cf088904c1",
+"name": "The Func. Lab",
+"slug": "the-func-lab",
+"status": "active"
+},
+{
+"id": "7b058174-ec69-41a4-999c-24703ce5d28a",
+"name": "Avvatar",
+"slug": "avvatar",
+"status": "active"
+},
+{
+"id": "7cb7c747-7287-4c96-ac05-baecfaeab59c",
+"name": "St.Botanica",
+"slug": "st-botanica",
+"status": "active"
+},
+{
+"id": "7f0f95cd-ad4c-4330-850b-1f9ed798cdf4",
+"name": "NutriJa",
+"slug": "nutrija",
+"status": "active"
+},
+{
+"id": "833094c8-0ca1-476a-ba01-bd6710f1887a",
+"name": "Optimum Nutrition",
+"slug": "optimum-nutrition",
+"status": "active"
+},
+{
+"id": "842d67a6-cc3d-4151-9ade-d54d076a57c2",
+"name": "Dymatize",
+"slug": "dymatize",
+"status": "active"
+},
+{
+"id": "8bed21bd-9f13-4e64-8688-45de29d47053",
+"name": "Naturaltein",
+"slug": "naturaltein",
+"status": "active"
+},
+{
+"id": "8dfb9b56-67e4-4079-9601-1f88516c41b0",
+"name": "NOW Foods",
+"slug": "now-foods",
+"status": "active"
+},
+{
+"id": "8ff431ff-4e18-47c4-b3cd-d08052b83e3b",
+"name": "Trexgenics",
+"slug": "trexgenics",
+"status": "active"
+},
+{
+"id": "913c6031-dc94-45f6-b2b3-30825cc3c86e",
+"name": "Zandu",
+"slug": "zandu",
+"status": "active"
+},
+{
+"id": "a15b9ffa-87fb-4608-ba2b-80e520d8b147",
+"name": "Unived",
+"slug": "unived",
+"status": "active"
+},
+{
+"id": "b387e96a-e496-4fa0-ae86-9483683f0d66",
+"name": "Life Extension",
+"slug": "life-extension",
+"status": "active"
+},
+{
+"id": "b672dd2e-f637-4c37-a026-bc937277ec49",
+"name": "Dabur",
+"slug": "dabur",
+"status": "active"
+},
+{
+"id": "b7a146fa-b2e4-4ad6-b515-17212c584626",
+"name": "Kapiva",
+"slug": "kapiva",
+"status": "active"
+},
+{
+"id": "b7f78810-4828-429a-b53e-c8f08a6c9356",
+"name": "Fresh Nutrition",
+"slug": "fresh-nutrition",
+"status": "active"
+},
+{
+"id": "bceef193-d739-4bfc-bb5e-c96ecbdf53cd",
+"name": "Simply Earth",
+"slug": "simply-earth",
+"status": "active"
+},
+{
+"id": "bd449726-c92e-4603-9838-46eb106fad47",
+"name": "Boldfit",
+"slug": "boldfit",
+"status": "active"
+},
+{
+"id": "be1e5131-86ec-4d37-8d80-9871285f8c6e",
+"name": "Centrum (Haleon/GSK)",
+"slug": "centrum-haleon-gsk",
+"status": "active"
+},
+{
+"id": "be63c802-d962-4952-901f-da8d533652dd",
+"name": "BigMuscles Nutrition",
+"slug": "bigmuscles-nutrition",
+"status": "active"
+},
+{
+"id": "c1dd6ccc-bf49-4318-9355-ce5e993cc5a4",
+"name": "Amway Nutrilite",
+"slug": "amway-nutrilite",
+"status": "active"
+},
+{
+"id": "c37901f6-37bf-4cd8-b8e1-c88dbb7301ec",
+"name": "Healthfarm",
+"slug": "healthfarm",
+"status": "active"
+},
+{
+"id": "c3bb08a7-d568-4666-ba4a-8681a92cbb28",
+"name": "Labrada",
+"slug": "labrada",
+"status": "active"
+},
+{
+"id": "c62f9e22-9621-4a8f-a8c9-08fb6af740fc",
+"name": "Nakpro",
+"slug": "nakpro",
+"status": "active"
+},
+{
+"id": "cc1caaff-cb25-43ce-bac9-c778dec566f7",
+"name": "The Whole Truth",
+"slug": "the-whole-truth",
+"status": "active"
+},
+{
+"id": "cf55f872-0f60-42ae-bfa0-511c6c3916a1",
+"name": "Rasayanam",
+"slug": "rasayanam",
+"status": "active"
+},
+{
+"id": "d0671ad0-990c-426e-a78e-cd1802a0fd4e",
+"name": "Kevin Levrone",
+"slug": "kevin-levrone",
+"status": "active"
+},
+{
+"id": "d0dbc764-cc52-489b-a8c4-db23a4256e40",
+"name": "Himalayan Organics (Vlado Sky Enterprise Pvt Ltd)",
+"slug": "himalayan-organics-vlado-sky-enterprise-pvt-ltd",
+"status": "active"
+},
+{
+"id": "d1d226c3-9439-45a5-8486-e2702e810e64",
+"name": "Abbzorb Nutrition",
+"slug": "abbzorb-nutrition",
+"status": "active"
+},
+{
+"id": "d383d0a1-947f-4d56-98fb-53d4c640d6cf",
+"name": "HealthAid",
+"slug": "healthaid",
+"status": "active"
+},
+{
+"id": "d6648d5f-9103-4a4e-9424-337d2f6ce6c6",
+"name": "OZiva",
+"slug": "oziva",
+"status": "active"
+},
+{
+"id": "d73b7d74-a2ac-4573-941a-ee20f65efa0b",
+"name": "Tata 1mg",
+"slug": "tata-1mg",
+"status": "active"
+},
+{
+"id": "d8d4d69d-e755-4970-ac00-48627c22ffd9",
+"name": "Pure Encapsulations",
+"slug": "pure-encapsulations",
+"status": "active"
+},
+{
+"id": "ddf24be1-529b-4539-907a-9491a74ee38a",
+"name": "Carbamide Forte",
+"slug": "carbamide-forte",
+"status": "active"
+},
+{
+"id": "e12ea12b-771a-413e-86ae-f19fff4610ff",
+"name": "MuscleBlaze",
+"slug": "muscleblaze",
+"status": "active"
+},
+{
+"id": "e2eb4487-81fa-4e0a-bdb8-0a1e3d27e664",
+"name": "Organic India",
+"slug": "organic-india",
+"status": "active"
+},
+{
+"id": "e627decf-83dd-44cb-b9f9-47c7dce4f647",
+"name": "Neuherbs",
+"slug": "neuherbs",
+"status": "active"
+},
+{
+"id": "e95df5ff-9169-49f4-814d-40d76d2589b1",
+"name": "Fast&Up",
+"slug": "fast-up",
+"status": "active"
+},
+{
+"id": "ea8b4179-7673-4edc-a9fe-f8893b62a013",
+"name": "Swisse",
+"slug": "swisse",
+"status": "active"
+},
+{
+"id": "eb45aac5-991d-4fd4-af64-f1fe69ff6ace",
+"name": "Baidyanath Asli Ayurved",
+"slug": "baidyanath-asli-ayurved",
+"status": "active"
+},
+{
+"id": "f0e12a1e-bdff-4e6c-b23d-24c967a3ade3",
+"name": "Pure Nutrition",
+"slug": "pure-nutrition",
+"status": "active"
+},
+{
+"id": "f1e5c316-0305-4d7d-a5df-4fb41076de9b",
+"name": "Nature Made",
+"slug": "nature-made",
+"status": "active"
+},
+{
+"id": "f3231da6-7505-48e6-9d11-c4deb82ece20",
+"name": "FCN",
+"slug": "fcn",
+"status": "active"
+},
+{
+"id": "f530f3e6-89ef-4788-b1dc-f01f6ab8ac03",
+"name": "Doctor's Best",
+"slug": "doctor-s-best",
+"status": "active"
+},
+{
+"id": "f5de6075-8e5b-42c9-94d7-aea457e0a006",
+"name": "Man Matters",
+"slug": "man-matters",
+"status": "active"
+},
+{
+"id": "f8b18f7a-afda-4476-b0f3-ef4268c41547",
+"name": "HealthyHey",
+"slug": "healthyhey",
+"status": "active"
+},
+{
+"id": "fe65a344-96bd-401b-a359-eff5d70a5b5a",
+"name": "WOW Life Science",
+"slug": "wow-life-science",
+"status": "active"
+}
+]
