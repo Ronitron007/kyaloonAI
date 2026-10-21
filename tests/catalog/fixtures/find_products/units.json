@@ -1,0 +1,42 @@
+[
+{
+"code": "g",
+"name": "gram",
+"status": "active"
+},
+{
+"code": "mg",
+"name": "milligram",
+"status": "active"
+},
+{
+"code": "ug",
+"name": "microgram",
+"status": "active"
+},
+{
+"code": "[IU]",
+"name": "international unit",
+"status": "active"
+},
+{
+"code": "%",
+"name": "percent",
+"status": "active"
+},
+{
+"code": "1",
+"name": "unity (a count or a plain ratio)",
+"status": "active"
+},
+{
+"code": "d",
+"name": "day",
+"status": "active"
+},
+{
+"code": "paise",
+"name": "paise (one hundredth of a rupee)",
+"status": "active"
+}
+]

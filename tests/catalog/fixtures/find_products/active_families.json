@@ -1,0 +1,1605 @@
+[
+{
+"alias_keys": [
+"vitamin k2"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Vitamin K2",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "vitamin-k2",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"whey protein",
+"whey",
+"milk whey protein",
+"wpc",
+"wpi",
+"wph",
+"whey protein isolate",
+"wpi 90",
+"wpc 80",
+"whey protein hydrolysate",
+"hydrolyzed whey",
+"native whey",
+"native whey protein",
+"ion exchange whey isolate",
+"ion exchange isolate",
+"ion exchange wpi",
+"wpc 80 undisclosed whey protein",
+"low concentration or undisclosed whey",
+"undisclosed whey protein"
+],
+"aliases": [
+"whey",
+"whey protein powder",
+"milk whey protein",
+"WPC",
+"WPI",
+"WPH"
+],
+"blob_key": "actives/whey-protein/record-2026-07-23T08-35-16-250Z.json",
+"display_name": "Whey Protein",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "whey-protein",
+"status": "active",
+"taxonomy_category": "protein",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"pantothenic acid",
+"vitamin b5",
+"b5",
+"pantothenate",
+"calcium pantothenate",
+"pantethine"
+],
+"aliases": [
+"vitamin B5",
+"B5",
+"pantothenate"
+],
+"blob_key": "actives/pantothenic-acid/record-2026-07-23T14-26-51-806Z.json",
+"display_name": "Pantothenic Acid (Vitamin B5)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "pantothenic-acid",
+"status": "active",
+"taxonomy_category": "vitamins",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"caffeine"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Caffeine",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "caffeine",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"undenatured type ii collagen",
+"uc ii",
+"ucii",
+"undenatured collagen",
+"native type ii collagen",
+"undenatured type 2 collagen",
+"kollagen ii xs",
+"denatured hydrolyzed type ii collagen"
+],
+"aliases": [
+"UC-II",
+"UCII",
+"undenatured collagen",
+"native type II collagen",
+"undenatured type 2 collagen",
+"KollaGen II-xs"
+],
+"blob_key": "actives/undenatured-type-ii-collagen/record-2026-07-23T10-21-32-063Z.json",
+"display_name": "Undenatured Type II Collagen (UC-II)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "undenatured-type-ii-collagen",
+"status": "active",
+"taxonomy_category": "protein",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"hydrolyzed collagen",
+"collagen peptides",
+"hydrolysed collagen",
+"collagen hydrolysate",
+"hcp",
+"collagen tripeptides",
+"ctp",
+"marine collagen",
+"bovine collagen",
+"hydrolyzed collagen peptides",
+"gelatin",
+"plant based collagen builder"
+],
+"aliases": [
+"collagen peptides",
+"hydrolysed collagen",
+"collagen hydrolysate",
+"HCP",
+"collagen tripeptides",
+"CTP",
+"marine collagen",
+"bovine collagen"
+],
+"blob_key": "actives/hydrolyzed-collagen/record-2026-07-23T10-21-30-819Z.json",
+"display_name": "Hydrolyzed Collagen (Collagen Peptides)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "hydrolyzed-collagen",
+"status": "active",
+"taxonomy_category": "protein",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"bacillus coagulans mtcc 5856",
+"lactospore",
+"b coagulans lactospore",
+"mtcc 5856",
+"b coagulans",
+"gummy chewable"
+],
+"aliases": [
+"LactoSpore",
+"B. coagulans LactoSpore",
+"MTCC 5856",
+"B. coagulans"
+],
+"blob_key": "actives/bacillus-coagulans-mtcc-5856/record-2026-07-23T14-48-37-018Z.json",
+"display_name": "Bacillus coagulans MTCC 5856 (LactoSpore)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "bacillus-coagulans-mtcc-5856",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"alpha lactalbumin",
+"lactalbumin",
+"lalba"
+],
+"aliases": [
+"alpha-lactalbumin",
+"α-lactalbumin",
+"alpha lactalbumin",
+"LALBA"
+],
+"blob_key": "actives/alpha-lactalbumin/record-2026-07-23T10-30-57-123Z.json",
+"display_name": "Alpha-Lactalbumin",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "alpha-lactalbumin",
+"status": "active",
+"taxonomy_category": "protein",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"yeast protein",
+"saccharomyces cerevisiae protein",
+"fermented yeast protein",
+"yeast protein isolate",
+"single cell protein",
+"microbial protein",
+"yeast protein hydrolysate",
+"nutritional yeast",
+"brewer s yeast",
+"torula yeast"
+],
+"aliases": [
+"Saccharomyces cerevisiae protein",
+"fermented yeast protein",
+"yeast protein isolate",
+"single-cell protein",
+"microbial protein"
+],
+"blob_key": "actives/yeast-protein/record-2026-07-23T12-18-06-684Z.json",
+"display_name": "Yeast Protein",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "yeast-protein",
+"status": "active",
+"taxonomy_category": "protein",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"shilajit",
+"mineral pitch",
+"asphaltum",
+"purified shilajit",
+"primavie",
+"shilajit resin",
+"shilajit shodhit",
+"mumijo",
+"shilajatu",
+"purified resin",
+"liquid tincture",
+"combination"
+],
+"aliases": [
+"mineral pitch",
+"asphaltum",
+"shilajit extract",
+"purified shilajit",
+"standardized shilajit",
+"PrimaVie",
+"shilajit resin",
+"shilajit shodhit",
+"mumijo",
+"shilajatu"
+],
+"blob_key": "actives/shilajit/record-2026-07-23T10-59-25-471Z.json",
+"display_name": "Shilajit",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "shilajit",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"epa",
+"eicosapentaenoic acid",
+"20 5n 3",
+"c20 5",
+"monoacylglycerol",
+"re esterified triglyceride",
+"phospholipid",
+"triglyceride",
+"free fatty acid",
+"ethyl ester"
+],
+"aliases": [
+"eicosapentaenoic acid",
+"EPA",
+"20:5n-3",
+"C20:5"
+],
+"blob_key": "actives/epa/record-2026-07-23T11-40-29-865Z.json",
+"display_name": "EPA (Eicosapentaenoic Acid)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "epa",
+"status": "active",
+"taxonomy_category": "omega-fatty-acids",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"dha",
+"docosahexaenoic acid",
+"22 6n 3",
+"c22 6",
+"monoacylglycerol",
+"re esterified triglyceride",
+"algal oil",
+"phospholipid",
+"triglyceride",
+"free fatty acid",
+"ethyl ester"
+],
+"aliases": [
+"docosahexaenoic acid",
+"DHA",
+"22:6n-3",
+"C22:6"
+],
+"blob_key": "actives/dha/record-2026-07-23T11-40-31-211Z.json",
+"display_name": "DHA (Docosahexaenoic Acid)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "dha",
+"status": "active",
+"taxonomy_category": "omega-fatty-acids",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"yeast beta glucan",
+"beta 1 3 1 6 d glucan",
+"1 3 1 6 beta glucan",
+"wellmune",
+"yestimun",
+"wgp",
+"purified yeast 1 3 1 6 beta glucan",
+"beta glucan co present in yeast protein whole yeast",
+"yeast protein isolate"
+],
+"aliases": [
+"beta-1,3/1,6-D-glucan",
+"1,3/1,6-beta-glucan",
+"Wellmune",
+"Yestimun",
+"WGP"
+],
+"blob_key": "actives/yeast-beta-glucan/record-2026-07-23T12-18-08-006Z.json",
+"display_name": "Yeast Beta-Glucan",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "yeast-beta-glucan",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"partially hydrolyzed guar gum",
+"phgg",
+"sunfiber",
+"hydrolyzed guar gum",
+"guar fiber",
+"generic partially hydrolyzed guar gum",
+"plain guar gum labeled or sold phgg"
+],
+"aliases": [
+"PHGG",
+"Sunfiber",
+"hydrolyzed guar gum",
+"guar fiber"
+],
+"blob_key": "actives/partially-hydrolyzed-guar-gum/record-2026-07-23T12-33-33-651Z.json",
+"display_name": "Partially Hydrolyzed Guar Gum (PHGG)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "partially-hydrolyzed-guar-gum",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"fructo oligosaccharides oligofructose",
+"fos",
+"oligofructose",
+"short chain fos",
+"scfos",
+"fossence",
+"orafti p95",
+"branded short chain fos",
+"fos inulin hydrolysis or sucrose"
+],
+"aliases": [
+"FOS",
+"oligofructose",
+"short-chain FOS",
+"scFOS",
+"Fossence",
+"Orafti P95"
+],
+"blob_key": "actives/fructooligosaccharides/record-2026-07-23T12-33-34-171Z.json",
+"display_name": "Fructo-oligosaccharides (FOS) / Oligofructose",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "fructooligosaccharides",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"ashwagandha",
+"withania somnifera",
+"indian ginseng",
+"winter cherry",
+"asgandha",
+"ashvagandha",
+"asgandh",
+"ksm 66 root",
+"sensoril root leaf",
+"shoden root leaf",
+"generic root",
+"root",
+"generic leaf root leaf",
+"undisclosed"
+],
+"aliases": [
+"Withania somnifera",
+"Indian ginseng",
+"winter cherry",
+"asgandha",
+"ashvagandha",
+"asgandh"
+],
+"blob_key": "actives/ashwagandha/record-2026-07-23T10-15-10-962Z.json",
+"display_name": "Ashwagandha",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "botanical",
+"slug": "ashwagandha",
+"status": "active",
+"taxonomy_category": "botanicals",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"psyllium husk",
+"isabgol",
+"ispaghula",
+"ispaghula husk",
+"plantago ovata",
+"sat isabgol",
+"whole psyllium husk"
+],
+"aliases": [
+"isabgol",
+"psyllium husk",
+"ispaghula",
+"ispaghula husk",
+"Plantago ovata",
+"sat-isabgol"
+],
+"blob_key": "actives/psyllium/record-2026-07-23T12-33-35-546Z.json",
+"display_name": "Psyllium Husk (Isabgol)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "psyllium",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"calcium"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Calcium",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "calcium",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"thiamine",
+"vitamin b1",
+"b1",
+"thiamin",
+"benfotiamine",
+"thiamine hcl",
+"thiamine mononitrate"
+],
+"aliases": [
+"vitamin B1",
+"B1",
+"thiamin"
+],
+"blob_key": "actives/thiamine/record-2026-07-23T14-26-49-932Z.json",
+"display_name": "Thiamine (Vitamin B1)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "thiamine",
+"status": "active",
+"taxonomy_category": "vitamins",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"riboflavin",
+"vitamin b2",
+"b2",
+"riboflavin 5 phosphate"
+],
+"aliases": [
+"vitamin B2",
+"B2"
+],
+"blob_key": "actives/riboflavin/record-2026-07-23T14-26-50-954Z.json",
+"display_name": "Riboflavin (Vitamin B2)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "riboflavin",
+"status": "active",
+"taxonomy_category": "vitamins",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"lacticaseibacillus rhamnosus gg",
+"lgg",
+"l rhamnosus gg",
+"lactobacillus rhamnosus gg",
+"atcc 53103",
+"culturelle strain",
+"enteric coated microencapsulated time release",
+"standard vegetarian",
+"gummy chewable"
+],
+"aliases": [
+"LGG",
+"L. rhamnosus GG",
+"Lactobacillus rhamnosus GG",
+"ATCC 53103",
+"Culturelle strain"
+],
+"blob_key": "actives/lacticaseibacillus-rhamnosus-gg/record-2026-07-23T14-48-34-540Z.json",
+"display_name": "Lacticaseibacillus rhamnosus GG (LGG)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "lacticaseibacillus-rhamnosus-gg",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"glycine"
+],
+"aliases": [
+"Glycine"
+],
+"blob_key": null,
+"display_name": "Glycine",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "glycine",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"folate",
+"vitamin b9",
+"b9",
+"folic acid",
+"folacin",
+"5 mthf",
+"methylfolate",
+"l 5 methyltetrahydrofolate"
+],
+"aliases": [
+"vitamin B9",
+"B9",
+"folic acid",
+"folacin",
+"5-MTHF",
+"methylfolate"
+],
+"blob_key": "actives/folate/record-2026-07-23T14-26-52-895Z.json",
+"display_name": "Folate (Vitamin B9)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "folate",
+"status": "active",
+"taxonomy_category": "vitamins",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"vitamin e"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Vitamin E",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "vitamin-e",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"magnesium",
+"mg",
+"mg2",
+"magnesium mineral",
+"magnesium citrate",
+"citrate",
+"mg citrate",
+"dicitrate",
+"magnesium dicitrate",
+"magnesium bisglycinate",
+"bisglycinate",
+"bis glycinate",
+"magnesium glycinate",
+"glycinate",
+"mg glycinate",
+"magnesium l threonate",
+"l threonate",
+"threonate",
+"magtein",
+"mg threonate",
+"magnesium malate",
+"malate",
+"mg malate",
+"magnesium taurate",
+"taurate",
+"mg taurate",
+"magnesium lactate",
+"lactate",
+"mg lactate",
+"magnesium chloride",
+"chloride",
+"mg chloride",
+"magnesium orotate",
+"orotate",
+"mg orotate",
+"magnesium oxide",
+"oxide",
+"mgo",
+"mg oxide",
+"magnesium sulphate",
+"sulphate",
+"sulfate",
+"mg sulphate",
+"epsom salt"
+],
+"aliases": [
+"Mg",
+"Mg2+",
+"elemental magnesium",
+"magnesium mineral"
+],
+"blob_key": "actives/magnesium/record-2026-07-23T08-30-24-410Z.json",
+"display_name": "Magnesium",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "magnesium",
+"status": "active",
+"taxonomy_category": "mineral",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"cobalamin",
+"vitamin b12",
+"b12",
+"methylcobalamin",
+"cyanocobalamin",
+"sucrosomial b12",
+"hydroxocobalamin",
+"adenosylcobalamin"
+],
+"aliases": [
+"vitamin B12",
+"B12",
+"methylcobalamin",
+"cyanocobalamin"
+],
+"blob_key": "actives/cobalamin/record-2026-07-23T14-26-53-237Z.json",
+"display_name": "Cobalamin (Vitamin B12)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "cobalamin",
+"status": "active",
+"taxonomy_category": "vitamins",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"saccharomyces boulardii cncm i 745",
+"s boulardii",
+"sacchromyces boulardii",
+"boulardii",
+"cncm i 745",
+"sachet",
+"gummy chewable"
+],
+"aliases": [
+"S. boulardii",
+"Sacchromyces boulardii",
+"boulardii",
+"CNCM I-745"
+],
+"blob_key": "actives/saccharomyces-boulardii/record-2026-07-23T14-48-35-527Z.json",
+"display_name": "Saccharomyces boulardii CNCM I-745",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "saccharomyces-boulardii",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"piperine"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Piperine",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "piperine",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"lactiplantibacillus plantarum 299v",
+"l plantarum 299v",
+"dsm 9843",
+"299v",
+"enteric coated microencapsulated time release",
+"standard vegetarian",
+"gummy chewable"
+],
+"aliases": [
+"L. plantarum 299v",
+"DSM 9843",
+"299v"
+],
+"blob_key": "actives/lactiplantibacillus-plantarum-299v/record-2026-07-23T14-48-37-508Z.json",
+"display_name": "Lactiplantibacillus plantarum 299v",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "lactiplantibacillus-plantarum-299v",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"vitamin c"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Vitamin C",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "vitamin-c",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"valerian"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Valerian",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "valerian",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"biotin",
+"vitamin b7",
+"b7",
+"vitamin h",
+"d biotin"
+],
+"aliases": [
+"vitamin B7",
+"B7",
+"vitamin H",
+"D-biotin"
+],
+"blob_key": "actives/biotin/record-2026-07-23T14-26-52-549Z.json",
+"display_name": "Biotin (Vitamin B7)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "biotin",
+"status": "active",
+"taxonomy_category": "vitamins",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"bacillus subtilis",
+"b subtilis",
+"subtilis",
+"gummy chewable"
+],
+"aliases": [
+"B. subtilis",
+"subtilis"
+],
+"blob_key": "actives/bacillus-subtilis/record-2026-07-23T14-48-39-774Z.json",
+"display_name": "Bacillus subtilis",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "bacillus-subtilis",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"lacticaseibacillus paracasei shirota",
+"l casei shirota",
+"lcs",
+"yakult strain",
+"l paracasei shirota",
+"fermented dairy drink",
+"standard vegetarian",
+"gummy chewable"
+],
+"aliases": [
+"L. casei Shirota",
+"LcS",
+"Yakult strain",
+"L. paracasei Shirota"
+],
+"blob_key": "actives/lacticaseibacillus-paracasei-shirota/record-2026-07-23T14-48-38-015Z.json",
+"display_name": "Lacticaseibacillus paracasei Shirota",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "lacticaseibacillus-paracasei-shirota",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"saccharomyces cerevisiae cncm i 3856",
+"s cerevisiae cncm i 3856",
+"lynside pro gi",
+"cncm i 3856",
+"sachet",
+"gummy chewable"
+],
+"aliases": [
+"S. cerevisiae CNCM I-3856",
+"Lynside Pro GI",
+"CNCM I-3856"
+],
+"blob_key": "actives/saccharomyces-cerevisiae-cncm-i-3856/record-2026-07-23T14-48-40-137Z.json",
+"display_name": "Saccharomyces cerevisiae CNCM I-3856",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "saccharomyces-cerevisiae-cncm-i-3856",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"niacin",
+"vitamin b3",
+"b3",
+"niacinamide",
+"nicotinamide",
+"nicotinic acid"
+],
+"aliases": [
+"vitamin B3",
+"B3",
+"niacinamide",
+"nicotinamide",
+"nicotinic acid"
+],
+"blob_key": "actives/niacin/record-2026-07-23T14-26-51-464Z.json",
+"display_name": "Niacin (Vitamin B3)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "niacin",
+"status": "active",
+"taxonomy_category": "vitamins",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"bifidobacterium longum",
+"b longum",
+"longum",
+"enteric coated microencapsulated time release",
+"standard vegetarian",
+"gummy chewable"
+],
+"aliases": [
+"B. longum",
+"longum"
+],
+"blob_key": "actives/bifidobacterium-longum/record-2026-07-23T14-48-40-800Z.json",
+"display_name": "Bifidobacterium longum (species-only)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "bifidobacterium-longum",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"creatine",
+"micronized",
+"hcl",
+"kre alkalyn",
+"nitrate",
+"citrate",
+"ethyl ester"
+],
+"aliases": [
+"creatine monohydrate"
+],
+"blob_key": "actives/creatine/record-2026-07-23T11-32-28-960Z.json",
+"display_name": "Creatine",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "creatine",
+"status": "active",
+"taxonomy_category": "amino-acids",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"zinc",
+"zn",
+"zinc mineral",
+"zincum",
+"zinc bisglycinate",
+"zinc glycinate",
+"zinc bis glycinate",
+"bisglycinate",
+"zinc diglycinate",
+"traacs zinc bisglycinate",
+"albion zinc bisglycinate",
+"zinc citrate",
+"trizinc dicitrate",
+"zinc citrate trihydrate",
+"zinc gluconate",
+"zinc d gluconate",
+"zinc gluconate dihydrate",
+"zinc sulfate",
+"zinc sulphate",
+"znso4 h2o",
+"zinc sulfate heptahydrate",
+"zinc sulphate heptahydrate",
+"white vitriol",
+"znso4 7h2o",
+"zinc acetate",
+"zinc acetate dihydrate",
+"zinc diacetate",
+"zinc ethanoate",
+"zinc picolinate",
+"zinc dipicolinate",
+"zinc bis",
+"zinc oxide",
+"zno",
+"zinc white",
+"calamine",
+"zinc monomethionine",
+"zinc methionine",
+"zinc l monomethionine",
+"optizinc",
+"zinc mono l methionine sulfate",
+"unspecified zinc",
+"zinc amino acid",
+"nano zinc",
+"colloidal zinc"
+],
+"aliases": [
+"Zn",
+"elemental zinc",
+"zinc (elemental)",
+"zinc mineral",
+"zincum"
+],
+"blob_key": "actives/zinc/record-2026-08-14T20-50-31-689Z.json",
+"display_name": "Zinc",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "zinc",
+"status": "active",
+"taxonomy_category": "minerals",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"pyridoxine",
+"vitamin b6",
+"b6",
+"pyridoxal 5 phosphate",
+"pyridoxine hcl"
+],
+"aliases": [
+"vitamin B6",
+"B6"
+],
+"blob_key": "actives/pyridoxine/record-2026-07-23T14-26-52-168Z.json",
+"display_name": "Pyridoxine (Vitamin B6)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "pyridoxine",
+"status": "active",
+"taxonomy_category": "vitamins",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"bifidobacterium breve",
+"b breve",
+"breve",
+"enteric coated microencapsulated time release",
+"standard vegetarian",
+"gummy chewable"
+],
+"aliases": [
+"B. breve",
+"breve"
+],
+"blob_key": "actives/bifidobacterium-breve/record-2026-07-23T14-48-41-192Z.json",
+"display_name": "Bifidobacterium breve (species-only)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "bifidobacterium-breve",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"galacto oligosaccharides",
+"gos",
+"trans galactooligosaccharides",
+"tos",
+"bimuno",
+"vivinal gos",
+"branded gos",
+"generic enzymatic gos"
+],
+"aliases": [
+"GOS",
+"trans-galactooligosaccharides",
+"TOS",
+"Bimuno",
+"Vivinal GOS"
+],
+"blob_key": "actives/galactooligosaccharides/record-2026-07-23T12-33-34-755Z.json",
+"display_name": "Galacto-oligosaccharides (GOS)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "galactooligosaccharides",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"inulin",
+"chicory inulin",
+"chicory root fiber",
+"oligofructose enriched inulin",
+"orafti",
+"frutafit",
+"native chicory inulin",
+"agave or jerusalem artichoke inulin"
+],
+"aliases": [
+"chicory inulin",
+"chicory root fiber",
+"oligofructose-enriched inulin",
+"Orafti",
+"Frutafit"
+],
+"blob_key": "actives/inulin/record-2026-07-23T12-33-32-369Z.json",
+"display_name": "Inulin",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "inulin",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"limosilactobacillus reuteri dsm 17938",
+"l reuteri dsm 17938",
+"reuteri protectis",
+"dsm 17938",
+"enteric coated microencapsulated time release",
+"standard vegetarian drops",
+"gummy chewable"
+],
+"aliases": [
+"L. reuteri DSM 17938",
+"reuteri Protectis",
+"DSM 17938"
+],
+"blob_key": "actives/limosilactobacillus-reuteri-dsm-17938/record-2026-07-23T14-48-35-990Z.json",
+"display_name": "Limosilactobacillus reuteri DSM 17938",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "limosilactobacillus-reuteri-dsm-17938",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"resistant maltodextrin resistant starch",
+"resistant maltodextrin",
+"resistant dextrin",
+"resistant starch",
+"soluble corn fiber",
+"rs"
+],
+"aliases": [
+"resistant maltodextrin",
+"resistant dextrin",
+"resistant starch",
+"soluble corn fiber",
+"RS"
+],
+"blob_key": "actives/resistant-maltodextrin/record-2026-07-23T12-33-36-069Z.json",
+"display_name": "Resistant Maltodextrin / Resistant Starch",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "resistant-maltodextrin",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"bifidobacterium animalis subsp lactis hn019",
+"b lactis hn019",
+"hn019",
+"dr10",
+"enteric coated microencapsulated time release",
+"standard vegetarian",
+"gummy chewable"
+],
+"aliases": [
+"B. lactis HN019",
+"HN019",
+"DR10"
+],
+"blob_key": "actives/bifidobacterium-lactis-hn019/record-2026-07-23T14-48-39-088Z.json",
+"display_name": "Bifidobacterium animalis subsp. lactis HN019",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "bifidobacterium-lactis-hn019",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"bifidobacterium infantis 35624",
+"b infantis 35624",
+"align strain",
+"bifantis",
+"35624",
+"enteric coated microencapsulated time release",
+"standard vegetarian",
+"gummy chewable"
+],
+"aliases": [
+"B. infantis 35624",
+"Align strain",
+"Bifantis",
+"35624"
+],
+"blob_key": "actives/bifidobacterium-infantis-35624/record-2026-07-23T14-48-36-500Z.json",
+"display_name": "Bifidobacterium infantis 35624",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "bifidobacterium-infantis-35624",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"vsl 3 8 strain",
+"vsl3",
+"vsl 3",
+"de simone formulation",
+"refrigerated sachet with broadcast cold chain",
+"ambient sold refrigerated without cold chain warning"
+],
+"aliases": [
+"VSL3",
+"VSL #3",
+"De Simone Formulation"
+],
+"blob_key": "actives/vsl-3/record-2026-07-23T14-48-41-515Z.json",
+"display_name": "VSL#3 8-strain blend",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "vsl-3",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"leucine"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Leucine",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "leucine",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"beta alanine"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Beta Alanine",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "beta-alanine",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"hyaluronic acid"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Hyaluronic Acid",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "hyaluronic-acid",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"lactase"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Lactase",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "lactase",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"methionine"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Methionine",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "methionine",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"coenzyme q10"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Coenzyme Q10",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "coenzyme-q10",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"alpha lipoic acid"
+],
+"aliases": [],
+"blob_key": null,
+"display_name": "Alpha Lipoic Acid",
+"grading_rule_version": null,
+"macro_kind": null,
+"slug": "alpha-lipoic-acid",
+"status": "draft",
+"taxonomy_category": null,
+"taxonomy_version": null
+},
+{
+"alias_keys": [
+"l theanine",
+"theanine",
+"l glutamylethylamide",
+"gamma glutamylethylamide",
+"n ethyl l glutamine",
+"suntheanine",
+"generic l theanine",
+"green tea to theanine theanine"
+],
+"aliases": [
+"theanine",
+"L-γ-glutamylethylamide",
+"gamma-glutamylethylamide",
+"N-ethyl-L-glutamine",
+"Suntheanine"
+],
+"blob_key": "actives/l-theanine/record-2026-07-23T09-30-26-230Z.json",
+"display_name": "L-Theanine",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "l-theanine",
+"status": "active",
+"taxonomy_category": "amino-acid",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"bacillus clausii",
+"b clausii",
+"enterogermina strains",
+"clausii",
+"oral suspension",
+"gummy chewable"
+],
+"aliases": [
+"B. clausii",
+"Enterogermina strains",
+"clausii"
+],
+"blob_key": "actives/bacillus-clausii/record-2026-07-23T14-48-39-447Z.json",
+"display_name": "Bacillus clausii (O/C, SIN, N/R, T)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "bacillus-clausii",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"melatonin",
+"n acetyl 5 methoxytryptamine",
+"phytomelatonin",
+"pineal hormone",
+"sublingual spray oral dissolving strip",
+"immediate release",
+"extended prolonged release",
+"dual release",
+"gummy"
+],
+"aliases": [
+"N-acetyl-5-methoxytryptamine",
+"phytomelatonin",
+"pineal hormone"
+],
+"blob_key": "actives/melatonin/record-2026-07-23T10-34-36-636Z.json",
+"display_name": "Melatonin",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "melatonin",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"xylo oligosaccharides",
+"xos",
+"xylan oligosaccharides",
+"preticx",
+"xos 35",
+"branded xos",
+"generic xos"
+],
+"aliases": [
+"XOS",
+"xylan oligosaccharides",
+"PreticX",
+"XOS-35"
+],
+"blob_key": "actives/xylooligosaccharides/record-2026-07-23T12-33-35-102Z.json",
+"display_name": "Xylo-oligosaccharides (XOS)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "macronutrient",
+"slug": "xylooligosaccharides",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"ala",
+"alpha linolenic acid",
+"18 3n 3",
+"c18 3",
+"flaxseed oil",
+"chia oil"
+],
+"aliases": [
+"alpha-linolenic acid",
+"ALA",
+"18:3n-3",
+"C18:3"
+],
+"blob_key": "actives/ala/record-2026-07-23T11-40-31-994Z.json",
+"display_name": "ALA (Alpha-Linolenic Acid)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "ala",
+"status": "active",
+"taxonomy_category": "omega-fatty-acids",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"chromium",
+"trivalent chromium",
+"cr",
+"gtf chromium",
+"glucose tolerance factor",
+"chromium rich brewer s yeast",
+"organically bound chromium in brewer s yeast",
+"chromium picolinate",
+"chromium chloride",
+"hexavalent chromium"
+],
+"aliases": [
+"trivalent chromium",
+"Cr(III)",
+"GTF chromium",
+"glucose tolerance factor",
+"chromium-rich brewer's yeast"
+],
+"blob_key": "actives/chromium/record-2026-07-23T12-18-08-564Z.json",
+"display_name": "Chromium",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "chromium",
+"status": "active",
+"taxonomy_category": "minerals",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"bifidobacterium animalis subsp lactis bb 12",
+"b lactis bb 12",
+"bb 12",
+"dsm 15954",
+"enteric coated microencapsulated time release",
+"standard vegetarian",
+"gummy chewable"
+],
+"aliases": [
+"B. lactis BB-12",
+"BB-12",
+"DSM 15954"
+],
+"blob_key": "actives/bifidobacterium-lactis-bb-12/record-2026-07-23T14-48-38-570Z.json",
+"display_name": "Bifidobacterium animalis subsp. lactis BB-12",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "bifidobacterium-lactis-bb-12",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"lactobacillus acidophilus",
+"l acidophilus",
+"acidophilus",
+"enteric coated microencapsulated time release",
+"standard vegetarian",
+"gummy chewable"
+],
+"aliases": [
+"L. acidophilus",
+"acidophilus"
+],
+"blob_key": "actives/lactobacillus-acidophilus/record-2026-07-23T14-48-40-486Z.json",
+"display_name": "Lactobacillus acidophilus (species-only)",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "lactobacillus-acidophilus",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"d chiro inositol",
+"dci",
+"chiro inositol",
+"d chiro inositol in 40 1 mi dci",
+"d chiro inositol heavy",
+"d chiro inositol standalone high dose"
+],
+"aliases": [
+"DCI",
+"d-chiro inositol",
+"chiro-inositol"
+],
+"blob_key": "actives/d-chiro-inositol/record-2026-07-23T10-30-56-317Z.json",
+"display_name": "D-Chiro-Inositol",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "d-chiro-inositol",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"myo inositol",
+"mi",
+"myoinositol",
+"inositol",
+"vitamin b8",
+"cis 1 2 3 5 trans 4 6 cyclohexanehexol",
+"sachet",
+"gummy",
+"herbal concealing mi"
+],
+"aliases": [
+"MI",
+"myoinositol",
+"inositol",
+"vitamin B8",
+"cis-1,2,3,5-trans-4,6-cyclohexanehexol"
+],
+"blob_key": "actives/myo-inositol/record-2026-07-23T10-30-55-191Z.json",
+"display_name": "Myo-Inositol",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "compound",
+"slug": "myo-inositol",
+"status": "active",
+"taxonomy_category": "other",
+"taxonomy_version": "2026-07-20"
+},
+{
+"alias_keys": [
+"vitamin d",
+"vitamin d3",
+"cholecalciferol",
+"calciferol",
+"d3",
+"calcifediol",
+"ergocalciferol"
+],
+"aliases": [
+"vitamin d3",
+"vitamin d",
+"cholecalciferol",
+"calciferol",
+"d3"
+],
+"blob_key": "actives/vitamin-d/record-2026-07-23T12-07-50-028Z.json",
+"display_name": "Vitamin D",
+"grading_rule_version": "2026-07-20",
+"macro_kind": "micronutrient",
+"slug": "vitamin-d",
+"status": "active",
+"taxonomy_category": "vitamins",
+"taxonomy_version": "2026-07-20"
+}
+]

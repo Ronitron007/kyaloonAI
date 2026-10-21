@@ -40,6 +40,7 @@ export function largest({ char, need, leftOut, badLabel = false }: Shape): FindR
     unfound_mentions: [],
     ranked: N.map((n) => ({ card: card(n), candidate_blocks: [] })),
     left_out,
+    dropped_rows: 0,
   };
 }
 

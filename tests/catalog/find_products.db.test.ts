@@ -1,15 +1,16 @@
 // find_products on a throwaway PostgreSQL 18 cluster, as a login in chat_catalog_read. The database
-// find_products is built from RealDose api/src/db/schema.sql at ef430b15 and loads
-// fixtures/find_products.sql: the real rows of the 6 types that hold v3 products, exported read-only
-// from live on 2026-10-21. Run scripts/catalog-test-db.sh with the locale c and with the locale icu,
+// find_products is built from RealDose api/src/db/schema.sql at ef430b15 and loads the export
+// fixtures/find_products, as scripts/find-products-fixture.py writes it: the real rows of the 6 types
+// that hold v3 products, exported read-only from live on 2026-10-21, and the rows of a few cases
+// that live does not hold. Run scripts/catalog-test-db.sh with the locale c and with the locale icu,
 // then set FIND_PRODUCTS_TEST_DATABASE_URL. Without the URL, the file skips. Add --silent=false
 // --reporter=verbose to see the printed size of the model result and the statement time.
 import { env } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import { checkContract } from '../../scripts/check-catalog-contract';
 import { FindId, parseFindProductsArgs } from '../../src/answer';
-import { createCatalogDb } from '../../src/catalog/db';
-import { buildFindQuery, findProducts, type FindProductsOutput } from '../../src/catalog/find_products';
+import { createCatalogDb, type CatalogDb, type SqlQuery } from '../../src/catalog/db';
+import { buildCardsQuery, buildPlanQuery, buildPoolQuery, FIND_TIMEOUT_MS, findProducts, type FindProductsOutput } from '../../src/catalog/find_products';
 
 const raw: unknown = Reflect.get(env, 'FIND_PRODUCTS_TEST_DATABASE_URL');
 const DATABASE_URL = typeof raw === 'string' && raw !== '' ? raw : '';
@@ -45,6 +46,31 @@ async function sql<Row extends Record<string, unknown>>(text: string, values: un
 
 const firstPart = (name: string) => name.split(' | ')[0];
 
+/** The pool statement of a plan, with the condition queries that the plan statement gives, as the tool builds it. */
+async function poolQueryOf(url: string, args: unknown): Promise<SqlQuery> {
+  const parsed = parseFindProductsArgs(args);
+  if (!parsed.ok) throw new Error('the plan does not parse');
+  const db = createCatalogDb(url);
+  try {
+    const [row] = await db.query<{ plan: { conditions: { cond: number; query: string | null }[] } }>(buildPlanQuery(parsed.value));
+    const queries = new Map((row?.plan.conditions ?? []).flatMap(({ cond, query }) => (query === null ? [] : [[cond, query] as const])));
+    return buildPoolQuery({ ...parsed.value, populations: [] }, queries);
+  } finally {
+    await db.close();
+  }
+}
+
+/** The server time of one run of a statement, in ms, from EXPLAIN ANALYZE. */
+async function executionTime(url: string, query: SqlQuery): Promise<number> {
+  const db = createCatalogDb(url);
+  try {
+    const rows = await db.query<{ 'QUERY PLAN': string }>({ text: `EXPLAIN (ANALYZE, TIMING OFF, SUMMARY ON) ${query.text}`, values: query.values });
+    return Number(rows.map((row) => row['QUERY PLAN']).find((line) => line.startsWith('Execution Time'))?.match(/[\d.]+/)?.[0]);
+  } finally {
+    await db.close();
+  }
+}
+
 const SWEETENER = {
   id: 'no_artificial_sweetener', text: 'No artificial sweetener', need: 'must', search: ['artificial sweetener', 'sucralose', 'aspartame', 'sweetener'],
 };
@@ -75,8 +101,15 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
       ['Carbamide Forte', 0.409, 5.1],
     ]);
     // 11 cards bind a pack, and 12 have a price row: Himalayan Organics has two amazon_in listings.
+    // 8 of the 11 also have a listing of another store, which the pack binding does not count.
     expect(result.cards.filter((card) => card.pack !== null)).toHaveLength(11);
     expect(result.cards.filter((card) => card.price !== null)).toHaveLength(12);
+    // A card shows the displayed attributes of the home node only. NOW Foods states servings_per_day,
+    // which magnesium does not display, and Triple Magnesium Complex has rows of two displayed
+    // attributes that are not active.
+    expect(result.cards.flatMap((card) => card.facts.map((fact) => fact.attribute)).filter((code) => code !== 'price_per_pack')).toEqual([]);
+    expect(result.cards.filter((card) => ['NOW Foods', 'Wellbeing Nutrition'].includes(card.brand)).map((card) => card.facts.map((fact) => fact.attribute)))
+      .toEqual([['price_per_pack'], ['price_per_pack']]);
     console.info(`magnesium model result: ${new TextEncoder().encode(JSON.stringify(result)).length} bytes`);
   });
 
@@ -125,11 +158,44 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
     }));
     expect(result.outcome).toBe('unresolved_identity');
     expect(result.cards.map((card) => [card.brand, card.fit])).toEqual([['Carbamide Forte', 0.451], ['Carbamide Forte', 0.446], ['Carbamide Forte', 0.409]]);
+    // The fixture case of Carbamide Forte with no home node: the brand holds it, and the type cannot check it.
     expect(result.left_out).toEqual([
       { reason: 'not in Carbamide Forte', kind: 'checked', count: 37 },
       { reason: 'not in Magnesium', kind: 'checked', count: 9 },
-      { reason: 'does not match the search words', kind: 'checked', count: 1 },
+      { reason: 'category not known yet', kind: 'not_checked', count: 1 },
+      { reason: 'does not match the search words', kind: 'not_checked', count: 1 },
     ]);
+  });
+
+  it('keeps a mentioned product that the must text does not match, with no left-out reason', async () => {
+    const { result } = await find(plan({
+      collections: [{ id: 'type:magnesium', need: 'must' }, { id: 'brand:carbamide-forte', need: 'must' }],
+      text: { query: 'glycinate', need: 'must' },
+      mentions: ['ed90dde3-69b7-4add-ac9a-9388f09cf575'],
+    }));
+    expect(result.cards.map((card) => [card.product_id, card.fit])).toContainEqual(['ed90dde3-69b7-4add-ac9a-9388f09cf575', 0.444]);
+    expect(result.cards).toHaveLength(4);
+    expect(result.left_out).toEqual([
+      { reason: 'not in Carbamide Forte', kind: 'checked', count: 37 },
+      { reason: 'not in Magnesium', kind: 'checked', count: 9 },
+      { reason: 'category not known yet', kind: 'not_checked', count: 1 },
+    ]);
+  });
+
+  it('counts a must ingredient that a product without a grading set misses as not graded, not as not in', async () => {
+    const { result } = await find(plan({ collections: [{ id: 'type:magnesium', need: 'must' }, { id: 'ingredient:magnesium', need: 'must' }] }));
+    expect(result.cards).toHaveLength(16);
+    expect(result.left_out).toEqual([{ reason: 'not graded', kind: 'not_checked', count: 25 }]);
+  });
+
+  it('puts the evidence rows of a condition best first by ts_rank_cd, and the products with a row first', async () => {
+    const chelated = { id: 'chelated_glycinate', text: 'A chelated glycinate', need: 'must', search: ['glycinate', 'bisglycinate', 'chelated'] };
+    const { result } = await find(plan({ collections: [{ id: 'type:magnesium', need: 'must' }], conditions: [chelated] }));
+    // The ranks of the rows of Doctor's Best are 0.3, 0.3, 0.3, 0.3, 0.2, 0.2, 0.2 and 0.1 (5 rows).
+    expect(result.cards.find((card) => card.brand === "Doctor's Best")?.evidence.map((entry) => entry.pointer))
+      .toEqual(['/criteria/0/quantities/1', '/criteria/1/facts/0', '/criteria/1/facts/1']);
+    // 14 products have a row and rank first. Life Extension and Nature Made have none, so they rank last.
+    expect(result.cards.slice(-2).map((card) => [card.brand, card.evidence.length])).toEqual([['Life Extension', 0], ['Nature Made', 0]]);
   });
 
   it('fails a must price bound only on a fresh ok price above it, and keeps a stale price as unknown', async () => {
@@ -143,18 +209,22 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
       { reason: 'not graded', kind: 'not_checked', count: 15 },
       { reason: 'fails the Price per pack check', kind: 'checked', count: 10 },
     ]);
-    // On 2026-10-14 the Organic India price of ₹128 was fresh, so it fails the bound too.
+    // On 2026-10-14 the Organic India price of ₹128 was fresh, so it fails the bound. The other
+    // prices were observed after that time, so none of them is ok, and they stay unknown.
     const earlier = await find(plan({ collections: [{ id: 'type:ashwagandha', need: 'must' }], constraints: [atMostRupees(100)] }), Date.parse('2026-10-14T20:00:00Z'));
-    expect(earlier.result.cards.map((card) => card.brand)).toEqual(['Kerala Ayurveda', 'Man Matters']);
-    expect(earlier.result.left_out).toContainEqual({ reason: 'fails the Price per pack check', kind: 'checked', count: 11 });
+    expect(earlier.result.cards.map((card) => card.brand)).not.toContain('Organic India');
+    expect(earlier.result.cards).toHaveLength(12);
+    expect(earlier.result.cards.filter((card) => card.price?.status === 'stale')).toHaveLength(10);
+    expect(earlier.result.cards.filter((card) => card.price === null)).toHaveLength(2);
+    expect(earlier.result.left_out).toContainEqual({ reason: 'fails the Price per pack check', kind: 'checked', count: 1 });
   });
 
-  it('serves the evidence search from the GIN index evidence_search', async () => {
-    const parsed = parseFindProductsArgs(plan({ collections: FOUR_TYPES, conditions: [SWEETENER] }));
-    if (!parsed.ok) throw new Error('the plan does not parse');
-    const query = buildFindQuery({ ...parsed.value, populations: [] });
+  it('matches a must condition through the GIN index evidence_search, with the query as a constant', async () => {
+    const query = await poolQueryOf(DATABASE_URL, plan({ collections: FOUR_TYPES, conditions: [SWEETENER] }));
     const rows = await sql<{ 'QUERY PLAN': string }>(`EXPLAIN (COSTS OFF) ${query.text}`, query.values);
-    expect(rows.map((row) => row['QUERY PLAN']).join('\n')).toMatch(/Bitmap Index Scan on evidence_search\n\s+Index Cond: \(to_tsvector\('english'::regconfig, body\) @@ cq\.tq\)/);
+    expect(rows.map((row) => row['QUERY PLAN']).join('\n')).toMatch(
+      /Bitmap Index Scan on evidence_search\n\s+Index Cond: \(to_tsvector\('english'::regconfig, body\) @@ '''artifici'' <-> ''sweeten'' \| ''sucralos'' \| ''aspartam'' \| ''sweeten'''::tsquery\)/,
+    );
   });
 
   it('runs every statement as the chat login, which reads every contract column and is no superuser', async () => {
@@ -168,13 +238,78 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
     }
   });
 
-  it('prints the time of the find statement on the fixture', async () => {
-    const parsed = parseFindProductsArgs(plan({ collections: FOUR_TYPES, conditions: [SWEETENER] }));
-    if (!parsed.ok) throw new Error('the plan does not parse');
-    const query = buildFindQuery({ ...parsed.value, populations: [] });
-    const rows = await sql<{ 'QUERY PLAN': string }>(`EXPLAIN (ANALYZE, TIMING OFF, SUMMARY ON) ${query.text}`, query.values);
-    const time = rows.map((row) => row['QUERY PLAN']).find((line) => line.startsWith('Execution Time'));
-    console.info(`find statement on the fixture, 4 types and 1 condition: ${time ?? 'no time'}`);
-    expect(Number(time?.match(/[\d.]+/)?.[0])).toBeLessThan(2000);
+  it('prints the time of the pool statement and of the card statement on the fixture', async () => {
+    const args = plan({ collections: FOUR_TYPES, conditions: [SWEETENER] });
+    const pool = await poolQueryOf(DATABASE_URL, args);
+    const poolTime = await executionTime(DATABASE_URL, pool);
+    const { stored } = await find(args);
+    const cards = buildCardsQuery(stored.ranked.map(({ card }) => card.product_id), new Map([[0, "('artifici' <-> 'sweeten') | 'sucralos' | 'aspartam' | 'sweeten'"]]));
+    const cardsTime = await executionTime(DATABASE_URL, cards);
+    console.info(`pool statement on the fixture, 4 types and 1 condition: ${poolTime} ms; card statement: ${cardsTime} ms`);
+    expect(Math.max(poolTime, cardsTime)).toBeLessThan(FIND_TIMEOUT_MS);
   });
 });
+
+const rawScale: unknown = Reflect.get(env, 'FIND_PRODUCTS_SCALE_DATABASE_URL');
+const SCALE_URL = typeof rawScale === 'string' && rawScale !== '' ? rawScale : '';
+
+/** A warm run of the tool on the scale copy: the second of two runs, with its time and the size of the rows of the pool statement. */
+async function warm(args: unknown): Promise<{ ms: number; poolBytes: number; out: Extract<FindProductsOutput, { ok: true }> }> {
+  let last: { ms: number; poolBytes: number; out: Extract<FindProductsOutput, { ok: true }> } | undefined;
+  for (let run = 0; run < 2; run += 1) {
+    const inner = createCatalogDb(SCALE_URL);
+    let poolBytes = 0;
+    const db: CatalogDb = {
+      async query<R extends Record<string, unknown>>(q: SqlQuery): Promise<R[]> {
+        const rows = await inner.query<R>(q);
+        if (q.text.startsWith('WITH req AS')) poolBytes = new TextEncoder().encode(JSON.stringify(rows)).length;
+        return rows;
+      },
+      close: () => inner.close(),
+    };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const started = performance.now();
+    try {
+      const out = await findProducts(db, args, { findId: FindId.parse('toolu_scale_1') });
+      if (!out.ok) throw new Error(JSON.stringify(out.errors));
+      last = { ms: performance.now() - started, poolBytes, out };
+    } finally {
+      log.mockRestore();
+      await db.close();
+    }
+  }
+  if (last === undefined) throw new Error('no run');
+  return last;
+}
+
+// The time check at the scale of the design (`mvp.find_products`, limits): 6,834 v3 products and
+// 573,831 evidence rows (CATALOG_TEST_SCALE=200). The inputs are the ones of the review of #58, and
+// one bound on a typed value. Each one must complete within the budget of 2 s, so its outcome is
+// never failure.
+describe.skipIf(SCALE_URL === '')('find_products at the scale of the design', () => {
+  const magnesium = plan({
+    collections: [{ id: 'type:magnesium', need: 'must' }],
+    conditions: [
+      { id: 'glycinate', text: 'Magnesium glycinate', need: 'must', search: ['magnesium glycinate', 'glycinate', 'magnesium'] },
+      { id: 'label_dose', text: 'The label states the dose', need: 'prefer', search: ['label', 'dose'] },
+    ],
+  });
+  const oneMention = plan({ conditions: [{ id: 'magnesium', text: 'Magnesium', need: 'must', search: ['magnesium'] }], mentions: ['d35aa921-73f1-4c58-b8d4-255ef48632fc'] });
+  const fourTypes = plan({ collections: FOUR_TYPES, conditions: [SWEETENER] });
+  const factBound = plan({
+    collections: [{ id: 'type:ashwagandha', need: 'must' }],
+    constraints: [{ attribute: 'withanolide_percent', op: 'gte', value: { shape: 'ratio', a: 4, b: 100 }, need: 'must' }],
+    objective: { kind: 'highest', attribute: 'withanolide_percent' },
+  });
+
+  it.each([['magnesium with common words', magnesium], ['one mention', oneMention], ['4 types with a rare word', fourTypes], ['a fact bound with an objective', factBound]])(
+    'completes %s within the budget of 2 s',
+    async (name, args) => {
+      const { ms, poolBytes, out } = await warm(args);
+      console.info(`scale, ${name}: ${Math.round(ms)} ms warm, pool statement ${poolBytes} bytes, ${out.result.cards.length} cards, ${out.result.outcome}`);
+      expect(out.result.outcome).not.toBe('failure');
+      expect(ms).toBeLessThan(FIND_TIMEOUT_MS);
+    },
+  );
+});
+

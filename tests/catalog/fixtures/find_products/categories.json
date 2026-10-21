@@ -1,0 +1,42 @@
+[
+{
+"id": "158e4d18-4452-4988-b1e4-14fb369a54dc",
+"name": "Glycine",
+"slug": "glycine"
+},
+{
+"id": "528a2c31-37b3-4341-ba06-4930349ed962",
+"name": "Ashwagandha",
+"slug": "ashwagandha"
+},
+{
+"id": "5eaea864-ec54-4d7c-9292-c0c11a19baec",
+"name": "Omega 3",
+"slug": "omega-3"
+},
+{
+"id": "73d2c60a-2c44-4e36-8c5b-89b9b06e715a",
+"name": "Vitamin D3",
+"slug": "vitamin-d3"
+},
+{
+"id": "75f280ac-0439-4bb3-b23f-f849ce1b0eeb",
+"name": "Magnesium",
+"slug": "magnesium"
+},
+{
+"id": "840650f0-4b5a-4fd1-9c37-054a1ae60e64",
+"name": "Ashwagandha Magnesium",
+"slug": "ashwagandha+magnesium"
+},
+{
+"id": "9ed681d3-5c65-431b-9142-94f24e384d86",
+"name": "Whey Protein",
+"slug": "whey-protein"
+},
+{
+"id": "bc8db39a-2b86-4479-9164-2bb7b1b80ec2",
+"name": "Uncategorized",
+"slug": "uncategorized"
+}
+]

@@ -1,0 +1,42 @@
+[
+{
+"code": "amount",
+"name": "Amount",
+"status": "active"
+},
+{
+"code": "range",
+"name": "Range",
+"status": "active"
+},
+{
+"code": "ratio",
+"name": "Ratio",
+"status": "active"
+},
+{
+"code": "step",
+"name": "Step",
+"status": "active"
+},
+{
+"code": "flag",
+"name": "Flag",
+"status": "active"
+},
+{
+"code": "choice",
+"name": "Choice",
+"status": "active"
+},
+{
+"code": "span",
+"name": "Span",
+"status": "active"
+},
+{
+"code": "text",
+"name": "Text",
+"status": "active"
+}
+]

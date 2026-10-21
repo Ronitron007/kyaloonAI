@@ -28,8 +28,13 @@ describe('priceOf (mvp.price)', () => {
     expect(priceOf(row({ price_inr: null }), NOW)).toBe(null);
   });
 
-  it('gives an age of 0 when the database clock is ahead, and a stale price with no age when the time does not read', () => {
-    expect(priceOf(row({ observed_at: '2026-10-21T02:10:00+00:00' }), NOW)).toEqual({ paise: 129900, status: 'ok', age_h: 0 });
+  it('makes a price observed after now stale, with the age 0, also 1 second after now', () => {
+    expect(priceOf(row({ observed_at: '2027-01-01T00:00:00+00:00' }), NOW)).toEqual({ paise: 129900, status: 'stale', age_h: 0 });
+    expect(priceOf(row({ observed_at: '2026-10-21T02:00:01+00:00' }), NOW)).toEqual({ paise: 129900, status: 'stale', age_h: 0 });
+    expect(priceOf(row({ observed_at: '2026-10-21T02:00:00+00:00' }), NOW)).toEqual({ paise: 129900, status: 'ok', age_h: 0 });
+  });
+
+  it('makes a price stale, with no age, when its time does not read', () => {
     expect(priceOf(row({ observed_at: 'yesterday' }), NOW)).toEqual({ paise: 129900, status: 'stale', age_h: null });
   });
 });

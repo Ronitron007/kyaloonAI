@@ -16,8 +16,10 @@ export type PriceRow = { price_inr: number | null; status: string; is_stale: boo
 
 /**
  * The price of a card at `now` (ms). A price is ok while its status is ok, the sweep has not marked
- * it stale and it is less than 12 hours old. A delisted or unresolved row keeps its status and its
- * last price. Any other row is stale. With no row, or a row with no price, the card has no price.
+ * it stale and it is less than 12 hours old. A price observed after `now` has no age that code can
+ * trust, so it is not ok (#58 review, price.future_observation_ok). A delisted or unresolved row
+ * keeps its status and its last price. Any other row is stale. With no row, or a row with no price,
+ * the card has no price.
  */
 export function priceOf(row: PriceRow | null, now: number): Price | null {
   if (row === null || row.price_inr === null) return null;
@@ -25,7 +27,7 @@ export function priceOf(row: PriceRow | null, now: number): Price | null {
   if (paise === null) return null;
   const observed = Date.parse(row.observed_at);
   const ageMs = Number.isNaN(observed) ? null : now - observed;
-  const fresh = ageMs !== null && ageMs < PRICE_OK_HOURS * HOUR_MS;
+  const fresh = ageMs !== null && ageMs >= 0 && ageMs < PRICE_OK_HOURS * HOUR_MS;
   const status = row.status === 'ok' && !row.is_stale && fresh ? 'ok'
     : row.status === 'delisted' || row.status === 'unresolved' ? row.status
       : 'stale';

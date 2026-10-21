@@ -1,0 +1,1253 @@
+[
+{
+"attribute_id": "2b0e10da-2a91-41ea-925c-07e2ab9535b2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d9e4c6b9-5bac-43fc-8705-e8a5d0bceeb2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d533d49c-e7ff-4a8e-a7c9-61329fcfab6d",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "8bdcfa2c-4831-4f62-85cb-a61b17bffd29",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "19cd71af-f752-4695-b799-5337bd6f9707",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "476a4759-a8a5-4359-802d-8c55e0caebde",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "146827d7-8243-4346-b0e2-bc6c647e4b22",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "b44ac305-52ff-48e5-ab4b-ce48cc7ee5b6",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "e5a656cf-a9e9-4c80-b033-bd93b0002c8b",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "1999f26c-c790-4bdf-b4a1-51a51d6563ee",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "68ee37c0-dc94-47b7-a75b-50bf39069970",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "6888fe23-c9cb-4c02-a61f-b4c7f5b0ee50",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "89d950fc-8a26-4752-8316-c1ccb8eedc43",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a25f9ba4-0d79-4656-a1ec-f71f8882d605",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a768695f-4dc3-488f-981e-b165913778e2",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "fd6b280e-8c4e-4c88-a834-0e874130afb1",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "30435e26-219b-4e7c-b1b8-60f218900b2d",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "6514ee5a-8b28-46a4-99f0-4947c9244c72",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "ec195fd0-3e4a-4d77-b83d-36416a9ffc07",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "b3643113-dc18-425c-b42e-b5976270b33a",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "5d27390a-983c-4000-9526-442a6e6cff19",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "65671f6f-04ce-42c0-9ba6-ca0d32d026d2",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "b2831125-9b31-4c3f-81a0-5303aedb0d4d",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "1dc8e48b-8b7a-46a9-9c85-cd2425cb19d1",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "2b0e10da-2a91-41ea-925c-07e2ab9535b2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d9e4c6b9-5bac-43fc-8705-e8a5d0bceeb2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d533d49c-e7ff-4a8e-a7c9-61329fcfab6d",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "8bdcfa2c-4831-4f62-85cb-a61b17bffd29",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "19cd71af-f752-4695-b799-5337bd6f9707",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "476a4759-a8a5-4359-802d-8c55e0caebde",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "146827d7-8243-4346-b0e2-bc6c647e4b22",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "b44ac305-52ff-48e5-ab4b-ce48cc7ee5b6",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "e5a656cf-a9e9-4c80-b033-bd93b0002c8b",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "1999f26c-c790-4bdf-b4a1-51a51d6563ee",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "68ee37c0-dc94-47b7-a75b-50bf39069970",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "6888fe23-c9cb-4c02-a61f-b4c7f5b0ee50",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "89d950fc-8a26-4752-8316-c1ccb8eedc43",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a25f9ba4-0d79-4656-a1ec-f71f8882d605",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a768695f-4dc3-488f-981e-b165913778e2",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "5f2655c7-7287-46a4-9d6e-c08997f73afb",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "60057bca-f2f4-4e5e-8bec-bc7b7e1815fa",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "2659cd90-ab7a-41a0-af6b-a23f4c2890bf",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "5034a611-60c9-4bc6-a55f-a3c27ff3f346",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "fc759824-6df7-4bc6-b0eb-3d1d1646e591",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "536dd1e0-c9ab-4b07-91dc-e61c07709333",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "b8b8755d-0ba6-40a0-9877-eb43f16798c6",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "14fe72cb-d311-408a-b66f-8072c30efa51",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "9a7f9745-b57f-45a5-b3da-222554a437b9",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "118ccf03-31ac-4170-a86d-fb5b242747ba",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "2b0e10da-2a91-41ea-925c-07e2ab9535b2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d9e4c6b9-5bac-43fc-8705-e8a5d0bceeb2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d533d49c-e7ff-4a8e-a7c9-61329fcfab6d",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "8bdcfa2c-4831-4f62-85cb-a61b17bffd29",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "19cd71af-f752-4695-b799-5337bd6f9707",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "476a4759-a8a5-4359-802d-8c55e0caebde",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "146827d7-8243-4346-b0e2-bc6c647e4b22",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "b44ac305-52ff-48e5-ab4b-ce48cc7ee5b6",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "e5a656cf-a9e9-4c80-b033-bd93b0002c8b",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "1999f26c-c790-4bdf-b4a1-51a51d6563ee",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "68ee37c0-dc94-47b7-a75b-50bf39069970",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "6888fe23-c9cb-4c02-a61f-b4c7f5b0ee50",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "89d950fc-8a26-4752-8316-c1ccb8eedc43",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a25f9ba4-0d79-4656-a1ec-f71f8882d605",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a768695f-4dc3-488f-981e-b165913778e2",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "9b1e9546-19a3-4af3-816c-7f97650e3da0",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "090715c0-28b3-4cca-b5bb-f866080edf9c",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "f5f818f5-2d8a-4ca4-93cd-d6ef603e6b20",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "2b0e10da-2a91-41ea-925c-07e2ab9535b2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d9e4c6b9-5bac-43fc-8705-e8a5d0bceeb2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d533d49c-e7ff-4a8e-a7c9-61329fcfab6d",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "8bdcfa2c-4831-4f62-85cb-a61b17bffd29",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "19cd71af-f752-4695-b799-5337bd6f9707",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "476a4759-a8a5-4359-802d-8c55e0caebde",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "146827d7-8243-4346-b0e2-bc6c647e4b22",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "b44ac305-52ff-48e5-ab4b-ce48cc7ee5b6",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "e5a656cf-a9e9-4c80-b033-bd93b0002c8b",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "1999f26c-c790-4bdf-b4a1-51a51d6563ee",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "68ee37c0-dc94-47b7-a75b-50bf39069970",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "6888fe23-c9cb-4c02-a61f-b4c7f5b0ee50",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "89d950fc-8a26-4752-8316-c1ccb8eedc43",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a25f9ba4-0d79-4656-a1ec-f71f8882d605",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a768695f-4dc3-488f-981e-b165913778e2",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "4f24985f-db5b-4619-889f-64c5b20360b4",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "7164bd9f-9a7f-43c8-b638-7c6319b08909",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "02c88657-cae2-409a-9991-f711c9c5d0be",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "95e94c1e-28fd-4e24-8415-8dab53bcc9c3",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "74731d8c-cbdf-4b39-a4ed-65c4b6dda5e6",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "70a6cc9b-4ab4-4fb7-b2d9-ac25a57a007d",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "9a2e1fcd-e926-4db7-a61c-7f52fd0e0bae",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "b644d6c9-e65d-4a69-971f-3da37ee7fbd1",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "c5b670c2-e613-4df6-a9d7-134687b8dbb4",
+"comparable": true,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "c74672e0-a319-4344-92ba-f730116048ef",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "57f17440-5da8-485c-a8ea-5ca229776c13",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "b3643113-dc18-425c-b42e-b5976270b33a",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "e60c9c99-03f8-4301-b11d-ddb472c21a83",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "0ec9ae30-650f-45db-8750-42a0b249f17c",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "2b0e10da-2a91-41ea-925c-07e2ab9535b2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d9e4c6b9-5bac-43fc-8705-e8a5d0bceeb2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d533d49c-e7ff-4a8e-a7c9-61329fcfab6d",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "8bdcfa2c-4831-4f62-85cb-a61b17bffd29",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "19cd71af-f752-4695-b799-5337bd6f9707",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "476a4759-a8a5-4359-802d-8c55e0caebde",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "146827d7-8243-4346-b0e2-bc6c647e4b22",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "b44ac305-52ff-48e5-ab4b-ce48cc7ee5b6",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "e5a656cf-a9e9-4c80-b033-bd93b0002c8b",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "1999f26c-c790-4bdf-b4a1-51a51d6563ee",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "68ee37c0-dc94-47b7-a75b-50bf39069970",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "6888fe23-c9cb-4c02-a61f-b4c7f5b0ee50",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "89d950fc-8a26-4752-8316-c1ccb8eedc43",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a25f9ba4-0d79-4656-a1ec-f71f8882d605",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a768695f-4dc3-488f-981e-b165913778e2",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "c5032389-6457-4878-a9b4-0c32653bdb6a",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "e59f0be9-6074-4b24-8f96-d36bbef04d7c",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "f3a2669f-aaa5-4d76-b4e8-324fe8271d14",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "ee12e855-4d9d-4455-bf48-9ea42e52f73e",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "cf2c0bb4-713d-475c-90cd-d65f9299aa3f",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "9a7f9745-b57f-45a5-b3da-222554a437b9",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "b3643113-dc18-425c-b42e-b5976270b33a",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "5d27390a-983c-4000-9526-442a6e6cff19",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "e60c9c99-03f8-4301-b11d-ddb472c21a83",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "bb384363-70e0-47c4-abdd-6928fc40268e",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "2b0e10da-2a91-41ea-925c-07e2ab9535b2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d9e4c6b9-5bac-43fc-8705-e8a5d0bceeb2",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "d533d49c-e7ff-4a8e-a7c9-61329fcfab6d",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "8bdcfa2c-4831-4f62-85cb-a61b17bffd29",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "146827d7-8243-4346-b0e2-bc6c647e4b22",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "b44ac305-52ff-48e5-ab4b-ce48cc7ee5b6",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "e5a656cf-a9e9-4c80-b033-bd93b0002c8b",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "1999f26c-c790-4bdf-b4a1-51a51d6563ee",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "68ee37c0-dc94-47b7-a75b-50bf39069970",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "6888fe23-c9cb-4c02-a61f-b4c7f5b0ee50",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "89d950fc-8a26-4752-8316-c1ccb8eedc43",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a25f9ba4-0d79-4656-a1ec-f71f8882d605",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "a768695f-4dc3-488f-981e-b165913778e2",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "f2e73e17-ba34-4e56-89ef-f801e40c4eab",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "a5612eee-51c0-414a-91fc-a70152a20fd9",
+"comparable": true,
+"displayed": false,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "c4edb012-003c-467d-a7c1-3df286d38c70",
+"comparable": true,
+"displayed": true,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "9d69803c-c832-413e-bf93-b8849320e6c4",
+"comparable": false,
+"displayed": false,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "f780f910-ddd3-4fd2-bb91-a006b6b358e3",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": true,
+"status": "active"
+},
+{
+"attribute_id": "41ea56d9-7ba6-456c-821d-14e95d5a7bb4",
+"comparable": false,
+"displayed": false,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "310c675a-d020-46be-ae9d-2f0fe80f1ac1",
+"comparable": true,
+"displayed": false,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "64b22e30-afd8-4d09-821b-0d1f7d6836f0",
+"comparable": true,
+"displayed": true,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "f93993ef-d161-47cd-89b5-fd74f92f38ea",
+"comparable": true,
+"displayed": false,
+"filterable": false,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+},
+{
+"attribute_id": "45ee9db3-2807-4c50-a6ce-9acf82c73d9f",
+"comparable": false,
+"displayed": true,
+"filterable": true,
+"node_id": "c8cd6294-c70e-44e4-90a5-30937f3b530d",
+"required": false,
+"status": "active"
+}
+]
