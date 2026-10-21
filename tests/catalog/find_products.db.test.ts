@@ -337,6 +337,31 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
     ]);
     expect(await sql('SELECT count(*)::int AS n FROM public.criterion_scores WHERE eval_id = $1', [LIFE_EXTENSION_EVAL])).toEqual([{ n: 6 }]);
   });
+
+  // The verify of the zero-rows fix (verify.zero_rows): the grading set comes from the criterion rows,
+  // so a must ingredient or a must combo left Life Extension Neuro-Mag with no criterion row as not graded.
+  it.each([
+    ['a must ingredient', [{ id: 'type:magnesium', need: 'must' }, { id: 'ingredient:magnesium', need: 'must' }], 15, 'matches', [
+      { reason: 'not graded', kind: 'not_checked', count: 25 },
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 1 },
+    ]],
+    ['a must combo', [{ id: 'type:magnesium', need: 'must' }, { id: 'combo:magnesium+pyridoxine+zinc', need: 'must' }], 0, 'unknown', [
+      { reason: 'not graded', kind: 'not_checked', count: 25 },
+      { reason: 'not in ZMA', kind: 'checked', count: 15 },
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 1 },
+    ]],
+    ['a must brand and a must ingredient', [{ id: 'brand:life-extension', need: 'must' }, { id: 'ingredient:magnesium', need: 'must' }], 0, 'unknown', [
+      { reason: 'not in Life Extension', kind: 'checked', count: 15 },
+      { reason: 'invalid catalog data', kind: 'not_checked', count: 1 },
+    ]],
+  ])('%s: a v3 product with no criterion row leaves as invalid catalog data, not as not graded', async (_name, collections, cards, outcome, leftOut) => {
+    const { result } = await withoutCriterionRows(LIFE_EXTENSION_EVAL, null, () => find(plan({ collections })));
+    expect(result.cards).toHaveLength(cards);
+    expect(result.cards.map((card) => card.product_id)).not.toContain(LIFE_EXTENSION);
+    expect(result.outcome).toBe(outcome);
+    expect(result.left_out).toEqual(leftOut);
+    expect(await sql('SELECT count(*)::int AS n FROM public.criterion_scores WHERE eval_id = $1', [LIFE_EXTENSION_EVAL])).toEqual([{ n: 6 }]);
+  });
 });
 
 const rawScale: unknown = Reflect.get(env, 'FIND_PRODUCTS_SCALE_DATABASE_URL');

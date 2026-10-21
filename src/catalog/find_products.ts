@@ -131,7 +131,10 @@ const unscored = (named: NamedCollection) => ({
  * joins. A must text removes the products that it does not match. A member of one must collection
  * that another must collection does not hold leaves with the first collection that it misses, in
  * request order. When it lacks the data of that collection's rule, code could not check it: no home
- * node for a type, no grading set for an ingredient or a combo.
+ * node for a type, no grading set for an ingredient or a combo. The grading set comes from the
+ * criterion rows (src/catalog/members.ts), so a v3 product with no grading set has no criterion row,
+ * and it leaves as invalid catalog data. A product with no v3 eval leaves as not graded (#58 verify,
+ * verify.zero_rows).
  *
  * A product of the pool with no v3 eval leaves as not graded, as a count only. Each v3 product
  * comes back with its collections, final score, text match, criterion rows, the quantity rows of
@@ -161,13 +164,13 @@ function poolSql(mustConditions: number): string {
     + ` AND r.need = CASE WHEN EXISTS (SELECT 1 FROM req x WHERE x.need = 'must') THEN 'must' ELSE 'prefer' END)`
     + ` UNION ALL SELECT p.id, '{}'::bigint[] FROM public.products p CROSS JOIN words w`
     + ` WHERE NOT EXISTS (SELECT 1 FROM req) AND w.tq IS NOT NULL AND p.search_vector @@ w.tq)`,
-    `, judged AS (SELECT b.product_id, b.ords, p.home_node_id, p.search_vector, g.set_key IS NOT NULL AS graded,`
+    `, judged AS (SELECT b.product_id, b.ords, p.home_node_id, p.search_vector, g.set_key IS NOT NULL AS graded, p.current_eval_id IS NOT NULL AS evaluated,`
     + ` (SELECT min(r.ord) FROM req r WHERE r.need = 'must' AND NOT (r.ord = ANY (b.ords))) AS miss`
     + ` FROM base b JOIN public.products p ON p.id = b.product_id LEFT JOIN current_sets g ON g.product_id = b.product_id)`,
     `, found AS (SELECT DISTINCT ON (f.product_id) f.product_id, f.ords, f.ord, f.left_at FROM (`
     + `SELECT j.product_id, j.ords, j.miss AS ord, CASE`
     + ` WHEN j.miss IS NOT NULL THEN CASE WHEN r.kind = 'type' AND j.home_node_id IS NULL THEN 'no_home'`
-    + ` WHEN r.kind IN ('ingredient', 'combo') AND NOT j.graded THEN 'not_graded' ELSE 'not_in' END`
+    + ` WHEN r.kind IN ('ingredient', 'combo') AND NOT j.graded THEN CASE WHEN j.evaluated THEN 'invalid' ELSE 'not_graded' END ELSE 'not_in' END`
     + ` WHEN $4::text = 'must' AND EXISTS (SELECT 1 FROM req) AND NOT coalesce(j.search_vector @@ (SELECT w.tq FROM words w), false) THEN 'no_text'`
     + ` END AS left_at FROM judged j LEFT JOIN req r ON r.ord = j.miss`
     + ` UNION ALL SELECT p.id, coalesce((SELECT h.ords FROM held h WHERE h.product_id = p.id), '{}'), NULL, NULL`
@@ -308,7 +311,7 @@ const weightsPassTheGate = (criteria: readonly { weight: number }[]) =>
 const Finite = z.number();
 const AnyNumber = z.custom<number>((value) => typeof value === 'number');
 const Count = z.coerce.number().int().min(0);
-const LeftRow = z.object({ reason: z.enum(['not_in', 'no_home', 'no_text', 'not_graded']), ord: z.number().int().min(1).nullable(), count: Count });
+const LeftRow = z.object({ reason: z.enum(['not_in', 'no_home', 'no_text', 'not_graded', 'invalid']), ord: z.number().int().min(1).nullable(), count: Count });
 const PriceRead = z.object({ price_inr: z.number().nullable(), status: z.string(), is_stale: z.boolean(), observed_at: z.string() });
 // A number of a quantity row may be too large for a double. It stays, and its typed value says shape_mismatch.
 const QuantityRead = z.tuple([z.string(), AnyNumber.nullable(), z.string().nullable(), z.string().nullable()])
@@ -569,6 +572,9 @@ export function rankPool(input: {
         break;
       case 'not_graded':
         left.add(LEFT_OUT.notGraded, count);
+        break;
+      case 'invalid':
+        left.add(LEFT_OUT.invalid, count);
         break;
     }
   }
