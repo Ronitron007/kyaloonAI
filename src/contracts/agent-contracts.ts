@@ -1024,6 +1024,10 @@ function answerClaim() {
  * The gated answer card. The app gets name, brand and image by product_id, as for
  * render_products. It shows price, score, lane, health, claims and conditions from this card only,
  * because the gate checked these values.
+ *
+ * A producer keeps the whole card within MAX_TOOL_INPUT_BYTES, because the field limits permit a
+ * larger card. A text limit counts UTF-16 code units. When a producer cuts a text, the text and its
+ * "…" must fit the limit, and the cut must not split a surrogate pair.
  */
 export const RenderAnswerCardInput = displayInput({
   find_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
