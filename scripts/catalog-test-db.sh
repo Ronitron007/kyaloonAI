@@ -9,9 +9,9 @@
 #   bash scripts/catalog-test-db.sh down c
 #
 # Each fixture loads into its own database, built from the same schema.sql: catalog holds
-# fixtures/category_context.sql (get_category_context), and find_products holds
-# fixtures/find_products.sql (find_products). The locale is c (libc C, the default) or icu (ICU
-# en-US, as on the live database). The two clusters use their own port and folder, so both can run
+# fixtures/category_context.sql (get_category_context), and find_products holds the rows of the
+# export fixtures/find_products, as scripts/find-products-fixture.py writes them as SQL
+# (find_products). The locale is c (libc C, the default) or icu (ICU en-US, as on the live database). The two clusters use their own port and folder, so both can run
 # at once. The tests connect as a login in chat_catalog_read, so they prove that the chat role can
 # run every query. The fixture rows load as the superuser.
 set -euo pipefail
@@ -24,7 +24,8 @@ case "$LOCALE" in
   *) echo "locale must be c or icu, not $LOCALE" >&2; exit 2 ;;
 esac
 DIR=${CATALOG_TEST_DIR:-${TMPDIR:-/tmp}/kyaloon-catalog-test-$LOCALE}
-FIXTURES="$(cd "$(dirname "$0")/.." && pwd)/tests/catalog/fixtures"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+FIXTURES="$ROOT/tests/catalog/fixtures"
 LOGIN=chat_test
 
 # The macOS postmaster refuses LC_ALL=C for an ICU cluster whose lc_* are en_US.UTF-8.
@@ -70,8 +71,9 @@ CREATE ROLE authenticated NOLOGIN;
 CREATE ROLE service_role NOLOGIN BYPASSRLS;
 ALTER ROLE postgres SET search_path = "$user", public, extensions;
 SQL
+  python3 -I "$ROOT/scripts/find-products-fixture.py" "$FIXTURES/find_products" "$DIR/find_products.sql" >/dev/null
   load_database catalog "$schema" "$FIXTURES/category_context.sql"
-  load_database find_products "$schema" "$FIXTURES/find_products.sql"
+  load_database find_products "$schema" "$DIR/find_products.sql"
   psql_ -d postgres -c "CREATE ROLE $LOGIN LOGIN IN ROLE chat_catalog_read"
   echo "CATALOG_TEST_DATABASE_URL=postgres://$LOGIN@127.0.0.1:$PORT/catalog"
   echo "FIND_PRODUCTS_TEST_DATABASE_URL=postgres://$LOGIN@127.0.0.1:$PORT/find_products"

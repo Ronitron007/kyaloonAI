@@ -1,7 +1,8 @@
 // find_products on a throwaway PostgreSQL 18 cluster, as a login in chat_catalog_read. The database
-// find_products is built from RealDose api/src/db/schema.sql at ef430b15 and loads
-// fixtures/find_products.sql: the real rows of the 6 types that hold v3 products, exported read-only
-// from live on 2026-10-21. Run scripts/catalog-test-db.sh with the locale c and with the locale icu,
+// find_products is built from RealDose api/src/db/schema.sql at ef430b15 and loads the export
+// fixtures/find_products, as scripts/find-products-fixture.py writes it: the real rows of the 6 types
+// that hold v3 products, exported read-only from live on 2026-10-21, and the rows of a few cases
+// that live does not hold. Run scripts/catalog-test-db.sh with the locale c and with the locale icu,
 // then set FIND_PRODUCTS_TEST_DATABASE_URL. Without the URL, the file skips. Add --silent=false
 // --reporter=verbose to see the printed size of the model result and the statement time.
 import { env } from 'cloudflare:test';
@@ -75,8 +76,15 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
       ['Carbamide Forte', 0.409, 5.1],
     ]);
     // 11 cards bind a pack, and 12 have a price row: Himalayan Organics has two amazon_in listings.
+    // 8 of the 11 also have a listing of another store, which the pack binding does not count.
     expect(result.cards.filter((card) => card.pack !== null)).toHaveLength(11);
     expect(result.cards.filter((card) => card.price !== null)).toHaveLength(12);
+    // A card shows the displayed attributes of the home node only. NOW Foods states servings_per_day,
+    // which magnesium does not display, and Triple Magnesium Complex has rows of two displayed
+    // attributes that are not active.
+    expect(result.cards.flatMap((card) => card.facts.map((fact) => fact.attribute)).filter((code) => code !== 'price_per_pack')).toEqual([]);
+    expect(result.cards.filter((card) => ['NOW Foods', 'Wellbeing Nutrition'].includes(card.brand)).map((card) => card.facts.map((fact) => fact.attribute)))
+      .toEqual([['price_per_pack'], ['price_per_pack']]);
     console.info(`magnesium model result: ${new TextEncoder().encode(JSON.stringify(result)).length} bytes`);
   });
 
@@ -125,11 +133,44 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
     }));
     expect(result.outcome).toBe('unresolved_identity');
     expect(result.cards.map((card) => [card.brand, card.fit])).toEqual([['Carbamide Forte', 0.451], ['Carbamide Forte', 0.446], ['Carbamide Forte', 0.409]]);
+    // The fixture case of Carbamide Forte with no home node: the brand holds it, and the type cannot check it.
     expect(result.left_out).toEqual([
       { reason: 'not in Carbamide Forte', kind: 'checked', count: 37 },
       { reason: 'not in Magnesium', kind: 'checked', count: 9 },
+      { reason: 'category not known yet', kind: 'not_checked', count: 1 },
       { reason: 'does not match the search words', kind: 'not_checked', count: 1 },
     ]);
+  });
+
+  it('keeps a mentioned product that the must text does not match, with no left-out reason', async () => {
+    const { result } = await find(plan({
+      collections: [{ id: 'type:magnesium', need: 'must' }, { id: 'brand:carbamide-forte', need: 'must' }],
+      text: { query: 'glycinate', need: 'must' },
+      mentions: ['ed90dde3-69b7-4add-ac9a-9388f09cf575'],
+    }));
+    expect(result.cards.map((card) => [card.product_id, card.fit])).toContainEqual(['ed90dde3-69b7-4add-ac9a-9388f09cf575', 0.444]);
+    expect(result.cards).toHaveLength(4);
+    expect(result.left_out).toEqual([
+      { reason: 'not in Carbamide Forte', kind: 'checked', count: 37 },
+      { reason: 'not in Magnesium', kind: 'checked', count: 9 },
+      { reason: 'category not known yet', kind: 'not_checked', count: 1 },
+    ]);
+  });
+
+  it('counts a must ingredient that a product without a grading set misses as not graded, not as not in', async () => {
+    const { result } = await find(plan({ collections: [{ id: 'type:magnesium', need: 'must' }, { id: 'ingredient:magnesium', need: 'must' }] }));
+    expect(result.cards).toHaveLength(16);
+    expect(result.left_out).toEqual([{ reason: 'not graded', kind: 'not_checked', count: 25 }]);
+  });
+
+  it('puts the evidence rows of a condition best first by ts_rank_cd, and the products with a row first', async () => {
+    const chelated = { id: 'chelated_glycinate', text: 'A chelated glycinate', need: 'must', search: ['glycinate', 'bisglycinate', 'chelated'] };
+    const { result } = await find(plan({ collections: [{ id: 'type:magnesium', need: 'must' }], conditions: [chelated] }));
+    // The ranks of the rows of Doctor's Best are 0.3, 0.3, 0.3, 0.3, 0.2, 0.2, 0.2 and 0.1 (5 rows).
+    expect(result.cards.find((card) => card.brand === "Doctor's Best")?.evidence.map((entry) => entry.pointer))
+      .toEqual(['/criteria/0/quantities/1', '/criteria/1/facts/0', '/criteria/1/facts/1']);
+    // 14 products have a row and rank first. Life Extension and Nature Made have none, so they rank last.
+    expect(result.cards.slice(-2).map((card) => [card.brand, card.evidence.length])).toEqual([['Life Extension', 0], ['Nature Made', 0]]);
   });
 
   it('fails a must price bound only on a fresh ok price above it, and keeps a stale price as unknown', async () => {
