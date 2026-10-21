@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CategoryContextArgs, FindProductsArgs, PublishAnswerArgs } from '../../src/answer/schema';
+import { CategoryContextArgs, FindProductsArgs, MAX_ANSWER_NOTES, PublishAnswerArgs } from '../../src/answer/schema';
 import { toModelSchema } from '../../src/buying/tools';
 import { sha256Tagged } from '../../src/llm/hashing';
 import { ANSWER_ENGINE_EDITS, ANSWER_ENGINE_SYSTEM_PROMPT, COMPLETE_SYSTEM_PROMPT, PRODUCT_SEARCH_SECTION } from '../../src/llm/system_prompt';
@@ -160,7 +160,7 @@ describe('the system prompt with the answer engine on', () => {
     const pointers = publish.properties.items.items.properties.verdicts.items.properties.evidence.maxItems;
     const search = find.properties.conditions.items.properties.search;
     expect([items, notes, pointers, search.minItems, search.maxItems]).toEqual([5, 3, 2, 1, 8]);
-    expect(PRODUCT_SEARCH_SECTION).toContain(`a one-line headline, at most ${items} items best first, and at most ${notes} notes:`);
+    expect(PRODUCT_SEARCH_SECTION).toContain(`a one-line headline, at most ${items} items, and at most ${notes} notes:`);
     expect(PRODUCT_SEARCH_SECTION).toContain(`with the pointers of the evidence entries that you used, at most ${pointers}.`);
     expect(PRODUCT_SEARCH_SECTION).toContain(`Give it ${search.minItems} to ${search.maxItems} search lines`);
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(`publish_answer with a find_products result (at most ${items} products, see # Product search)`);
@@ -171,9 +171,21 @@ describe('the system prompt with the answer engine on', () => {
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).not.toContain('safety_status');
   });
 
-  it('lets a card that the chat showed come back only when no other card fits (review_wiring.shown_ids)', () => {
+  // review_wiring.shown_ids and wiring.order_rules_conflict: one order rule, word for word as the tool text of
+  // publish_answer gets it on #59. A card that the chat showed comes back only when no other card fits, and last.
+  it('gives the items of publish_answer one order rule, and the hard rule points to it (wiring.order_rules_conflict)', () => {
+    const order = 'Order the items best first, in the order of the find, among the cards that this chat did not show. '
+      + 'Add a card that this chat showed only when no other card fits, and put it after the others.';
+    expect(count(ANSWER_ENGINE_SYSTEM_PROMPT, order)).toBe(1);
+    expect(PRODUCT_SEARCH_SECTION).toContain(`items, and at most ${MAX_ANSWER_NOTES} notes:\n   - ${order}\n`);
+    // No second order: "best first" occurs only in the rule, and the old orders are gone.
+    expect(count(ANSWER_ENGINE_SYSTEM_PROMPT, 'best first')).toBe(1);
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).not.toContain('show first');
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).not.toContain('Never re-show products');
-    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain('In publish_answer, show first the cards that are not in `chat.shown_product_ids`. Show a product of that list again only when no other card fits the request.');
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(
+      '- Never re-ask anything in `chat.asked_questions`. Show a product in `chat.shown_product_ids` again only as the order rule of publish_answer in # Product search allows.\n',
+    );
+    expect(COMPLETE_SYSTEM_PROMPT).toContain('Never re-show products in `chat.shown_product_ids`.');
   });
 
   it('keeps a goal answer and a quick-commerce answer in the text: no rule sends them to a display tool (review_wiring.goal_display)', () => {
@@ -195,6 +207,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([15116, 'sha256:17affa2622fcaf9b05c074c062d1e12adcc961d52abda5c4cac8439aa591b062']);
+      .toEqual([15261, 'sha256:8b7876edd1af5ea6bf04ba74677445dc5c5a7474c160700c78bae4629a019ade']);
   });
 });
