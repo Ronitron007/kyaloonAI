@@ -173,17 +173,31 @@ describe('the system prompt with the answer engine on', () => {
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(`publish_answer with a find_products result (at most ${items} products, see # Product search)`);
   });
 
+  // The hard rule on tool errors, with the engine on, and step 1 of the section.
+  const noDataRule = (prompt: string) => prompt.split('\n').find((line) => line.startsWith('- If a tool returns zero results or errors'));
+  const contextExceptions = () => noDataRule(ANSWER_ENGINE_SYSTEM_PROMPT)?.split('Also follow it when get_category_context returns ')[1];
+  const step1 = () => PRODUCT_SEARCH_SECTION.slice(PRODUCT_SEARCH_SECTION.indexOf('\n1. Call get_category_context'), PRODUCT_SEARCH_SECTION.indexOf('\n2. Call find_products'));
+
   it('sends an error of get_category_context to a fixed call, never to the no_data block (wiring.context_error_no_data)', () => {
-    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(
-      '- If a tool returns zero results or errors, use the no_data block (shape 10) — never fabricate. '
-      + 'For find_products and publish_answer, and for an error of get_category_context, follow # Product search instead.\n',
+    expect(noDataRule(ANSWER_ENGINE_SYSTEM_PROMPT)).toMatch(
+      /^- If a tool returns zero results or errors, use the no_data block \(shape 10\) — never fabricate\. For find_products and publish_answer, follow # Product search instead\. Also follow it when get_category_context returns /,
     );
-    const step1 = PRODUCT_SEARCH_SECTION.slice(PRODUCT_SEARCH_SECTION.indexOf('\n1. Call get_category_context'), PRODUCT_SEARCH_SECTION.indexOf('\n2. Call find_products'));
-    expect(step1).toContain(
+    expect(contextExceptions()).toMatch(/^errors\b/);
+    expect(step1()).toContain(
       '\n   If get_category_context returns errors, fix each error and call it again. '
       + 'Never answer an error with the no_data block, because an error does not show that we have no data.\n',
     );
-    expect(COMPLETE_SYSTEM_PROMPT).toContain('- If a tool returns zero results or errors, use the no_data block (shape 10) — never fabricate.\n');
+    expect(noDataRule(COMPLETE_SYSTEM_PROMPT)).toBe('- If a tool returns zero results or errors, use the no_data block (shape 10) — never fabricate.');
+  });
+
+  // RealDose docs/superpowers/specs/2026-10-19-category-context/01-design.md, `context.failures`: on degraded, the model
+  // searches by product text in find_products, which works without a collection.
+  it('sends the outcome degraded of get_category_context to find_products by text, never to the no_data block (wiring.context_degraded_no_data)', () => {
+    expect(contextExceptions()).toMatch(/\bthe outcome degraded\b/);
+    expect(step1()).toContain(
+      '\n   If it returns the outcome degraded, call find_products with no collection and your product words as text. '
+      + 'Degraded does not show that we have no data, so never answer it with the no_data block.\n',
+    );
   });
 
   it('bases a yes or no answer about a named product only on data that a tool returned (wiring.text_answer_outside_gate)', () => {
@@ -291,6 +305,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([17182, 'sha256:082248caf1ae0fd36f469b34aab4c0f36d40fccd4c1b0592074aca5fbdcdac80']);
+      .toEqual([17418, 'sha256:285540426a943ee0b64e61efe611aee3dd38375e5b7958a1fb981b23dd71e65c']);
   });
 });
