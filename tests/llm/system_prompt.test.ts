@@ -212,6 +212,15 @@ describe('the system prompt with the answer engine on', () => {
     expect(PRODUCT_SEARCH_SECTION).toContain('   - When find_products returns no card, call publish_answer with no items. The card then shows why each product left.\n');
   });
 
+  it('makes the shape ERROR / TOOL FAILURE agree with the steps when the product search does not work (wiring.search_down_shape)', () => {
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(
+      '\n12  ERROR / TOOL FAILURE — handled by the frontend, never by you, except in one case. '
+      + 'When # Product search says that the product search does not work now, tell the shopper so in 1 sentence, with no chrome.\n',
+    );
+    expect(PRODUCT_SEARCH_SECTION).toContain('tell the shopper that the product search does not work now.');
+    expect(COMPLETE_SYSTEM_PROMPT).toContain('\n12  ERROR / TOOL FAILURE — handled by the frontend, never by you.\n');
+  });
+
   it('limits the shape RECOMMENDATION to a request that names a product type (wiring.generic_goal_two_paths)', () => {
     expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain('\n02  RECOMMENDATION — "best X for Y", when X names a product type\n');
     expect(COMPLETE_SYSTEM_PROMPT).toContain('\n02  RECOMMENDATION — "best X for Y"\n');
@@ -365,6 +374,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([17964, 'sha256:b9da500a12c0b8cc01d64ae41768e1f85510eeaaa78fa1379f3fcbcfdae73dc0']);
+      .toEqual([18105, 'sha256:fd11a3862090ccdf780c2afecf569b7c910175bcc909827b8379a9bf1a74e8f4']);
   });
 });
