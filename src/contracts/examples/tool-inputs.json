@@ -1184,6 +1184,131 @@
     }
   },
   {
+    "fixture_id": "input-answer-card-evidence-no-criterion",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/evidence/0/criterion",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.evidence.criterion"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-evidence-line-break",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none\nnamed on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/evidence/0/text",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.evidence.text"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-condition-label-201",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener, such as sucralose, acesulfame K, aspartame, saccharin or stevia, in the powder, and no sugar alcohol, such as sorbitol, xylitol or erythritol, that the label names in any form.",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/label",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.label"
+    }
+  },
+  {
     "fixture_id": "input-recommendations",
     "schema": "ShowProductRecommendationsInput",
     "valid": true,
