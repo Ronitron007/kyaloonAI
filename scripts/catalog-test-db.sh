@@ -11,9 +11,12 @@
 # Each fixture loads into its own database, built from the same schema.sql: catalog holds
 # fixtures/category_context.sql (get_category_context), and find_products holds the rows of the
 # export fixtures/find_products, as scripts/find-products-fixture.py writes them as SQL
-# (find_products). The locale is c (libc C, the default) or icu (ICU en-US, as on the live database). The two clusters use their own port and folder, so both can run
-# at once. The tests connect as a login in chat_catalog_read, so they prove that the chat role can
-# run every query. The fixture rows load as the superuser.
+# (find_products). With CATALOG_TEST_SCALE=<n>, a third database
+# find_products_scale holds the find_products fixture and n copies of its v3 products
+# (scripts/find-products-scale-load.sql), for the time check at the design scale. The locale is c
+# (libc C, the default) or icu (ICU en-US, as on the live database). The two clusters use their own
+# port and folder, so both can run at once. The tests connect as a login in chat_catalog_read, so
+# they prove that the chat role can run every query. The fixture rows load as the superuser.
 set -euo pipefail
 
 PGBIN=${PGBIN:-/opt/homebrew/opt/postgresql@18/bin}
@@ -74,9 +77,14 @@ SQL
   python3 -I "$ROOT/scripts/find-products-fixture.py" "$FIXTURES/find_products" "$DIR/find_products.sql" >/dev/null
   load_database catalog "$schema" "$FIXTURES/category_context.sql"
   load_database find_products "$schema" "$DIR/find_products.sql"
+  if [ -n "${CATALOG_TEST_SCALE:-}" ]; then
+    load_database find_products_scale "$schema" "$DIR/find_products.sql"
+    psql_ -d find_products_scale -1 -v n="$CATALOG_TEST_SCALE" -v rows=2 -f "$ROOT/scripts/find-products-scale-load.sql"
+  fi
   psql_ -d postgres -c "CREATE ROLE $LOGIN LOGIN IN ROLE chat_catalog_read"
   echo "CATALOG_TEST_DATABASE_URL=postgres://$LOGIN@127.0.0.1:$PORT/catalog"
   echo "FIND_PRODUCTS_TEST_DATABASE_URL=postgres://$LOGIN@127.0.0.1:$PORT/find_products"
+  if [ -n "${CATALOG_TEST_SCALE:-}" ]; then echo "FIND_PRODUCTS_SCALE_DATABASE_URL=postgres://$LOGIN@127.0.0.1:$PORT/find_products_scale"; fi
 }
 
 down() {

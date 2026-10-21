@@ -200,6 +200,12 @@ export const FindResult = z.strictObject({
   unfound_mentions: z.array(ProductId),
   ranked: z.array(z.strictObject({ card: Card, candidate_blocks: z.array(BlockId) })).max(MAX_CARDS),
   left_out: z.array(LeftOut),
+  /**
+   * The catalog entries that did not parse, such as an evidence row, a quantity row or an attribute
+   * row. Each one left the result alone: a product with such a row stayed (#58 review,
+   * find.entry_drop_unreported). A product whose own fields do not parse is in left_out instead.
+   */
+  dropped_rows: z.number().int().min(0),
 });
 export type FindResult = z.infer<typeof FindResult>;
 

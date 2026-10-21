@@ -9,8 +9,8 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import { checkContract } from '../../scripts/check-catalog-contract';
 import { FindId, parseFindProductsArgs } from '../../src/answer';
-import { createCatalogDb } from '../../src/catalog/db';
-import { buildFindQuery, findProducts, type FindProductsOutput } from '../../src/catalog/find_products';
+import { createCatalogDb, type CatalogDb, type SqlQuery } from '../../src/catalog/db';
+import { buildCardsQuery, buildPlanQuery, buildPoolQuery, FIND_TIMEOUT_MS, findProducts, type FindProductsOutput } from '../../src/catalog/find_products';
 
 const raw: unknown = Reflect.get(env, 'FIND_PRODUCTS_TEST_DATABASE_URL');
 const DATABASE_URL = typeof raw === 'string' && raw !== '' ? raw : '';
@@ -45,6 +45,31 @@ async function sql<Row extends Record<string, unknown>>(text: string, values: un
 }
 
 const firstPart = (name: string) => name.split(' | ')[0];
+
+/** The pool statement of a plan, with the condition queries that the plan statement gives, as the tool builds it. */
+async function poolQueryOf(url: string, args: unknown): Promise<SqlQuery> {
+  const parsed = parseFindProductsArgs(args);
+  if (!parsed.ok) throw new Error('the plan does not parse');
+  const db = createCatalogDb(url);
+  try {
+    const [row] = await db.query<{ plan: { conditions: { cond: number; query: string | null }[] } }>(buildPlanQuery(parsed.value));
+    const queries = new Map((row?.plan.conditions ?? []).flatMap(({ cond, query }) => (query === null ? [] : [[cond, query] as const])));
+    return buildPoolQuery({ ...parsed.value, populations: [] }, queries);
+  } finally {
+    await db.close();
+  }
+}
+
+/** The server time of one run of a statement, in ms, from EXPLAIN ANALYZE. */
+async function executionTime(url: string, query: SqlQuery): Promise<number> {
+  const db = createCatalogDb(url);
+  try {
+    const rows = await db.query<{ 'QUERY PLAN': string }>({ text: `EXPLAIN (ANALYZE, TIMING OFF, SUMMARY ON) ${query.text}`, values: query.values });
+    return Number(rows.map((row) => row['QUERY PLAN']).find((line) => line.startsWith('Execution Time'))?.match(/[\d.]+/)?.[0]);
+  } finally {
+    await db.close();
+  }
+}
 
 const SWEETENER = {
   id: 'no_artificial_sweetener', text: 'No artificial sweetener', need: 'must', search: ['artificial sweetener', 'sucralose', 'aspartame', 'sweetener'],
@@ -194,12 +219,12 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
     expect(earlier.result.left_out).toContainEqual({ reason: 'fails the Price per pack check', kind: 'checked', count: 1 });
   });
 
-  it('serves the evidence search from the GIN index evidence_search', async () => {
-    const parsed = parseFindProductsArgs(plan({ collections: FOUR_TYPES, conditions: [SWEETENER] }));
-    if (!parsed.ok) throw new Error('the plan does not parse');
-    const query = buildFindQuery({ ...parsed.value, populations: [] });
+  it('matches a must condition through the GIN index evidence_search, with the query as a constant', async () => {
+    const query = await poolQueryOf(DATABASE_URL, plan({ collections: FOUR_TYPES, conditions: [SWEETENER] }));
     const rows = await sql<{ 'QUERY PLAN': string }>(`EXPLAIN (COSTS OFF) ${query.text}`, query.values);
-    expect(rows.map((row) => row['QUERY PLAN']).join('\n')).toMatch(/Bitmap Index Scan on evidence_search\n\s+Index Cond: \(to_tsvector\('english'::regconfig, body\) @@ cq\.tq\)/);
+    expect(rows.map((row) => row['QUERY PLAN']).join('\n')).toMatch(
+      /Bitmap Index Scan on evidence_search\n\s+Index Cond: \(to_tsvector\('english'::regconfig, body\) @@ '''artifici'' <-> ''sweeten'' \| ''sucralos'' \| ''aspartam'' \| ''sweeten'''::tsquery\)/,
+    );
   });
 
   it('runs every statement as the chat login, which reads every contract column and is no superuser', async () => {
@@ -213,13 +238,78 @@ describe.skipIf(DATABASE_URL === '')('find_products as chat_catalog_read, on the
     }
   });
 
-  it('prints the time of the find statement on the fixture', async () => {
-    const parsed = parseFindProductsArgs(plan({ collections: FOUR_TYPES, conditions: [SWEETENER] }));
-    if (!parsed.ok) throw new Error('the plan does not parse');
-    const query = buildFindQuery({ ...parsed.value, populations: [] });
-    const rows = await sql<{ 'QUERY PLAN': string }>(`EXPLAIN (ANALYZE, TIMING OFF, SUMMARY ON) ${query.text}`, query.values);
-    const time = rows.map((row) => row['QUERY PLAN']).find((line) => line.startsWith('Execution Time'));
-    console.info(`find statement on the fixture, 4 types and 1 condition: ${time ?? 'no time'}`);
-    expect(Number(time?.match(/[\d.]+/)?.[0])).toBeLessThan(2000);
+  it('prints the time of the pool statement and of the card statement on the fixture', async () => {
+    const args = plan({ collections: FOUR_TYPES, conditions: [SWEETENER] });
+    const pool = await poolQueryOf(DATABASE_URL, args);
+    const poolTime = await executionTime(DATABASE_URL, pool);
+    const { stored } = await find(args);
+    const cards = buildCardsQuery(stored.ranked.map(({ card }) => card.product_id), new Map([[0, "('artifici' <-> 'sweeten') | 'sucralos' | 'aspartam' | 'sweeten'"]]));
+    const cardsTime = await executionTime(DATABASE_URL, cards);
+    console.info(`pool statement on the fixture, 4 types and 1 condition: ${poolTime} ms; card statement: ${cardsTime} ms`);
+    expect(Math.max(poolTime, cardsTime)).toBeLessThan(FIND_TIMEOUT_MS);
   });
 });
+
+const rawScale: unknown = Reflect.get(env, 'FIND_PRODUCTS_SCALE_DATABASE_URL');
+const SCALE_URL = typeof rawScale === 'string' && rawScale !== '' ? rawScale : '';
+
+/** A warm run of the tool on the scale copy: the second of two runs, with its time and the size of the rows of the pool statement. */
+async function warm(args: unknown): Promise<{ ms: number; poolBytes: number; out: Extract<FindProductsOutput, { ok: true }> }> {
+  let last: { ms: number; poolBytes: number; out: Extract<FindProductsOutput, { ok: true }> } | undefined;
+  for (let run = 0; run < 2; run += 1) {
+    const inner = createCatalogDb(SCALE_URL);
+    let poolBytes = 0;
+    const db: CatalogDb = {
+      async query<R extends Record<string, unknown>>(q: SqlQuery): Promise<R[]> {
+        const rows = await inner.query<R>(q);
+        if (q.text.startsWith('WITH req AS')) poolBytes = new TextEncoder().encode(JSON.stringify(rows)).length;
+        return rows;
+      },
+      close: () => inner.close(),
+    };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const started = performance.now();
+    try {
+      const out = await findProducts(db, args, { findId: FindId.parse('toolu_scale_1') });
+      if (!out.ok) throw new Error(JSON.stringify(out.errors));
+      last = { ms: performance.now() - started, poolBytes, out };
+    } finally {
+      log.mockRestore();
+      await db.close();
+    }
+  }
+  if (last === undefined) throw new Error('no run');
+  return last;
+}
+
+// The time check at the scale of the design (`mvp.find_products`, limits): 6,834 v3 products and
+// 573,831 evidence rows (CATALOG_TEST_SCALE=200). The inputs are the ones of the review of #58, and
+// one bound on a typed value. Each one must complete within the budget of 2 s, so its outcome is
+// never failure.
+describe.skipIf(SCALE_URL === '')('find_products at the scale of the design', () => {
+  const magnesium = plan({
+    collections: [{ id: 'type:magnesium', need: 'must' }],
+    conditions: [
+      { id: 'glycinate', text: 'Magnesium glycinate', need: 'must', search: ['magnesium glycinate', 'glycinate', 'magnesium'] },
+      { id: 'label_dose', text: 'The label states the dose', need: 'prefer', search: ['label', 'dose'] },
+    ],
+  });
+  const oneMention = plan({ conditions: [{ id: 'magnesium', text: 'Magnesium', need: 'must', search: ['magnesium'] }], mentions: ['d35aa921-73f1-4c58-b8d4-255ef48632fc'] });
+  const fourTypes = plan({ collections: FOUR_TYPES, conditions: [SWEETENER] });
+  const factBound = plan({
+    collections: [{ id: 'type:ashwagandha', need: 'must' }],
+    constraints: [{ attribute: 'withanolide_percent', op: 'gte', value: { shape: 'ratio', a: 4, b: 100 }, need: 'must' }],
+    objective: { kind: 'highest', attribute: 'withanolide_percent' },
+  });
+
+  it.each([['magnesium with common words', magnesium], ['one mention', oneMention], ['4 types with a rare word', fourTypes], ['a fact bound with an objective', factBound]])(
+    'completes %s within the budget of 2 s',
+    async (name, args) => {
+      const { ms, poolBytes, out } = await warm(args);
+      console.info(`scale, ${name}: ${Math.round(ms)} ms warm, pool statement ${poolBytes} bytes, ${out.result.cards.length} cards, ${out.result.outcome}`);
+      expect(out.result.outcome).not.toBe('failure');
+      expect(ms).toBeLessThan(FIND_TIMEOUT_MS);
+    },
+  );
+});
+

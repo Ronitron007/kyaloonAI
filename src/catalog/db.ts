@@ -49,10 +49,12 @@ export function statementTimeout(ms: number): SqlQuery {
 
 /**
  * Runs `work` in one read-only transaction, in which a statement gets at most `timeoutMs`, and
- * commits. When `work` throws, the transaction rolls back and the error propagates.
+ * commits. When `work` throws, the transaction rolls back and the error propagates. With
+ * `oneSnapshot`, every statement reads the same snapshot (repeatable read), so a later statement
+ * reads the rows that an earlier one ranked.
  */
-export async function inReadOnlyTransaction<T>(db: CatalogDb, timeoutMs: number, work: () => Promise<T>): Promise<T> {
-  await db.query({ text: `BEGIN READ ONLY; ${statementTimeout(timeoutMs).text}`, values: [] });
+export async function inReadOnlyTransaction<T>(db: CatalogDb, timeoutMs: number, work: () => Promise<T>, oneSnapshot = false): Promise<T> {
+  await db.query({ text: `BEGIN READ ONLY${oneSnapshot ? ' ISOLATION LEVEL REPEATABLE READ' : ''}; ${statementTimeout(timeoutMs).text}`, values: [] });
   try {
     const value = await work();
     await db.query({ text: 'COMMIT', values: [] });

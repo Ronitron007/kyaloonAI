@@ -41,6 +41,7 @@ export default defineConfig({
           // (scripts/catalog-test-db.sh). They skip otherwise.
           CATALOG_TEST_DATABASE_URL: process.env.CATALOG_TEST_DATABASE_URL ?? '',
           FIND_PRODUCTS_TEST_DATABASE_URL: process.env.FIND_PRODUCTS_TEST_DATABASE_URL ?? '',
+          FIND_PRODUCTS_SCALE_DATABASE_URL: process.env.FIND_PRODUCTS_SCALE_DATABASE_URL ?? '',
         },
       },
     }),
