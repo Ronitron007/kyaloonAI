@@ -385,7 +385,10 @@ describe('the system prompt with the answer engine on', () => {
     );
   });
 
-  // The call check gives this note, with no errors list, when the input is not a JSON object or is too large (validate-call.ts).
+  // The call check gives this note, with no errors list, for each input that it refuses (validate-call.ts): input that is not
+  // JSON or not an object, input over MAX_TOOL_INPUT_BYTES, and an object that breaks a JSON limit of its contract, such as a
+  // depth over MAX_JSON_DEPTH, too many keys, a lone surrogate, the key "constructor" or a number that is not finite. The JSON
+  // limits give the form "… at /.".
   // The bullet of the errors block that names the note of a call input that is not valid.
   const noteHead = invalidInputNote([]).replace(/\.$/, '');
   const noteBullet = () => errorRules().split('\n').find((line) => line.includes(`"${noteHead}`));
