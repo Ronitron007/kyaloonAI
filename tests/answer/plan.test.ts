@@ -86,11 +86,22 @@ describe('checkPlan: a valid plan', () => {
     ]);
   });
 
-  it('turns the model\'s matching constraint of the other need into the profile\'s need, once', () => {
-    const other = PROFILE_CONDITION_NEED === 'must' ? 'prefer' : 'must';
-    const vegetarian = { attribute: attr('diet_vegetarian'), op: 'eq', value: { shape: 'flag', on: true }, need: other } as const;
+  it('keeps one constraint for the model\'s matching constraint and the profile\'s, with the stronger need of the two', () => {
+    for (const need of ['must', 'prefer'] as const) {
+      const vegetarian = { attribute: attr('diet_vegetarian'), op: 'eq', value: { shape: 'flag', on: true }, need } as const;
+      const checked = checkPlan({ args: plan({ constraints: [vegetarian] }), context: wheyContext(), profile: { ...NO_PROFILE, dietary_preferences: [diet('vegetarian')] } });
+      const stronger = need === 'must' || PROFILE_CONDITION_NEED === 'must' ? 'must' : 'prefer';
+      expect(checked.ok && checked.request.constraints, need).toEqual([{ ...vegetarian, need: stronger }]);
+    }
+  });
+
+  // A must of the shopper stays must when the profile need is prefer.
+  it('keeps the shopper\'s must on a constraint that the profile also adds as prefer', () => {
+    const vegetarian = { attribute: attr('diet_vegetarian'), op: 'eq', value: { shape: 'flag', on: true }, need: 'must' } as const;
     const checked = checkPlan({ args: plan({ constraints: [vegetarian] }), context: wheyContext(), profile: { ...NO_PROFILE, dietary_preferences: [diet('vegetarian')] } });
-    expect(checked.ok && checked.request.constraints).toEqual([{ ...vegetarian, need: PROFILE_CONDITION_NEED }]);
+    expect(checked.ok && checked.request.constraints).toEqual([
+      { attribute: 'diet_vegetarian', op: 'eq', value: { shape: 'flag', on: true }, need: 'must' },
+    ]);
   });
 });
 

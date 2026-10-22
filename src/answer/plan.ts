@@ -132,8 +132,10 @@ function withProfile(constraints: readonly Constraint[], profile: SearchProfile,
     if (own !== undefined && !agrees) {
       errors.push({ path: `/constraints/${i}`, message: `"${constraint.attribute}" contradicts the shopper's profile. Leave it out, or update the profile first.` });
     }
+    // An agreeing constraint keeps the stronger need, so a must of the shopper never becomes the prefer of the profile.
+    if (own !== undefined && agrees && constraint.need === 'must') owned.set(constraint.attribute, { ...own, need: 'must' });
   });
-  return [...constraints.filter((constraint) => !owned.has(constraint.attribute)), ...added];
+  return [...constraints.filter((constraint) => !owned.has(constraint.attribute)), ...added.map((constraint) => owned.get(constraint.attribute) ?? constraint)];
 }
 
 function scaleTiltsToLimit(tilts: readonly Tilt[]): Tilt[] {
