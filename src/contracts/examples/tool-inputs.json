@@ -134,7 +134,9 @@
               "comparator": "eq"
             }
           ],
-          "block": "3c000000-0000-4000-8000-000000000002"
+          "block": "3c000000-0000-4000-8000-000000000002",
+          "eval_final": 7.6,
+          "conditions": []
         },
         {
           "product_id": "1a000000-0000-4000-8000-000000000002",
@@ -159,7 +161,9 @@
               "comparator": "eq"
             }
           ],
-          "block": null
+          "block": null,
+          "eval_final": 7,
+          "conditions": []
         }
       ],
       "left_out": [
@@ -303,7 +307,9 @@
               "comparator": "eq"
             }
           ],
-          "block": null
+          "block": null,
+          "eval_final": 6.5,
+          "conditions": []
         }
       ],
       "left_out": [],
@@ -342,7 +348,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": []
         }
       ],
       "left_out": [],
@@ -380,7 +388,9 @@
               "comparator": "eq"
             }
           ],
-          "block": null
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": []
         }
       ],
       "left_out": [],
@@ -407,7 +417,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": []
         },
         {
           "product_id": "1a000000-0000-4000-8000-000000000002",
@@ -416,7 +428,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7,
+          "conditions": []
         }
       ],
       "left_out": [],
@@ -443,7 +457,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": []
         },
         {
           "product_id": "1a000000-0000-4000-8000-000000000001",
@@ -452,7 +468,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": []
         }
       ],
       "left_out": [],
@@ -502,7 +520,9 @@
               "comparator": "lt"
             }
           ],
-          "block": null
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": []
         }
       ],
       "left_out": [],
@@ -542,7 +562,9 @@
               "comparator": "between"
             }
           ],
-          "block": null
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": []
         }
       ],
       "left_out": [],
@@ -569,7 +591,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7,
+          "conditions": []
         },
         {
           "product_id": "1a000000-0000-4000-8000-000000000011",
@@ -578,7 +602,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7,
+          "conditions": []
         },
         {
           "product_id": "1a000000-0000-4000-8000-000000000012",
@@ -587,7 +613,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7,
+          "conditions": []
         },
         {
           "product_id": "1a000000-0000-4000-8000-000000000013",
@@ -596,7 +624,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7,
+          "conditions": []
         },
         {
           "product_id": "1a000000-0000-4000-8000-000000000014",
@@ -605,7 +635,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7,
+          "conditions": []
         },
         {
           "product_id": "1a000000-0000-4000-8000-000000000015",
@@ -614,7 +646,9 @@
           "price": null,
           "health": [],
           "claims": [],
-          "block": null
+          "block": null,
+          "eval_final": 7,
+          "conditions": []
         }
       ],
       "left_out": [],
@@ -652,7 +686,9 @@
               "comparator": "eq"
             }
           ],
-          "block": null
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": []
         }
       ],
       "left_out": [],
@@ -691,7 +727,9 @@
               "comparator": "eq"
             }
           ],
-          "block": null
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": []
         }
       ],
       "left_out": [],
@@ -730,7 +768,9 @@
               "comparator": "eq"
             }
           ],
-          "block": null
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": []
         }
       ],
       "left_out": [
@@ -744,6 +784,668 @@
     "error": {
       "path": "/left_out/0/reason",
       "rule": "shape.RenderAnswerCardInput.left_out.reason"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-conditions",
+    "schema": "RenderAnswerCardInput",
+    "valid": true,
+    "input": {
+      "find_id": "find_2",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate has no artificial sweetener on its label.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": {
+            "paise": 184900,
+            "status": "ok",
+            "age_h": 3
+          },
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "The database grades the unspecified excipient entry SAFE, and the pack claims no artificial sweeteners, flavours or preservatives."
+                },
+                {
+                  "criterion": "communication",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            },
+            {
+              "id": "third_party_tested",
+              "label": "Tested by an outside lab",
+              "need": "prefer",
+              "verdict": "unknown",
+              "evidence": []
+            }
+          ]
+        },
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000002",
+          "rank": 2,
+          "lane": "unknown",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "fails",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: sucralose (INS 955)."
+                }
+              ]
+            },
+            {
+              "id": "third_party_tested",
+              "label": "Tested by an outside lab",
+              "need": "prefer",
+              "verdict": "unknown",
+              "evidence": [
+                {
+                  "criterion": null,
+                  "text": "Lab report: not shown on the pack or the brand page."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-no-score",
+    "schema": "RenderAnswerCardInput",
+    "valid": true,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "unknown",
+      "headline": "Brand D Whey might fit, but it has no score yet.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000003",
+          "rank": 1,
+          "lane": "unknown",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": null,
+          "conditions": []
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-six-conditions",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "unknown",
+              "evidence": []
+            },
+            {
+              "id": "no_added_sugar",
+              "label": "No added sugar",
+              "need": "must",
+              "verdict": "unknown",
+              "evidence": []
+            },
+            {
+              "id": "no_artificial_colour",
+              "label": "No artificial colour",
+              "need": "must",
+              "verdict": "unknown",
+              "evidence": []
+            },
+            {
+              "id": "no_soy",
+              "label": "No soy",
+              "need": "must",
+              "verdict": "unknown",
+              "evidence": []
+            },
+            {
+              "id": "no_gums",
+              "label": "No gums or thickeners",
+              "need": "must",
+              "verdict": "unknown",
+              "evidence": []
+            },
+            {
+              "id": "third_party_tested",
+              "label": "Tested by an outside lab",
+              "need": "prefer",
+              "verdict": "unknown",
+              "evidence": []
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions",
+      "rule": "shape.RenderAnswerCardInput.items.conditions"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-three-evidence",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                },
+                {
+                  "criterion": "communication",
+                  "text": "The pack claims no artificial sweeteners."
+                },
+                {
+                  "criterion": null,
+                  "text": "Ingredients: whey protein isolate, cocoa powder, sunflower lecithin."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/evidence",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.evidence"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-evidence-301",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "The label names no sweetener, and the ingredient list shows whey protein isolate, cocoa powder and sunflower lecithin only. The eval found no sucralose, acesulfame K, aspartame or stevia on the pack images or on the brand page. So the eval grades the additive profile of the whey as clean and as safe."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/evidence/0/text",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.evidence.text"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-verdict",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "likely",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/verdict",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.verdict"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-duplicate-condition",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            },
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No sucralose",
+              "need": "prefer",
+              "verdict": "unknown",
+              "evidence": []
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/1/id",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.id"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-no-conditions",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions",
+      "rule": "shape.RenderAnswerCardInput.items.conditions"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-unknown-and-shared-evidence",
+    "schema": "RenderAnswerCardInput",
+    "valid": true,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "unknown",
+              "evidence": []
+            },
+            {
+              "id": "no_added_sugar",
+              "label": "No added sugar",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            },
+            {
+              "id": "no_sucralose",
+              "label": "No sucralose",
+              "need": "prefer",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-meets-no-evidence",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": []
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/evidence",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.evidence"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-duplicate-evidence",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                },
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/evidence/1",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.evidence"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-evidence-no-criterion",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/evidence/0/criterion",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.evidence.criterion"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-evidence-line-break",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none\nnamed on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/evidence/0/text",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.evidence.text"
+    }
+  },
+  {
+    "fixture_id": "input-answer-card-condition-label-201",
+    "schema": "RenderAnswerCardInput",
+    "valid": false,
+    "input": {
+      "find_id": "find_1",
+      "outcome": "matches",
+      "headline": "Acme Raw Whey Isolate fits what you asked for.",
+      "items": [
+        {
+          "product_id": "1a000000-0000-4000-8000-000000000001",
+          "rank": 1,
+          "lane": "match",
+          "price": null,
+          "health": [],
+          "claims": [],
+          "block": null,
+          "eval_final": 7.6,
+          "conditions": [
+            {
+              "id": "no_artificial_sweetener",
+              "label": "No artificial sweetener, such as sucralose, acesulfame K, aspartame, saccharin or stevia, in the powder, and no sugar alcohol, such as sorbitol, xylitol or erythritol, that the label names in any form.",
+              "need": "must",
+              "verdict": "meets",
+              "evidence": [
+                {
+                  "criterion": "additive_profile",
+                  "text": "Sweetener: none named on the label."
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "left_out": [],
+      "notes": []
+    },
+    "error": {
+      "path": "/items/0/conditions/0/label",
+      "rule": "shape.RenderAnswerCardInput.items.conditions.label"
     }
   },
   {

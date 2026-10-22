@@ -43,7 +43,7 @@ const unknownUnit = (where: string, text: string, word: string) => ({
 });
 
 describe('gateAnswer: a clean answer', () => {
-  it('passes, and code writes the outcome, lanes, prices, health, claims and counts', () => {
+  it('passes, and code writes the outcome, lanes, prices, health, claims, scores and counts', () => {
     expect(gate(answer())).toEqual({
       ok: true,
       answer: {
@@ -57,10 +57,12 @@ describe('gateAnswer: a clean answer', () => {
               { attribute: 'protein_per_serving_g', label: 'Protein per serving', unit: 'g', value: { shape: 'amount', num: 27, unit: 'g' }, comparator: 'eq' },
               { attribute: 'diet_vegetarian', label: 'diet_vegetarian', value: { shape: 'flag', on: true }, comparator: 'eq' },
             ],
+            eval_final: 7.6, conditions: [],
           },
           {
             product_id: BRAND_C, rank: 2, lane: 'unknown', price: { paise: 149900, status: 'ok', age_h: 5 }, health: [],
             claims: [{ attribute: 'protein_per_serving_g', label: 'Protein per serving', unit: 'g', value: { shape: 'amount', num: 25.5, unit: 'g' }, comparator: 'eq' }],
+            eval_final: 7, conditions: [],
           },
         ],
         left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 1 }],

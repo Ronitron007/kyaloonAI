@@ -28,6 +28,12 @@ describe('checkCall (spec 5.1)', () => {
     expect(checkCall(call('search_products', '{}'), withoutSearch)).toMatchObject({ valid: false, reason: 'unoffered_tool' });
   });
 
+  it('knows the answer engine tools, so a run that does not offer them refuses them as unoffered', () => {
+    for (const name of ['get_category_context', 'find_products', 'publish_answer']) {
+      expect(checkCall(call(name, '{}'), new Map())).toMatchObject({ valid: false, reason: 'unoffered_tool', capability_kind: 'server', continuation: 'continue_loop' });
+    }
+  });
+
   it('refuses a model call to render_answer_card, because code sends that card after the gate', () => {
     expect(checkCall(call('render_answer_card', JSON.stringify(ANSWER_CARD)), OFFERED)).toMatchObject({
       valid: false,
