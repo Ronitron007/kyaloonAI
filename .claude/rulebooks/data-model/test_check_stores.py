@@ -202,6 +202,10 @@ class StoreCheck(unittest.TestCase):
         for name in ("lost_jsx", "hidden2", "hidden3"):
             self.assertIn(f"{name} (table, live,", err)
 
+    def test_comment_after_a_bracket_is_a_comment(self):
+        self.write("src/x.ts", "const a = b[0]// CREATE TABLE ghost_a (id int)\nconst c = <T>// CREATE TABLE ghost_b (id int)\n")
+        self.assertEqual(self.run_check(), (0, ""))
+
     def test_a_store_name_built_at_run_time_fails(self):
         self.write("src/db.ts", "db.exec(`CREATE TABLE IF NOT EXISTS ${name}_log (x)`);\ndb.exec(`CREATE TEMP TABLE ${t} (x)`);\n")
         code, err = self.run_check()

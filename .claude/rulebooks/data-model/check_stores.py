@@ -58,7 +58,7 @@ DRIZZLE = re.compile(
 DRIZZLE_SCHEMA_TABLE = re.compile(r"\.(?P<fn>table|view|materializedView)\s*\(\s*['\"`](?P<name>[\w$]+)['\"`]\s*,\s*\{")
 DRIZZLE_KIND = {"pgView": "view", "sqliteView": "view", "pgMaterializedView": "matview", "pgSchema": "schema", "view": "view", "materializedView": "matview"}
 KEYWORDS = {"if", "not", "exists", "as", "select"}
-COMMENT_BOUNDARY = set(" \t\r\n;,(){}=")
+COMMENT_BOUNDARY = set(" \t\r\n;,(){}[]=>")
 
 # Wrangler config key -> (store kind, field that names the binding).
 BINDINGS = {
