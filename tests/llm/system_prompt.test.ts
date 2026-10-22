@@ -386,11 +386,22 @@ describe('the system prompt with the answer engine on', () => {
   });
 
   // The call check gives this note, with no errors list, when the input is not a JSON object or is too large (validate-call.ts).
+  // The bullet of the errors block that names the note of a call input that is not valid.
+  const noteHead = invalidInputNote([]).replace(/\.$/, '');
+  const noteBullet = () => errorRules().split('\n').find((line) => line.includes(`"${noteHead}`));
+
   it('names the note of a call input that is not valid as an input error that the model fixes (wiring.invalid_input_counts_as_down)', () => {
     expect(invalidInputNote([])).toBe('Not run. The call input is not valid.');
-    expect(errorRules()).toContain(
-      `\n- The note "${invalidInputNote([])}" is an input error too, because the input was not a JSON object or was too large. Fix the input, and call the tool again.\n`
-      + '- Any other error with no errors list, such as "Tool temporarily unavailable", names no input field.',
+    expect(noteBullet()).toMatch(/^- [^\n]* is an input error too, because [^\n]*\. Fix the input, and call the tool again\.$/);
+    expect(errorRules()).toContain(`${noteBullet()}\n- Any other error with no errors list, such as "Tool temporarily unavailable", names no input field.`);
+  });
+
+  // A JSON object that breaks a JSON limit of the call check gets the note with " at /." (verify of fix round 5).
+  it('names each form of that note, with the paths too, as an input error (wiring.invalid_note_at_path)', () => {
+    expect(invalidInputNote(['/'])).toBe(`${noteHead} at /.`);
+    expect(noteBullet()).toBe(
+      `- A note that starts "${noteHead}", such as "${invalidInputNote(['/'])}", is an input error too, `
+      + 'because your input broke a rule for call input, such as its JSON form, its size or its depth. Fix the input, and call the tool again.',
     );
   });
 
@@ -466,6 +477,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([19236, 'sha256:df417bb3deff5edd6000a1f2be85e519b79ad41877aaad2bf2cd493280129351']);
+      .toEqual([19336, 'sha256:c6f958e3ef8271166c729af61b68b2f426fb7e2015a21a2fc25e76ba8f0d1bbb']);
   });
 });

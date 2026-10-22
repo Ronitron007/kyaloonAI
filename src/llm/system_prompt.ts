@@ -236,7 +236,7 @@ The answer card shows the shopper each verdict with its evidence, so a wrong ver
 
 When get_category_context or find_products returns an error, follow these rules:
 - An error in the errors list of a result names an input field, also when its path is empty. Fix each such error, and call the tool again.
-- The note "Not run. The call input is not valid." is an input error too, because the input was not a JSON object or was too large. Fix the input, and call the tool again.
+- A note that starts "Not run. The call input is not valid", such as "Not run. The call input is not valid at /.", is an input error too, because your input broke a rule for call input, such as its JSON form, its size or its depth. Fix the input, and call the tool again.
 - Any other error with no errors list, such as "Tool temporarily unavailable", names no input field. Call the tool once more. If that call also returns an error that names no input field, tell the shopper that the product search does not work now.
 - Never answer an error with the no_data block, because an error does not show that we have no data.
 
