@@ -58,6 +58,7 @@ DRIZZLE = re.compile(
 DRIZZLE_SCHEMA_TABLE = re.compile(r"\.(?P<fn>table|view|materializedView)\s*\(\s*['\"`](?P<name>[\w$]+)['\"`]\s*,\s*\{")
 DRIZZLE_KIND = {"pgView": "view", "sqliteView": "view", "pgMaterializedView": "matview", "pgSchema": "schema", "view": "view", "materializedView": "matview"}
 KEYWORDS = {"if", "not", "exists", "as", "select"}
+COMMENT_BOUNDARY = set(" \t\r\n;,(){}=")
 
 # Wrangler config key -> (store kind, field that names the binding).
 BINDINGS = {
@@ -115,17 +116,25 @@ def scanned(path: str, extra: list[str]) -> bool:
     return not any(fnmatch.fnmatch(p.name, pat) for pat in SKIP_FILES) and not any(fnmatch.fnmatch(path, pat) for pat in extra)
 
 
-def strip_comments(text: str, quotes: str, line: str) -> str:
-    """Remove comments outside string literals. Keep the strings, because inline DDL lives in them."""
-    sql = line == "--"
+def strip_comments(text: str, sql: bool) -> str:
+    """Remove comments outside string literals. Keep the strings, because inline DDL lives in them.
+
+    In JS, a ' or " string ends at the line end, and a comment marker needs a
+    boundary before it. So an apostrophe in JSX text or a regex literal cannot
+    turn the rest of the file into a comment.
+    """
+    quotes, line = ("'\"", "--") if sql else ("'\"`", "//")
     out, i, n = [], 0, len(text)
     while i < n:
         c = text[i]
+        boundary = sql or i == 0 or text[i - 1] in COMMENT_BOUNDARY
         if c in quotes:
             j = i + 1
             while j < n:
                 if not sql and text[j] == "\\":
                     j += 2
+                elif not sql and text[j] == "\n" and c != "`":
+                    break
                 elif text[j] == c and sql and text.startswith(c, j + 1):
                     j += 2
                 elif text[j] == c:
@@ -134,10 +143,10 @@ def strip_comments(text: str, quotes: str, line: str) -> str:
                     j += 1
             out.append(text[i : j + 1])
             i = j + 1
-        elif text.startswith(line, i):
+        elif boundary and text.startswith(line, i):
             i = text.find("\n", i)
             i = n if i < 0 else i
-        elif text.startswith("/*", i):
+        elif boundary and text.startswith("/*", i):
             end = text.find("*/", i + 2)
             i = n if end < 0 else end + 2
         else:
@@ -152,7 +161,7 @@ def parse_wrangler(text: str, path: str) -> object:
             import tomllib
 
             return tomllib.loads(text)
-        return json.loads(re.sub(r",(\s*[}\]])", r"\1", strip_comments(text, '"', "//")))
+        return json.loads(re.sub(r",(\s*[}\]])", r"\1", strip_comments(text, sql=False)))
     except ImportError:
         raise SystemExit(f"check_stores: {path} needs Python 3.11 or later (tomllib)")
     except (json.JSONDecodeError, ValueError) as err:
@@ -201,9 +210,9 @@ def binding_events(text: str, path: str) -> list[Event]:
 
 def ddl_events(text: str, path: str) -> tuple[list[Event], bool]:
     if path.endswith(".sql"):
-        text = strip_comments(text, "'\"", "--")
+        text = strip_comments(text, sql=True)
     else:
-        text = re.sub(r"(?m)(^|\s)--[^\n]*", r"\1", strip_comments(text, "'\"`", "//"))
+        text = re.sub(r"(?m)(^|\s)--[^\n]*", r"\1", strip_comments(text, sql=False))
     events: list[Event] = []
     for m in SQL_CREATE.finditer(text):
         if not m["temp"] and not m["after"]:
