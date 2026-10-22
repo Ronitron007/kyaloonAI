@@ -1,3 +1,4 @@
+import { PROFILE_CONDITION_NEED } from '../llm/system_prompt';
 import { BOUNDS } from './check';
 import { AttributeCode, type ArgError, type CollectionId, type Constraint, type CriterionCode, type FindProductsArgs, type Tilt } from './schema';
 import type { CategoryContext, ContextField, ResolvedRequest } from './stored';
@@ -115,7 +116,7 @@ function resolveConstraint(constraint: Constraint, at: string, index: Index, err
 type FlagConstraint = Constraint & { op: 'eq'; value: { shape: 'flag'; on: boolean } };
 
 function profileConstraints(profile: SearchProfile): FlagConstraint[] {
-  const flag = (attribute: string, on: boolean): FlagConstraint => ({ attribute: AttributeCode.parse(attribute), op: 'eq', value: { shape: 'flag', on }, need: 'must' });
+  const flag = (attribute: string, on: boolean): FlagConstraint => ({ attribute: AttributeCode.parse(attribute), op: 'eq', value: { shape: 'flag', on }, need: PROFILE_CONDITION_NEED });
   return [
     ...profile.dietary_preferences.map((diet) => flag(`diet_${diet}`, true)),
     ...profile.allergies.map((allergen) => flag(`allergen_${allergen}`, false)),
