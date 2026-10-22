@@ -97,6 +97,8 @@ Do this procedure one time on each machine. You need read access to the kyaloonA
 
 - To add a topic, add a new `.md` file to this folder. Start it with a heading that has a backticked `rules.` name. The script loads each `.md` file except this README.
 
+- The script does not load the files in subfolders. A subfolder holds the tools and the skill copies of a rule, such as `data-model/` and `skills/`.
+
 - Do not add frontmatter. The script prints each file as text. It removes blank lines and ASCII control characters other than tabs. It removes or replaces bytes that are not valid UTF-8. It puts one blank line between files.
 
 - Claude Code keeps a maximum of 10,000 characters of context from one hook. If the output is longer, it keeps only a preview of 2,000 characters. The script fills the parts in file-name order and keeps each part below the limit.
