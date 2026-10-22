@@ -7,8 +7,9 @@ import { CategoryContextArgs, FindProductsArgs, PublishAnswerArgs } from '../ans
 import { BUYING_DEFINITIONS, toModelSchema } from '../buying/tools';
 import {
   KYALOON_CATEGORIES, PRODUCT_SORT_KEYS,
-  ACTIVITY_LEVELS, GENDERS, DIETARY_PREFERENCES,
+  ACTIVITY_LEVELS, GENDERS, DIETARY_PREFERENCES, RECOMMEND_STACK_GOALS,
 } from './constants';
+import { withEdits, type PromptEdit } from './system_prompt';
 
 export interface ToolSpec {
   name: string;
@@ -229,7 +230,7 @@ const DATA_TOOL_SPECS: CapabilityDefinition[] = [
       properties: {
         goal_id: {
           type: 'string',
-          enum: ['sleep', 'stress_anxiety', 'energy', 'focus_cognition', 'recovery_muscle', 'gut_digestion'],
+          enum: [...RECOMMEND_STACK_GOALS],
           description: 'The goal to build a stack for. Only these six have an efficacy matrix.',
         },
         diet: {
@@ -667,6 +668,52 @@ function isModelVisibleTool(definition: CapabilityDefinition): boolean {
 export const TOOL_SPECS: ToolSpec[] = CAPABILITY_DEFINITIONS
   .filter(isModelVisibleTool)
   .map(stripCapabilityMetadata);
+
+// --- the tool texts with the answer engine on (RealDose design 2026-10-21-find-products-mvp, `mvp.wiring`) ---
+
+/**
+ * The tool texts that name a tool of the old product path, or that send products to a product card,
+ * and their text when the answer engine is on (review_wiring.tool_text, review_wiring.goal_display,
+ * review_wiring.detail_compare_path). Rohan ruled on 2026-10-21 that a goal answer and a quick-commerce
+ * answer are text only. Each `from` occurs exactly once in the description of its tool
+ * (tests/llm/tool_specs.test.ts). With the engine off, no text changes.
+ */
+export const ANSWER_ENGINE_TOOL_EDITS: Readonly<Record<string, readonly PromptEdit[]>> = {
+  recommend_stack: [
+    // A goal that names no product type stays here (wiring.goal_or_product_request). The sentence that sends a request
+    // with a product type and a goal to the three tools is only in # Product search: it waits for a safety ruling of Rohan.
+    {
+      from: 'REQUIRED whenever the user asks what to take for a goal ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). ',
+      to: 'REQUIRED whenever the user asks what to take for a goal of goal_id and names no product type and no brand ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). ',
+    },
+    {
+      from: 'Do NOT use search_products for those: it has no evidence ranking and NO interaction check against the user\'s medications. ',
+      to: 'Do NOT use find_products for those: it does not rank categories by their evidence for a goal, and it has NO interaction check against the user\'s medications. ',
+    },
+    {
+      from: 'Rows carry a product each — use render_products to display them, never list in prose.',
+      to: 'Rows carry a product each. Name each product in your text, with no link, because no card shows them.',
+    },
+  ],
+  qc_deliverable_products: [
+    {
+      from: 'Rows are search_products-shaped — use show/render product tools after this, never list in prose.',
+      to: 'Name each product in your text, with no link, because no card shows them.',
+    },
+  ],
+  compare_products: [
+    {
+      from: 'Use show_product_comparison to display the results.',
+      to: 'To show the products, use find_products and publish_answer, as # Product search says.',
+    },
+  ],
+};
+
+/** The spec of a tool as a turn with the answer engine on offers it: the same spec, with its text edits. */
+export function withAnswerEngineText(spec: ToolSpec): ToolSpec {
+  const edits = ANSWER_ENGINE_TOOL_EDITS[spec.name];
+  return edits === undefined ? spec : { ...spec, description: withEdits(spec.description, edits) };
+}
 
 // Every server-side tool: one dispatch path, one activity trace, one privacy
 // projection (public-content.ts).
