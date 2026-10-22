@@ -251,13 +251,27 @@ describe('the system prompt with the answer engine on', () => {
     );
   });
 
+  const shape12 = (prompt: string) => prompt.split('\n').find((line) => line.startsWith('12  ERROR / TOOL FAILURE'));
+
   it('makes the shape ERROR / TOOL FAILURE agree with the steps when the product search does not work (wiring.search_down_shape)', () => {
-    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(
-      '\n12  ERROR / TOOL FAILURE — handled by the frontend, never by you, except in one case. '
-      + 'When # Product search says that the product search does not work now, tell the shopper so in 1 sentence, with no chrome.\n',
+    expect(shape12(ANSWER_ENGINE_SYSTEM_PROMPT)).toMatch(/^12 {2}ERROR \/ TOOL FAILURE — handled by the frontend, never by you, except in /);
+    expect(shape12(ANSWER_ENGINE_SYSTEM_PROMPT)).toContain(
+      ' When # Product search says that the product search does not work now, tell the shopper so in 1 sentence, with no chrome.',
     );
     expect(PRODUCT_SEARCH_SECTION).toContain('tell the shopper that the product search does not work now.');
-    expect(COMPLETE_SYSTEM_PROMPT).toContain('\n12  ERROR / TOOL FAILURE — handled by the frontend, never by you.\n');
+    expect(shape12(COMPLETE_SYSTEM_PROMPT)).toBe('12  ERROR / TOOL FAILURE — handled by the frontend, never by you.');
+  });
+
+  // The refusal step answers in text after a second error of publish_answer. The shape points to the section, which holds
+  // the limit of that text once.
+  it('makes the shape ERROR / TOOL FAILURE point to the section after a second error of publish_answer (wiring.publish_text_shape)', () => {
+    expect(shape12(ANSWER_ENGINE_SYSTEM_PROMPT)).toBe(
+      '12  ERROR / TOOL FAILURE — handled by the frontend, never by you, except in two cases. '
+      + 'When # Product search says that the product search does not work now, tell the shopper so in 1 sentence, with no chrome. '
+      + 'After a second error of publish_answer, answer in text as # Product search says.',
+    );
+    expect(PRODUCT_SEARCH_SECTION).toContain('or when that second call also returns an error, write only the names of the products');
+    expect(count(ANSWER_ENGINE_SYSTEM_PROMPT, 'write only the names of the products')).toBe(1);
   });
 
   // The section sends a goal with a brand, or a goal outside goal_id, to the three tools. The shapes follow the section.
@@ -452,6 +466,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([19154, 'sha256:9a9a07424acce9f78dce31752c53f590c74bfa09e069ee70a9c23b3858af36dc']);
+      .toEqual([19236, 'sha256:df417bb3deff5edd6000a1f2be85e519b79ad41877aaad2bf2cd493280129351']);
   });
 });

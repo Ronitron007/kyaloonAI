@@ -332,11 +332,13 @@ export const ANSWER_ENGINE_EDITS: readonly PromptEdit[] = [
     to: '    publish_answer with the 2-3 products as items (see # Product search) + at most 2 short sentences.',
   },
   // The steps of the section tell the shopper in text when the product search does not work, so that one message is an
-  // exception to the shape ERROR / TOOL FAILURE (wiring.search_down_shape).
+  // exception to the shape ERROR / TOOL FAILURE (wiring.search_down_shape). The text after a second error of publish_answer
+  // is the other exception. The shape points to the section, which holds that rule once (wiring.publish_text_shape).
   {
     from: '12  ERROR / TOOL FAILURE — handled by the frontend, never by you.',
-    to: '12  ERROR / TOOL FAILURE — handled by the frontend, never by you, except in one case. '
-      + 'When # Product search says that the product search does not work now, tell the shopper so in 1 sentence, with no chrome.',
+    to: '12  ERROR / TOOL FAILURE — handled by the frontend, never by you, except in two cases. '
+      + 'When # Product search says that the product search does not work now, tell the shopper so in 1 sentence, with no chrome. '
+      + 'After a second error of publish_answer, answer in text as # Product search says.',
   },
   // Rohan ruled on 2026-10-21 that a goal answer and a quick-commerce answer are text only (review_wiring.goal_display).
   {
