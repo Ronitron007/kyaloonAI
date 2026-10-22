@@ -3,9 +3,10 @@ name: stores
 # rules.data_model: a PR that adds a store needs a complete row in the store registry.
 # Procedure: .claude/rulebooks/data-model/README.md (data_model.procedure).
 
+# Each PR, stacked ones too. "edited" runs it again after the PR base changes.
 on:
     pull_request:
-        branches: [staging, main]
+        types: [opened, synchronize, reopened, edited]
 
 jobs:
     check:

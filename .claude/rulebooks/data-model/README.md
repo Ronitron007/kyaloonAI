@@ -2,7 +2,15 @@
 
 This folder holds the store check and its procedure. The rule is `rules.data_model` in [../data-model.md](../data-model.md). The hook loads that rule into each session. The hook does not load this folder. The spec, the census, and the trail are in RealDose `docs/superpowers/specs/2026-10-22-data-model-rules/`, from [Ronitron007/RealDose#463](https://github.com/Ronitron007/RealDose/pull/463).
 
-A store is a table, view, materialized view, or schema in Postgres, Durable Object SQLite, or expo-sqlite. A KV, R2, D1, AI Search, Vectorize, Analytics Engine, or rate-limit binding, and a Durable Object class, are also stores.
+A store is a table, view, materialized view, or schema in Postgres, Durable Object SQLite, or expo-sqlite. These items are also stores:
+
+- A KV, R2, D1, AI Search, Vectorize, Analytics Engine, or rate-limit binding.
+
+- A Durable Object class.
+
+- A key family in SecureStore, AsyncStorage, KV, or Durable Object storage that keeps one record for each user, chat, or other entity.
+
+A new column is not a new store. A Postgres domain or type is not a store.
 
 ## The store registry `data_model.registry`
 
@@ -11,8 +19,8 @@ A store registry is a TSV file with one row for each store of one repo. The DDL 
 | Repo | Registry | DDL |
 |---|---|---|
 | kyaloonAI | `src/database/stores.tsv` | `src/database/migrations/`, `src/database/schemas/`, `wrangler.jsonc` |
-| RealDose | none yet | `supabase/migrations/`, mirror `api/src/db/schema.sql` |
-| kyaloon-app | none yet | `src/agent/client/ledger.ts` |
+| RealDose | none yet | `supabase/migrations/`. The mirror `api/src/db/schema.sql` does not have `chat_metadata` and `user_profiles` |
+| kyaloon-app | none yet | `src/agent/client/ledger.ts`, `src/agent/lab/AgentLab.tsx` |
 
 The first line is the header. Each cell is plain text with no tab.
 
@@ -21,44 +29,50 @@ The first line is the header. Each cell is plain text with no tab.
 | `store` | The name in the DDL, or the binding name. The check ignores letter case and a `public.` prefix |
 | `kind` | `table`, `view`, `matview`, `schema`, `kv`, `r2`, `d1`, `ai_search`, `vectorize`, `analytics_engine`, `ratelimit`, or `durable_object` |
 | `owner` | The Durable Object class, the Postgres schema, `Worker`, or `app` |
-| `status` | `live` or `dropped` |
+| `status` | `live` or `dropped`. It must agree with the DDL |
 | `purpose` | One line: what the store keeps |
 | `compared_with` | The existing stores that could hold the data, with commas between them. Put the repo name before a store of another repo, as `RealDose:evidence` |
-| `why_new` | Why each compared store cannot hold the data |
+| `why_new` | For a new store, why each compared store cannot hold the data. For a `legacy` row, the overlap that the census found, or `-` |
 | `trail` | The trail file in this repo that records the decision, or a GitHub URL of that file |
 | `approved_by` | `Rohan YYYY-MM-DD` after his explicit yes. `legacy` for a store that existed before this rule |
 
 ## Add a store `data_model.add`
 
-1. List the stores of each repo. In kyaloonAI, read `src/database/stores.tsv`. In another repo, run `python3 ~/.kyaloon-rulebooks/.claude/rulebooks/data-model/check_stores.py --list` in a worktree of that repo.
+1. Read the kyaloonAI store registry. From another repo, use this command:
 
-2. Read the DDL of each store that holds or could hold the data.
+   ```bash
+   gh api 'repos/Ronitron007/kyaloonAI/contents/src/database/stores.tsv?ref=staging' -H 'Accept: application/vnd.github.raw'
+   ```
 
-3. Read the skill copy `../skills/arch-design/SKILL.md`. Apply each lens to the change.
+2. List the stores of RealDose and kyaloon-app. Run `python3 ~/.kyaloon-rulebooks/.claude/rulebooks/data-model/check_stores.py --list` in a worktree of each repo. The list shows dropped stores too.
 
-4. In lens 1, write the gap between the data that you need and the data that exists.
+3. Read the DDL of each store that holds or could hold the data.
 
-5. In lens 3, examine three boring options in this order. They are an existing store as it is, a new column, and a view over existing stores. Write why each option fails before you choose a new store.
+4. Read the skill copy `../skills/arch-design/SKILL.md`. Apply each lens to the change. Write the result in the design doc of the change.
 
-6. In lens 4, name the one writer of each fact. For a copy, write its source, its writer, and how it stays current.
+5. In the lens "Frame", write the gap between the data that you need and the data that exists.
 
-7. In lens 8, record each rejected store as a rejected alternative.
+6. In the lens "The boring option first", examine three options in this order. They are an existing store as it is, a new column, and a view over existing stores. Write why each option fails before you choose a new store.
 
-8. Skip the `/ship:` handoffs and the `../shared/` files of the skill. This copy does not include them. For the red-team step, use the reviewer that `rules.agents` names.
+7. In the lens "Components and contracts", name the one writer of each fact. For a copy, write its source, its writer, and how it stays current.
 
-9. Write the result in the trail of the design. One trail row records the decision to add the store.
+8. In the lens "Trade-off analysis", record each rejected store as a rejected alternative.
 
-10. Show Rohan the new store, the compared stores, and the reasons. Wait for his explicit yes. Put his words and the date in that trail row.
+9. Skip the `/ship:` handoffs and the `../shared/` files of the skill. This copy does not include them. For the red-team step, use the reviewer that `rules.agents` names.
 
-11. In one PR, add the DDL and the registry row. If the trail is in another repo, put the GitHub URL of the trail file in `trail`.
+10. Add one row to the trail of the design. The row records the decision to add the store and links the design doc.
 
-12. Run the check. Commit only when its exit code is 0.
+11. Show Rohan the new store, the compared stores, and the reasons. Wait for his explicit yes. Put his words and the date in that trail row.
+
+12. In one PR, add the DDL and the registry row. If the trail is in another repo, put the GitHub URL of the trail file in `trail`.
+
+13. Run the check. Commit only when its exit code is 0.
 
 ## Review a store `data_model.review`
 
 The adversarial reviewer of a unit that adds a store opens a finding for each failed item:
 
-- The trail has the result of each lens: the gap, the numbers, and each rejected store with its reason.
+- The design doc has the result of each lens: the gap, the numbers, and each rejected store with its reason.
 
 - Each store in `compared_with` exists. The reviewer reads its DDL.
 
@@ -70,31 +84,37 @@ The adversarial reviewer of a unit that adds a store opens a finding for each fa
 
 ## The check `data_model.check`
 
-`check_stores.py` compares the stores of the working tree with the stores of the merge base. It uses the Python standard library only.
+`check_stores.py` compares the stores of the working tree with the stores of the merge base. It reads the files in path order and the statements in text order. Thus a later `DROP` marks a store dropped, and a later `CREATE` makes it live again. It uses the Python standard library only.
 
 It finds these definitions:
 
-- SQL `CREATE TABLE`, `CREATE VIEW`, `CREATE MATERIALIZED VIEW`, `CREATE SCHEMA`, and `ALTER TABLE ... RENAME TO`. It skips a `TEMP` table and SQL comments.
+- SQL `CREATE TABLE`, `CREATE FOREIGN TABLE`, `CREATE VIEW`, `CREATE MATERIALIZED VIEW`, and `CREATE SCHEMA`. It skips a `TEMP` table.
 
-- Drizzle calls such as `sqliteTable('name'` and `pgTable('name'`.
+- SQL `DROP` and `ALTER TABLE ... RENAME TO`.
 
-- The bindings in `wrangler.json` and `wrangler.jsonc`, in each environment.
+- Drizzle calls such as `sqliteTable('name'`, `pgTable('name'`, `pgSchema('name')`, and `schema.table('name', {`.
 
-It reads `.sql`, `.ts`, `.tsx`, `.js`, `.mjs`, and `.cjs` files. It skips the folders `test`, `tests`, `fixtures`, `docs`, `node_modules`, `.claude`, and `.worktrees`, and the files `*.test.*` and `*.spec.*`. It skips the Drizzle rebuild names that start with `__new_`. Use `--exclude <glob>` to skip more paths.
+- The bindings and the Durable Object classes in each `wrangler*.json`, `wrangler*.jsonc`, and `wrangler*.toml` file, in each environment. It reads the classes from `durable_objects` and from `migrations`.
+
+It reads `.sql`, `.ts`, `.tsx`, `.js`, `.mjs`, and `.cjs` files. It removes comments outside string literals. It skips the folders `test`, `tests`, `fixtures`, `docs`, `node_modules`, `.claude`, and `.worktrees`, and the files `*.test.*` and `*.spec.*`. It skips the Drizzle rebuild names that start with `__new_`. Use `--exclude <glob>` to skip more paths.
 
 It fails in these conditions:
 
-- A store has no row.
+- A store, live or dropped, has no row.
 
-- A row has the wrong kind, an empty owner or purpose, or a status other than `live` or `dropped`.
+- A row has the wrong kind or status, an empty owner or purpose, or a `live` status with no store.
 
-- A store that the merge base does not have has no `compared_with`, no `why_new`, no `trail`, or no `approved_by` of the form `Rohan YYYY-MM-DD`.
+- A store is live, and the merge base does not have it live. The row then needs all of these items:
 
-- A name in `compared_with` has no row and no repo name before it.
+  - A `compared_with` list that does not name the store itself. Each name has a row or a repo name before it.
 
-- A trail file does not name the store.
+  - A `why_new` text.
 
-- A `live` row has no store.
+  - A `trail` file in this repo that names the store and is not the registry. Or a blob or pull URL of one of the three repos.
+
+  - An `approved_by` of the form `Rohan YYYY-MM-DD`, with a real date that is not in the future.
+
+- A file builds a store name at run time, for example `CREATE TABLE ${name}`.
 
 It cannot do these things. The reviewer covers them:
 
@@ -102,11 +122,13 @@ It cannot do these things. The reviewer covers them:
 
 - Prove that Rohan said yes. Agent sessions also use his GitHub account.
 
-- Find a JSON column that copies another store, or a SecureStore key family.
+- Read a trail URL or a store of another repo.
 
-- Read `DROP` statements. You set `status` yourself.
+- Tell apart two stores with the same name and different owners. Each repo has one row for each name.
 
-The CI job `stores` in `.github/workflows/stores.yml` runs the tests and the check on each PR to `staging` or `main`. RealDose and kyaloon-app do not run it yet. To run the tests, use this command:
+- Find a JSON column that copies another store, a key family, DDL that string concatenation builds, or a table from `sqliteTableCreator`.
+
+The CI job `stores` in `.github/workflows/stores.yml` runs the tests and the check on each PR. It runs again when the PR base changes. GitHub does not block a merge on a failed job until Rohan makes the job a required check. RealDose and kyaloon-app do not run the job yet. To run the tests, use this command:
 
 ```bash
 python3 -m unittest discover -s .claude/rulebooks/data-model -p 'test_*.py'
@@ -114,7 +136,7 @@ python3 -m unittest discover -s .claude/rulebooks/data-model -p 'test_*.py'
 
 ## The census cases `data_model.cases`
 
-The census of 2026-10-22 found 44 new stores on the three integration branches since 2026-09-01. Each rule comes from these cases.
+The census of 2026-10-22 found 43 new stores on the three integration branches since 2026-09-01. Each rule comes from these cases.
 
 | Case | What happened |
 |---|---|
