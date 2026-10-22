@@ -9,6 +9,8 @@ import {
 
 export const MAX_CARDS = 20;
 export const MAX_CARD_FACTS = 8;
+/** The newest find results that a chat keeps (`mvp.wiring`, the store). */
+export const MAX_STORED_FINDS = 20;
 
 export const Shape = z.enum(['amount', 'range', 'ratio', 'step', 'flag', 'choice', 'span', 'text']);
 export type Shape = z.infer<typeof Shape>;

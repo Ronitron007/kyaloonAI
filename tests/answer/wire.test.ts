@@ -21,8 +21,8 @@ const CLEAN_ANSWER: PublishAnswerArgs = {
   find_id: findId('find_1'),
   headline: 'Acme Raw Whey Isolate is the best vegetarian whey under ₹2,000, at ₹1,849.',
   items: [
-    { product_id: product(1), claims: [attr('protein_per_serving_g'), attr('diet_vegetarian')] },
-    { product_id: product(2), claims: [attr('protein_per_serving_g')] },
+    { product_id: product(1), claims: [attr('protein_per_serving_g'), attr('diet_vegetarian')], verdicts: [] },
+    { product_id: product(2), claims: [attr('protein_per_serving_g')], verdicts: [] },
   ],
   notes: ['Brand C Whey 100% has 25.5 g protein, but its label does not say if it is vegetarian.', '4 more are over budget.'],
 };
@@ -91,7 +91,7 @@ describe('the gate builds only cards that the contract takes', () => {
     const acmeFacts = wheyResult().ranked[0]?.card.facts ?? [];
     const result = withCard(0, { facts: [...acmeFacts, ISOLATE, BATCH_TESTED, NO_LABEL] });
     const claims = [attr('protein_per_serving_g'), attr('whey_form'), attr('testing'), attr('serving_g')];
-    const gated = gate({ ...CLEAN_ANSWER, items: [{ product_id: product(1), claims }], notes: [] }, result);
+    const gated = gate({ ...CLEAN_ANSWER, items: [{ product_id: product(1), claims, verdicts: [] }], notes: [] }, result);
     expect(gated.ok && gated.answer.items.map((item) => item.claims.map((claim) => claim.attribute))).toEqual([['protein_per_serving_g']]);
     expect(gated.ok && gated.dropped).toEqual([
       { code: 'invalid_format', path: '/items/0/claims/3/label', rule: 'shape.RenderAnswerCardInput.items.claims.label' },

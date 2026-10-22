@@ -83,6 +83,7 @@ function modelAnswer(result: FindResult, picks: readonly boolean[]): PublishAnsw
     items: cards.map((card, i) => ({
       product_id: card.product_id,
       claims: [...new Set(card.facts.map((fact) => fact.attribute))].filter((_, j) => picks[i * 8 + j] ?? true).slice(0, 8),
+      verdicts: [],
     })),
     notes: [],
   };

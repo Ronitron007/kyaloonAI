@@ -11,10 +11,13 @@ import {
   getCapabilityDefinition,
   snapshotCapabilities,
 } from '../../src/llm/tool_specs';
+import { CategoryContextArgs, FindProductsArgs, PublishAnswerArgs } from '../../src/answer/schema';
+import { toModelSchema } from '../../src/buying/tools';
+import { checkCall } from '../../src/llm/validate-call';
 
 describe('tool specs', () => {
   it('exposes only actionable tools to the model', () => {
-    expect(TOOL_SPECS).toHaveLength(15);
+    expect(TOOL_SPECS).toHaveLength(18);
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('recommend_categories_from_goals');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_chat_state');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_user_profile');
@@ -27,6 +30,7 @@ describe('tool specs', () => {
       'lookup_supplement_facts', 'lookup_safety',
       'search_products', 'get_product_detail', 'compare_products',
       'recommend_stack', 'qc_deliverable_products',
+      'get_category_context', 'find_products', 'publish_answer',
       'get_buy_targets', 'abort_task',
     ]));
   });
@@ -42,7 +46,7 @@ describe('tool specs', () => {
   it('INTERNAL + FRONTEND partition the full set', () => {
     const all = new Set(TOOL_SPECS.map(s => s.name));
     const buying = new Set(['get_buy_targets', 'abort_task', 'start_purchase_task']);
-    expect(all.size).toBe(15);
+    expect(all.size).toBe(18);
     for (const n of INTERNAL_TOOL_NAMES) {
       if (n.startsWith('get_') || buying.has(n)) continue;
       expect(all.has(n)).toBe(true);
@@ -51,7 +55,7 @@ describe('tool specs', () => {
   });
 
   it('generates the model-visible tool specs from capability definitions', () => {
-    expect(CAPABILITY_DEFINITIONS).toHaveLength(20);
+    expect(CAPABILITY_DEFINITIONS).toHaveLength(23);
     expect(TOOL_SPECS).toEqual(
       CAPABILITY_DEFINITIONS.map((definition) => ({
         name: definition.name,
@@ -62,7 +66,7 @@ describe('tool specs', () => {
   });
 
   it('classifies catalog, external, display, and human-input tools separately', () => {
-    expect(CATALOG_TOOL_NAMES).toEqual(new Set(['search_products', 'get_product_detail', 'compare_products']));
+    expect(CATALOG_TOOL_NAMES).toEqual(new Set(['search_products', 'get_product_detail', 'compare_products', 'get_category_context', 'find_products']));
     expect(EXTERNAL_TOOL_NAMES).toEqual(new Set(['recommend_stack', 'qc_deliverable_products', 'get_buy_targets']));
     expect(DISPLAY_EFFECT_TOOL_NAMES).toEqual(new Set([
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
@@ -207,6 +211,38 @@ describe('tool specs', () => {
       description: "Scale of final_score: 'v3' is out of 10, anything else is out of 5. Copy it from the compare_products row; never convert the number.",
     });
     expect(items.required).toEqual(['rubric_version']);
+  });
+});
+
+describe('the answer-engine tools (mvp.wiring, the capability list)', () => {
+  it('take their model schemas from the zod schemas of src/answer', () => {
+    expect(getCapabilityDefinition('get_category_context')?.inputSchema).toEqual(toModelSchema(CategoryContextArgs));
+    expect(getCapabilityDefinition('find_products')?.inputSchema).toEqual(toModelSchema(FindProductsArgs));
+    expect(getCapabilityDefinition('publish_answer')?.inputSchema).toEqual(toModelSchema(PublishAnswerArgs));
+  });
+
+  it('run in the Worker: two read the catalog, and publish_answer writes the chat', () => {
+    expect(['get_category_context', 'find_products', 'publish_answer'].map((name) => [name, getCapabilityDefinition(name)?.executor, getCapabilityDefinition(name)?.kind])).toEqual([
+      ['get_category_context', 'catalog_db', 'data_query'],
+      ['find_products', 'catalog_db', 'data_query'],
+      ['publish_answer', 'worker', 'memory_write'],
+    ]);
+  });
+
+  it('the call check sends each malformed call of the three tools to the parser of the tool, and still keeps the contract bound', () => {
+    const offered = new Map(TOOL_SPECS.map((spec) => [spec.name, spec]));
+    const check = (name: string, args: unknown) => checkCall({ tool_use_id: 'tu_4_0', tool_index: 0, name, arguments: JSON.stringify(args) }, offered);
+    const item = { product_id: '1a000000-0000-4000-8000-000000000001', claims: [], verdicts: [{ condition: 'no_sweetener', verdict: 'meets', evidence: ['/criteria/4/facts/0'] }] };
+    const args = { find_id: 'tu_2_0', headline: 'One pick.', items: [item], notes: [] };
+    expect(['get_category_context', 'find_products', 'publish_answer'].map((name) => getCapabilityDefinition(name)?.parsesInput)).toEqual([true, true, true]);
+    expect(check('publish_answer', args)).toMatchObject({ valid: true, role: 'server' });
+    // review.shape_refusal_not_counted: these reach publish_answer, which refuses them and counts the refusal.
+    expect(check('publish_answer', { ...args, items: [{ ...item, verdicts: undefined }] })).toMatchObject({ valid: true });
+    expect(check('publish_answer', { ...args, items: [{ ...item, verdicts: [{ ...item.verdicts[0], verdict: 'likely' }] }] })).toMatchObject({ valid: true });
+    expect(check('find_products', { collections: 'whey' })).toMatchObject({ valid: true });
+    expect(check('publish_answer', 'not an object')).toMatchObject({ valid: false, reason: 'not_object' });
+    expect(check('publish_answer', { ...args, headline: 'x'.repeat(40_000) })).toMatchObject({ valid: false, reason: 'too_large' });
+    expect(check('search_products', { limit: 'five' })).toMatchObject({ valid: false, reason: 'invalid_input', paths: ['/limit'] });
   });
 });
 

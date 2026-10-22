@@ -346,6 +346,33 @@ describe('toOpenAI: one outcome for each provider call (spec 5.3)', () => {
     expect(tools.map((m) => (m as { content: string }).content)).toEqual([DISPLAY_ACK, MISSING_RESULT]);
   });
 
+  it('leaves a delivered answer card out of the provider history, with or without its ledger row, and keeps the publish_answer call', () => {
+    const history = [
+      row(1, 'assistant', [
+        { type: 'tool_use', id: 'tu_1_0', name: 'publish_answer', input: { find_id: 'tu_0_0' } },
+        { type: 'tool_use', id: 'tu_1_1', name: 'render_answer_card', input: { headline: 'A large card' } },
+      ]),
+      row(2, 'user', [{ type: 'tool_result', tool_use_id: 'tu_1_0', content: [{ type: 'text', text: '{"published":true}' }] }]),
+    ];
+    const card = { tool_use_id: 'tu_1_1', run_id: 'run-1', assistant_seq: 1, tool_name: 'render_answer_card', capability_kind: 'display' as const, outcome_kind: 'ack_only' as const, task_id: null };
+    for (const calls of [[], [card]]) {
+      const messages = toOpenAI({ ...base, history, calls });
+      const assistant = messages.find((m) => m.role === 'assistant');
+      expect(assistant && 'tool_calls' in assistant ? assistant.tool_calls?.map((call) => call.function.name) : null).toEqual(['publish_answer']);
+      expect(messages.filter((m) => m.role === 'tool').map((m) => (m as { content: string }).content)).toEqual(['{"published":true}']);
+      expect(JSON.stringify(messages)).not.toContain('A large card');
+    }
+  });
+
+  it('keeps a render_answer_card call of the model, which has a result, so the model sees its refusal', () => {
+    const refusal = { source: 'server', tool_use_id: 'tu_1_0', cause: 'invalid_input', note: 'Not run. The call input is not valid.', created_at: '2026-10-21T09:00:00Z' };
+    const history = [
+      row(1, 'assistant', [{ type: 'tool_use', id: 'tu_1_0', name: 'render_answer_card', input: {} }]),
+      row(2, 'user', [{ type: 'tool_result', tool_use_id: 'tu_1_0', is_error: true, content: [{ type: 'json', json: refusal }] }]),
+    ];
+    expect(toOpenAI({ ...base, history }).filter((m) => m.role === 'tool').map((m) => (m as { content: string }).content)).toEqual([refusal.note]);
+  });
+
   it('renders a synthetic outcome as its note', () => {
     const synthetic = { source: 'server', tool_use_id: 'tu_1_0', cause: 'dropped_parallel', note: 'Not run. Another call in the same response ran first. Call it again if you still need it.', created_at: '2026-10-04T09:00:00Z' };
     const history = [

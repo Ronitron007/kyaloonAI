@@ -127,7 +127,7 @@ describe('parseFindProductsArgs', () => {
 });
 
 describe('parsePublishAnswerArgs', () => {
-  const answer = { find_id: 'find_1', headline: 'Two isolates fit your budget.', items: [{ product_id: PRODUCT, claims: ['protein_per_serving_g'] }], notes: [] };
+  const answer = { find_id: 'find_1', headline: 'Two isolates fit your budget.', items: [{ product_id: PRODUCT, claims: ['protein_per_serving_g'], verdicts: [] }], notes: [] };
 
   it('reads an answer that the model writes', () => {
     expect(parsePublishAnswerArgs(answer)).toEqual({ ok: true, value: answer });

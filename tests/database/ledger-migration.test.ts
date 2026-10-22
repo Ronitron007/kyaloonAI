@@ -67,7 +67,7 @@ describe('migration 6: the tool-call ledger (spec 4 and 14)', () => {
 
 describe('migration 8: tool_calls.sent_at (review 2026-10-15 item 3)', () => {
   it('registers 0007_tool_calls_sent_at as migration 8 and adds a nullable sent_at', async () => {
-    expect(migrations.at(-1)).toMatchObject({ id: 8, name: '0007_tool_calls_sent_at' });
+    expect(migrations.find((m) => m.id === 8)).toMatchObject({ id: 8, name: '0007_tool_calls_sent_at' });
     expect(await columns('mig8-sent-at', 'tool_calls')).toContain('sent_at');
   });
 });

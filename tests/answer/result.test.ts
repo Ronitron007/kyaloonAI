@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConditionId, outcomeOf, toFindProductsResult, type FindResult } from '../../src/answer';
+import { answerOutcome, ConditionId, outcomeOf, toFindProductsResult, type FindResult, type ShownItem } from '../../src/answer';
 import { attr, coll, product, wheyResult } from './fixtures';
 
 type Item = FindResult['ranked'][number];
@@ -67,6 +67,59 @@ describe('outcomeOf', () => {
 
   it('failure: a stage failed, which outranks every other outcome', () => {
     expect(outcomeOf(only((items) => items, { complete: false, unfound_mentions: [product(9)] }))).toBe('failure');
+  });
+});
+
+describe('answerOutcome: the outcome of a published answer (mvp.publish_answer, the outcome)', () => {
+  const MUST = ConditionId.parse('no_artificial_sweetener');
+  const PREFER = ConditionId.parse('lab_tested');
+  const withConditions = (change: Partial<FindResult> = {}): FindResult => {
+    const result = wheyResult();
+    const conditions = [
+      { id: MUST, text: 'No artificial sweetener', need: 'must' as const, search: ['sucralose'] },
+      { id: PREFER, text: 'Tested by a lab', need: 'prefer' as const, search: ['lab tested'] },
+    ];
+    return { ...result, request: { ...result.request, conditions }, ...change };
+  };
+  const item = (lane: 'match' | 'unknown' | 'weak', ...verdicts: Array<[typeof MUST, 'meets' | 'fails' | 'unknown']>): ShownItem => ({
+    lane, verdicts: verdicts.map(([condition, verdict]) => ({ condition, verdict })),
+  });
+
+  it('failure: the find did not complete, which outranks every other outcome', () => {
+    expect(answerOutcome(withConditions({ complete: false, unfound_mentions: [product(9)] }), [item('match', [MUST, 'meets'])])).toBe('failure');
+  });
+
+  it('unresolved_identity: a mentioned product was not found', () => {
+    expect(answerOutcome(withConditions({ unfound_mentions: [product(9)] }), [item('match', [MUST, 'meets'])])).toBe('unresolved_identity');
+  });
+
+  it('matches: a shown item in the lane match meets each must condition, whatever its prefer verdicts', () => {
+    expect(answerOutcome(withConditions(), [item('unknown', [MUST, 'meets']), item('match', [MUST, 'meets'], [PREFER, 'fails'])])).toBe('matches');
+    expect(answerOutcome(wheyResult(), [item('match')])).toBe('matches');
+  });
+
+  it('unknown: a shown item has no must verdict fails, but none matches', () => {
+    expect(answerOutcome(withConditions(), [item('match', [MUST, 'unknown'])])).toBe('unknown');
+    expect(answerOutcome(withConditions(), [item('match')])).toBe('unknown');
+    expect(answerOutcome(withConditions(), [item('unknown', [MUST, 'meets']), item('match', [MUST, 'fails'])])).toBe('unknown');
+  });
+
+  it('unknown: zero items stand for cards that the model did not show', () => {
+    expect(answerOutcome(withConditions(), [])).toBe('unknown');
+  });
+
+  it('unknown: each shown item fails a must condition, and a not_checked count exists', () => {
+    const notChecked = withConditions({ left_out: [{ reason: 'not graded', count: 94, kind: 'not_checked' }] });
+    expect(answerOutcome(notChecked, [item('match', [MUST, 'fails'])])).toBe('unknown');
+  });
+
+  it('no_fit: otherwise, as when each shown item fails a must condition, or no card exists and code checked each product', () => {
+    expect(answerOutcome(withConditions(), [item('match', [MUST, 'fails']), item('unknown', [MUST, 'fails'], [PREFER, 'meets'])])).toBe('no_fit');
+    expect(answerOutcome(withConditions({ ranked: [] }), [])).toBe('no_fit');
+  });
+
+  it('a weak item counts as no fit, as in outcomeOf', () => {
+    expect(answerOutcome(wheyResult(), [item('weak')])).toBe('no_fit');
   });
 });
 
