@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { checkPlan, parseFactState, parseFindProductsArgs, parseFindResult } from '../../src/answer';
-import { amount, attr, wheyResult } from './fixtures';
+import {
+  checkPlan, ConditionId, CONTEXT_THRESHOLDS, MAX_CARD_EVIDENCE, MAX_CARD_FACTS, MAX_CARDS, MAX_CONDITIONS, MAX_EVIDENCE_TEXT, MAX_SEARCH_LINES, parseFactState,
+  parseFindProductsArgs, parseFindResult, type FindResult,
+} from '../../src/answer';
+import { amount, attr, coll, product, wheyResult } from './fixtures';
 
 const asStored = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
@@ -15,7 +18,7 @@ describe('parseFindResult', () => {
     const followUp = parseFindProductsArgs({
       collections: [{ id: 'type:whey-protein', need: 'must' }],
       constraints: [{ attribute: 'price_per_pack', op: 'lte', value: { shape: 'amount', num: 1500, unit: 'INR' }, need: 'must' }],
-      text: null, objective: { kind: 'best_fit' }, tilts: [], mentions: [], unresolved: [],
+      conditions: [], text: null, objective: { kind: 'best_fit' }, tilts: [], mentions: [], unresolved: [],
     });
     const profile = { populations: [], dietary_preferences: [], allergies: [] };
     const checked = stored.ok && followUp.ok ? checkPlan({ args: followUp.value, context: stored.value.context, profile }) : null;
@@ -38,6 +41,48 @@ describe('parseFindResult', () => {
     expect(parseFindResult(stored)).toEqual({
       ok: false,
       errors: [{ path: '/ranked/0/card/lane', message: 'Invalid option: expected one of "match"|"unknown"|"weak"' }],
+    });
+  });
+
+  // #59 review, review.find_unreadable: each limit of a plan must fit the limits of the stored result.
+  it('reads back a result that holds the largest plan and the most cards, facts and evidence rows', () => {
+    const result = wheyResult();
+    const [whey] = result.context;
+    const [first] = result.ranked;
+    if (whey === undefined || first === undefined) throw new Error('fixture has no context or card');
+    const ids = Array.from({ length: CONTEXT_THRESHOLDS.max_collections }, (_, i) => coll(`type:whey-${i}`));
+    const context = ids.map((id) => ({ ...whey, collection: { ...whey.collection, id } }));
+    const conditions = Array.from({ length: MAX_CONDITIONS }, (_, i) => ({
+      id: ConditionId.parse(`condition_${i}`), text: 'x'.repeat(120), need: 'must' as const, search: Array.from({ length: MAX_SEARCH_LINES }, () => 'y'.repeat(60)),
+    }));
+    const evidence = Array.from({ length: MAX_CARD_EVIDENCE }, (_, i) => ({
+      pointer: `/criteria/${i}/facts/0`, condition: conditions[i % MAX_CONDITIONS]?.id ?? ConditionId.parse('condition_0'), criterion: null, text: 'z'.repeat(MAX_EVIDENCE_TEXT),
+    }));
+    const facts = Array.from({ length: MAX_CARD_FACTS }, (_, i) => ({ attribute: attr(`fact_${i}`), label: `Fact ${i}`, value: amount(i, 'g'), comparator: 'eq' as const }));
+    const largest: FindResult = {
+      ...result,
+      context,
+      request: {
+        ...result.request,
+        collections: ids.map((id) => ({ id, need: 'prefer' as const })),
+        conditions,
+        text: { query: 'w'.repeat(200), need: 'prefer' },
+        mentions: Array.from({ length: 20 }, (_, i) => product(i + 1)),
+        unresolved: Array.from({ length: 20 }, () => 'v'.repeat(100)),
+      },
+      ranked: Array.from({ length: MAX_CARDS }, (_, i) => ({ ...first, card: { ...first.card, product_id: product(i + 1), facts, evidence } })),
+      dropped_rows: 3,
+    };
+    const { populations: _populations, ...args } = largest.request;
+    expect(parseFindProductsArgs(asStored(args)).ok).toBe(true);
+    expect(parseFindResult(asStored(largest))).toEqual({ ok: true, value: largest });
+  });
+
+  it('refuses a plan with more collections than a stored context holds', () => {
+    const ids = Array.from({ length: CONTEXT_THRESHOLDS.max_collections + 1 }, (_, i) => ({ id: `type:whey-${i}`, need: 'prefer' }));
+    const { populations: _populations, ...args } = wheyResult().request;
+    expect(parseFindProductsArgs({ ...args, collections: ids })).toEqual({
+      ok: false, errors: [{ path: '/collections', message: 'Choose at most 8 collections. The category context holds no more.' }],
     });
   });
 });

@@ -13,6 +13,8 @@ const ALLOWED: ReadonlySet<string> = new Set([
   'input_tokens', 'output_tokens', 'cost_micro_usd', 'estimated',
   // get_category_context: scores from 0 to 1, numbers only (`context.operability`).
   'best_score', 'cut_score', 'name_top_score', 'product_top_score',
+  // find_products: counts only (`mvp.find_products`).
+  'graded', 'checked', 'not_checked', 'conditions', 'evidence_rows',
 ]);
 const MAX_STRING = 128;
 

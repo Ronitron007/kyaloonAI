@@ -128,10 +128,39 @@ export const CONTEXT_CONTRACT = {
   attributes: ['id', 'key', 'label', 'shape', 'canonical_unit', 'denominator', 'enum_values', 'status'],
 } as const satisfies Record<string, readonly string[]>;
 
-export const CATALOG_CONTRACT: Record<'llm_products' | 'llm_evaluations' | keyof typeof CONTEXT_CONTRACT, readonly string[]> = {
+// The reads that find_products adds (RealDose design 2026-10-21-find-products-mvp, `mvp.find_products`
+// and `mvp.price`) on the table evidence of RealDose migration 20261021120000, which also grants
+// chat_catalog_read these columns. find_products also reads the context tables above.
+export const FIND_CONTRACT = {
+  products: ['product_name'],
+  criterion_scores: ['effective_level'],
+  node_attributes: ['displayed'],
+  attributes: ['source'],
+  product_evals: ['id', 'final_score'],
+  current_prices: ['product_id', 'retailer_key', 'is_primary', 'price_inr', 'status', 'observed_at', 'is_stale'],
+  buy_links: ['product_id', 'retailer_key', 'pack_id'],
+  packs: ['id', 'product_id', 'pack_quantity', 'pack_unit'],
+  evidence: ['eval_id', 'pointer', 'criterion', 'body', 'key', 'num', 'unit', 'status'],
+} as const satisfies Record<string, readonly string[]>;
+
+type CatalogRelation = 'llm_products' | 'llm_evaluations' | keyof typeof CONTEXT_CONTRACT | keyof typeof FIND_CONTRACT;
+
+export const CATALOG_CONTRACT: Record<CatalogRelation, readonly string[]> = {
   llm_products: unique([...SEARCH_PRODUCT_COLUMNS, ...DETAIL_PRODUCT_COLUMNS, ...PRODUCT_FILTER_COLUMNS]),
   llm_evaluations: unique([...EVALUATION_COLUMNS, ...EVALUATION_FILTER_COLUMNS]),
-  ...CONTEXT_CONTRACT,
+  products: unique([...CONTEXT_CONTRACT.products, ...FIND_CONTRACT.products]),
+  brands: CONTEXT_CONTRACT.brands,
+  category_nodes: CONTEXT_CONTRACT.category_nodes,
+  active_families: CONTEXT_CONTRACT.active_families,
+  active_sets: CONTEXT_CONTRACT.active_sets,
+  criterion_scores: unique([...CONTEXT_CONTRACT.criterion_scores, ...FIND_CONTRACT.criterion_scores]),
+  node_attributes: unique([...CONTEXT_CONTRACT.node_attributes, ...FIND_CONTRACT.node_attributes]),
+  attributes: unique([...CONTEXT_CONTRACT.attributes, ...FIND_CONTRACT.attributes]),
+  product_evals: FIND_CONTRACT.product_evals,
+  current_prices: FIND_CONTRACT.current_prices,
+  buy_links: FIND_CONTRACT.buy_links,
+  packs: FIND_CONTRACT.packs,
+  evidence: FIND_CONTRACT.evidence,
 };
 
 const CONTRACT_COLUMNS: ReadonlySet<string> = new Set(Object.values(CATALOG_CONTRACT).flat());

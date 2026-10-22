@@ -4,7 +4,11 @@ export * from './stored';
 export type * from './types';
 export { checkConstraint, type Implication } from './check';
 export { applyTilts, checkPlan, MAX_TILT_TOTAL, type WeightBounds } from './plan';
-export { buildCard, type AttributeMeta, type ProductRow } from './card';
+export { buildCard, cardEvidence, cutAtWord, oneLine, type AttributeMeta, type EvidenceHit, type ProductRow } from './card';
+export {
+  ATTRIBUTE_SOURCES, checkTyped, isPackPrice, priceValue, quantityValue, rankNumber, rowValue, typedValue,
+  type AttributeRow, type AttributeSource, type QuantityRow, type Typed, type ValidFact,
+} from './typed';
 export { outcomeOf, toFindProductsResult } from './result';
 export { fallbackAnswer, FALLBACK_ITEMS, gateAnswer, parseAnswerCard, withBlocks, type GateFailure, type GateRule } from './gate';
 export {

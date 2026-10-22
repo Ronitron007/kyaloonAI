@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTilts, checkPlan, type CategoryContext, type CriterionCode, type FindProductsArgs, type SearchProfile, type WeightBounds } from '../../src/answer';
+import { applyTilts, checkPlan, ConditionId, type CategoryContext, type CriterionCode, type FindProductsArgs, type SearchProfile, type WeightBounds } from '../../src/answer';
 import { allergen, amount, attr, coll, crit, diet, pop, product, range, unit, wheyContext } from './fixtures';
 
 const NO_PROFILE: SearchProfile = { populations: [], dietary_preferences: [], allergies: [] };
@@ -8,6 +8,7 @@ function plan(overrides: Partial<FindProductsArgs> = {}): FindProductsArgs {
   return {
     collections: [{ id: coll('type:whey-protein'), need: 'must' }],
     constraints: [{ attribute: attr('price_per_pack'), op: 'lte', value: amount(2000, 'INR'), need: 'must' }],
+    conditions: [],
     text: null,
     objective: { kind: 'best_fit' },
     tilts: [],
@@ -42,6 +43,7 @@ describe('checkPlan: a valid plan', () => {
           { attribute: 'price_per_pack', op: 'lte', value: { shape: 'amount', num: 200000, unit: 'paise' }, need: 'must' },
           { attribute: 'diet_vegetarian', op: 'eq', value: { shape: 'flag', on: true }, need: 'must' },
         ],
+        conditions: [],
         text: null,
         objective: { kind: 'best_fit' },
         tilts: [],
@@ -50,6 +52,19 @@ describe('checkPlan: a valid plan', () => {
         populations: ['pregnant-lactating'],
       },
     });
+  });
+
+  it('keeps the conditions of the plan in the request', () => {
+    const condition = { id: ConditionId.parse('no_artificial_sweetener'), text: 'No artificial sweetener', need: 'must' as const, search: ['sucralose'] };
+    const checked = checkPlan({ args: plan({ conditions: [condition] }), context: wheyContext(), profile: NO_PROFILE });
+    expect(checked.ok && checked.request.conditions).toEqual([condition]);
+  });
+
+  it('refuses a condition id that equals a field code of the context', () => {
+    const condition = { id: ConditionId.parse('whey_form'), text: 'An isolate', need: 'must' as const, search: ['isolate'] };
+    expect(errorsOf(plan({ conditions: [condition] }))).toEqual([
+      { path: '/conditions/0/id', message: '"whey_form" is a field of the category context. Use a constraint on that field, or give the condition another id.' },
+    ]);
   });
 
   it('accepts a related collection of the context', () => {

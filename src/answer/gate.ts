@@ -218,7 +218,7 @@ export function gateAnswer(input: {
         eval_final: card.eval_final,
         conditions: [],
       })),
-      left_out: result.left_out,
+      left_out: result.left_out.map(({ reason, count }) => ({ reason, count })),
       notes: args.notes,
     }),
   };

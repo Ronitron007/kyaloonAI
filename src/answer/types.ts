@@ -60,7 +60,8 @@ export type AnswerCard = {
   outcome: AnswerOutcome;
   headline: string;
   items: AnswerItem[];
-  left_out: LeftOut[];
+  /** The kind stays in the stored result: the card shows each reason and its count. */
+  left_out: Pick<LeftOut, 'reason' | 'count'>[];
   notes: string[];
 };
 

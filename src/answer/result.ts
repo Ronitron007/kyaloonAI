@@ -12,13 +12,20 @@ function verdictOf(card: Card, musts: readonly AttributeCode[]): Tri {
   return unknown ? 'unknown' : 'meets';
 }
 
+/**
+ * The outcome that code can give before the model's verdicts. Only the model judges a condition, so
+ * a request with a must condition never gives matches here. A product that code could not check
+ * might fit, so a not_checked count gives unknown when no card meets.
+ */
 export function outcomeOf(result: FindResult): AnswerOutcome {
   if (!result.complete) return 'failure';
   if (result.unfound_mentions.length > 0) return 'unresolved_identity';
   const musts = [...new Set(result.request.constraints.filter((constraint) => constraint.need === 'must').map((constraint) => constraint.attribute))];
   const checked = result.ranked.flatMap(({ card }) => (card.lane === 'weak' ? [] : [{ lane: card.lane, verdict: verdictOf(card, musts) }]));
-  if (checked.some(({ lane, verdict }) => lane === 'match' && verdict === 'meets')) return 'matches';
-  return checked.some(({ verdict }) => verdict !== 'fails') ? 'unknown' : 'no_fit';
+  const mustCondition = result.request.conditions.some((condition) => condition.need === 'must');
+  if (!mustCondition && checked.some(({ lane, verdict }) => lane === 'match' && verdict === 'meets')) return 'matches';
+  if (checked.some(({ verdict }) => verdict !== 'fails')) return 'unknown';
+  return result.left_out.some((left) => left.kind === 'not_checked' && left.count > 0) ? 'unknown' : 'no_fit';
 }
 
 const nameFromCode = (id: CollectionId) => {

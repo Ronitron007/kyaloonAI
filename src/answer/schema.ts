@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { hasControlCharacter, isWellFormedUnicode, jsonPointer } from '../agent-contracts';
+import { CONTEXT_THRESHOLDS } from './context_rank';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CODE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -106,9 +107,37 @@ export type Objective = z.infer<typeof Objective>;
 export const Tilt = z.strictObject({ criterion: CriterionCode, delta: z.number().min(-1).max(1), reason: z.enum(['request', 'profile']) });
 export type Tilt = z.infer<typeof Tilt>;
 
+export const MAX_CONDITIONS = 5;
+export const MAX_SEARCH_LINES = 8;
+
+export const ConditionId = z.string().regex(CODE).brand<'ConditionId'>();
+export type ConditionId = z.infer<typeof ConditionId>;
+
+/** What the shopper wants that no attribute holds (`mvp.find_products`). Code searches the evidence with `search`, and the model judges the rows. */
+export const Condition = z.strictObject({
+  id: ConditionId,
+  text: line(120),
+  need: Need,
+  search: z.array(line(60)).min(1).max(MAX_SEARCH_LINES),
+});
+export type Condition = z.infer<typeof Condition>;
+
+const Conditions = z.array(Condition).max(MAX_CONDITIONS).superRefine((conditions, ctx) => {
+  const seen = new Set<string>();
+  conditions.forEach(({ id }, i) => {
+    if (seen.has(id)) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: `"${id}" is listed twice. Give each condition its own id.` });
+    seen.add(id);
+  });
+});
+
 export const FindProductsArgs = z.strictObject({
-  collections: z.array(z.strictObject({ id: CollectionId, need: Need })).max(10),
+  // The stored result holds the context of each chosen collection, and a context holds at most
+  // max_collections of them. A larger plan would store a result that no later read can parse.
+  collections: z.array(z.strictObject({ id: CollectionId, need: Need })).max(CONTEXT_THRESHOLDS.max_collections, {
+    error: `Choose at most ${CONTEXT_THRESHOLDS.max_collections} collections. The category context holds no more.`,
+  }),
   constraints: z.array(Constraint).max(20),
+  conditions: Conditions,
   text: z.strictObject({ query: line(200), need: Need }).nullable(),
   objective: Objective,
   tilts: z.array(Tilt).max(12),
