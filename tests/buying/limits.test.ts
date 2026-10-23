@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { createBuyingHooks } from '../../src/buying/runtime';
 import { activeMs, decideStep, priceMicroUsd, projectedUsage } from '../../src/buying/meter';
+import { chatModel } from '../../src/llm/chat_models';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
 import { FIXED_ERRORS, announceRunEnd, applyRunOutcome } from '../../src/llm/run-outcome';
@@ -16,6 +17,8 @@ import { buyingChat, fresh, inChat as inBuyingChat, phone } from './kit';
 
 const MIN = 60_000;
 const CAP_MICRO_USD = 600_000;
+const KIMI_PRICE = chatModel('@cf/moonshotai/kimi-k2.6').price;
+const GLM_PRICE = chatModel('@cf/zai-org/glm-5.3-flash').price;
 const STATE_CALL = () => callsReply([{ name: 'get_chat_state', args: {} }]);
 
 let n = 0;
@@ -39,9 +42,16 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('the meter (node 14 Q5, pure)', () => {
   it('prices integer micro-USD at 0.95 and 4.00 USD per million tokens, rounded up', () => {
-    expect(priceMicroUsd({ input: 1_000_000, output: 0, estimated: false })).toBe(950_000);
-    expect(priceMicroUsd({ input: 0, output: 1_000_000, estimated: false })).toBe(4_000_000);
-    expect(priceMicroUsd({ input: 1, output: 0, estimated: false })).toBe(1);
+    expect(priceMicroUsd({ input: 1_000_000, output: 0, estimated: false }, KIMI_PRICE)).toBe(950_000);
+    expect(priceMicroUsd({ input: 0, output: 1_000_000, estimated: false }, KIMI_PRICE)).toBe(4_000_000);
+    expect(priceMicroUsd({ input: 1, output: 0, estimated: false }, KIMI_PRICE)).toBe(1);
+  });
+
+  it('prices the GLM 5.3 Flash row at 0.15 and 0.50 USD per million tokens, rounded up', () => {
+    expect(priceMicroUsd({ input: 1_000_000, output: 0, estimated: false }, GLM_PRICE)).toBe(150_000);
+    expect(priceMicroUsd({ input: 0, output: 1_000_000, estimated: false }, GLM_PRICE)).toBe(500_000);
+    expect(priceMicroUsd({ input: 1000, output: 200, estimated: false }, GLM_PRICE)).toBe(250);
+    expect(priceMicroUsd({ input: 1, output: 0, estimated: false }, GLM_PRICE)).toBe(1);
   });
 
   it('projects input from the UTF-8 bytes of the messages and tools, and 1024 output tokens', () => {
@@ -199,6 +209,25 @@ describe('task limits in the loop (node 14 Q5)', () => {
     expect(out.task.cost_micro_usd).toBe(CAP_MICRO_USD - 10);
   });
 
+  it('the cost cap and the settle price each step with the active chat model', async () => {
+    // A task step reserves about 17.6k micro-USD at the Kimi price and 2.6k at the GLM price, so 7k of room splits them.
+    const seed = { cost_micro_usd: CAP_MICRO_USD - 7000 };
+    const kimiAi = queueReplies(() => textReply('never'));
+    const kimi = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, seed)));
+    expect(kimiAi).not.toHaveBeenCalled();
+    expect(kimi.outcome).toEqual({ status: 'limit', scope: 'task' });
+    kimiAi.mockRestore();
+
+    const glmAi = queueReplies(() => replyWithUsage({ content: 'done' }, 'stop', { prompt_tokens: 1000, completion_tokens: 200 }));
+    const glmEnv = { ...env, CHAT_MODEL: '@cf/zai-org/glm-5.3-flash' } as unknown as Env;
+    const glm = await inChat(async (ctx, id) => {
+      await runTurn(ctx, glmEnv, seedTaskRun(ctx, id, seed), { hooks: createBuyingHooks(ctx), toolRoutes: DEFAULT_TOOL_ROUTES });
+      return readTask(ctx);
+    });
+    expect(glmAi).toHaveBeenCalledTimes(1);
+    expect(glm).toMatchObject({ cost_micro_usd: CAP_MICRO_USD - 7000 + 250, reserved_micro_usd: 0, step_count: 1 });
+  });
+
   it('settle replaces the reservation with the real cost', async () => {
     queueReplies(() => replyWithUsage({ content: 'done' }, 'stop', { prompt_tokens: 1000, completion_tokens: 200 }));
     const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id)));
@@ -209,11 +238,11 @@ describe('task limits in the loop (node 14 Q5)', () => {
     const task = await inChat((ctx, id) => {
       const run = seedTaskRun(ctx, id);
       const hooks = createBuyingHooks(ctx);
-      const admission = new ChatStore(ctx.storage).transaction((tx) => hooks.admitModelStep(tx, run.turn_id, { input: 3000, output: 1024, estimated: true }, Date.now()));
+      const admission = new ChatStore(ctx.storage).transaction((tx) => hooks.admitModelStep(tx, run.turn_id, priceMicroUsd({ input: 3000, output: 1024, estimated: true }, KIMI_PRICE), Date.now()));
       return { admission, row: readTask(ctx) };
     });
-    expect(task.admission).toEqual({ kind: 'task', task_id: TASK_ID, reserve_micro_usd: priceMicroUsd({ input: 3000, output: 1024, estimated: true }) });
-    expect(task.row.cost_micro_usd).toBe(priceMicroUsd({ input: 3000, output: 1024, estimated: true }));
+    expect(task.admission).toEqual({ kind: 'task', task_id: TASK_ID, reserve_micro_usd: priceMicroUsd({ input: 3000, output: 1024, estimated: true }, KIMI_PRICE) });
+    expect(task.row.cost_micro_usd).toBe(priceMicroUsd({ input: 3000, output: 1024, estimated: true }, KIMI_PRICE));
     expect(task.row.reserved_micro_usd).toBe(task.row.cost_micro_usd);
   });
 

@@ -16,7 +16,7 @@ import {
   NO_BUYING, NO_SURFACE,
   type BuyingHooks, type BuyingSurface, type CallClosure, type GuardVerdict, type RunEndKind, type StepAdmission, type TaskFacts, type TokenUsage, type WaitAdmission,
 } from './hooks';
-import { activeMs, decideStep, priceMicroUsd } from './meter';
+import { activeMs, decideStep } from './meter';
 import { BUYING_SECTION, taskBlock } from './prompt';
 import { buildTaskSpec, mintTaskId } from './task-spec';
 import { TaskStore } from './task-store';
@@ -145,23 +145,22 @@ export function createBuyingHooks(ctx: DurableObjectState): BuyingHooks {
       return { tools: [...START_TOOLS], systemSuffix: `\n\n${BUYING_SECTION}`, task_id: null };
     },
 
-    admitModelStep(_store: TxChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission {
+    admitModelStep(_store: TxChatStore, run_id: string, reserve_micro_usd: number, now: number): StepAdmission {
       const task = tasks.forRun(run_id);
       if (task === undefined) return { kind: 'chat' };
-      const reserve = priceMicroUsd(projected);
       const active = task.running_since === null ? 0 : activeMs(task.running_since, ledger.deviceIntervals(task.task_id), now);
-      const decision = decideStep(task, active, reserve);
+      const decision = decideStep(task, active, reserve_micro_usd);
       if ('refuse' in decision) {
         logEvent('task_step_refused', { task_id: task.task_id, run_id, status: task.status, reason: decision.refuse });
         return { kind: 'refused', task_id: task.task_id, reason: decision.refuse };
       }
-      tasks.admitStep(task.task_id, decision.admit, reserve, now);
-      return { kind: decision.admit === 'step' ? 'task' : 'closing', task_id: task.task_id, reserve_micro_usd: reserve };
+      tasks.admitStep(task.task_id, decision.admit, reserve_micro_usd, now);
+      return { kind: decision.admit === 'step' ? 'task' : 'closing', task_id: task.task_id, reserve_micro_usd };
     },
 
-    settleModelStep(_store: TxChatStore, admission: StepAdmission, usage: TokenUsage, now: number): void {
+    settleModelStep(_store: TxChatStore, admission: StepAdmission, usage: TokenUsage, cost_micro_usd: number, now: number): void {
       if (admission.kind !== 'task' && admission.kind !== 'closing') return;
-      tasks.settleStep(admission.task_id, admission.reserve_micro_usd, usage, priceMicroUsd(usage), now);
+      tasks.settleStep(admission.task_id, admission.reserve_micro_usd, usage, cost_micro_usd, now);
     },
 
     screenCall(store: ChatStore, run_id: string, call: ValidCall): CheckedCall {

@@ -60,8 +60,9 @@ export type RunEndKind = 'completed' | 'limit' | 'failed' | 'stopped';
 
 export interface BuyingHooks {
   surface(store: ChatStore, run_id: string): BuyingSurface;
-  admitModelStep(store: TxChatStore, run_id: string, projected: TokenUsage, now: number): StepAdmission;
-  settleModelStep(store: TxChatStore, admission: StepAdmission, usage: TokenUsage, now: number): void;
+  /** The tool loop prices each step with the active chat model, so these two members take micro-USD. */
+  admitModelStep(store: TxChatStore, run_id: string, reserve_micro_usd: number, now: number): StepAdmission;
+  settleModelStep(store: TxChatStore, admission: StepAdmission, usage: TokenUsage, cost_micro_usd: number, now: number): void;
   screenCall(store: ChatStore, run_id: string, call: ValidCall): CheckedCall;
   admitWait(store: TxChatStore, run_id: string, call: ValidCall, guard: GuardVerdict | null, now: number): WaitAdmission;
   controlFacts(store: ChatStore, call: LedgerCall): ControlFacts;
