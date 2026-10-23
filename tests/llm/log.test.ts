@@ -19,6 +19,13 @@ describe('the log allowlist (spec 13)', () => {
     expect(logFields({ code: 'x'.repeat(200) })).toEqual({});
   });
 
+  it('keeps the get_category_context scores as numbers, and drops any list', () => {
+    expect(logFields({
+      best_score: 1, cut_score: 0.5, name_top_score: 1, product_top_score: 0.909,
+      name_top: ['brand:muscleblaze 1'], returned: ['type:whey-protein 1'], count: [1],
+    })).toEqual({ best_score: 1, cut_score: 0.5, name_top_score: 1, product_top_score: 0.909 });
+  });
+
   it('logs a tool name from the registry only', () => {
     expect(registryToolName('search_products')).toBe('search_products');
     expect(registryToolName('browser_step')).toBe('browser_step');

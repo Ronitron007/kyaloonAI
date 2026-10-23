@@ -3,11 +3,13 @@
 // Keep schemas verbatim from Python; only structural shape changed for TS.
 
 import { getCapabilityContract } from '../agent-contracts';
-import { BUYING_DEFINITIONS } from '../buying/tools';
+import { CategoryContextArgs, FindProductsArgs, PublishAnswerArgs } from '../answer/schema';
+import { BUYING_DEFINITIONS, toModelSchema } from '../buying/tools';
 import {
   KYALOON_CATEGORIES, PRODUCT_SORT_KEYS,
-  ACTIVITY_LEVELS, GENDERS, DIETARY_PREFERENCES,
+  ACTIVITY_LEVELS, GENDERS, DIETARY_PREFERENCES, RECOMMEND_STACK_GOALS,
 } from './constants';
+import { withEdits, type PromptEdit } from './system_prompt';
 
 export interface ToolSpec {
   name: string;
@@ -53,6 +55,11 @@ export interface CapabilityDefinition extends ToolSpec {
   progressVisible?: boolean;
   idempotency: CapabilityIdempotency;
   parallelism: CapabilityParallelism;
+  /**
+   * The tool parses its whole input with its own zod schema and returns each error to the model.
+   * So the call check does not read its JSON Schema, and each malformed call reaches the tool.
+   */
+  parsesInput?: true;
 }
 
 export interface CapabilitySnapshot {
@@ -223,7 +230,7 @@ const DATA_TOOL_SPECS: CapabilityDefinition[] = [
       properties: {
         goal_id: {
           type: 'string',
-          enum: ['sleep', 'stress_anxiety', 'energy', 'focus_cognition', 'recovery_muscle', 'gut_digestion'],
+          enum: [...RECOMMEND_STACK_GOALS],
           description: 'The goal to build a stack for. Only these six have an efficacy matrix.',
         },
         diet: {
@@ -359,6 +366,64 @@ const DATA_TOOL_SPECS: CapabilityDefinition[] = [
       },
       required: ['product_ids'],
     },
+  },
+];
+
+// --- answer-engine tools (RealDose design 2026-10-21-find-products-mvp, `mvp.wiring`) ---
+// The model schemas come from the zod schemas. The call check reads only part of JSON Schema, so
+// each tool also runs its own parser. tool_routes keeps them off until a route turns them on.
+
+const ANSWER_TOOL_SPECS: CapabilityDefinition[] = [
+  {
+    name: 'get_category_context',
+    kind: 'data_query',
+    executor: 'catalog_db',
+    progressVisible: true,
+    idempotency: 'read_only',
+    parallelism: 'serialize_by_run',
+    parsesInput: true,
+    description:
+      'Find the product collections that can hold what the shopper wants: types, ingredients, combos and brands, best first. ' +
+      'Send the shopper message, and your plain product words in rewrite_terms. ' +
+      'Each collection gives its fields, criteria, related collections and vocabulary for a find_products plan. ' +
+      'Result: the outcome (matches, no_match or degraded), the collections, and the near misses when nothing matches.',
+    inputSchema: toModelSchema(CategoryContextArgs),
+  },
+  {
+    name: 'find_products',
+    kind: 'data_query',
+    executor: 'catalog_db',
+    progressVisible: true,
+    idempotency: 'non_idempotent',
+    parallelism: 'serialize_by_run',
+    parsesInput: true,
+    description:
+      'Find and rank the graded products for one plan. Choose the collections, and the fields of the constraints, from a get_category_context result. ' +
+      'A constraint checks one field. A condition is a need that no field holds: code searches the evidence of each product with its search words, ' +
+      'and you judge the rows in publish_answer. ' +
+      'Result: a find_id, the outcome, at most 20 cards best first, the products left out with their reasons and counts, and related collections.',
+    inputSchema: toModelSchema(FindProductsArgs),
+  },
+  {
+    name: 'publish_answer',
+    kind: 'memory_write',
+    executor: 'worker',
+    progressVisible: true,
+    idempotency: 'non_idempotent',
+    parallelism: 'serialize_by_run',
+    parsesInput: true,
+    // tests/llm/answer_tools.test.ts checks this text against the gate and the notes of a refusal (publish.tool_text_stale).
+    description:
+      'Publish the answer card for one find_id. Show at most 5 cards of that result. ' +
+      'Order the items best first, in the order of the find, among the cards that this chat did not show. ' +
+      'Add a card that this chat showed only when no other card fits, and put it after the others. ' +
+      'For each item, claim facts of its card, and give one verdict for each condition: meets, fails or unknown. ' +
+      'A meets or fails verdict cites 1 or 2 evidence pointers of the card of that item. ' +
+      'In the headline and the notes, use only these numbers: the facts, the price and the pack size of the shown cards, ' +
+      'the values of the constraints, and the counts of the products shown or left out. ' +
+      'Write each number with its unit, except a count of products. Do not quote the score or the fit of a card, or the age of its price. ' +
+      'Result: published, the outcome and the item count, or each failure with its fix. The note of a refusal tells what the next refusal does.',
+    inputSchema: toModelSchema(PublishAnswerArgs),
   },
 ];
 
@@ -583,6 +648,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   ...USER_PROFILE_SPECS,
   ...KNOWLEDGE_SPECS,
   ...DATA_TOOL_SPECS,
+  ...ANSWER_TOOL_SPECS,
   ...FRONTEND_DISPLAY_SPECS,
   ...BUYING_DEFINITIONS,
 ];
@@ -602,6 +668,52 @@ function isModelVisibleTool(definition: CapabilityDefinition): boolean {
 export const TOOL_SPECS: ToolSpec[] = CAPABILITY_DEFINITIONS
   .filter(isModelVisibleTool)
   .map(stripCapabilityMetadata);
+
+// --- the tool texts with the answer engine on (RealDose design 2026-10-21-find-products-mvp, `mvp.wiring`) ---
+
+/**
+ * The tool texts that name a tool of the old product path, or that send products to a product card,
+ * and their text when the answer engine is on (review_wiring.tool_text, review_wiring.goal_display,
+ * review_wiring.detail_compare_path). Rohan ruled on 2026-10-21 that a goal answer and a quick-commerce
+ * answer are text only. Each `from` occurs exactly once in the description of its tool
+ * (tests/llm/tool_specs.test.ts). With the engine off, no text changes.
+ */
+export const ANSWER_ENGINE_TOOL_EDITS: Readonly<Record<string, readonly PromptEdit[]>> = {
+  recommend_stack: [
+    // A goal that names no product type stays here (wiring.goal_or_product_request). The sentence that sends a request
+    // with a product type and a goal to the three tools is only in # Product search: it waits for a safety ruling of Rohan.
+    {
+      from: 'REQUIRED whenever the user asks what to take for a goal ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). ',
+      to: 'REQUIRED whenever the user asks what to take for a goal of goal_id and names no product type and no brand ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). ',
+    },
+    {
+      from: 'Do NOT use search_products for those: it has no evidence ranking and NO interaction check against the user\'s medications. ',
+      to: 'Do NOT use find_products for those: it does not rank categories by their evidence for a goal, and it has NO interaction check against the user\'s medications. ',
+    },
+    {
+      from: 'Rows carry a product each — use render_products to display them, never list in prose.',
+      to: 'Rows carry a product each. Name each product in your text, with no link, because no card shows them.',
+    },
+  ],
+  qc_deliverable_products: [
+    {
+      from: 'Rows are search_products-shaped — use show/render product tools after this, never list in prose.',
+      to: 'Name each product in your text, with no link, because no card shows them.',
+    },
+  ],
+  compare_products: [
+    {
+      from: 'Use show_product_comparison to display the results.',
+      to: 'To show the products, use find_products and publish_answer, as # Product search says.',
+    },
+  ],
+};
+
+/** The spec of a tool as a turn with the answer engine on offers it: the same spec, with its text edits. */
+export function withAnswerEngineText(spec: ToolSpec): ToolSpec {
+  const edits = ANSWER_ENGINE_TOOL_EDITS[spec.name];
+  return edits === undefined ? spec : { ...spec, description: withEdits(spec.description, edits) };
+}
 
 // Every server-side tool: one dispatch path, one activity trace, one privacy
 // projection (public-content.ts).
@@ -651,6 +763,11 @@ export function isInternalTool(name: string): boolean {
 
 export function getCapabilityDefinition(name: string): CapabilityDefinition | undefined {
   return CAPABILITY_BY_NAME.get(name);
+}
+
+/** True for a tool that parses its own input (`parsesInput`). */
+export function parsesOwnInput(name: string): boolean {
+  return CAPABILITY_BY_NAME.get(name)?.parsesInput === true;
 }
 
 export function isServerDataTool(name: string): boolean {

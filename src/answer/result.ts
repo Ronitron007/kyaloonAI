@@ -1,5 +1,5 @@
-import type { AttributeCode, CollectionId } from './schema';
-import type { Card, FindResult, Related } from './stored';
+import type { AttributeCode, CollectionId, Verdict } from './schema';
+import type { Card, FindResult, Lane, Related } from './stored';
 import type { AnswerOutcome, FindProductsResult, Tri } from './types';
 
 function verdictOf(card: Card, musts: readonly AttributeCode[]): Tri {
@@ -12,13 +12,40 @@ function verdictOf(card: Card, musts: readonly AttributeCode[]): Tri {
   return unknown ? 'unknown' : 'meets';
 }
 
+/**
+ * The outcome that code can give before the model's verdicts. Only the model judges a condition, so
+ * a request with a must condition never gives matches here. A product that code could not check
+ * might fit, so a not_checked count gives unknown when no card meets.
+ */
 export function outcomeOf(result: FindResult): AnswerOutcome {
   if (!result.complete) return 'failure';
   if (result.unfound_mentions.length > 0) return 'unresolved_identity';
   const musts = [...new Set(result.request.constraints.filter((constraint) => constraint.need === 'must').map((constraint) => constraint.attribute))];
   const checked = result.ranked.flatMap(({ card }) => (card.lane === 'weak' ? [] : [{ lane: card.lane, verdict: verdictOf(card, musts) }]));
-  if (checked.some(({ lane, verdict }) => lane === 'match' && verdict === 'meets')) return 'matches';
-  return checked.some(({ verdict }) => verdict !== 'fails') ? 'unknown' : 'no_fit';
+  const mustCondition = result.request.conditions.some((condition) => condition.need === 'must');
+  if (!mustCondition && checked.some(({ lane, verdict }) => lane === 'match' && verdict === 'meets')) return 'matches';
+  if (checked.some(({ verdict }) => verdict !== 'fails')) return 'unknown';
+  return result.left_out.some((left) => left.kind === 'not_checked' && left.count > 0) ? 'unknown' : 'no_fit';
+}
+
+/** One shown item of an answer: the lane of its card and the verdicts of the model. */
+export type ShownItem = { lane: Lane; verdicts: readonly Pick<Verdict, 'condition' | 'verdict'>[] };
+
+/**
+ * The outcome of a published answer (`mvp.publish_answer`, the outcome). Code sets it from the
+ * lane of each shown item and the verdicts of the model. A must condition with no verdict counts as
+ * unknown, so missing data never passes a must condition. As in outcomeOf, a weak item never counts
+ * as a fit. Zero items while the result has cards stand for cards that the model did not show.
+ */
+export function answerOutcome(result: FindResult, shown: readonly ShownItem[]): AnswerOutcome {
+  if (!result.complete) return 'failure';
+  if (result.unfound_mentions.length > 0) return 'unresolved_identity';
+  const musts = result.request.conditions.filter((condition) => condition.need === 'must').map((condition) => condition.id);
+  const mustVerdicts = (item: ShownItem): Tri[] => musts.map((id) => item.verdicts.find((given) => given.condition === id)?.verdict ?? 'unknown');
+  if (shown.some((item) => item.lane === 'match' && mustVerdicts(item).every((verdict) => verdict === 'meets'))) return 'matches';
+  if (shown.some((item) => item.lane !== 'weak' && !mustVerdicts(item).includes('fails'))) return 'unknown';
+  if (shown.length === 0 && result.ranked.length > 0) return 'unknown';
+  return result.left_out.some((left) => left.kind === 'not_checked' && left.count > 0) ? 'unknown' : 'no_fit';
 }
 
 const nameFromCode = (id: CollectionId) => {

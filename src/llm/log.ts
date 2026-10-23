@@ -11,6 +11,12 @@ const ALLOWED: ReadonlySet<string> = new Set([
   'duration_ms', 'latency_ms', 'outcome', 'code', 'status', 'http_status', 'deadline_at', 'model',
   'ai_gateway_log_id', 'after_seq', 'resume_seq', 'frames', 'turn_status', 'disposition', 'reason', 'nested_call',
   'input_tokens', 'output_tokens', 'cost_micro_usd', 'estimated',
+  // get_category_context: scores from 0 to 1, numbers only (`context.operability`).
+  'best_score', 'cut_score', 'name_top_score', 'product_top_score',
+  // find_products: counts only (`mvp.find_products`).
+  'graded', 'checked', 'not_checked', 'conditions', 'evidence_rows',
+  // publish_answer: counts only (`mvp.publish_answer`).
+  'refusals', 'trimmed',
 ]);
 const MAX_STRING = 128;
 

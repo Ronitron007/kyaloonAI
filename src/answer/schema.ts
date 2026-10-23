@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { hasControlCharacter, isWellFormedUnicode, jsonPointer } from '../agent-contracts';
+import { CONTEXT_THRESHOLDS } from './context_rank';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CODE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -106,9 +107,38 @@ export type Objective = z.infer<typeof Objective>;
 export const Tilt = z.strictObject({ criterion: CriterionCode, delta: z.number().min(-1).max(1), reason: z.enum(['request', 'profile']) });
 export type Tilt = z.infer<typeof Tilt>;
 
+export const MAX_CONDITIONS = 5;
+export const MAX_CONDITION_TEXT = 120;
+export const MAX_SEARCH_LINES = 8;
+
+export const ConditionId = z.string().regex(CODE).brand<'ConditionId'>();
+export type ConditionId = z.infer<typeof ConditionId>;
+
+/** What the shopper wants that no attribute holds (`mvp.find_products`). Code searches the evidence with `search`, and the model judges the rows. */
+export const Condition = z.strictObject({
+  id: ConditionId,
+  text: line(MAX_CONDITION_TEXT),
+  need: Need,
+  search: z.array(line(60)).min(1).max(MAX_SEARCH_LINES),
+});
+export type Condition = z.infer<typeof Condition>;
+
+const Conditions = z.array(Condition).max(MAX_CONDITIONS).superRefine((conditions, ctx) => {
+  const seen = new Set<string>();
+  conditions.forEach(({ id }, i) => {
+    if (seen.has(id)) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: `"${id}" is listed twice. Give each condition its own id.` });
+    seen.add(id);
+  });
+});
+
 export const FindProductsArgs = z.strictObject({
-  collections: z.array(z.strictObject({ id: CollectionId, need: Need })).max(10),
+  // The stored result holds the context of each chosen collection, and a context holds at most
+  // max_collections of them. A larger plan would store a result that no later read can parse.
+  collections: z.array(z.strictObject({ id: CollectionId, need: Need })).max(CONTEXT_THRESHOLDS.max_collections, {
+    error: `Choose at most ${CONTEXT_THRESHOLDS.max_collections} collections. The category context holds no more.`,
+  }),
   constraints: z.array(Constraint).max(20),
+  conditions: Conditions,
   text: z.strictObject({ query: line(200), need: Need }).nullable(),
   objective: Objective,
   tilts: z.array(Tilt).max(12),
@@ -117,13 +147,37 @@ export const FindProductsArgs = z.strictObject({
 });
 export type FindProductsArgs = z.infer<typeof FindProductsArgs>;
 
+export const MAX_ITEM_VERDICTS = 5;
+export const MAX_VERDICT_EVIDENCE = 2;
+export const MAX_ANSWER_ITEMS = 5;
+export const MAX_ANSWER_NOTES = 3;
+
+/** The judgment of the model on one condition for one product (`mvp.publish_answer`, input). It cites evidence rows of the card by pointer. */
+export const Verdict = z.strictObject({
+  condition: ConditionId,
+  verdict: z.enum(['meets', 'fails', 'unknown']),
+  evidence: z.array(z.string().min(1).max(256)).max(MAX_VERDICT_EVIDENCE),
+});
+export type Verdict = z.infer<typeof Verdict>;
+
 export const PublishAnswerArgs = z.strictObject({
   find_id: FindId,
   headline: line(200),
-  items: z.array(z.strictObject({ product_id: ProductId, claims: z.array(AttributeCode).max(8) })).max(5),
-  notes: z.array(line(200)).max(3),
+  items: z.array(z.strictObject({
+    product_id: ProductId,
+    claims: z.array(AttributeCode).max(8),
+    verdicts: z.array(Verdict).max(MAX_ITEM_VERDICTS),
+  })).max(MAX_ANSWER_ITEMS),
+  notes: z.array(line(200)).max(MAX_ANSWER_NOTES),
 });
 export type PublishAnswerArgs = z.infer<typeof PublishAnswerArgs>;
+
+/** What get_category_context reads (`context.contract`): the shopper message and the plain product words of the model. */
+export const CategoryContextArgs = z.strictObject({
+  message: z.string().max(2000),
+  rewrite_terms: z.array(z.string().max(100)).max(10),
+});
+export type CategoryContextArgs = z.infer<typeof CategoryContextArgs>;
 
 export interface ArgError {
   path: string;
@@ -150,4 +204,8 @@ export function parseFindProductsArgs(input: unknown): Parsed<FindProductsArgs> 
 
 export function parsePublishAnswerArgs(input: unknown): Parsed<PublishAnswerArgs> {
   return parseWith(PublishAnswerArgs, input);
+}
+
+export function parseCategoryContextArgs(input: unknown): Parsed<CategoryContextArgs> {
+  return parseWith(CategoryContextArgs, input);
 }

@@ -57,14 +57,14 @@ const CARD: fc.Arbitrary<Card> = fc
     ),
     facts: fc.array(FACT, { maxLength: 10 }),
   })
-  .map(({ product: n, ...rest }) => ({ product_id: product(n), name: 'Whey', brand: 'Acme', pack: null, reasons: [], fit: 0.5, eval_final: 7, ...rest }));
+  .map(({ product: n, ...rest }) => ({ product_id: product(n), name: 'Whey', brand: 'Acme', pack: null, reasons: [], fit: 0.5, eval_final: 7, evidence: [], ...rest }));
 
 const RESULT: fc.Arbitrary<FindResult> = fc
   .record({
     complete: fc.boolean(),
     unfound: fc.boolean(),
     ranked: fc.array(CARD, { maxLength: 8 }),
-    left_out: fc.array(fc.record({ reason: TEXT, count: fc.oneof(fc.integer({ min: -1, max: 9 }), fc.constantFrom(1.5, Number.NaN)) }), { maxLength: 4 }),
+    left_out: fc.array(fc.record({ reason: TEXT, count: fc.oneof(fc.integer({ min: -1, max: 9 }), fc.constantFrom(1.5, Number.NaN)), kind: fc.constantFrom('checked' as const, 'not_checked' as const) }), { maxLength: 4 }),
   })
   .map(({ complete, unfound, ranked, left_out }) => ({
     ...wheyResult(),
@@ -83,6 +83,7 @@ function modelAnswer(result: FindResult, picks: readonly boolean[]): PublishAnsw
     items: cards.map((card, i) => ({
       product_id: card.product_id,
       claims: [...new Set(card.facts.map((fact) => fact.attribute))].filter((_, j) => picks[i * 8 + j] ?? true).slice(0, 8),
+      verdicts: [],
     })),
     notes: [],
   };

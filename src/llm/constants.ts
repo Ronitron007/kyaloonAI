@@ -20,3 +20,7 @@ export type Gender = typeof GENDERS[number];
 
 export const DIETARY_PREFERENCES = ['vegetarian', 'vegan', 'eggetarian', 'jain'] as const;
 export type DietaryPreference = typeof DIETARY_PREFERENCES[number];
+
+/** The goals that recommend_stack takes (its goal_id). Only these six have an efficacy matrix. */
+export const RECOMMEND_STACK_GOALS = ['sleep', 'stress_anxiety', 'energy', 'focus_cognition', 'recovery_muscle', 'gut_digestion'] as const;
+export type RecommendStackGoal = typeof RECOMMEND_STACK_GOALS[number];

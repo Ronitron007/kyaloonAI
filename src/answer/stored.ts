@@ -1,13 +1,16 @@
 import { z } from 'zod/v4';
 import { JsonValue } from '../agent-contracts';
+import { CONTEXT_THRESHOLDS } from './context_rank';
 import { Paise } from './money';
 import {
-  AmountValue, AttributeCode, BlockId, CollectionId, Constraint, CriterionCode, FindId, FindProductsArgs, FlagValue, PackId, parseWith, Population,
-  ProductId, RangeValue, RatioValue, ScaleId, SpanValue, UnitCode, ValueCode, VocabularyId, type Parsed,
+  AmountValue, AttributeCode, BlockId, CollectionId, ConditionId, Constraint, CriterionCode, FindId, FindProductsArgs, FlagValue, PackId, parseWith,
+  Population, ProductId, RangeValue, RatioValue, ScaleId, SpanValue, UnitCode, ValueCode, VocabularyId, type Parsed,
 } from './schema';
 
 export const MAX_CARDS = 20;
 export const MAX_CARD_FACTS = 8;
+/** The newest find results that a chat keeps (`mvp.wiring`, the store). */
+export const MAX_STORED_FINDS = 20;
 
 export const Shape = z.enum(['amount', 'range', 'ratio', 'step', 'flag', 'choice', 'span', 'text']);
 export type Shape = z.infer<typeof Shape>;
@@ -77,6 +80,20 @@ export type Price = z.infer<typeof Price>;
 export const CardFact = stated({ attribute: AttributeCode, label: z.string().min(1), unit: UnitCode.optional() });
 export type CardFact = z.infer<typeof CardFact>;
 
+/** The best evidence rows per condition per product, and the rows per card (`mvp.find_products`, limits). */
+export const MAX_CONDITION_ROWS = 3;
+export const MAX_CARD_EVIDENCE = 12;
+export const MAX_EVIDENCE_TEXT = 300;
+
+/** One evidence row that the search found for one condition. The model reads `text` and cites `pointer`. */
+export const CardEvidence = z.strictObject({
+  pointer: z.string().min(1),
+  condition: ConditionId,
+  criterion: CriterionCode.nullable(),
+  text: z.string().min(1).max(MAX_EVIDENCE_TEXT),
+});
+export type CardEvidence = z.infer<typeof CardEvidence>;
+
 export const Card = z.strictObject({
   product_id: ProductId,
   name: z.string().min(1),
@@ -90,6 +107,7 @@ export const Card = z.strictObject({
   fit: z.number().min(0).max(1),
   eval_final: z.number().min(0).max(10),
   facts: z.array(CardFact).max(MAX_CARD_FACTS),
+  evidence: z.array(CardEvidence).max(MAX_CARD_EVIDENCE),
 });
 export type Card = z.infer<typeof Card>;
 
@@ -113,25 +131,66 @@ export type ContextField = z.infer<typeof ContextField>;
 export const Related = z.strictObject({ id: CollectionId, name: z.string().min(1), relation: z.enum(['parent', 'sibling', 'ingredient']) });
 export type Related = z.infer<typeof Related>;
 
-export const CategoryContext = z.array(z.strictObject({
+const Score = z.number().min(0).max(1);
+const Count = z.number().int().min(0);
+
+export const ContextCriterion = z.strictObject({ code: CriterionCode, weight: z.number().min(0).max(1) });
+export type ContextCriterion = z.infer<typeof ContextCriterion>;
+
+/** One collection that passed the cut, with its scores and the context that the product search needs (`context.contract`). */
+export const CollectionContext = z.strictObject({
   collection: z.strictObject({ id: CollectionId, kind: CollectionKind, name: z.string().min(1), description: z.string(), parent: CollectionId.optional() }),
+  score: Score,
+  match: z.strictObject({
+    name: z.enum(['exact', 'fuzzy', 'word']).nullable(),
+    name_score: Score,
+    product_score: Score,
+    matched_products: Count,
+  }),
   catalog: z.strictObject({
-    products: z.number().int().min(0),
-    brands: z.number().int().min(0),
-    price_inr: z.strictObject({ min: z.number().min(0), median: z.number().min(0), max: z.number().min(0) }),
+    products: Count,
+    brands: Count,
+    /** Null when no member has a price. */
+    price_inr: z.strictObject({ min: z.number().min(0), median: z.number().min(0), max: z.number().min(0) }).nullable(),
   }),
   fields: z.array(ContextField),
-  criteria: z.array(z.strictObject({ code: CriterionCode, weight: z.number().min(0).max(1) })),
+  criteria: z.array(ContextCriterion),
   related: z.array(Related),
-  variants: z.array(z.string().min(1)),
-})).max(10);
+  vocabulary: z.strictObject({
+    tags: z.array(z.strictObject({ tag: z.string().min(1), products: Count })).max(CONTEXT_THRESHOLDS.max_tags),
+    keywords: z.array(z.strictObject({
+      group: z.string().min(1),
+      values: z.array(z.strictObject({ keyword: z.string().min(1), products: Count })).max(CONTEXT_THRESHOLDS.max_keyword_values),
+    })).max(CONTEXT_THRESHOLDS.max_keyword_groups),
+    matched_keywords: z.array(z.strictObject({ keyword: z.string().min(1), products: Count })).max(CONTEXT_THRESHOLDS.max_keyword_hits),
+  }),
+});
+export type CollectionContext = z.infer<typeof CollectionContext>;
+
+/** The collections that passed the cut, best first. */
+export const CategoryContext = z.array(CollectionContext).max(CONTEXT_THRESHOLDS.max_collections);
 export type CategoryContext = z.infer<typeof CategoryContext>;
+
+export const NearMiss = z.strictObject({ id: CollectionId, kind: CollectionKind, name: z.string().min(1), score: Score });
+export type NearMiss = z.infer<typeof NearMiss>;
+
+/** What get_category_context returns. Near misses come only with no_match. */
+export const CategoryContextResult = z.strictObject({
+  outcome: z.enum(['matches', 'no_match', 'degraded']),
+  collections: CategoryContext,
+  near_misses: z.array(NearMiss).max(CONTEXT_THRESHOLDS.max_near_misses),
+});
+export type CategoryContextResult = z.infer<typeof CategoryContextResult>;
 
 /** The plan after the plan check: values in canonical units, and the profile's constraints added to the model's. */
 export const ResolvedRequest = FindProductsArgs.extend({ constraints: z.array(Constraint), populations: z.array(Population) });
 export type ResolvedRequest = z.infer<typeof ResolvedRequest>;
 
-export const LeftOut = z.strictObject({ reason: z.string().min(1), count: z.number().int().min(0) });
+/** checked: code checked the products and each one failed. not_checked: code could not check them. */
+export const LeftOutKind = z.enum(['checked', 'not_checked']);
+export type LeftOutKind = z.infer<typeof LeftOutKind>;
+
+export const LeftOut = z.strictObject({ reason: z.string().min(1), count: z.number().int().min(0), kind: LeftOutKind });
 export type LeftOut = z.infer<typeof LeftOut>;
 
 /** What find_products stores in ChatDO under find_id: the gate and a follow-up plan read it back. */
@@ -143,6 +202,14 @@ export const FindResult = z.strictObject({
   unfound_mentions: z.array(ProductId),
   ranked: z.array(z.strictObject({ card: Card, candidate_blocks: z.array(BlockId) })).max(MAX_CARDS),
   left_out: z.array(LeftOut),
+  /**
+   * The catalog entries that did not parse, such as an evidence row, a quantity row or an attribute
+   * row. Each one left the result alone: a product with such a row stayed (#58 review,
+   * find.entry_drop_unreported). A product whose own fields do not parse is in left_out instead.
+   * A criterion row counts here too, but its product leaves as invalid catalog data in left_out:
+   * the fit needs every criterion row (#58 verify, find.criterion_drop_rescales_fit).
+   */
+  dropped_rows: z.number().int().min(0),
 });
 export type FindResult = z.infer<typeof FindResult>;
 

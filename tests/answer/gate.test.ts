@@ -15,8 +15,8 @@ function answer(overrides: Partial<PublishAnswerArgs> = {}): PublishAnswerArgs {
     find_id: findId('find_1'),
     headline: 'Acme Raw Whey Isolate is the best vegetarian whey under ₹2,000, at ₹1,849.',
     items: [
-      { product_id: ACME, claims: [attr('protein_per_serving_g'), attr('diet_vegetarian')] },
-      { product_id: BRAND_C, claims: [attr('protein_per_serving_g')] },
+      { product_id: ACME, claims: [attr('protein_per_serving_g'), attr('diet_vegetarian')], verdicts: [] },
+      { product_id: BRAND_C, claims: [attr('protein_per_serving_g')], verdicts: [] },
     ],
     notes: ['Brand C Whey 100% has 25.5 g protein, but its label does not say if it is vegetarian.', '4 more are over budget.'],
     ...overrides,
@@ -43,7 +43,7 @@ const unknownUnit = (where: string, text: string, word: string) => ({
 });
 
 describe('gateAnswer: a clean answer', () => {
-  it('passes, and code writes the outcome, lanes, prices, health, claims and counts', () => {
+  it('passes, and code writes the outcome, lanes, prices, health, claims, scores and counts', () => {
     expect(gate(answer())).toEqual({
       ok: true,
       answer: {
@@ -57,16 +57,20 @@ describe('gateAnswer: a clean answer', () => {
               { attribute: 'protein_per_serving_g', label: 'Protein per serving', unit: 'g', value: { shape: 'amount', num: 27, unit: 'g' }, comparator: 'eq' },
               { attribute: 'diet_vegetarian', label: 'diet_vegetarian', value: { shape: 'flag', on: true }, comparator: 'eq' },
             ],
+            eval_final: 7.6, conditions: [],
           },
           {
             product_id: BRAND_C, rank: 2, lane: 'unknown', price: { paise: 149900, status: 'ok', age_h: 5 }, health: [],
             claims: [{ attribute: 'protein_per_serving_g', label: 'Protein per serving', unit: 'g', value: { shape: 'amount', num: 25.5, unit: 'g' }, comparator: 'eq' }],
+            eval_final: 7, conditions: [],
           },
         ],
         left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 1 }],
         notes: ['Brand C Whey 100% has 25.5 g protein, but its label does not say if it is vegetarian.', '4 more are over budget.'],
       },
       dropped: [],
+      trimmed: { evidence: 0, cut_texts: 0, claims: 0, notes: 0 },
+      fallback: false,
     });
   });
 
@@ -81,13 +85,13 @@ describe('gateAnswer: each rule refuses its case', () => {
   it('rule 1: find_id names a stored result of this chat', () => {
     expect(failuresOf(answer({ find_id: findId('find_7') }))).toEqual([{
       rule: 'find_id',
-      detail: 'No stored result has find_id "find_7" in this chat. Use the find_id that find_products returned.',
+      detail: 'No stored result has find_id "find_7" in this chat. A chat keeps only its newest 20 results. Call find_products again, and publish the find_id that it returns.',
     }]);
   });
 
   it('rule 2: each item is a card of that result, shown once', () => {
     expect(failuresOf(answer({
-      items: [{ product_id: ACME, claims: [] }, { product_id: product(9), claims: [] }, { product_id: ACME, claims: [] }],
+      items: [{ product_id: ACME, claims: [], verdicts: [] }, { product_id: product(9), claims: [], verdicts: [] }, { product_id: ACME, claims: [], verdicts: [] }],
       notes: [],
     }))).toEqual([
       { rule: 'item_on_result', detail: `Item 2: product ${product(9)} is not a card of this result. Show only products from the cards of find_id "find_1".` },
@@ -97,7 +101,7 @@ describe('gateAnswer: each rule refuses its case', () => {
 
   it('rule 3: each claim names a fact on the card of that item', () => {
     expect(failuresOf(answer({
-      items: [{ product_id: ACME, claims: [attr('whey_form'), attr('sugar_g'), attr('sugar_g')] }],
+      items: [{ product_id: ACME, claims: [attr('whey_form'), attr('sugar_g'), attr('sugar_g')], verdicts: [] }],
       notes: [],
     }))).toEqual([
       { rule: 'claim_on_card', detail: 'Item 1 claims "whey_form", which is not a fact on the card of Acme Raw Whey Isolate. Its facts are: protein_per_serving_g, diet_vegetarian, sugar_g.' },
@@ -114,7 +118,7 @@ describe('gateAnswer: each rule refuses its case', () => {
   });
 
   it('rule 4: a fact of a card that the answer does not show is not a shown value', () => {
-    expect(failuresOf(answer({ items: [{ product_id: ACME, claims: [] }], notes: ['Another one has 25.5 g protein.'] }))).toEqual([
+    expect(failuresOf(answer({ items: [{ product_id: ACME, claims: [], verdicts: [] }], notes: ['Another one has 25.5 g protein.'] }))).toEqual([
       withUnit('Note 1', '25.5 g'),
     ]);
   });
@@ -166,14 +170,14 @@ describe('gateAnswer: the numbers that may appear', () => {
     const creatine = { attribute: attr('creatine_g'), label: 'Creatine per serving', unit: unit('g'), value: amount(24, 'g'), comparator: 'eq' as const };
     return {
       ...base,
-      left_out: [{ reason: 'over ₹2,000', count: 7 }],
+      left_out: [{ reason: 'over ₹2,000', count: 7, kind: 'checked' }],
       ranked: [1, 2, 3, 4, 5].map((n) => ({
         candidate_blocks: [],
         card: { ...acme.card, product_id: product(n), name: `Creatine ${n}`, brand: 'Acme', pack: { id: pack(n), size: '250 g' }, facts: [creatine] },
       })),
     };
   }
-  const allFive = [1, 2, 3, 4, 5].map((n) => ({ product_id: product(n), claims: [] }));
+  const allFive = [1, 2, 3, 4, 5].map((n) => ({ product_id: product(n), claims: [], verdicts: [] }));
   const failuresForFive = (headline: string) => failuresOf(answer({ headline, items: allFive, notes: [] }), fiveCreatineCards());
 
   it('a bare number may equal the count of products shown, but a rank gives no pass', () => {
@@ -191,7 +195,7 @@ describe('gateAnswer: the numbers that may appear', () => {
 
   it('a unit one or two words after a word that names no unit still makes the number unit-bearing', () => {
     expect(failuresIn('It has 4 more grams of protein.')).toEqual([withUnit('The headline', '4 more grams')]);
-    const three = [ACME, BRAND_C, product(3)].map((product_id) => ({ product_id, claims: [] }));
+    const three = [ACME, BRAND_C, product(3)].map((product_id) => ({ product_id, claims: [], verdicts: [] }));
     expect(failuresOf(answer({ headline: 'Take 3 a day.', items: three, notes: [] }))).toEqual([unknownUnit('The headline', '3 a day', 'a day')]);
     expect(failuresOf(answer({ headline: 'The top 3 picks.', items: three, notes: ['4 more are over budget, and 1 is held.'] }))).toEqual([]);
   });
@@ -276,7 +280,7 @@ describe('fallbackAnswer', () => {
     expect(fallbackAnswer({ ...result, ranked: items })).toEqual({
       find_id: 'find_1',
       headline: 'At least one of these products meets all that you asked for. Each card shows its checks.',
-      items: [10, 11, 12, 13, 14].map((n) => ({ product_id: product(n), claims: ['protein_per_serving_g', 'diet_vegetarian', 'sugar_g'] })),
+      items: [10, 11, 12, 13, 14].map((n) => ({ product_id: product(n), claims: ['protein_per_serving_g', 'diet_vegetarian', 'sugar_g'], verdicts: [] })),
       notes: [],
     });
   });

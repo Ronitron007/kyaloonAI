@@ -1,0 +1,233 @@
+[
+{
+"active_slug": null,
+"authored_at": "2026-08-27T22:00:11.825+00:00",
+"blob_key": "composer-packs/ashwagandha/pack-2026-08-27T22-00-11-825Z.json",
+"id": "0370c095-7732-446f-a14e-491f736a78a3",
+"kind": "pack",
+"pair_id": null,
+"set_key": "ashwagandha",
+"sha256": "5d9a3581fc9d38ab49e5bdc74ceeb4ffbab4fe7b22ad13a703c58a0e9834f169",
+"version": "2026-08-27T22-00-11-825Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-08-31T05:55:32.056+00:00",
+"blob_key": "composer-packs/whey-protein/pack-2026-08-31T05-55-32-056Z.json",
+"id": "0bab3796-62bb-43c3-806d-011fdf899451",
+"kind": "pack",
+"pair_id": null,
+"set_key": "whey-protein",
+"sha256": "0f46bc1f370f0271537e6707e2033fd9c171f33278dcffda14d1bffa871ca64d",
+"version": "2026-08-31T05-55-32-056Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-08-31T18:40:40.308+00:00",
+"blob_key": "composer-packs/ashwagandha/pack-2026-08-31T18-40-40-308Z.json",
+"id": "0d2eea8c-fe4d-445b-8503-d3156290eb76",
+"kind": "pack",
+"pair_id": null,
+"set_key": "ashwagandha",
+"sha256": "70b4694308986593a13f646ba127f8bb20be51cd14b73c91203f54e7e5e3e8f6",
+"version": "2026-08-31T18-40-40-308Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-08-30T08:52:57.412+00:00",
+"blob_key": "composer-layouts/magnesium/layout-2026-08-30T08-52-57-412Z.json",
+"id": "19c770f1-e6ae-404c-8af7-9831f62badf8",
+"kind": "layout",
+"pair_id": null,
+"set_key": "magnesium",
+"sha256": "84fcad30948480d2504f6ceae41df6e2981d81152a664d965fd41cbeb2289acb",
+"version": "2026-08-30T08-52-57-412Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-08-31T07:22:19.193+00:00",
+"blob_key": "composer-packs/ashwagandha/pack-2026-08-31T07-22-19-193Z.json",
+"id": "2af28e97-cb90-4401-beae-1a5886499164",
+"kind": "pack",
+"pair_id": null,
+"set_key": "ashwagandha",
+"sha256": "459dbcd1472b2b8e307242a6138d0897a30c8673e25263a793345f5a056f6f2f",
+"version": "2026-08-31T07-22-19-193Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-03T09:01:31.083+00:00",
+"blob_key": "composer-packs/glycine/pack-2026-09-03T09-01-31-083Z.json",
+"id": "3c2ebc69-3021-4d6d-b502-6890d8163b9d",
+"kind": "pack",
+"pair_id": null,
+"set_key": "glycine",
+"sha256": "68b10a38b215af6cba658398d98cb974c244e72462e781d70384f87789bf1d2d",
+"version": "2026-09-03T09-01-31-083Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-02T10:11:03.168+00:00",
+"blob_key": "composer-packs/magnesium/pack-2026-09-02T17-00-37-867Z.json",
+"id": "417ec80f-a95e-43f2-8056-7ad42e93d284",
+"kind": "pack",
+"pair_id": null,
+"set_key": "magnesium",
+"sha256": "d81963070472af93a55256c88c810952d6a3bfc0a90224efd6262c5ceb28dc66",
+"version": "2026-09-02T17-00-37-867Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-02T10:11:01.668+00:00",
+"blob_key": "composer-packs/ashwagandha+magnesium/pack-2026-09-03T09-01-28-083Z.json",
+"id": "4d93bac5-da43-4d83-b542-71e3c190410d",
+"kind": "pack",
+"pair_id": null,
+"set_key": "ashwagandha+magnesium",
+"sha256": "f47f171710a677c7bc3f04dd051ef0227e001fddc08cf9608d2ee6a893d97460",
+"version": "2026-09-03T09-01-28-083Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-08-27T19:25:59.157+00:00",
+"blob_key": "composer-packs/magnesium/pack-2026-08-27T19-25-59-157Z.json",
+"id": "6585b9af-8713-4f17-96c8-2aee66eae936",
+"kind": "pack",
+"pair_id": null,
+"set_key": "magnesium",
+"sha256": "405e94d0d70136d2e88f5bc53e78bc0a22859a9db21bc4026f12dd7be38d63b3",
+"version": "2026-08-27T19-25-59-157Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-08-31T05:55:32.056+00:00",
+"blob_key": "composer-layouts/whey-protein/layout-2026-08-31T05-55-32-056Z.json",
+"id": "73ed2699-fda4-4cb9-b1cf-ade3e29f0d93",
+"kind": "layout",
+"pair_id": "0bab3796-62bb-43c3-806d-011fdf899451",
+"set_key": "whey-protein",
+"sha256": "9e9be950e7a1cefca790bb2df9f3b0ddadf95027f8a40cdab1ff555368273bf5",
+"version": "2026-08-31T05-55-32-056Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-02T10:11:00.168+00:00",
+"blob_key": "composer-packs/ashwagandha/pack-2026-09-02T17-00-34-867Z.json",
+"id": "7901f910-4d1b-4dce-a674-dd5dbb5a33f5",
+"kind": "pack",
+"pair_id": null,
+"set_key": "ashwagandha",
+"sha256": "9b8684bfd079f2df9ef80e310cbd97f0b36bc664c1fb873106fa39b58921435b",
+"version": "2026-09-02T17-00-34-867Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-08-27T20:29:26.391+00:00",
+"blob_key": "composer-packs/glycine/pack-2026-08-27T20-29-26-391Z.json",
+"id": "7f85ae76-28f6-4fe2-a019-a5d483892bfe",
+"kind": "pack",
+"pair_id": null,
+"set_key": "glycine",
+"sha256": "2f696087f4a635a266e4bcb23f227d2cff41b885fbbdcc4a32b69c0d00241e28",
+"version": "2026-08-27T20-29-26-391Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-01T12:38:24.681+00:00",
+"blob_key": "composer-packs/magnesium/pack-2026-09-01T12-38-24-681Z.json",
+"id": "90c9fd91-4cdb-4898-a316-65b0a2271537",
+"kind": "pack",
+"pair_id": null,
+"set_key": "magnesium",
+"sha256": "8948c0809c4987d5b4a3e383b5e5e2fe627aaa2f0600d7ba36073b12f60d8bd8",
+"version": "2026-09-01T12-38-24-681Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-02T10:11:00.168+00:00",
+"blob_key": "composer-packs/ashwagandha/pack-2026-09-03T09-01-26-583Z.json",
+"id": "9da3e348-d013-4d0a-8845-88d2b3b99038",
+"kind": "pack",
+"pair_id": null,
+"set_key": "ashwagandha",
+"sha256": "4f6a1ee2608be7bfb1f337283765103a2845ddfb00e8d597497f9094f2011a8e",
+"version": "2026-09-03T09-01-26-583Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-01T17:21:53.969+00:00",
+"blob_key": "composer-packs/magnesium/pack-2026-09-01T17-21-53-969Z.json",
+"id": "9e348978-0b8b-4afc-a20b-6c05abc261c3",
+"kind": "pack",
+"pair_id": null,
+"set_key": "magnesium",
+"sha256": "f901afe3b6e620262e4e91841cf03099444af5dbae7cc41a987d779693224140",
+"version": "2026-09-01T17-21-53-969Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-08-27T22:08:19.763+00:00",
+"blob_key": "composer-packs/ashwagandha+magnesium/pack-2026-08-27T22-08-19-763Z.json",
+"id": "a2989ad4-29ee-46eb-a1ed-9a94e8c2883e",
+"kind": "pack",
+"pair_id": null,
+"set_key": "ashwagandha+magnesium",
+"sha256": "2c382ad31496bbb222ff970b1951c6f07206d523a543d213f4de1adc3fb2c7ff",
+"version": "2026-08-27T22-08-19-763Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-01T16:31:20.197+00:00",
+"blob_key": "composer-packs/ashwagandha/pack-2026-09-01T16-31-20-197Z.json",
+"id": "bcf4fb9b-3ac3-4e53-953b-e6dcd552b630",
+"kind": "pack",
+"pair_id": null,
+"set_key": "ashwagandha",
+"sha256": "d1215d9c345473ac5a6b6c5a6078c5d67946b96e66390a32fae7e802075a9191",
+"version": "2026-09-01T16-31-20-197Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-01T16:58:09.791+00:00",
+"blob_key": "composer-packs/omega-3/pack-2026-09-01T16-58-09-791Z.json",
+"id": "be6f7c3b-120f-4c55-9d56-ba1a24f5480c",
+"kind": "pack",
+"pair_id": null,
+"set_key": "dha+epa",
+"sha256": "1756e9d25092b2659b6dc79985fb1666554031571ef7aa30deacd0992c903adf",
+"version": "2026-09-01T16-58-09-791Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-02T10:11:03.168+00:00",
+"blob_key": "composer-packs/magnesium/pack-2026-09-03T09-01-29-583Z.json",
+"id": "dab19c18-ce7b-4828-992d-c556c9a80f57",
+"kind": "pack",
+"pair_id": null,
+"set_key": "magnesium",
+"sha256": "f186fb65b7140fe7abf0c3ec91144fd95b943221d59d2938db2dcd3868baf295",
+"version": "2026-09-03T09-01-29-583Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-02T10:11:03.168+00:00",
+"blob_key": "composer-packs/magnesium/pack-2026-09-04T12-40-00-000Z.json",
+"id": "e942b1c5-3b34-4d8e-a91a-1d9d31a9d442",
+"kind": "pack",
+"pair_id": null,
+"set_key": "magnesium",
+"sha256": "08a928aaafc250919c22693300834889c2659cd889e0fe9f514084f55ff871bc",
+"version": "2026-09-04T12-40-00-000Z"
+},
+{
+"active_slug": null,
+"authored_at": "2026-09-10T18:59:45.27+00:00",
+"blob_key": "composer-packs/vitamin-d3/pack-2026-09-10T18-59-45-270Z.json",
+"id": "f6ed7575-2309-4cf2-97d3-51efad419d1d",
+"kind": "pack",
+"pair_id": null,
+"set_key": "vitamin-d",
+"sha256": "b1df450ca87193d0a0163d89e6a02a1ddb88ac17e49b0328dbf5b4a316dcb9a5",
+"version": "2026-09-10T18-59-45-270Z"
+}
+]

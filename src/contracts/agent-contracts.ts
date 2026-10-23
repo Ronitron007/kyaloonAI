@@ -953,6 +953,9 @@ export type MultipleChoiceQuestionsInput = z.infer<typeof MultipleChoiceQuestion
 
 const LOWERCASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_ANSWER_ITEMS = 5;
+const MAX_ANSWER_CONDITIONS = 5;
+const MAX_CONDITION_EVIDENCE = 2;
+const MAX_EVIDENCE_TEXT = 300;
 
 /** A UCUM code such as `g`, `ug`, `[IU]` or `%`, or `paise`. */
 function unitCode() {
@@ -963,8 +966,31 @@ function valueCode() {
   return z.string().regex(/^[a-z0-9][a-z0-9+._-]{0,63}$/);
 }
 
+/** An attribute, criterion or condition code, such as `protein_per_serving_g`. */
+function answerCode() {
+  return z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
+}
+
+function answerCondition() {
+  return obj({
+    id: answerCode(),
+    label: line(1, MAX_DISPLAY_LABEL),
+    need: z.enum(['must', 'prefer']),
+    verdict: z.enum(['meets', 'fails', 'unknown']),
+    evidence: z.array(obj({ criterion: answerCode().nullable(), text: line(1, MAX_EVIDENCE_TEXT) })).max(MAX_CONDITION_EVIDENCE),
+  }).superRefine((condition, ctx) => {
+    if (condition.verdict !== 'unknown' && condition.evidence.length === 0) issue(ctx, 'out_of_bounds', ['evidence']);
+    const entries = new Set<string>();
+    condition.evidence.forEach((entry, k) => {
+      const key = JSON.stringify([entry.criterion, entry.text]);
+      if (entries.has(key)) issue(ctx, 'invalid_format', ['evidence', k]);
+      entries.add(key);
+    });
+  });
+}
+
 function answerClaim() {
-  const keys = () => ({ attribute: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), label: line(1, MAX_DISPLAY_LABEL), unit: unitCode().optional() });
+  const keys = () => ({ attribute: answerCode(), label: line(1, MAX_DISPLAY_LABEL), unit: unitCode().optional() });
   const amount = () => obj({ shape: z.literal('amount'), num: z.number(), unit: unitCode() });
   const ratio = () => obj({ shape: z.literal('ratio'), a: z.number(), b: z.number().gt(0) });
   const span = () => obj({ shape: z.literal('span'), days: z.number().min(0) });
@@ -996,8 +1022,12 @@ function answerClaim() {
 
 /**
  * The gated answer card. The app gets name, brand and image by product_id, as for
- * render_products. It shows price, lane, health and claims from this card only, because the gate
- * checked these values.
+ * render_products. It shows price, score, lane, health, claims and conditions from this card only,
+ * because the gate checked these values.
+ *
+ * A producer keeps the whole card within MAX_TOOL_INPUT_BYTES, because the field limits permit a
+ * larger card. A text limit counts UTF-16 code units. When a producer cuts a text, the text and its
+ * "…" must fit the limit, and the cut must not split a surrogate pair.
  */
 export const RenderAnswerCardInput = displayInput({
   find_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
@@ -1013,6 +1043,8 @@ export const RenderAnswerCardInput = displayInput({
         health: z.array(obj({ population: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/), result: z.enum(['caution', 'passes', 'not_assessed']) })),
         claims: z.array(answerClaim()).max(8),
         block: z.string().regex(LOWERCASE_UUID).nullable(),
+        eval_final: z.number().min(0).max(10).nullable(),
+        conditions: z.array(answerCondition()).max(MAX_ANSWER_CONDITIONS),
       }),
     )
     .max(MAX_ANSWER_ITEMS),
@@ -1028,6 +1060,11 @@ export const RenderAnswerCardInput = displayInput({
     item.claims.forEach((claim, j) => {
       if (attributes.has(claim.attribute)) issue(ctx, 'invalid_format', ['items', i, 'claims', j, 'attribute']);
       attributes.add(claim.attribute);
+    });
+    const conditions = new Set<string>();
+    item.conditions.forEach((condition, j) => {
+      if (conditions.has(condition.id)) issue(ctx, 'invalid_format', ['items', i, 'conditions', j, 'id']);
+      conditions.add(condition.id);
     });
   });
 });
@@ -1123,6 +1160,9 @@ const SERVER_TOOL_NAMES = [
   'compare_products',
   'recommend_stack',
   'qc_deliverable_products',
+  'get_category_context',
+  'find_products',
+  'publish_answer',
 ];
 
 export const CAPABILITY_CONTRACTS: readonly CapabilityContract[] = Object.freeze([

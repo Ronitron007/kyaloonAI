@@ -1,0 +1,128 @@
+#!/bin/sh
+# pre-push hook `ci_skip`. Spec: docs/superpowers/specs/2026-10-20-ci-skip-hook/01-design.md
+# in Ronitron007/RealDose. The same file runs in RealDose, kyaloonAI and kyaloon-app.
+# Refuses a push when a stored commit message of a pushed branch holds a CI skip marker and the
+# branch changes a file outside .ci-skip-paths. It catches the commits that never run
+# commit-msg: a rebase that moves or squashes commits, cherry-pick, revert, --no-verify.
+# Turn it on once per clone with `git config core.hooksPath .githooks`. In kyaloon-app,
+# husky runs it from .husky/ after `npm install`.
+# Test: sh pre-push.test.sh (it sits next to this file).
+set -f
+
+any='\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^[[:space:]]*skip-checks:[[:space:]]*true[[:space:]]*$'
+
+# Prints "<short sha> <subject>" for each commit of the rev-list arguments whose message holds
+# a marker.
+marked_commits() {
+  git rev-list "$@" | while IFS= read -r commit; do
+    if git log -1 --format=%B "$commit" | grep -qiE "$any"; then
+      git log -1 --format='%h %s' "$commit"
+    fi
+  done
+}
+
+base=
+for ref in origin/staging origin/main; do
+  if git rev-parse -q --verify "$ref^{commit}" > /dev/null; then
+    base=$ref
+    break
+  fi
+done
+prefixes=
+allowlist=no
+if [ -n "$base" ] && list=$(git show "$base:.ci-skip-paths" 2> /dev/null); then
+  allowlist=yes
+  prefixes=$(printf '%s\n' "$list" | sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d')
+fi
+# Prints each file of stdin that no prefix covers. A function, because bash 3.2 (the macOS
+# /bin/sh) cannot parse a `case` inside $( ).
+outside_files() {
+  while IFS= read -r file; do
+    inside=no
+    while IFS= read -r prefix; do
+      [ -n "$prefix" ] || continue
+      case "$file" in "$prefix"*) inside=yes && break ;; esac
+    done << EOF
+$prefixes
+EOF
+    [ "$inside" = yes ] || printf '%s\n' "$file"
+  done
+}
+
+# changed_outside <from> <to>: the changed files that no prefix covers.
+changed_outside() {
+  git -c core.quotePath=false diff --name-only --no-renames -z "$1" "$2" | tr '\0' '\n' | outside_files
+}
+# print_list <lines>: each line indented, at most 20, then the count of the others.
+print_list() {
+  printf '%s\n' "$1" | head -n 20 | sed 's/^/ci_skip:   /' >&2
+  count=$(printf '%s\n' "$1" | wc -l | tr -d ' ')
+  if [ "$count" -gt 20 ]; then echo "ci_skip:   and $((count - 20)) more" >&2; fi
+}
+
+refused=no
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+  git rev-parse -q --verify "$local_sha^{commit}" > /dev/null || continue
+  branch=${remote_ref#refs/heads/}
+
+  if [ -z "$base" ]; then
+    marked=$(marked_commits "$local_sha" --not --remotes)
+    if [ -n "$marked" ]; then
+      echo "ci_skip: there is no origin/staging or origin/main, so the hook cannot check the CI skip markers of $branch:" >&2
+      print_list "$marked"
+      echo "ci_skip: run git fetch origin, or remove the markers." >&2
+      refused=yes
+    fi
+    continue
+  fi
+  [ "$allowlist" = yes ] || continue
+  fork=$(git merge-base "$base" "$local_sha" 2> /dev/null) || fork=
+  if [ -z "$fork" ]; then
+    marked=$(marked_commits "$local_sha" --not --remotes)
+    if [ -n "$marked" ]; then
+      echo "ci_skip: $branch shares no history with $base, so the hook cannot check these CI skip markers:" >&2
+      print_list "$marked"
+      refused=yes
+    fi
+    continue
+  fi
+
+  # The branch range: from the fork to the pushed commit. A pull request holds it.
+  marked=$(marked_commits "$fork..$local_sha")
+  if [ -n "$marked" ]; then
+    outside=$(changed_outside "$fork" "$local_sha")
+    if [ -n "$outside" ]; then
+      echo "ci_skip: $branch changes files outside .ci-skip-paths, but these commits hold a CI skip marker:" >&2
+      print_list "$marked"
+      echo "ci_skip: the files outside .ci-skip-paths are:" >&2
+      print_list "$outside"
+      echo "ci_skip: remove the markers: git rebase -i $fork, then mark those commits reword." >&2
+      echo "ci_skip: if these commits are already on ${base#origin/}, $base is stale: run git fetch origin, then push again." >&2
+      refused=yes
+      continue
+    fi
+  fi
+
+  # The push range: from the commit the remote branch holds to the pushed commit. A push event
+  # holds it. For a push of staging to main, the branch range is empty but this one is not.
+  # Workflows run on push events for staging and main only. On a feature branch, a merge of a
+  # newer staging puts docs commits with a marker in this range, so the check would be wrong.
+  case "$branch" in staging | main) ;; *) continue ;; esac
+  case "$remote_sha" in *[!0]*) ;; *) continue ;; esac
+  git cat-file -e "$remote_sha^{commit}" 2> /dev/null || continue
+  marked=$(marked_commits "$remote_sha..$local_sha")
+  [ -n "$marked" ] || continue
+  outside=$(changed_outside "$remote_sha" "$local_sha")
+  [ -n "$outside" ] || continue
+  echo "ci_skip: this push to $branch holds commits with a CI skip marker, so GitHub would skip CI on $branch:" >&2
+  print_list "$marked"
+  echo "ci_skip: the push changes these files outside .ci-skip-paths:" >&2
+  print_list "$outside"
+  echo "ci_skip: promote with a pull request whose head commit has no marker." >&2
+  refused=yes
+done
+
+[ "$refused" = no ] || exit 1
+exit 0

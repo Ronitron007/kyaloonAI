@@ -32,6 +32,8 @@ export function wheyContext(): CategoryContext {
   return [
     {
       collection: { id: coll('type:whey-protein'), kind: 'type', name: 'Whey Protein', description: 'Protein powder made from milk whey.', parent: coll('type:protein-supplements') },
+      score: 1,
+      match: { name: 'exact', name_score: 1, product_score: 0.98, matched_products: 94 },
       catalog: { products: 95, brands: 33, price_inr: { min: 799, median: 3299, max: 13699 } },
       fields: [
         { code: attr('price_per_pack'), label: 'Price per pack', kind: 'amount', unit: unit('paise'), filterable: true, comparable: true },
@@ -55,7 +57,11 @@ export function wheyContext(): CategoryContext {
         { id: coll('type:yeast-protein'), name: 'Yeast Protein', relation: 'sibling' },
         { id: coll('ingredient:whey-protein'), name: 'Any product with whey', relation: 'ingredient' },
       ],
-      variants: ['pack size', 'flavour'],
+      vocabulary: {
+        tags: [{ tag: 'vegetarian', products: 80 }, { tag: 'third-party-tested', products: 41 }],
+        keywords: [{ group: 'sweetener', values: [{ keyword: 'sweetener-sucralose', products: 52 }, { keyword: 'sweetener-stevia', products: 9 }] }],
+        matched_keywords: [],
+      },
     },
   ];
 }
@@ -75,6 +81,7 @@ export function wheyResult(): FindResult {
         { attribute: attr('diet_vegetarian'), op: 'eq', value: { shape: 'flag', on: true }, need: 'must' },
         { attribute: attr('protein_per_serving_g'), op: 'gte', value: amount(25, 'g'), need: 'prefer' },
       ],
+      conditions: [],
       text: null,
       objective: { kind: 'best_fit' },
       tilts: [],
@@ -96,6 +103,7 @@ export function wheyResult(): FindResult {
           ],
           health: [], price: { paise: paise(184900), status: 'ok', age_h: 3 }, fit: 0.756, eval_final: 7.6,
           facts: [gramsFact('protein_per_serving_g', 'Protein per serving', 27), flagFact('diet_vegetarian', true), gramsFact('sugar_g', 'Sugar per serving', 1, 'lt')],
+          evidence: [],
         },
         candidate_blocks: [block(1), block(2)],
       },
@@ -110,6 +118,7 @@ export function wheyResult(): FindResult {
           ],
           health: [], price: { paise: paise(149900), status: 'ok', age_h: 5 }, fit: 0.7, eval_final: 7,
           facts: [gramsFact('protein_per_serving_g', 'Protein per serving', 25.5)],
+          evidence: [],
         },
         candidate_blocks: [block(3)],
       },
@@ -124,10 +133,12 @@ export function wheyResult(): FindResult {
           ],
           health: [], price: { paise: paise(199950), status: 'stale', age_h: 216 }, fit: 0.65, eval_final: 6.5,
           facts: [gramsFact('protein_per_serving_g', 'Protein per serving', 24), flagFact('diet_vegetarian', true)],
+          evidence: [],
         },
         candidate_blocks: [],
       },
     ],
-    left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 1 }],
+    left_out: [{ reason: 'over ₹2,000', count: 4, kind: 'checked' }, { reason: 'held for pregnancy', count: 1, kind: 'checked' }],
+    dropped_rows: 0,
   };
 }

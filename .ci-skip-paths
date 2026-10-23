@@ -1,0 +1,4 @@
+# CI skip allowlist for the commit-msg hook `ci_skip`.
+# A commit whose changed files all start with one of these prefixes must carry [skip ci].
+# Spec: docs/superpowers/specs/2026-10-20-ci-skip-hook/01-design.md
+docs/

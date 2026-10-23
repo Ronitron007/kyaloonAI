@@ -14,7 +14,7 @@ import { sha256Tagged } from './hashing';
 import { schemaErrors } from './input-schema';
 import type { StreamedCall } from './model-step';
 import { parseToolArguments } from './tool_args';
-import type { ToolSpec } from './tool_specs';
+import { parsesOwnInput, type ToolSpec } from './tool_specs';
 
 export type InvalidReason = 'invalid_json' | 'not_object' | 'too_large' | 'unknown_tool' | 'unoffered_tool' | 'invalid_input';
 
@@ -42,7 +42,8 @@ export interface InvalidCall extends CallBase {
 
 export type CheckedCall = ValidCall | InvalidCall;
 
-const MAX_PATHS = 20;
+/** The most paths of one refused call. The answer tools give at most this many errors too. */
+export const MAX_PATHS = 20;
 
 export function checkCall(call: StreamedCall, offered: ReadonlyMap<string, ToolSpec>): CheckedCall {
   // A provider can stream a call with no name. It is still a call, and the provider history needs a name.
@@ -64,7 +65,8 @@ export function checkCall(call: StreamedCall, offered: ReadonlyMap<string, ToolS
   if (spec === undefined) return { ...base, valid: false, reason: 'unoffered_tool', paths: [], input };
   const checked = validateToolInput(name, input);
   const paths = checked.ok ? [] : checked.errors.map((error) => (error.path === '' ? '/' : error.path));
-  if (contract.role === 'server') paths.push(...schemaErrors(spec.inputSchema, input));
+  // A tool that parses its own input gets each malformed call, so its refusal reaches the model with the zod message.
+  if (contract.role === 'server' && !parsesOwnInput(name)) paths.push(...schemaErrors(spec.inputSchema, input));
   if (paths.length > 0) return { ...base, valid: false, reason: 'invalid_input', paths: [...new Set(paths)].slice(0, MAX_PATHS), input };
   return { ...base, valid: true, role: contract.role, input };
 }

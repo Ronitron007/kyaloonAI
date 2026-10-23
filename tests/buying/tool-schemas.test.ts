@@ -85,7 +85,7 @@ describe('the static tool list (node 14 Q7)', () => {
   it('TOOL_SPECS holds no buying_v1 tool', () => {
     const names = TOOL_SPECS.map((spec) => spec.name);
     expect(names.filter((name) => getCapabilityContract(name)?.release === 'buying_v1')).toEqual([]);
-    expect(names).toHaveLength(15);
+    expect(names).toHaveLength(18);
     expect(CAPABILITY_DEFINITIONS.map((d) => d.name)).toEqual(expect.arrayContaining(['get_buy_targets', 'abort_task', 'start_purchase_task']));
   });
 

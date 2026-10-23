@@ -16,6 +16,9 @@ const INTERNAL_TOOL_LABELS: Record<string, string> = {
     recommend_stack: 'Building your stack',
     qc_deliverable_products: 'Checking quick-delivery options',
     get_prices: 'Checking current prices',
+    get_category_context: 'Matching your request to categories',
+    find_products: 'Finding products',
+    publish_answer: 'Checking the answer',
 };
 
 export function activityLabel(name: string): string {

@@ -7,14 +7,20 @@ import {
   CATALOG_TOOL_NAMES,
   EXTERNAL_TOOL_NAMES,
   INTERNAL_TOOL_NAMES,
+  ANSWER_ENGINE_TOOL_EDITS,
   TOOL_SPECS,
   getCapabilityDefinition,
   snapshotCapabilities,
+  withAnswerEngineText,
 } from '../../src/llm/tool_specs';
+import { OLD_PRODUCT_PATH } from '../../src/llm/tool_routes';
+import { CategoryContextArgs, FindProductsArgs, PublishAnswerArgs } from '../../src/answer/schema';
+import { toModelSchema } from '../../src/buying/tools';
+import { checkCall } from '../../src/llm/validate-call';
 
 describe('tool specs', () => {
   it('exposes only actionable tools to the model', () => {
-    expect(TOOL_SPECS).toHaveLength(15);
+    expect(TOOL_SPECS).toHaveLength(18);
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('recommend_categories_from_goals');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_chat_state');
     expect(TOOL_SPECS.map((spec) => spec.name)).not.toContain('get_user_profile');
@@ -27,6 +33,7 @@ describe('tool specs', () => {
       'lookup_supplement_facts', 'lookup_safety',
       'search_products', 'get_product_detail', 'compare_products',
       'recommend_stack', 'qc_deliverable_products',
+      'get_category_context', 'find_products', 'publish_answer',
       'get_buy_targets', 'abort_task',
     ]));
   });
@@ -42,7 +49,7 @@ describe('tool specs', () => {
   it('INTERNAL + FRONTEND partition the full set', () => {
     const all = new Set(TOOL_SPECS.map(s => s.name));
     const buying = new Set(['get_buy_targets', 'abort_task', 'start_purchase_task']);
-    expect(all.size).toBe(15);
+    expect(all.size).toBe(18);
     for (const n of INTERNAL_TOOL_NAMES) {
       if (n.startsWith('get_') || buying.has(n)) continue;
       expect(all.has(n)).toBe(true);
@@ -51,7 +58,7 @@ describe('tool specs', () => {
   });
 
   it('generates the model-visible tool specs from capability definitions', () => {
-    expect(CAPABILITY_DEFINITIONS).toHaveLength(20);
+    expect(CAPABILITY_DEFINITIONS).toHaveLength(23);
     expect(TOOL_SPECS).toEqual(
       CAPABILITY_DEFINITIONS.map((definition) => ({
         name: definition.name,
@@ -62,7 +69,7 @@ describe('tool specs', () => {
   });
 
   it('classifies catalog, external, display, and human-input tools separately', () => {
-    expect(CATALOG_TOOL_NAMES).toEqual(new Set(['search_products', 'get_product_detail', 'compare_products']));
+    expect(CATALOG_TOOL_NAMES).toEqual(new Set(['search_products', 'get_product_detail', 'compare_products', 'get_category_context', 'find_products']));
     expect(EXTERNAL_TOOL_NAMES).toEqual(new Set(['recommend_stack', 'qc_deliverable_products', 'get_buy_targets']));
     expect(DISPLAY_EFFECT_TOOL_NAMES).toEqual(new Set([
       'show_product_recommendations', 'show_product_detail', 'show_product_comparison',
@@ -210,6 +217,38 @@ describe('tool specs', () => {
   });
 });
 
+describe('the answer-engine tools (mvp.wiring, the capability list)', () => {
+  it('take their model schemas from the zod schemas of src/answer', () => {
+    expect(getCapabilityDefinition('get_category_context')?.inputSchema).toEqual(toModelSchema(CategoryContextArgs));
+    expect(getCapabilityDefinition('find_products')?.inputSchema).toEqual(toModelSchema(FindProductsArgs));
+    expect(getCapabilityDefinition('publish_answer')?.inputSchema).toEqual(toModelSchema(PublishAnswerArgs));
+  });
+
+  it('run in the Worker: two read the catalog, and publish_answer writes the chat', () => {
+    expect(['get_category_context', 'find_products', 'publish_answer'].map((name) => [name, getCapabilityDefinition(name)?.executor, getCapabilityDefinition(name)?.kind])).toEqual([
+      ['get_category_context', 'catalog_db', 'data_query'],
+      ['find_products', 'catalog_db', 'data_query'],
+      ['publish_answer', 'worker', 'memory_write'],
+    ]);
+  });
+
+  it('the call check sends each malformed call of the three tools to the parser of the tool, and still keeps the contract bound', () => {
+    const offered = new Map(TOOL_SPECS.map((spec) => [spec.name, spec]));
+    const check = (name: string, args: unknown) => checkCall({ tool_use_id: 'tu_4_0', tool_index: 0, name, arguments: JSON.stringify(args) }, offered);
+    const item = { product_id: '1a000000-0000-4000-8000-000000000001', claims: [], verdicts: [{ condition: 'no_sweetener', verdict: 'meets', evidence: ['/criteria/4/facts/0'] }] };
+    const args = { find_id: 'tu_2_0', headline: 'One pick.', items: [item], notes: [] };
+    expect(['get_category_context', 'find_products', 'publish_answer'].map((name) => getCapabilityDefinition(name)?.parsesInput)).toEqual([true, true, true]);
+    expect(check('publish_answer', args)).toMatchObject({ valid: true, role: 'server' });
+    // review.shape_refusal_not_counted: these reach publish_answer, which refuses them and counts the refusal.
+    expect(check('publish_answer', { ...args, items: [{ ...item, verdicts: undefined }] })).toMatchObject({ valid: true });
+    expect(check('publish_answer', { ...args, items: [{ ...item, verdicts: [{ ...item.verdicts[0], verdict: 'likely' }] }] })).toMatchObject({ valid: true });
+    expect(check('find_products', { collections: 'whey' })).toMatchObject({ valid: true });
+    expect(check('publish_answer', 'not an object')).toMatchObject({ valid: false, reason: 'not_object' });
+    expect(check('publish_answer', { ...args, headline: 'x'.repeat(40_000) })).toMatchObject({ valid: false, reason: 'too_large' });
+    expect(check('search_products', { limit: 'five' })).toMatchObject({ valid: false, reason: 'invalid_input', paths: ['/limit'] });
+  });
+});
+
 describe('recommend_stack — the goal-stack engine', () => {
   it('runs on the RealDose API as an external tool', () => {
     const def = getCapabilityDefinition('recommend_stack')!;
@@ -255,5 +294,72 @@ describe('recommend_stack — the goal-stack engine', () => {
     expect(flags).toContain('thyroid_med');
     expect(flags).toContain('pregnant');
     expect(flags).toHaveLength(10);
+  });
+});
+
+// RealDose design 2026-10-21-find-products-mvp, `mvp.wiring`: the tool texts of a turn with the answer engine on
+// (review_wiring.tool_text, review_wiring.goal_display, review_wiring.detail_compare_path).
+describe('the tool texts with the answer engine on', () => {
+  const spec = (name: string) => TOOL_SPECS.find((s) => s.name === name)!;
+  const oldPath: readonly string[] = OLD_PRODUCT_PATH;
+
+  it('each edit finds its sentence exactly once in the text of its tool, and changes it', () => {
+    expect(Object.keys(ANSWER_ENGINE_TOOL_EDITS)).toEqual(['recommend_stack', 'qc_deliverable_products', 'compare_products']);
+    for (const [tool, edits] of Object.entries(ANSWER_ENGINE_TOOL_EDITS)) {
+      for (const edit of edits) {
+        expect(spec(tool).description.split(edit.from).length - 1, `${tool}: ${edit.from}`).toBe(1);
+        expect(edit.to).not.toBe(edit.from);
+        expect(withAnswerEngineText(spec(tool)).description).toContain(edit.to);
+      }
+    }
+  });
+
+  it('a tool with no edit keeps its spec object, and an edited tool keeps its name and schema', () => {
+    for (const s of TOOL_SPECS) {
+      const on = withAnswerEngineText(s);
+      if (ANSWER_ENGINE_TOOL_EDITS[s.name] === undefined) expect(on).toBe(s);
+      else expect([on.name, on.inputSchema]).toEqual([s.name, s.inputSchema]);
+    }
+  });
+
+  it('gives the three texts these words with the engine on', () => {
+    expect(withAnswerEngineText(spec('recommend_stack')).description).toBe(
+      'Build a personalized, evidence-ranked supplement stack for ONE health goal, returning the specific products to buy. '
+      + 'Runs on the RealDose API — it is the SAME engine behind the /goal/[id] page, so your stack matches the site exactly. '
+      + 'REQUIRED whenever the user asks what to take for a goal of goal_id and names no product type and no brand ("what should I take for sleep?", "build me a stack for stress", "supplements for gut health"). '
+      + 'Do NOT use find_products for those: it does not rank categories by their evidence for a goal, and it has NO interaction check against the user\'s medications. '
+      + 'Pass health_flags whenever a medication or condition is known from <context> or the conversation — they demote or remove categories '
+      + '(ashwagandha is removed outright for anyone on thyroid medication). '
+      + 'You MUST report every entry of the returned `blocked` array with its reason: a strong pick removed for safety is the most important thing in the answer. '
+      + 'Never present a stack as complete while silently omitting a blocked category. '
+      + 'Rows carry a product each. Name each product in your text, with no link, because no card shows them.',
+    );
+    expect(withAnswerEngineText(spec('qc_deliverable_products')).description).toBe(
+      'Find top-rated products available for quick-commerce delivery (Blinkit). '
+      + 'Use when the user asks for products they can get delivered fast / via quick-commerce / Blinkit. '
+      + 'Rated catalog joined with the QC listing map; rows carry qc.buyUrl. '
+      + 'When lat/lon are provided, top results include live price/stock at that location. '
+      + 'Name each product in your text, with no link, because no card shows them.',
+    );
+    expect(withAnswerEngineText(spec('compare_products')).description).toBe(
+      'Retrieve data to compare multiple products by their IDs. Multi product comparison should '
+      + 'use the comparison tool instead of get_product_detail. To show the products, use find_products and publish_answer, as # Product search says.',
+    );
+  });
+
+  it('no tool text holds the routing sentence of a product type and a goal: it is only in # Product search (wiring.goal_or_product_request)', () => {
+    for (const s of TOOL_SPECS.map(withAnswerEngineText)) expect(s.description, s.name).not.toContain('names a product type and a goal');
+  });
+
+  it('no text names a tool of the old product path with the engine on, and every text keeps it with the engine off', () => {
+    const names = CAPABILITY_DEFINITIONS.map((d) => d.name);
+    const named = (text: string) => names.filter((name) => new RegExp(`\\b${name}\\b`).test(text));
+    const offered = TOOL_SPECS.filter((s) => !oldPath.includes(s.name)).map(withAnswerEngineText);
+    for (const s of offered) expect(named(JSON.stringify(s)).filter((name) => oldPath.includes(name)), s.name).toEqual([]);
+    expect(spec('recommend_stack').description).toContain('use render_products to display them');
+    expect(spec('recommend_stack').description).toContain('REQUIRED whenever the user asks what to take for a goal ("what should I take for sleep?"');
+    expect(spec('recommend_stack').description).not.toContain('names no product type');
+    expect(spec('qc_deliverable_products').description).toContain('Rows are search_products-shaped');
+    expect(spec('compare_products').description).toContain('Use show_product_comparison to display the results.');
   });
 });

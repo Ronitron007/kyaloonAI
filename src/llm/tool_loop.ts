@@ -20,6 +20,7 @@ import { ToolCallError } from '../realdose_api/client';
 import type { ContentBlock, ToolUseBlock } from '../wire/frames';
 import { deriveDeviceActivity } from '../agent-contracts';
 import { buildAgentActivityBlock } from './agent_activity';
+import { applyAnswerCommit, isAnswerTool, runAnswerTool, type AnswerCommit } from './answer_tools';
 import { SETUP_CALL_TIMEOUT_MS, boundedAwait } from './bounded';
 import { planBatch, type BatchPlan } from './call-policy';
 import { LostRace, closeCall } from './closure';
@@ -29,13 +30,19 @@ import { runModelStep, type ModelFailureCode, type ModelStepResult, type StreamL
 import { dispatchServerTool, redactPersistedToolInputs, serverToolExecutor, type ServerToolDeps } from './server_tools';
 import { synthesizeResult } from './server-outcomes';
 import { createSink, type StreamSink } from './stream';
-import { COMPLETE_SYSTEM_PROMPT } from './system_prompt';
-import { TOOL_SPECS, getCapabilityDefinition, isInternalTool, isServerDataTool, type ToolSpec } from './tool_specs';
-import { DEFAULT_TOOL_ROUTES, buyingSwitchedOff, disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
+import { ANSWER_ENGINE_SYSTEM_PROMPT, COMPLETE_SYSTEM_PROMPT } from './system_prompt';
+import { TOOL_SPECS, getCapabilityDefinition, isInternalTool, isServerDataTool, withAnswerEngineText, type ToolSpec } from './tool_specs';
+import { DEFAULT_TOOL_ROUTES, OLD_PRODUCT_PATH, answerToolsOn, buyingSwitchedOff, disabledTools, loadToolRoutes, type ToolRoutes } from './tool_routes';
 import { toOpenAI, toOpenAITools } from './translator';
 import { checkCall, inputDigest, type CheckedCall, type ValidCall } from './validate-call';
 
 export const ITERATION_CAP = 5;
+/**
+ * The model steps of a turn with the answer engine on (review_wiring.step_cap). The flow takes 4:
+ * get_category_context, find_products, publish_answer and the closing text. One find_products retry
+ * and one publish_answer refusal add 2. One step is spare, for example for a memory call.
+ */
+export const ANSWER_ENGINE_ITERATION_CAP = 7;
 export const SERVER_CALL_TIMEOUT_MS = 120_000;
 const KIMI_MODEL = '@cf/moonshotai/kimi-k2.6';
 const EMPTY_PROFILE: Record<string, unknown> = {};
@@ -53,7 +60,8 @@ export type RunTurnOutcome =
   | { status: 'completed' }
   | { status: 'closing_spent' }
   | { status: 'waiting'; tool_use_id: string; role: 'human' | 'device' }
-  | { status: 'limit'; scope: 'chat' | 'task' }
+  /** answer: the chat cap of a turn with the answer engine on, ANSWER_ENGINE_ITERATION_CAP. */
+  | { status: 'limit'; scope: 'chat' | 'answer' | 'task' }
   | { status: 'failed'; code: 'internal_error' }
   | { status: 'infra_failed'; code: InfraFailureCode }
   | { status: 'stale' };
@@ -83,7 +91,7 @@ export interface DispatchCtx {
 }
 
 export type ToolDispatchResult =
-  | { ok: true; tool_use_id: string; result: object | string }
+  | { ok: true; tool_use_id: string; result: object | string; commit?: AnswerCommit }
   | { ok: false; tool_use_id: string; error: string };
 
 /** A write found that another path owns the run now. */
@@ -143,9 +151,14 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   const ledger = new CallLedger(ctx.storage);
   const setupMs = deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS;
   const routes = deps.toolRoutes ?? await readToolRoutes(env, setupMs);
-  const disabled = new Set(disabledTools(routes));
+  // mvp.wiring: with the answer engine on, the old product path leaves, the tool texts and the prompt
+  // change, and the turn gets more model steps. With the engine off, the turn sends what it sent before.
+  const engineOn = answerToolsOn(routes);
+  const disabled = new Set([...disabledTools(routes), ...(engineOn ? OLD_PRODUCT_PATH : [])]);
+  const basePrompt = engineOn ? ANSWER_ENGINE_SYSTEM_PROMPT : COMPLETE_SYSTEM_PROMPT;
+  const stepCap = engineOn ? ANSWER_ENGINE_ITERATION_CAP : ITERATION_CAP;
   const buyingOff = buyingSwitchedOff(routes);
-  const chatSpecs = TOOL_SPECS.filter((spec) => !disabled.has(spec.name));
+  const chatSpecs = TOOL_SPECS.filter((spec) => !disabled.has(spec.name)).map((spec) => (engineOn ? withAnswerEngineText(spec) : spec));
   const serverTools = buildServerToolDeps(env, routes, deps, new Set(chatSpecs.map((spec) => spec.name)));
   let profile = EMPTY_PROFILE;
   try {
@@ -163,7 +176,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
     const tools = toOpenAITools(offeredSpecs);
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
-    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state, profile, startOffered: offered.has('start_purchase_task') });
+    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: basePrompt + surface.systemSuffix, state, profile, startOffered: offered.has('start_purchase_task') });
     const projected = projectedUsage(messages, tools);
     const gate = store.transaction((tx): { step: number; admission: StepAdmission } | null => {
       if (!fence.current()) return null;
@@ -174,7 +187,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     if (gate === null) return { status: 'stale' };
     const { step, admission } = gate;
     if (admission.kind === 'refused') return admission.reason === 'closing' ? { status: 'closing_spent' } : { status: 'limit', scope: 'task' };
-    if (admission.kind === 'chat' && step > ITERATION_CAP) return { status: 'limit', scope: 'chat' };
+    if (admission.kind === 'chat' && step > stepCap) return { status: 'limit', scope: engineOn ? 'answer' : 'chat' };
     const taskId = admission.kind === 'chat' ? null : admission.task_id;
     const { seq } = store.reserveAssistantRow(Date.now());
     if (!store.renewLease(run.turn_id, run.lease_generation, Date.now())) return { status: 'stale' };
@@ -386,19 +399,32 @@ async function runServerCall(
   );
   const ok = outcome.kind === 'value' && outcome.value.ok;
   const finished = buildAgentActivityBlock(block, ok ? 'complete' : 'error');
-  const closed = ctx.storage.transactionSync(() => {
-    if (!fence.current()) return false;
-    const now = Date.now();
-    const close = outcome.kind === 'value'
-      ? { kind: 'accepted' as const, content_json: JSON.stringify(toolResultContent(outcome.value)), digest: null }
-      : { kind: 'synthetic' as const, result: synthesizeResult({ tool_use_id: call.tool_use_id, tool_name: call.name, call_input: call.input, cause: 'no_response', issued: true, now }) };
-    const out = closeCall(store, ledger, { tool_use_id: call.tool_use_id, outcome: close, result_turn_id: null, continuation: { kind: 'none' }, now });
-    if (!out.closed) return false;
-    store.appendBlocks(seq, [finished]);
-    return true;
-  });
-  if (!closed) return 'stale';
+  let cards: ToolUseBlock[];
+  try {
+    // A throw rolls back every write of the close, the writes of an answer tool included.
+    cards = ctx.storage.transactionSync((): ToolUseBlock[] => {
+      if (!fence.current()) throw new StaleAttempt();
+      const now = Date.now();
+      const value = outcome.kind === 'value' ? outcome.value : null;
+      const delivered = value?.ok === true && value.commit !== undefined
+        ? applyAnswerCommit(value.commit, { storage: ctx.storage, run_id: run.turn_id, seq, now })
+        : [];
+      if (delivered === 'moved') throw new StaleAttempt();
+      const close = value !== null
+        ? { kind: 'accepted' as const, content_json: JSON.stringify(toolResultContent(value)), digest: null }
+        : { kind: 'synthetic' as const, result: synthesizeResult({ tool_use_id: call.tool_use_id, tool_name: call.name, call_input: call.input, cause: 'no_response', issued: true, now }) };
+      const out = closeCall(store, ledger, { tool_use_id: call.tool_use_id, outcome: close, result_turn_id: null, continuation: { kind: 'none' }, now });
+      if (!out.closed) throw new StaleAttempt();
+      // mvp.wiring (the delivery): a published answer card goes out as a display call after the activity line.
+      store.appendBlocks(seq, [finished, ...delivered]);
+      return delivered;
+    });
+  } catch (err) {
+    if (err instanceof StaleAttempt) return 'stale';
+    throw err;
+  }
   sink.emit({ type: 'agent_activity', seq, block: finished });
+  for (const card of cards) sink.emit({ type: 'tool_use', seq, block: card });
   if (call.name === 'update_user_profile' && outcome.kind === 'value' && outcome.value.ok && isRecord(outcome.value.result)) {
     return { profile: outcome.value.result };
   }
@@ -438,7 +464,7 @@ function sourceInput(input: Record<string, unknown>): 'user' | 'agent_inferred' 
 }
 
 function executorName(name: string, ctx: DispatchCtx): string {
-    if (isServerDataTool(name) && ctx.serverTools !== undefined) {
+    if (isServerDataTool(name) && !isAnswerTool(name) && ctx.serverTools !== undefined) {
         return serverToolExecutor(name, ctx.serverTools.routes);
     }
     return getCapabilityDefinition(name)?.executor ?? 'unknown';
@@ -453,8 +479,14 @@ export async function dispatchInternalTool(block: ToolUseBlock, ctx: DispatchCtx
   try {
     if (!isInternalTool(block.name)) throw new Error('unknown internal tool');
     let result: object | string;
+    let commit: AnswerCommit | undefined;
     let httpStatus: number | undefined;
-    if (isServerDataTool(block.name)) {
+    if (isAnswerTool(block.name)) {
+      if (ctx.serverTools === undefined) throw new Error('no server tool dependencies');
+      const out = await runAnswerTool(block, { storage: ctx.storage, routes: ctx.serverTools.routes, openCatalogDb: ctx.serverTools.openCatalogDb });
+      result = out.result;
+      commit = out.commit;
+    } else if (isServerDataTool(block.name)) {
       if (ctx.serverTools === undefined) throw new Error('no server tool dependencies');
       const out = await dispatchServerTool(block, { user_id: ctx.user_id, chat_id: ctx.chat_id, turn_id: ctx.turn_id }, ctx.serverTools);
       result = out.result;
@@ -463,7 +495,7 @@ export async function dispatchInternalTool(block: ToolUseBlock, ctx: DispatchCtx
       result = await dispatchCore(block, ctx);
     }
     logEvent('tool_dispatch', { ...logBase, outcome: 'ok', http_status: httpStatus ?? null, latency_ms: Date.now() - start });
-    return { ok: true, tool_use_id: block.id, result };
+    return { ok: true, tool_use_id: block.id, result, ...(commit === undefined ? {} : { commit }) };
   } catch (err) {
     const toolError = err instanceof ToolCallError ? err : undefined;
     logEvent('tool_dispatch', { ...logBase, outcome: toolError?.outcome ?? 'internal_error', http_status: toolError?.httpStatus ?? null, latency_ms: Date.now() - start });

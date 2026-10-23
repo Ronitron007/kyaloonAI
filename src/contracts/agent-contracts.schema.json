@@ -6904,6 +6904,89 @@
                     "type": "null"
                   }
                 ]
+              },
+              "eval_final": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "conditions": {
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "need": {
+                      "type": "string",
+                      "enum": [
+                        "must",
+                        "prefer"
+                      ]
+                    },
+                    "verdict": {
+                      "type": "string",
+                      "enum": [
+                        "meets",
+                        "fails",
+                        "unknown"
+                      ]
+                    },
+                    "evidence": {
+                      "maxItems": 2,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "criterion": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300
+                          }
+                        },
+                        "required": [
+                          "criterion",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "need",
+                    "verdict",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -6913,7 +6996,9 @@
               "price",
               "health",
               "claims",
-              "block"
+              "block",
+              "eval_final",
+              "conditions"
             ],
             "additionalProperties": false
           }

@@ -2,8 +2,8 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod/v4';
 import { parseContract, type RenderAnswerCardInput } from '../../src/agent-contracts';
 import {
-  fallbackAnswer, gateAnswer, parseAnswerCard, withBlocks, type AnswerCard, type BlockId, type Card, type CardFact, type FindId, type FindResult, type ProductId,
-  type PublishAnswerArgs, type UnitCode,
+  fallbackAnswer, gateAnswer, parseAnswerCard, withBlocks, type AnswerCard, type AnswerCondition, type BlockId, type Card, type CardFact, type FindId,
+  type FindResult, type ProductId, type PublishAnswerArgs, type UnitCode,
 } from '../../src/answer';
 import { ANSWER_CARD } from '../contracts/samples';
 import { amount, attr, block, findId, paise, product, scale, unit, vocab, wheyResult } from './fixtures';
@@ -21,16 +21,21 @@ const CLEAN_ANSWER: PublishAnswerArgs = {
   find_id: findId('find_1'),
   headline: 'Acme Raw Whey Isolate is the best vegetarian whey under ₹2,000, at ₹1,849.',
   items: [
-    { product_id: product(1), claims: [attr('protein_per_serving_g'), attr('diet_vegetarian')] },
-    { product_id: product(2), claims: [attr('protein_per_serving_g')] },
+    { product_id: product(1), claims: [attr('protein_per_serving_g'), attr('diet_vegetarian')], verdicts: [] },
+    { product_id: product(2), claims: [attr('protein_per_serving_g')], verdicts: [] },
   ],
   notes: ['Brand C Whey 100% has 25.5 g protein, but its label does not say if it is vegetarian.', '4 more are over budget.'],
 };
 
 const storedOnly = (result: FindResult) => (id: FindId) => (id === result.find_id ? result : undefined);
 
-describe('the answer card on the wire (release 5)', () => {
-  it('AnswerCard is the release 5 wire shape', () => {
+type ContractCondition = RenderAnswerCardInput['items'][number]['conditions'][number];
+
+describe('the answer card on the wire (release 6)', () => {
+  it('AnswerCard is the release 6 wire shape', () => {
+    // The card lock alone misses a change in an evidence entry, and TypeScript reuses that result
+    // for a later lock on the same types. So the condition lock comes first.
+    expectTypeOf<Plain<AnswerCondition>>().toEqualTypeOf<Plain<ContractCondition>>();
     expectTypeOf<Plain<AnswerCard>>().toEqualTypeOf<Plain<RenderAnswerCardInput>>();
   });
 
@@ -86,7 +91,7 @@ describe('the gate builds only cards that the contract takes', () => {
     const acmeFacts = wheyResult().ranked[0]?.card.facts ?? [];
     const result = withCard(0, { facts: [...acmeFacts, ISOLATE, BATCH_TESTED, NO_LABEL] });
     const claims = [attr('protein_per_serving_g'), attr('whey_form'), attr('testing'), attr('serving_g')];
-    const gated = gate({ ...CLEAN_ANSWER, items: [{ product_id: product(1), claims }], notes: [] }, result);
+    const gated = gate({ ...CLEAN_ANSWER, items: [{ product_id: product(1), claims, verdicts: [] }], notes: [] }, result);
     expect(gated.ok && gated.answer.items.map((item) => item.claims.map((claim) => claim.attribute))).toEqual([['protein_per_serving_g']]);
     expect(gated.ok && gated.dropped).toEqual([
       { code: 'invalid_format', path: '/items/0/claims/3/label', rule: 'shape.RenderAnswerCardInput.items.claims.label' },
@@ -101,7 +106,7 @@ describe('the gate builds only cards that the contract takes', () => {
   it('clamps a negative price age at 0, and leaves out a price and a left-out count that the contract refuses', () => {
     const result = {
       ...withCard(0, { price: { paise: paise(184900), status: 'ok', age_h: -0.2 } }),
-      left_out: [{ reason: 'over ₹2,000', count: 4 }, { reason: 'held for pregnancy', count: 0 }],
+      left_out: [{ reason: 'over ₹2,000', count: 4, kind: 'checked' as const }, { reason: 'held for pregnancy', count: 0, kind: 'checked' as const }],
     };
     const tooHigh = { ...result, ranked: result.ranked.map((entry, i) => (i === 1 ? { ...entry, card: { ...entry.card, price: { paise: paise(100_000_001), status: 'ok' as const, age_h: 5 } } } : entry)) };
     const gated = gate(CLEAN_ANSWER, tooHigh);

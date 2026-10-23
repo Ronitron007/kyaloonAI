@@ -136,6 +136,21 @@ describe('capability registry (spec 6.1)', () => {
     });
     expect(validateToolInput('render_answer_card', ANSWER_CARD)).toEqual({ ok: true, value: ANSWER_CARD });
   });
+
+  it('get_category_context, find_products and publish_answer are chat v1 server rows', () => {
+    for (const name of ['get_category_context', 'find_products', 'publish_answer']) {
+      expect(getCapabilityContract(name)).toEqual({
+        name,
+        role: 'server',
+        release: 'chat_v1',
+        input: 'ServerToolInput',
+        result: null,
+        continuation: 'continue_loop',
+        projection: 'activity',
+        wait: { kind: 'none' },
+      });
+    }
+  });
 });
 
 describe('buy targets (spec 6.2)', () => {

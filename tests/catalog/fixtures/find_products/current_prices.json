@@ -1,0 +1,1762 @@
+[
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-07-21T12:10:07.126+00:00",
+"price_inr": 2199,
+"product_id": "39223560-9de5-4754-85d8-5f969368166a",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-09-23T23:50:02.283+00:00",
+"price_inr": 629,
+"product_id": "38984c50-866f-4452-ba18-7d45e3842423",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-09-11T21:30:08.432+00:00",
+"price_inr": 4999,
+"product_id": "1352f645-a8c0-4044-8647-56cddd05d733",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:20.544+00:00",
+"price_inr": 2999,
+"product_id": "4449fee2-a91b-4968-94fc-d7bcb9d1aa47",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-09-01T19:00:09.074+00:00",
+"price_inr": 4999,
+"product_id": "32cf8284-d1d4-41a9-a509-5a79ac3d9e51",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-18T15:20:21.632+00:00",
+"price_inr": 6825,
+"product_id": "23278088-e52a-4375-ad54-a4e52a2bb905",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:10.896+00:00",
+"price_inr": 3949,
+"product_id": "22653f62-0fcf-41d9-89d3-9e5265911a06",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:09.777+00:00",
+"price_inr": 1968,
+"product_id": "05533d62-c748-4fe2-acc5-2a510090dbcf",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:21.243+00:00",
+"price_inr": 809,
+"product_id": "2dc1b475-556a-46bd-8951-cb8f1fd00e9e",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-09T13:50:09.773+00:00",
+"price_inr": 1799,
+"product_id": "09a5acb6-e1e4-4d86-baea-62f6f99ca87e",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-19T15:30:09.396+00:00",
+"price_inr": 2063,
+"product_id": "3c1abfcc-7e09-4b13-af2d-3828394ea8ae",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:08.685+00:00",
+"price_inr": 3999,
+"product_id": "18f0985c-7f16-4841-9f6c-3922eb8a206e",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:09.147+00:00",
+"price_inr": 1099,
+"product_id": "448b875a-c782-43fc-9a7a-420c05aa03fe",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:05.263+00:00",
+"price_inr": 346,
+"product_id": "42ea684d-f879-478f-a113-05c5a0cb807e",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:40:03.028+00:00",
+"price_inr": 589,
+"product_id": "3d08efc5-fc9b-4be0-99dc-c10fde6baeeb",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:24.154+00:00",
+"price_inr": 899,
+"product_id": "10ac9616-db6f-4bed-a7eb-0901a33e1114",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T13:50:01.129+00:00",
+"price_inr": 1234,
+"product_id": "328a7716-9515-42c4-b02b-493bf3b66f5f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:11.01+00:00",
+"price_inr": 3498,
+"product_id": "2c73e04e-ab7f-41e4-8d20-a667e032148f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:10.087+00:00",
+"price_inr": 1795,
+"product_id": "31f5edcd-aa96-4556-892c-89d945bf021f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:23.111+00:00",
+"price_inr": 664,
+"product_id": "339ccfc7-a0cc-4b27-a279-908f51900055",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-10T14:00:14.679+00:00",
+"price_inr": 6590,
+"product_id": "3fc7587b-f768-49e8-87aa-690fc1a11212",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:24.101+00:00",
+"price_inr": 808,
+"product_id": "4056b2c6-6893-4324-aab3-16f6217a8b68",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:10.784+00:00",
+"price_inr": 4798,
+"product_id": "00e32eac-9bef-4186-947e-44d2b5c72298",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:11.107+00:00",
+"price_inr": 5699,
+"product_id": "0107b714-d971-4613-a273-cb56d87c71eb",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:12.554+00:00",
+"price_inr": 3101,
+"product_id": "37166172-4427-41e9-9c64-8e1b98274302",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:09.291+00:00",
+"price_inr": 699,
+"product_id": "3628457b-e704-453d-9931-c37baad32fae",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:10.261+00:00",
+"price_inr": 929,
+"product_id": "45d74844-4cf7-4a06-9fb6-a9bf384be37b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:04.741+00:00",
+"price_inr": 618,
+"product_id": "13f49bf3-3a86-4cc2-bce4-e92abdc97573",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:12.636+00:00",
+"price_inr": 1519,
+"product_id": "3f74051e-7f92-423c-b14f-d551e79deecd",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:24.54+00:00",
+"price_inr": 1395,
+"product_id": "2577fefe-babc-44ef-b636-eba316ab2f22",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:09.549+00:00",
+"price_inr": 662,
+"product_id": "4b39de8e-e59f-4dad-b558-459b79235cd2",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T13:20:03.733+00:00",
+"price_inr": 6999,
+"product_id": "12dafd4a-294f-4d16-bbcf-e73411db319f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:04.897+00:00",
+"price_inr": 999,
+"product_id": "1f93247f-7e5b-4921-9937-39c7fcb6f336",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-08-02T13:50:10.797+00:00",
+"price_inr": 5299,
+"product_id": "310048ac-0699-4f7f-9f2c-0a6706900760",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T13:50:03.631+00:00",
+"price_inr": 14999,
+"product_id": "1ff8ac0c-9c6b-4a55-a549-8099a9759616",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:10.505+00:00",
+"price_inr": 729,
+"product_id": "4a9ee117-8cfb-4686-a0a9-6c9c09680001",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:04.99+00:00",
+"price_inr": 1199,
+"product_id": "0cd9a97a-42b7-4d93-9f4c-947bd999d29a",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:22.842+00:00",
+"price_inr": 4613,
+"product_id": "066335a6-e56e-4544-9dba-63b279b7f097",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:06.382+00:00",
+"price_inr": 1099,
+"product_id": "2fcb2331-6117-48f2-afef-e199254ffbf5",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:06.437+00:00",
+"price_inr": 1149,
+"product_id": "2f21802f-a388-4691-99f3-7a3bb2cf1e2b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T14:10:02.751+00:00",
+"price_inr": 2655,
+"product_id": "22f4dd6f-c333-45f9-9420-96f35a0c4dc4",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:12.511+00:00",
+"price_inr": 3999,
+"product_id": "1880dae3-6dea-4c15-a1a1-02587fd939e2",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:03.786+00:00",
+"price_inr": 393,
+"product_id": "1459c6f8-302b-4bca-8f8b-7667daa8d34a",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.652+00:00",
+"price_inr": 3175,
+"product_id": "1a57533f-49c9-4f4d-903f-dd8cb19ecc4e",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.797+00:00",
+"price_inr": 3259,
+"product_id": "0c3cf856-e75f-4ed1-90ca-0c74b18d85dc",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.256+00:00",
+"price_inr": 562,
+"product_id": "1f5e1294-ac5e-4692-b738-afe30c2ecfac",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:40:02.122+00:00",
+"price_inr": 160,
+"product_id": "1d2f2897-6350-4435-8907-d669fb52db3f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:09.608+00:00",
+"price_inr": 1349,
+"product_id": "0350b13e-d866-475e-af9b-7b4376f24f52",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:09.812+00:00",
+"price_inr": 1511,
+"product_id": "1c91267c-c1da-4cb2-a637-9695cf7f94f7",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:05.66+00:00",
+"price_inr": 3559,
+"product_id": "6988fee8-4f37-4067-86c0-81645532cbfa",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-19T16:10:10.383+00:00",
+"price_inr": 399,
+"product_id": "89da6d41-6eb2-429a-9784-0818af5f511b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:10.135+00:00",
+"price_inr": 4195,
+"product_id": "690e7a85-78a3-4684-83b0-bc547c0c720e",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:09.942+00:00",
+"price_inr": 1274,
+"product_id": "5607d958-1543-410d-a6ad-f5e887bfc59c",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T14:10:02.687+00:00",
+"price_inr": 4229,
+"product_id": "64eed3c6-b68b-4be3-a18a-a33f0fb84acc",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:20.383+00:00",
+"price_inr": 1035,
+"product_id": "7b4d4787-426f-443b-aa72-60a8f4a213ad",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:23.91+00:00",
+"price_inr": 2089,
+"product_id": "71ab9134-aef6-4ad7-af65-9396bc742511",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-10T14:10:09.047+00:00",
+"price_inr": 7444,
+"product_id": "573d1067-e3f3-492c-aaff-83c229bc8692",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-09T14:00:07.718+00:00",
+"price_inr": 8999,
+"product_id": "554e3f94-e173-4c79-a5d3-77cd82b06e03",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:10.426+00:00",
+"price_inr": 4599,
+"product_id": "743e86c3-e36d-4ab0-bc70-710c9668778b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:21.154+00:00",
+"price_inr": 2911,
+"product_id": "69125f61-ebb0-424b-87cc-bb229a91a64f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:09.416+00:00",
+"price_inr": 1799,
+"product_id": "5d65657d-92f1-4fef-8524-95b17f622a6f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:09.479+00:00",
+"price_inr": 499,
+"product_id": "5159c853-0160-47b6-a390-efa9380718e4",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:05.929+00:00",
+"price_inr": 799,
+"product_id": "4b9d50b3-cb9f-4e5d-80e6-497382e550cd",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:07.48+00:00",
+"price_inr": 2849,
+"product_id": "5ba401c0-985a-45ae-ba36-b66410c82767",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:13.627+00:00",
+"price_inr": 2799,
+"product_id": "6f744edb-2a5a-43ec-bc52-71f52c0b8444",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:10.844+00:00",
+"price_inr": 4599,
+"product_id": "8485af66-aefe-4f4e-beab-db961981512a",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:05.398+00:00",
+"price_inr": 664,
+"product_id": "529a044d-a84a-4164-986a-df75ba1e4e06",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-19T16:00:08.5+00:00",
+"price_inr": 2899,
+"product_id": "5434226f-f7ed-49d8-be0e-f0c75b3b33e2",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:22.71+00:00",
+"price_inr": 4274,
+"product_id": "693a8c01-480f-4e98-b092-edb19a470b3a",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:23.801+00:00",
+"price_inr": 5599,
+"product_id": "62f56d06-8557-44f6-8d33-3309a6e48fbb",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-17T15:20:09.864+00:00",
+"price_inr": 1299,
+"product_id": "8651cc29-f7be-4e36-83a0-7e23b451e05b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:06.085+00:00",
+"price_inr": 599,
+"product_id": "51c69175-134b-4cac-86e2-8ae4cf754e5d",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T13:30:04.166+00:00",
+"price_inr": 5300,
+"product_id": "6311b1f1-a83f-4ba4-a31f-5bd6bd452c1e",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:08.231+00:00",
+"price_inr": 615,
+"product_id": "87e53c6b-6b94-42df-b0ac-13865603b0e4",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:10.594+00:00",
+"price_inr": 768,
+"product_id": "86664090-5ff0-47d0-ab48-819fd8ea813f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-18T15:30:24.347+00:00",
+"price_inr": 6369,
+"product_id": "8ea3e52e-42f9-4bc3-91e4-26618212464a",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:11.657+00:00",
+"price_inr": 2099,
+"product_id": "77f748d0-b03e-4481-87fe-df43450d0cb3",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-12T14:40:08.703+00:00",
+"price_inr": 2499,
+"product_id": "60a08c03-7e32-4d6a-b16b-4fad303b4487",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:12.236+00:00",
+"price_inr": 899,
+"product_id": "65fb1de9-dceb-4eaf-ae3f-d7d22d42f7e0",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:04.802+00:00",
+"price_inr": 724,
+"product_id": "589aa97c-9d82-4daa-bd87-ec90d2079215",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T13:40:04.016+00:00",
+"price_inr": 6499,
+"product_id": "6390c148-061c-46dc-a778-9773f39af996",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T14:00:01.912+00:00",
+"price_inr": 539,
+"product_id": "558f817f-aafa-4dfd-ab85-042c041ab660",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:11.424+00:00",
+"price_inr": 4041,
+"product_id": "6bc54165-0ed7-4b29-9c8a-f8de088b2236",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:13.397+00:00",
+"price_inr": 1562,
+"product_id": "536a92d9-ffd5-493b-a25c-aeb47e3f42c3",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:09.732+00:00",
+"price_inr": 817,
+"product_id": "53a0d66a-f945-4a9e-b850-5a4c8a97b24e",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:05.879+00:00",
+"price_inr": 2999,
+"product_id": "8a9ba45a-bca7-40b6-95ba-6aa00e4962ad",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:12.183+00:00",
+"price_inr": 4499,
+"product_id": "6f94d797-e21c-431d-bfbf-eb2ddcafc772",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:10.847+00:00",
+"price_inr": 389,
+"product_id": "7e986270-53c9-4f55-8ae6-4e5ee9789c7f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T14:10:02.855+00:00",
+"price_inr": 1840,
+"product_id": "5efbcefd-1266-4bb8-895f-5d9a027ee596",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:04.708+00:00",
+"price_inr": 649,
+"product_id": "60629174-6f58-4e17-a2f3-145a49300c4e",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.389+00:00",
+"price_inr": 475,
+"product_id": "6e2c6b5c-3383-48ef-beee-700ba67ad6a3",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:40:02.357+00:00",
+"price_inr": 1067,
+"product_id": "6e3a291c-fb1d-4746-8dab-082353977e27",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.452+00:00",
+"price_inr": 684,
+"product_id": "70aee444-322c-43d8-8272-61bd1df45113",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:08.02+00:00",
+"price_inr": 378,
+"product_id": "4c8ab08b-99b3-4626-87ff-783250c1ca4b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:08.623+00:00",
+"price_inr": 143,
+"product_id": "797d31f2-96c5-4b4f-9ed5-380f16236653",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:08.738+00:00",
+"price_inr": 100,
+"product_id": "4da2e3e0-dfb5-4279-b13e-498132ef5949",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.59+00:00",
+"price_inr": 1233,
+"product_id": "6c4b1c15-094f-4d09-b77e-91836d17d361",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-14T15:30:10.277+00:00",
+"price_inr": 128,
+"product_id": "89e8e688-44fa-46fe-8e89-3b32153bd850",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.73+00:00",
+"price_inr": 2920,
+"product_id": "518393d2-1f7b-4fb3-a650-fc41a2bb73ba",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:40:01.969+00:00",
+"price_inr": 665,
+"product_id": "5b0d985a-8dae-4eaa-99f2-9e29c0b04d04",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:05.186+00:00",
+"price_inr": 1699,
+"product_id": "65e06bc0-a2e2-4f7a-8045-d574280f25e9",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:06.081+00:00",
+"price_inr": 681,
+"product_id": "7cc65aa5-9d2d-437a-96ca-a79db0538352",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:08.501+00:00",
+"price_inr": 564,
+"product_id": "5009e79a-b5b1-447f-8270-88890535df85",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:22.572+00:00",
+"price_inr": 3899,
+"product_id": "d49005d7-93ba-4838-9215-220b7d59ec3b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-19T16:00:09.372+00:00",
+"price_inr": 999,
+"product_id": "cc5ea787-8483-46cf-a3e9-ff76717f29c4",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:14.1+00:00",
+"price_inr": 3101,
+"product_id": "bc0d92df-48d4-40c7-ba6f-873e956cbe84",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T14:20:02.812+00:00",
+"price_inr": 300,
+"product_id": "9dbd16af-95f0-480e-997e-6cf4a3830d31",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:40:02.187+00:00",
+"price_inr": 568,
+"product_id": "a3665947-b9a5-4d99-85a3-93074c0df767",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:10.219+00:00",
+"price_inr": 7129,
+"product_id": "c397dc4a-df96-48a6-8f55-0a2c64d2aa72",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:10.585+00:00",
+"price_inr": 6499,
+"product_id": "90f01407-f4df-40d1-ad64-b55cfd6a81de",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-20T15:50:08.845+00:00",
+"price_inr": 10880,
+"product_id": "c1df6813-dd1d-4aa4-b5dd-c2fee3f7df45",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:06.501+00:00",
+"price_inr": 1599,
+"product_id": "bb4b533e-1587-4d3e-8c1d-e5ae9bbd4981",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:13.888+00:00",
+"price_inr": 10189,
+"product_id": "bfa3e560-e010-40b3-a6f2-5c0d11a990e4",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:22.021+00:00",
+"price_inr": 999,
+"product_id": "bc6774d4-f02b-40d4-85ba-2d8e27717025",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:22.129+00:00",
+"price_inr": 2899,
+"product_id": "d770b7c9-51cd-40af-a6b9-58b00694a502",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:14.773+00:00",
+"price_inr": 3787,
+"product_id": "9a79670c-299c-49c8-81df-8f2e98d7c211",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:11.706+00:00",
+"price_inr": 999,
+"product_id": "b6315cec-4ab7-4c0c-9dbc-08d5cc6a73bf",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:11.757+00:00",
+"price_inr": 999,
+"product_id": "d57f990a-f6ee-48b2-8bd3-4727c5df6118",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T14:30:00.692+00:00",
+"price_inr": 6185,
+"product_id": "d36f2dc5-7d3f-4992-a981-aeb06a3174fe",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:10.322+00:00",
+"price_inr": 4190,
+"product_id": "ac40eb4e-d2d8-401d-a8ad-6a678f20c2dd",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-07-16T11:30:07.304+00:00",
+"price_inr": 10599,
+"product_id": "9af0e978-d614-4907-848f-9b243ea68715",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:24.421+00:00",
+"price_inr": 2899,
+"product_id": "bd0c5c2f-6e7f-4e17-8ff0-ac513d72997d",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T13:40:03.785+00:00",
+"price_inr": 5100,
+"product_id": "d07101f9-2751-4c61-9c53-ab1fb85f0feb",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:05.218+00:00",
+"price_inr": 779,
+"product_id": "a3279c67-b678-4052-a4d5-2e13f9044883",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:04.634+00:00",
+"price_inr": 649,
+"product_id": "a3e84280-f541-4579-b71e-332d5dddb720",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T13:40:05.124+00:00",
+"price_inr": 18299,
+"product_id": "d440640c-76ab-474d-8f6d-b124d271565a",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:12.192+00:00",
+"price_inr": 2999,
+"product_id": "badcfda1-0c7e-465f-8108-ed14890b357d",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:07.182+00:00",
+"price_inr": 5199,
+"product_id": "b5ed4602-9c5a-47f7-a981-49099b1d1ed2",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:10.408+00:00",
+"price_inr": 225,
+"product_id": "a4bbd122-6c3e-4d74-b4af-3beba3d0c2fc",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:08.492+00:00",
+"price_inr": 2399,
+"product_id": "a8a4a895-b85c-4e1b-9560-3525bd065e5f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:07.362+00:00",
+"price_inr": 6304,
+"product_id": "a9165aa7-0322-40a1-bb62-33e4b682a844",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-08-02T14:10:12.152+00:00",
+"price_inr": 269,
+"product_id": "994e63c8-0bf0-411a-a1c1-c5ae4f743365",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:09.915+00:00",
+"price_inr": 3299,
+"product_id": "b274cf29-4838-4d08-a3d1-89bd8c29bc75",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:10.92+00:00",
+"price_inr": 296,
+"product_id": "aec97dbf-0978-4e14-82c5-b3b9c19e3776",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-07-10T10:07:24.391+00:00",
+"price_inr": 3783,
+"product_id": "be82d5c7-751f-4edf-ac51-f6db74fe1763",
+"retailer_key": "amazon_in",
+"source": "buyhatke-page",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:12.366+00:00",
+"price_inr": 3449,
+"product_id": "c9c8f5a7-fcf6-4306-b7fc-84765a72368e",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:08.57+00:00",
+"price_inr": 175,
+"product_id": "9faba72d-a916-48d0-a813-cea34c926c69",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:04.831+00:00",
+"price_inr": 1259,
+"product_id": "d35aa921-73f1-4c58-b8d4-255ef48632fc",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:14.954+00:00",
+"price_inr": 664,
+"product_id": "d3f13294-7bba-4826-898d-7a6f339ef3e9",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.031+00:00",
+"price_inr": 789,
+"product_id": "c93cbe52-11dc-4c3a-8d78-3bd987b61892",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:15.236+00:00",
+"price_inr": 199,
+"product_id": "c303854f-45f7-4a5a-a6b0-e649f60f56aa",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:40:02.714+00:00",
+"price_inr": 479,
+"product_id": "ca6fc15d-1f8a-48a8-bacd-536d6aeaf3d9",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:08.832+00:00",
+"price_inr": 775,
+"product_id": "d5d6a4e9-f0ec-4573-85b2-5fb1547f60cc",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:08.302+00:00",
+"price_inr": 599,
+"product_id": "a8a04a5e-1bc5-4352-ad92-b5321c57ff62",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:08.358+00:00",
+"price_inr": 369,
+"product_id": "d06e9d5e-33ea-4d6a-9785-88a93bd7e5ed",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:05.48+00:00",
+"price_inr": 829,
+"product_id": "aa879ef3-eaed-4d3e-8e75-2dd9dabccf07",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.316+00:00",
+"price_inr": 457,
+"product_id": "95e25e0a-e44f-4570-b78d-62ebdb18ba1f",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:22.788+00:00",
+"price_inr": 249,
+"product_id": "a8d5b4fb-4cd3-4749-a7fc-f42bf9eda40b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-07-14T10:50:09.649+00:00",
+"price_inr": 1199,
+"product_id": "ce18f5bb-bf31-4bad-9cd6-6ef8a78860ca",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:00:08.381+00:00",
+"price_inr": 799,
+"product_id": "dd6294a7-543a-4e06-8480-19e76be861ed",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:12.029+00:00",
+"price_inr": 1319,
+"product_id": "eb85d6fc-6c74-44ef-8416-ad7dae620fad",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:13.647+00:00",
+"price_inr": 3899,
+"product_id": "eb726c7d-1068-4b6e-94fb-b0e8c42fef6b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-07-10T10:04:45.042+00:00",
+"price_inr": 7829,
+"product_id": "f8c1eb6a-53c6-4651-83a0-bc64193f5d89",
+"retailer_key": "amazon_in",
+"source": "buyhatke-page",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:13.542+00:00",
+"price_inr": 849,
+"product_id": "f4adcaa9-42d2-4757-b1e7-09a8c075a150",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:10.784+00:00",
+"price_inr": 899,
+"product_id": "e2f4e7d8-be5c-45ef-96fd-7ce950bf716b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T13:30:02.626+00:00",
+"price_inr": 399,
+"product_id": "ff06449c-c11c-435d-b7c1-023d89ed48f1",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:50:09.205+00:00",
+"price_inr": 6599,
+"product_id": "dee2338a-bccc-49e9-aa5e-9bf81abb34fe",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:12.37+00:00",
+"price_inr": 626,
+"product_id": "ebce8471-5212-4d05-97d4-3300c4a1f4db",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:21.944+00:00",
+"price_inr": 899,
+"product_id": "ed90dde3-69b7-4add-ac9a-9388f09cf575",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-19T16:10:12.035+00:00",
+"price_inr": 299,
+"product_id": "ee7b59e7-d90b-4628-8800-06d00a2a6cd5",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:12.446+00:00",
+"price_inr": 5999,
+"product_id": "f429bcec-168f-4148-8386-1b8895af6858",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:23.857+00:00",
+"price_inr": 4720,
+"product_id": "e9f2ac44-c977-48a3-9d76-2cdbd75b54d4",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:40:24.268+00:00",
+"price_inr": 9099,
+"product_id": "ee050405-4567-40c6-9203-86fb6ebd5713",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-07-17T11:30:07.937+00:00",
+"price_inr": 7000,
+"product_id": "ebafbaab-4335-4596-9646-a2dc1d6195b8",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:10:09.401+00:00",
+"price_inr": 899,
+"product_id": "fc3a60e8-a2b7-469b-9e07-552333dd9c79",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:12.786+00:00",
+"price_inr": 3899,
+"product_id": "eb74ec66-5427-4322-a67b-1f8842a50cc2",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-10-07T14:10:02.552+00:00",
+"price_inr": 12499,
+"product_id": "e0707558-7465-43e8-87d0-9964ce91d848",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:20:11.073+00:00",
+"price_inr": 11999,
+"product_id": "e78b4b3a-4a10-4048-b806-c6f319ca298d",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.951+00:00",
+"price_inr": 359,
+"product_id": "fe9ee4ff-a5c3-47cc-a0d7-3028e9a0a0e0",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:06.977+00:00",
+"price_inr": 415,
+"product_id": "f8f27ead-f928-41cf-b427-5a99e6e84cec",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:40:02.475+00:00",
+"price_inr": 893,
+"product_id": "e471e59b-f504-468c-b547-307e5696a0fc",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.524+00:00",
+"price_inr": 900,
+"product_id": "fac45c6b-cb02-4124-91a5-e3145f95771b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T16:30:07.86+00:00",
+"price_inr": 827,
+"product_id": "e9c692e5-9d4c-4696-9328-d53e913fd5f1",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-07-12T11:20:05.036+00:00",
+"price_inr": 649,
+"product_id": "e1c1d6d0-e62e-49ad-8ddd-5f69f081960b",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": false,
+"observed_at": "2026-10-20T15:30:09.898+00:00",
+"price_inr": 1619,
+"product_id": "f6b9ed89-a225-47e7-9d57-eb53910d7dc7",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+},
+{
+"is_primary": true,
+"is_stale": true,
+"observed_at": "2026-08-25T18:00:11.822+00:00",
+"price_inr": 704,
+"product_id": "f5da76f4-c4f2-4a2a-a9f7-aa786b1e7309",
+"retailer_key": "amazon_in",
+"source": "buyhatke-batch",
+"status": "ok"
+}
+]

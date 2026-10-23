@@ -1,0 +1,92 @@
+[
+{
+"created_by": "migration-20260907",
+"key": "ashwagandha",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "creatine",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "glycine",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "l-theanine",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "magnesium",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "melatonin",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "shilajit",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "whey-protein",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "yeast-protein",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "dha+epa",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "ashwagandha+magnesium",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "zinc",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "pyridoxine",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "abhay",
+"key": "vitamin-d",
+"name": null,
+"status": "active"
+},
+{
+"created_by": "migration-20260907",
+"key": "magnesium+pyridoxine+zinc",
+"name": "ZMA",
+"status": "active"
+}
+]
