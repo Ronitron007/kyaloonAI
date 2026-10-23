@@ -22,8 +22,8 @@ import { deriveDeviceActivity } from '../agent-contracts';
 import { buildAgentActivityBlock } from './agent_activity';
 import { applyAnswerCommit, isAnswerTool, runAnswerTool, type AnswerCommit } from './answer_tools';
 import { SETUP_CALL_TIMEOUT_MS, boundedAwait } from './bounded';
-import { DEFAULT_CHAT_MODEL_ID, chatModel } from './chat_models';
 import { planBatch, type BatchPlan } from './call-policy';
+import { parseChatModel } from './chat_models';
 import { LostRace, closeCall } from './closure';
 import { maybePromotePending, type TriggerRow } from './confirmation';
 import { logEvent, registryToolName } from './log';
@@ -45,7 +45,6 @@ export const ITERATION_CAP = 5;
  */
 export const ANSWER_ENGINE_ITERATION_CAP = 7;
 export const SERVER_CALL_TIMEOUT_MS = 120_000;
-const KIMI = chatModel(DEFAULT_CHAT_MODEL_ID);
 const EMPTY_PROFILE: Record<string, unknown> = {};
 
 export interface ClaimedRun {
@@ -55,7 +54,7 @@ export interface ClaimedRun {
   lease_generation: number;
 }
 
-export type InfraFailureCode = ModelFailureCode | 'internal_error';
+export type InfraFailureCode = ModelFailureCode | 'internal_error' | 'config_invalid';
 
 export type RunTurnOutcome =
   | { status: 'completed' }
@@ -148,6 +147,12 @@ function switchedOff(surface: BuyingSurface): BuyingSurface {
 
 async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: TurnDeps, hooks: BuyingHooks, sink: StreamSink): Promise<RunTurnOutcome> {
   const run = fence.run;
+  const model = parseChatModel(env.CHAT_MODEL);
+  if (model === null) {
+    logEvent('config_invalid', { chat_id: run.chat_id, run_id: run.turn_id, setting: 'CHAT_MODEL', model: env.CHAT_MODEL });
+    return { status: 'infra_failed', code: 'config_invalid' };
+  }
+  const thinking = String(env.THINKING_ENABLED) === 'true';
   const store = new ChatStore(ctx.storage);
   const ledger = new CallLedger(ctx.storage);
   const setupMs = deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS;
@@ -169,7 +174,6 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
   } catch {
     profile = EMPTY_PROFILE;
   }
-  const thinking = String(env.THINKING_ENABLED) === 'true';
 
   for (;;) {
     const surface = buyingOff ? switchedOff(hooks.surface(store, run.turn_id)) : hooks.surface(store, run.turn_id);
@@ -179,7 +183,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
     const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: basePrompt + surface.systemSuffix, state, profile, startOffered: offered.has('start_purchase_task') });
     const projected = projectedUsage(messages, tools);
-    const reserve = priceMicroUsd(projected, KIMI.price);
+    const reserve = priceMicroUsd(projected, model.price);
     const gate = store.transaction((tx): { step: number; admission: StepAdmission } | null => {
       if (!fence.current()) return null;
       const step = tx.bumpModelSteps(run.turn_id, run.lease_generation);
@@ -197,8 +201,8 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     sink.setIterSeq(seq);
     const result = await runModelStep({
       open: async () => (await env.AI.run(
-        KIMI.id,
-        { messages, reasoning_effort: 'low', chat_template_kwargs: { thinking }, tools, parallel_tool_calls: false, stream: true },
+        model.id,
+        { messages, ...model.request(thinking), tools, parallel_tool_calls: false, stream: true },
         { gateway: { id: env.AI_GATEWAY_ID, metadata: { chat_id: run.chat_id, user_id: run.user_id, turn_id: run.turn_id, iteration: step, ...(taskId === null ? {} : { task_id: taskId }) } } },
       )) as unknown as ReadableStream<Uint8Array>,
       sink,
@@ -208,10 +212,10 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
       tick: () => closeLapsedDirectSockets(ctx, Date.now()),
     });
     const usage = chargedUsage(result, projected);
-    const cost = priceMicroUsd(usage, KIMI.price);
+    const cost = priceMicroUsd(usage, model.price);
     store.transaction((tx) => hooks.settleModelStep(tx, admission, usage, cost, Date.now()));
     logEvent('llm_call', {
-      chat_id: run.chat_id, user_id: run.user_id, run_id: run.turn_id, step, model: KIMI.id, outcome: result.kind,
+      chat_id: run.chat_id, user_id: run.user_id, run_id: run.turn_id, step, model: model.id, outcome: result.kind,
       code: result.kind === 'model_failed' ? result.code : null, ai_gateway_log_id: env.AI.aiGatewayLogId,
     });
     logEvent('llm_usage', {

@@ -209,6 +209,25 @@ describe('task limits in the loop (node 14 Q5)', () => {
     expect(out.task.cost_micro_usd).toBe(CAP_MICRO_USD - 10);
   });
 
+  it('the cost cap and the settle price each step with the active chat model', async () => {
+    // A task step reserves about 17.6k micro-USD at the Kimi price and 2.6k at the GLM price, so 7k of room splits them.
+    const seed = { cost_micro_usd: CAP_MICRO_USD - 7000 };
+    const kimiAi = queueReplies(() => textReply('never'));
+    const kimi = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id, seed)));
+    expect(kimiAi).not.toHaveBeenCalled();
+    expect(kimi.outcome).toEqual({ status: 'limit', scope: 'task' });
+    kimiAi.mockRestore();
+
+    const glmAi = queueReplies(() => replyWithUsage({ content: 'done' }, 'stop', { prompt_tokens: 1000, completion_tokens: 200 }));
+    const glmEnv = { ...env, CHAT_MODEL: '@cf/zai-org/glm-5.3-flash' } as unknown as Env;
+    const glm = await inChat(async (ctx, id) => {
+      await runTurn(ctx, glmEnv, seedTaskRun(ctx, id, seed), { hooks: createBuyingHooks(ctx), toolRoutes: DEFAULT_TOOL_ROUTES });
+      return readTask(ctx);
+    });
+    expect(glmAi).toHaveBeenCalledTimes(1);
+    expect(glm).toMatchObject({ cost_micro_usd: CAP_MICRO_USD - 7000 + 250, reserved_micro_usd: 0, step_count: 1 });
+  });
+
   it('settle replaces the reservation with the real cost', async () => {
     queueReplies(() => replyWithUsage({ content: 'done' }, 'stop', { prompt_tokens: 1000, completion_tokens: 200 }));
     const out = await inChat(async (ctx, id) => drive(ctx, seedTaskRun(ctx, id)));

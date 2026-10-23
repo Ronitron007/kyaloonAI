@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { ChatStore } from '../../src/database/chat-store';
+import { errorCodeFor } from '../../src/llm/run-outcome';
 import { dispatchInternalTool, runTurn, type ClaimedRun, type DispatchCtx } from '../../src/llm/tool_loop';
 import type { ToolUseBlock } from '../../src/llm/translator';
 import type { AgentActivityBlock, ServerFrame } from '../../src/wire/frames';
+import { queueReplies, seedClaimedRun, textReply } from './loop-kit';
 
 function fakeStreamFromChunks(chunks: string[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -766,5 +768,69 @@ describe('runTurn — iteration body', () => {
 
       aiSpy.mockRestore();
     });
+  });
+});
+
+describe('runTurn — the chat model setting (node 14 spec, The chat model setting)', () => {
+  const GLM = '@cf/zai-org/glm-5.3-flash';
+
+  function withChatModel(value: string | undefined): Env {
+    return { ...env, CHAT_MODEL: value } as unknown as Env;
+  }
+
+  function logged(spy: { mock: { calls: unknown[][] } }, event: string): Array<Record<string, unknown>> {
+    return spy.mock.calls.map((call) => JSON.parse(String(call[0])) as Record<string, unknown>).filter((entry) => entry['event'] === event);
+  }
+
+  async function turn(chatId: string, turnEnv: Env) {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName(chatId));
+    return runInDurableObject(stub, async (_instance, ctx) => {
+      const run = seedClaimedRun(ctx, chatId);
+      const outcome = await runTurn(ctx, turnEnv, run);
+      const steps = ctx.storage.sql.exec<{ model_steps: number }>('SELECT model_steps FROM turn_runs WHERE turn_id = ?', run.turn_id).one().model_steps;
+      return { outcome, run, steps };
+    });
+  }
+
+  it('an unset CHAT_MODEL sends the Kimi K2.6 request of production, field for field', async () => {
+    const ai = queueReplies(() => textReply('hello'));
+    const out = await turn('model-unset', withChatModel(undefined));
+    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(ai).toHaveBeenCalledTimes(1);
+    const [model, inputs] = ai.mock.calls[0]!;
+    expect(model).toBe('@cf/moonshotai/kimi-k2.6');
+    expect(Object.keys(inputs)).toEqual(['messages', 'reasoning_effort', 'chat_template_kwargs', 'tools', 'parallel_tool_calls', 'stream']);
+    expect(inputs).toMatchObject({ reasoning_effort: 'low', chat_template_kwargs: { thinking: false }, parallel_tool_calls: false, stream: true });
+    ai.mockRestore();
+  });
+
+  it('CHAT_MODEL set to GLM 5.3 Flash sends its id, effort low and no chat_template_kwargs', async () => {
+    const ai = queueReplies(() => textReply('hello'));
+    const logs = vi.spyOn(console, 'log');
+    const out = await turn('model-glm', withChatModel(GLM));
+    expect(out.outcome).toEqual({ status: 'completed' });
+    expect(ai).toHaveBeenCalledTimes(1);
+    const [model, inputs] = ai.mock.calls[0]!;
+    expect(model).toBe(GLM);
+    expect(inputs).toMatchObject({ reasoning_effort: 'low', parallel_tool_calls: false, stream: true });
+    expect(inputs).not.toHaveProperty('chat_template_kwargs');
+    expect(logged(logs, 'llm_call')).toEqual([expect.objectContaining({ model: GLM, outcome: 'completed' })]);
+    ai.mockRestore();
+    logs.mockRestore();
+  });
+
+  it('an unknown CHAT_MODEL never reaches env.AI.run and ends the attempt through the model failure path', async () => {
+    const ai = queueReplies(() => textReply('never'));
+    const logs = vi.spyOn(console, 'log');
+    const out = await turn('model-unknown', withChatModel('@cf/moonshotai/kimi-k2.5'));
+    expect(ai).not.toHaveBeenCalled();
+    expect(out.outcome).toEqual({ status: 'infra_failed', code: 'config_invalid' });
+    expect(out.steps).toBe(0);
+    expect(logged(logs, 'config_invalid')).toEqual([
+      { event: 'config_invalid', chat_id: 'model-unknown', run_id: out.run.turn_id, setting: 'CHAT_MODEL', model: '@cf/moonshotai/kimi-k2.5' },
+    ]);
+    expect(errorCodeFor('config_invalid')).toBe('llm_unavailable');
+    ai.mockRestore();
+    logs.mockRestore();
   });
 });
