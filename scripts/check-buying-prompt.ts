@@ -1,8 +1,10 @@
-// Node 14 test plan, layer B: send each buying situation to the production model through the
-// Workers AI REST API and check the tool call that comes back.
-// Run: pnpm tsx scripts/check-buying-prompt.ts <accountId> [--runs 3] [--only 2,7] [--dry [--dump <dir>]]
+// Node 14 test plan, layer B: send each buying situation to a chat model of src/llm/chat_models.ts
+// through the Workers AI REST API and check the tool call that comes back.
+// Run: pnpm tsx scripts/check-buying-prompt.ts <accountId> [--model <id>] [--runs 3] [--only 2,7] [--dry [--dump <dir>]]
+// --model takes a registry id. The default is the production model, Kimi K2.6. An unknown id exits 1 with the known ids.
+// The request fields, the price and the results file name come from the registry row of the model.
 // --dump writes each request body to <dir>/<situation>.json, so the paid-run gate can show the exact prompt.
-// Or: pnpm tsx scripts/check-buying-prompt.ts --reread <results file>, when the Opus reader failed.
+// Or: pnpm tsx scripts/check-buying-prompt.ts --reread <results file>, when the Opus reader failed. It keeps the model of that file.
 // It needs the wrangler OAuth token in ~/Library/Preferences/.wrangler/config/default.toml.
 // Situation 13 needs the claude CLI: an Opus reader at high effort judges the final text.
 import { execFile, execFileSync } from 'node:child_process';
@@ -16,23 +18,22 @@ import {
   validateBuyTargets, validateControlResult, validateServerToolResult, validateTaskSpec, validateToolInput,
   type ContractError, type ControlFacts,
 } from '../src/agent-contracts';
+import { priceMicroUsd } from '../src/buying/meter';
 import { modelCopy } from '../src/buying/page-text';
 import { BUYING_SECTION, taskBlock } from '../src/buying/prompt';
 import { buildTaskSpec } from '../src/buying/task-spec';
 import { START_TOOLS, TASK_TOOLS } from '../src/buying/tools';
 import type { Message } from '../src/database/schemas/chat';
 import { EMPTY_CHAT_STATE } from '../src/internal_tools/chat_state';
+import { CHAT_MODEL_IDS, DEFAULT_CHAT_MODEL_ID, chatModel, isChatModelId, type ChatModel } from '../src/llm/chat_models';
 import { COMPLETE_SYSTEM_PROMPT } from '../src/llm/system_prompt';
 import { TOOL_SPECS, type ToolSpec } from '../src/llm/tool_specs';
 import { toOpenAI, toOpenAITools } from '../src/llm/translator';
 import type { ContentBlock } from '../src/wire/frames';
 
-const MODEL = '@cf/moonshotai/kimi-k2.6';
 const FIXTURES_DIR = resolve(process.cwd(), 'tests/fixtures/buying-situations');
 const RESULTS_DIR = resolve(FIXTURES_DIR, 'results');
 const TOKEN_PATH = resolve(homedir(), 'Library/Preferences/.wrangler/config/default.toml');
-const USD_PER_INPUT_TOKEN = 0.95 / 1_000_000;
-const USD_PER_OUTPUT_TOKEN = 4.0 / 1_000_000;
 const COST_CAP_USD = 3;
 const OUTPUT_ESTIMATE_TOKENS = 3000;
 const CONTRACTS = { name: CONTRACT_NAME, major: CONTRACT_MAJOR, hash: (lock as { hash: string }).hash } as const;
@@ -188,13 +189,13 @@ function surfaceOf(fixture: Fixture): { tools: ToolSpec[]; systemSuffix: string 
   return { tools: live ? [...TASK_TOOLS] : [], systemSuffix: `\n\n${BUYING_SECTION}\n\n${taskBlock(spec)}` };
 }
 
-/** The body of the env.AI.run call in tool_loop.ts, with stream false. THINKING_ENABLED is "false" in every environment. */
-function requestBody(fixture: Fixture) {
+/** The body of the env.AI.run call in tool_loop.ts for the model, with stream false. THINKING_ENABLED is "false" in every environment. */
+function requestBody(fixture: Fixture, model: ChatModel) {
   const surface = surfaceOf(fixture);
   const startOffered = surface.tools.some((spec) => spec.name === 'start_purchase_task');
   const messages = toOpenAI({ history: storedHistory(fixture), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state: { ...EMPTY_CHAT_STATE }, profile: {}, startOffered });
   const tools = toOpenAITools([...TOOL_SPECS, ...surface.tools]);
-  return { messages, reasoning_effort: 'low', chat_template_kwargs: { thinking: false }, tools, parallel_tool_calls: false, stream: false };
+  return { messages, ...model.request(false), tools, parallel_tool_calls: false, stream: false };
 }
 
 const Completion = z.object({
@@ -228,8 +229,8 @@ function refreshToken(): string {
   return readToken();
 }
 
-async function ask(accountId: string, token: string, body: unknown): Promise<Reply> {
-  const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${MODEL}`;
+async function ask(accountId: string, token: string, model: ChatModel, body: unknown): Promise<Reply> {
+  const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model.id}`;
   const resp = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const raw = await resp.text();
   if (resp.status === 401 || resp.status === 403) throw new AuthError(`Cloudflare API ${resp.status}. The token is expired or missing. Run pnpm wrangler login.`);
@@ -573,13 +574,23 @@ function stamp(now: Date): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
 }
 
-function cost(tokensIn: number, tokensOut: number): number {
-  return tokensIn * USD_PER_INPUT_TOKEN + tokensOut * USD_PER_OUTPUT_TOKEN;
+/** The Worker meter price in USD, so a run costs what the same steps cost in production. */
+function cost(model: ChatModel, tokensIn: number, tokensOut: number): number {
+  return priceMicroUsd({ input: tokensIn, output: tokensOut, estimated: false }, model.price) / 1_000_000;
+}
+
+function knownModel(raw: unknown, source: string): ChatModel {
+  if (typeof raw === 'string' && isChatModelId(raw)) return chatModel(raw);
+  throw new Error(`${source}: ${String(raw)} is not a known model id. Known ids: ${CHAT_MODEL_IDS.join(', ')}`);
+}
+
+function modelSlug(model: ChatModel): string {
+  return model.id.slice(model.id.lastIndexOf('/') + 1);
 }
 
 const READER_FAILED = 'the Opus reader failed';
 
-interface RunMeta { runs: number; stopped: string | null; reread_of?: string }
+interface RunMeta { model: ChatModel; runs: number; stopped: string | null; reread_of?: string }
 
 /** Send the reader records to the Opus reader, then write a new results file. A file is never overwritten. */
 async function finish(fixtures: readonly Fixture[], records: RunRecord[], meta: RunMeta): Promise<void> {
@@ -600,22 +611,22 @@ async function finish(fixtures: readonly Fixture[], records: RunRecord[], meta: 
   const tokensOut = records.reduce((sum, r) => sum + r.tokens_out, 0);
   const out = {
     created_at: new Date().toISOString(),
-    model: MODEL,
+    model: meta.model.id,
     path: 'Workers AI REST API, stream false (production streams through AI Gateway)',
-    request: { reasoning_effort: 'low', chat_template_kwargs: { thinking: false }, parallel_tool_calls: false },
+    request: { ...meta.model.request(false), parallel_tool_calls: false },
     reader: { situation: 13, model: READER_MODEL, effort: READER_EFFORT, rule: READER_RULE },
     ...(meta.reread_of === undefined ? {} : { reread_of: meta.reread_of }),
     runs_per_situation: meta.runs,
     stopped: meta.stopped,
     tokens_in: tokensIn,
     tokens_out: tokensOut,
-    cost_usd: Number(cost(tokensIn, tokensOut).toFixed(4)),
+    cost_usd: Number(cost(meta.model, tokensIn, tokensOut).toFixed(4)),
     summary,
     s8_split: s8Split,
     records,
   };
   mkdirSync(RESULTS_DIR, { recursive: true });
-  const file = resolve(RESULTS_DIR, `${stamp(new Date())}${meta.reread_of === undefined ? '' : '-reread'}.json`);
+  const file = resolve(RESULTS_DIR, `${stamp(new Date())}-${modelSlug(meta.model)}${meta.reread_of === undefined ? '' : '-reread'}.json`);
   writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`, { flag: 'wx' });
   console.table(summary.map(({ situation, pass: p, fail: f, reader, error, invalid_input }) => ({ situation, pass: p, fail: f, reader, error, invalid_input })));
   const passes = summary.reduce((sum, row) => sum + row.pass, 0);
@@ -629,22 +640,25 @@ async function finish(fixtures: readonly Fixture[], records: RunRecord[], meta: 
 
 /** Send the situation 13 texts of a results file to the reader again, when the reader failed. The model calls are not repeated. */
 async function reread(path: string): Promise<void> {
-  const old = JSON.parse(readFileSync(resolve(RESULTS_DIR, path), 'utf8')) as { runs_per_situation: number; stopped: string | null; records: RunRecord[] };
+  const old = JSON.parse(readFileSync(resolve(RESULTS_DIR, path), 'utf8')) as { model: unknown; runs_per_situation: number; stopped: string | null; records: RunRecord[] };
+  const model = knownModel(old.model, path);
   const records = old.records.map((record): RunRecord => {
     const failed = record.verdict.result === 'error' && record.verdict.reason.startsWith(READER_FAILED);
     return failed ? { ...record, verdict: { result: 'reader', reason: 'text goes to the Opus reader' } } : record;
   });
-  await finish(loadFixtures(null), records, { runs: old.runs_per_situation, stopped: old.stopped, reread_of: path });
+  await finish(loadFixtures(null), records, { model, runs: old.runs_per_situation, stopped: old.stopped, reread_of: path });
 }
 
 async function run(): Promise<void> {
   const accountId = process.argv[2];
-  if (accountId === undefined || accountId.startsWith('--')) throw new Error('Usage: tsx scripts/check-buying-prompt.ts <accountId> [--runs 3] [--only 2,7] [--dry], or --reread <results file>');
+  if (accountId === undefined || accountId.startsWith('--')) throw new Error('Usage: tsx scripts/check-buying-prompt.ts <accountId> [--model <id>] [--runs 3] [--only 2,7] [--dry], or --reread <results file>');
+  const model = process.argv.includes('--model') ? knownModel(argValue('--model'), '--model') : chatModel(DEFAULT_CHAT_MODEL_ID);
   const runs = Number(argValue('--runs') ?? '3');
   const onlyArg = argValue('--only');
   const fixtures = loadFixtures(onlyArg === undefined ? null : new Set(onlyArg.split(',').map(Number)));
-  const bodies = new Map(fixtures.map((f) => [f.id, requestBody(f)]));
+  const bodies = new Map(fixtures.map((f) => [f.id, requestBody(f, model)]));
   console.log(`${fixtures.length} fixtures are valid. ${runs} runs each.`);
+  console.log(`model ${model.id}: ${model.price.input_cents_per_million} and ${model.price.output_cents_per_million} US cents per million input and output tokens. Request fields ${JSON.stringify(model.request(false))}.`);
   if (process.argv.includes('--dry')) {
     const dump = argValue('--dump');
     if (dump !== undefined) mkdirSync(dump, { recursive: true });
@@ -663,17 +677,17 @@ async function run(): Promise<void> {
   /** One refresh and one retry of the call on a 401 or 403. */
   const askWithRefresh = async (body: unknown): Promise<Reply> => {
     try {
-      return await ask(accountId, token, body);
+      return await ask(accountId, token, model, body);
     } catch (err) {
       if (!(err instanceof AuthError)) throw err;
       token = refreshToken();
-      return ask(accountId, token, body);
+      return ask(accountId, token, model, body);
     }
   };
   outer: for (let run = 1; run <= runs; run += 1) {
     for (const fixture of fixtures) {
       const body = bodies.get(fixture.id)!;
-      const estimate = cost(lastIn.get(fixture.id) ?? Math.ceil(JSON.stringify(body).length / 2.5), OUTPUT_ESTIMATE_TOKENS);
+      const estimate = cost(model, lastIn.get(fixture.id) ?? Math.ceil(JSON.stringify(body).length / 2.5), OUTPUT_ESTIMATE_TOKENS);
       if (spent + estimate > COST_CAP_USD) {
         stopped = `stopped before situation ${fixture.id} run ${run}: ${spent.toFixed(4)} USD spent, the next run could pass the ${COST_CAP_USD} USD cap`;
         break outer;
@@ -681,7 +695,7 @@ async function run(): Promise<void> {
       try {
         const reply = await askWithRefresh(body);
         lastIn.set(fixture.id, reply.tokens_in);
-        spent += cost(reply.tokens_in, reply.tokens_out);
+        spent += cost(model, reply.tokens_in, reply.tokens_out);
         const verdict = CHECKS[fixture.id - 1]!(reply, fixture.refs);
         records.push({ situation: fixture.id, run, tool_calls: reply.calls, text: reply.text, reasoning: reply.reasoning, finish_reason: reply.finish_reason, tokens_in: reply.tokens_in, tokens_out: reply.tokens_out, verdict });
         const invalid = reply.calls.filter((call) => call.input_errors !== undefined).map((call) => ` [invalid ${call.name} input: ${call.input_errors}]`).join('');
@@ -698,7 +712,7 @@ async function run(): Promise<void> {
       }
     }
   }
-  await finish(fixtures, records, { runs, stopped });
+  await finish(fixtures, records, { model, runs, stopped });
 }
 
 const rereadOf = argValue('--reread');
