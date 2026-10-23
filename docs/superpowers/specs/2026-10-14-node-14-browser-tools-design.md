@@ -55,7 +55,7 @@ Node 07 built the device wait path. It saves and issues a call, admits the resul
 | N14-D11 | Cost is reserve-then-settle. A crash leaves the reservation charged. | Graft (B) |
 | N14-D12 | A formula over ledger timestamps gives active time. A `browser_step` counts up to 120 s of phone time. | Graft (B) on base |
 | N14-D13 | The stream reader keeps the newest `usage` and reads after `finish_reason` until `[DONE]` or 1.5 s. | Base, confirmed by a real fixture |
-| N14-D14 | Price: 0.95 USD per million input tokens and 4.00 per million output tokens. Cached input pays full price. | Base, default |
+| N14-D14 | Price: 0.95 USD per million input tokens and 4.00 per million output tokens. Cached input pays full price. N14-D54 makes this the price of the Kimi K2.6 row. | Base, default |
 | N14-D15 | A new hook `onRunEnded` runs from `applyRunOutcome` and `recoverExpiredLeases`. Task limits use new copy. | Base |
 | N14-D16 | The three bare `scheduleNextAlarm(ctx)` calls in `tool_loop.ts` get the hooks. | Graft (B) |
 | N14-D17 | The I08 check runs right after `checkCall`. A failure becomes an `InvalidCall` with paths. | Graft (B) |
@@ -95,6 +95,7 @@ Node 07 built the device wait path. It saves and issues a call, admits the resul
 | N14-D51 | `screenCall` refuses a `fetch` whose url host is outside the task `scopeHosts`, as I08 does for `navigate.url`. | Review W7 (C4, B1), defense in depth |
 | N14-D52 | In `at_payment` the driving run also admits a `browser_step` whose every action has `side_effect` false in `BROWSER_ACTION_CONTRACTS`. Its result applies no task event, so the task stays `at_payment`. A step with any side-effect action still closes `no_running_task`. Rule 10 lets the model read the page once after an invalid `stop_at_payment` result. This replaces the word "only" in N14-D49, so the gate agrees with the server note "Outcome unknown. Observe before any action." | Hill-climb H5 (2026-10-15) |
 | N14-D53 | `screenCall` refuses a `stop_at_payment` whose `lines[i].unit_price_inr` is above `spec.caps.max_unit_price_inr`, or whose `total_inr` is above `spec.caps.max_total_inr`. The call closes `invalid_input` with the paths `/lines/<i>/unit_price_inr` and `/total_inr`, as the I08 refusals do, and the phone never gets it. Money compares in paise. This enforces the server caps of the pinned TaskSpec on the model claim. It is not an order gate: the phone still shows the real cart, and the user still pays. | Hill-climb round 3 (2026-10-15) |
+| N14-D54 | The `CHAT_MODEL` var selects one row of the chat model registry. A row gives the model id, its price and its request fields. An unknown id fails closed. The meter takes the price of the active row (see `The chat model setting`). | Node 28 (2026-10-23) |
 
 ## Q1. The task record and its single writer
 
@@ -302,14 +303,14 @@ dur(c)         = (c.closed_at ?? now) - c.issued_at
 **Cost.** Reserve, then settle.
 
 - `projected = { input: ceil(utf8 bytes of messages and tools / 3), output: 1024 }`.
-- `reserve = priceMicroUsd(projected)`.
+- `reserve = priceMicroUsd(projected, price)`, with the price of the active chat model (see `The chat model setting`).
 - Admit refuses when `cost_micro_usd + reserve > round(caps.max_cost_usd * 1e6)`.
 - Admit adds `reserve` to `cost_micro_usd` and to `reserved_micro_usd`. The admission carries `reserve`.
 - `settleModelStep(admission, usage)` adds `actual - reserve` to `cost_micro_usd` and subtracts `reserve` from `reserved_micro_usd`.
 - A crash between admit and settle leaves the reservation charged. That fails closed.
 - `reserved_micro_usd` shows the part of the cost that is still an estimate.
 
-**Price.** `priceMicroUsd(u) = ceil((u.input * 95 + u.output * 400) / 100)`, in integer micro-USD. The constants are 0.95 USD and 4.00 USD per million tokens. The real stream reports `prompt_tokens_details.cached_tokens`. The cached price is not known, so cached input pays full price (open question 4).
+**Price.** `priceMicroUsd(u, price) = ceil((u.input * price.input_cents_per_million + u.output * price.output_cents_per_million) / 100)`, in integer micro-USD. The active row of the chat model registry gives the price. For Kimi K2.6 the price is 95 and 400 cents per million tokens. The real stream reports `prompt_tokens_details.cached_tokens`. The cached price is not known, so cached input pays full price (open question 4).
 
 **Usage capture.** The real Kimi K2.6 stream (`tests/fixtures/kimi/tool_call_streamed.jsonl`, captured 2026-05-05) has this shape:
 
@@ -331,6 +332,29 @@ Today `runModelStep` returns at the `finish_reason` chunk (`model-step.ts:159`, 
 - Each step logs `llm_usage { task_id, input_tokens, output_tokens, cost_micro_usd, estimated }`.
 
 **Closing steps.** A task can go final inside its own run, for example after `abort_task`, a `device_lost`, or a device `cancelled`. The run then gets at most 2 more steps (`closing_steps`), so the model can tell the user. After that, admission refuses each step. A limit or a Stop ends the run with no closing step.
+
+## The chat model setting
+
+Node 28 compares chat models on staging and in the layer B prompt check (`scripts/check-buying-prompt.ts`). Before this change, three places held the model id as a constant, and the meter used the Kimi K2.6 price.
+
+**Registry.** `src/llm/chat_models.ts` holds one row for each chat model. The key of a row is the Workers AI model id. A row gives the input price and the output price in integer cents per million tokens. It also gives a pure function from the `thinking` flag to the request fields of the model. `ChatModelId` is the union of the keys, so code with an unknown id does not compile.
+
+| Model id | Input cents per million | Output cents per million | Request fields |
+|---|---|---|---|
+| `@cf/moonshotai/kimi-k2.6` | 95 | 400 | `reasoning_effort: 'low'` and `chat_template_kwargs: { thinking }` |
+| `@cf/deepseek-ai/deepseek-v4-flash-0731` | 44 | 132 | `reasoning_effort: 'none'` with thinking off, `'low'` with thinking on |
+| `@cf/deepseek-ai/deepseek-v4.1-flash-1017` | 30 | 120 | The same fields as the `deepseek-v4-flash-0731` row |
+| `@cf/zai-org/glm-5.3-flash` | 15 | 50 | `reasoning_effort: 'low'` always, because the model has no `none` |
+
+The prices and the `reasoning_effort` values come from the Cloudflare model pages, read on 2026-10-23. The Kimi row sends the same request as before this change. Production uses `reasoning_effort: 'low'`, so this change keeps that value.
+
+**Setting.** The string var `CHAT_MODEL` selects the row. `wrangler.jsonc` sets it to the Kimi id at the top level, in staging and in production. `runSteps` parses it once in each attempt, before the setup reads. An unset or empty value gives the Kimi row.
+
+**Fail closed.** A value that is not a registry key never reaches `env.AI.run`, and it never falls back to Kimi. The attempt makes no model step and ends `{ status: 'infra_failed', code: 'config_invalid' }`, which is the model failure path. The log gets one event, `config_invalid`, with `setting: 'CHAT_MODEL'` and the bad value in `model`. The run retries as for any infra failure, and it fails after `MAX_CONSECUTIVE_FAILURES`. The client then gets the `llm_unavailable` copy.
+
+**Price threading.** `priceMicroUsd(usage, price)` takes the price of the active row as data. The tool loop prices the projection and the charged usage with that price. `admitModelStep` takes the reserve in micro-USD. `settleModelStep` takes the usage and its cost in micro-USD. So the buying hooks compare and store money, and they never see a model or a price. One cost value goes to the task meter and to the `llm_usage` log.
+
+**Prompt check.** `scripts/check-buying-prompt.ts --model <id>` parses the id through the same registry. An unknown id stops the script with the list of known ids. The default is Kimi. The request body, the cost and the results file come from the row. Each new results file names the model in its content and in its file name. A `--reread` keeps the model of the file that it reads.
 
 ## Q6. Compaction
 
