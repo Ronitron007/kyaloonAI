@@ -22,6 +22,7 @@ import { deriveDeviceActivity } from '../agent-contracts';
 import { buildAgentActivityBlock } from './agent_activity';
 import { applyAnswerCommit, isAnswerTool, runAnswerTool, type AnswerCommit } from './answer_tools';
 import { SETUP_CALL_TIMEOUT_MS, boundedAwait } from './bounded';
+import { DEFAULT_CHAT_MODEL_ID, chatModel } from './chat_models';
 import { planBatch, type BatchPlan } from './call-policy';
 import { LostRace, closeCall } from './closure';
 import { maybePromotePending, type TriggerRow } from './confirmation';
@@ -44,7 +45,7 @@ export const ITERATION_CAP = 5;
  */
 export const ANSWER_ENGINE_ITERATION_CAP = 7;
 export const SERVER_CALL_TIMEOUT_MS = 120_000;
-const KIMI_MODEL = '@cf/moonshotai/kimi-k2.6';
+const KIMI = chatModel(DEFAULT_CHAT_MODEL_ID);
 const EMPTY_PROFILE: Record<string, unknown> = {};
 
 export interface ClaimedRun {
@@ -178,11 +179,12 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
     const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: basePrompt + surface.systemSuffix, state, profile, startOffered: offered.has('start_purchase_task') });
     const projected = projectedUsage(messages, tools);
+    const reserve = priceMicroUsd(projected, KIMI.price);
     const gate = store.transaction((tx): { step: number; admission: StepAdmission } | null => {
       if (!fence.current()) return null;
       const step = tx.bumpModelSteps(run.turn_id, run.lease_generation);
       if (step === undefined) return null;
-      return { step, admission: hooks.admitModelStep(tx, run.turn_id, projected, Date.now()) };
+      return { step, admission: hooks.admitModelStep(tx, run.turn_id, reserve, Date.now()) };
     });
     if (gate === null) return { status: 'stale' };
     const { step, admission } = gate;
@@ -195,7 +197,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     sink.setIterSeq(seq);
     const result = await runModelStep({
       open: async () => (await env.AI.run(
-        KIMI_MODEL,
+        KIMI.id,
         { messages, reasoning_effort: 'low', chat_template_kwargs: { thinking }, tools, parallel_tool_calls: false, stream: true },
         { gateway: { id: env.AI_GATEWAY_ID, metadata: { chat_id: run.chat_id, user_id: run.user_id, turn_id: run.turn_id, iteration: step, ...(taskId === null ? {} : { task_id: taskId }) } } },
       )) as unknown as ReadableStream<Uint8Array>,
@@ -206,14 +208,15 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
       tick: () => closeLapsedDirectSockets(ctx, Date.now()),
     });
     const usage = chargedUsage(result, projected);
-    store.transaction((tx) => hooks.settleModelStep(tx, admission, usage, Date.now()));
+    const cost = priceMicroUsd(usage, KIMI.price);
+    store.transaction((tx) => hooks.settleModelStep(tx, admission, usage, cost, Date.now()));
     logEvent('llm_call', {
-      chat_id: run.chat_id, user_id: run.user_id, run_id: run.turn_id, step, model: KIMI_MODEL, outcome: result.kind,
+      chat_id: run.chat_id, user_id: run.user_id, run_id: run.turn_id, step, model: KIMI.id, outcome: result.kind,
       code: result.kind === 'model_failed' ? result.code : null, ai_gateway_log_id: env.AI.aiGatewayLogId,
     });
     logEvent('llm_usage', {
       chat_id: run.chat_id, run_id: run.turn_id, step, task_id: taskId, input_tokens: usage.input, output_tokens: usage.output,
-      cost_micro_usd: priceMicroUsd(usage), estimated: usage.estimated,
+      cost_micro_usd: cost, estimated: usage.estimated,
     });
     if (result.kind === 'cancelled') return { status: 'stale' };
     if (result.kind === 'model_failed') return { status: 'infra_failed', code: result.code };

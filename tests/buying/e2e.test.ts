@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runInDurableObject } from 'cloudflare:test';
 import { TaskStateFrame, getCapabilityContract, maxUnitPriceInrFor, validateTaskState } from '../../src/agent-contracts';
 import { priceMicroUsd } from '../../src/buying/meter';
+import { chatModel } from '../../src/llm/chat_models';
 import { CallLedger } from '../../src/database/call-ledger';
 import { ChatStore } from '../../src/database/chat-store';
 import type { TurnDeps } from '../../src/llm/tool_loop';
@@ -131,7 +132,7 @@ describe('one purchase task end to end through the real loop (U10, frame predica
     expect(task).toMatchObject({ step_count: 4, closing_steps: 1 });
 
     expect(task?.cost_micro_usd).toBeGreaterThan(0);
-    expect(task).toMatchObject({ cost_micro_usd: 5 * priceMicroUsd({ input: 1000, output: 50, estimated: false }), reserved_micro_usd: 0, input_tokens: 5000, output_tokens: 250 });
+    expect(task).toMatchObject({ cost_micro_usd: 5 * priceMicroUsd({ input: 1000, output: 50, estimated: false }, chatModel('@cf/moonshotai/kimi-k2.6').price), reserved_micro_usd: 0, input_tokens: 5000, output_tokens: 250 });
 
     await vi.waitFor(async () => expect(await reservationOf(user)).toBeNull(), { timeout: 3000 });
 

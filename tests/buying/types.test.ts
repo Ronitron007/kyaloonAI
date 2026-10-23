@@ -12,9 +12,9 @@ const USAGE: TokenUsage = { input: 1, output: 1, estimated: true };
 
 function transactionMembersRefusePlainStore(hooks: BuyingHooks, store: ChatStore, ledger: CallLedger, run: ClaimedRun, call: ValidCall, closed: LedgerCall): void {
   // @ts-expect-error admitModelStep runs only inside ChatStore.transaction
-  hooks.admitModelStep(store, run.turn_id, USAGE, 0);
+  hooks.admitModelStep(store, run.turn_id, 1, 0);
   // @ts-expect-error settleModelStep runs only inside ChatStore.transaction
-  hooks.settleModelStep(store, { kind: 'chat' }, USAGE, 0);
+  hooks.settleModelStep(store, { kind: 'chat' }, USAGE, 1, 0);
   // @ts-expect-error admitWait runs only inside ChatStore.transaction
   hooks.admitWait(store, run.turn_id, call, null, 0);
   // @ts-expect-error onCallClosed runs only inside ChatStore.transaction
@@ -25,7 +25,7 @@ function transactionMembersRefusePlainStore(hooks: BuyingHooks, store: ChatStore
   hooks.rebindExecutor(store, 'task', 'executor', 'connection');
   // @ts-expect-error applyRunOutcome runs only inside ChatStore.transaction
   applyRunOutcome(store, ledger, run, { status: 'completed' }, 0, hooks);
-  store.transaction((tx) => hooks.admitModelStep(tx, run.turn_id, USAGE, 0));
+  store.transaction((tx) => hooks.admitModelStep(tx, run.turn_id, 1, 0));
   hooks.surface(store, run.turn_id);
   hooks.taskFacts(store, 'task');
   hooks.deadlines(store, 0);

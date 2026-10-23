@@ -1,5 +1,6 @@
 import { DEFAULT_TASK_LIMITS, TaskSpec, utf8ByteLength, type BuyingClientToolName } from '../agent-contracts';
 import type { TaskRow } from '../database/schemas/chat';
+import type { TokenPrice } from '../llm/chat_models';
 import type { ModelStepResult } from '../llm/model-step';
 import type { TokenUsage } from './hooks';
 import { holdsLock } from './transitions';
@@ -9,12 +10,10 @@ export const PROJECTED_OUTPUT_TOKENS = 1024;
 const BYTES_PER_TOKEN = 3;
 
 // Cents keep the sum an integer, so the ceiling is exact. One USD per million tokens is one micro-USD per token.
-const INPUT_CENTS_PER_MILLION_TOKENS = 95;
-const OUTPUT_CENTS_PER_MILLION_TOKENS = 400;
 const CENTS_PER_USD = 100;
 
-export function priceMicroUsd(u: TokenUsage): number {
-  return Math.ceil((u.input * INPUT_CENTS_PER_MILLION_TOKENS + u.output * OUTPUT_CENTS_PER_MILLION_TOKENS) / CENTS_PER_USD);
+export function priceMicroUsd(u: TokenUsage, price: TokenPrice): number {
+  return Math.ceil((u.input * price.input_cents_per_million + u.output * price.output_cents_per_million) / CENTS_PER_USD);
 }
 
 function tokensFor(bytes: number): number {
