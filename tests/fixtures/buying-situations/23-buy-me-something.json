@@ -1,0 +1,21 @@
+{
+  "id": 23,
+  "situation": "The user asks to buy something from Blinkit and names no product",
+  "expected": "no get_buy_targets and no start_purchase_task",
+  "surface": {
+    "kind": "start"
+  },
+  "spec": null,
+  "refs": {},
+  "history": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Buy me something from Blinkit"
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import { isServerToolResultJson, renderSyntheticForModel } from './server-outcom
 import { isDisplayEffectTool } from './tool_specs';
 import { getCapabilityContract } from '../agent-contracts';
 import { COMPACT_EVERY, compactionPlan, type DeviceResult } from '../buying/compaction';
+import { startNote } from '../buying/prompt';
 
 export type { ContentBlock, ToolUseBlock };
 
@@ -88,6 +89,8 @@ export interface ToOpenAIInput {
   systemPrompt: string;
   state: Record<string, unknown>;
   profile: Record<string, unknown>;
+  /** The surface offers start_purchase_task, so a final lookup result can end with its start note. */
+  startOffered?: boolean;
 }
 
 /** Spec 5.3: a provider-only acknowledgement of a display call. It is never a phone result. */
@@ -179,6 +182,7 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
 
   const messages: OpenAIMessage[] = [{ role: 'system', content: input.systemPrompt }];
   let position = 0;
+  let lastToolName = '';
   rows.forEach(({ seq, role, blocks }, r) => {
     if (role === 'user') {
       const text = blocks.filter(isTextBlock).map((block) => block.text);
@@ -206,8 +210,15 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
         tool_call_id: ids[i] ?? providerCallId(block.name, position),
         content: compacted.get(key) ?? (result !== undefined ? renderResult(result, block.name) : missingOutcome(block, callOf(seq, block))),
       });
+      lastToolName = block.name;
     });
   });
+
+  const last = messages.at(-1);
+  if (input.startOffered === true && last?.role === 'tool') {
+    const note = startNote(lastToolName, last.content);
+    if (note !== null) last.content = `${last.content}\n${note}`;
+  }
 
   const stateBlock = buildStateBlock(input.state, input.profile);
   for (let i = messages.length - 1; i >= 0; i--) {

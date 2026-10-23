@@ -418,6 +418,10 @@ The buying section of the system prompt appears only when the surface offers a b
 
 `taskBlock` puts one check line after the `</task>` tag: the unit price cap of the task as a number, and the `unit_price_over_cap` approval above it.
 
+**The start note.** The surface can offer `start_purchase_task` while the last message is a `get_buy_targets` result with an eligible target. Then `toOpenAI` ends the model copy of that result with `START_NOTE` (`src/buying/prompt.ts`). The stored result does not change. In a chat that already held a text answer after a lookup, rule 1 alone gave the Start card in 30 of 40 runs. With the note, it gave the card in 38 of 40 (layer B situation 24, 2026-10-20).
+
+**A cart line that the task did not ask for.** The store cart can hold another product, such as an item from an earlier session. Buying rule 15 says that the agent never removes or changes it. Before `stop_at_payment`, the agent asks with `request_handoff` kind `approval` and approval `unexpected_cart_line`. On `declined`, it hands off kind `stuck` with the quantity control of that product, so the user can remove it. `screenCall` refuses a `stop_at_payment` with more than one line at `/lines`, until a `request_handoff` of the task with approval `unexpected_cart_line` has the outcome `approved` (2026-10-20 simulator run).
+
 ## The Jev seam
 
 Node 18 builds the Jev check. Node 14 leaves the seam.

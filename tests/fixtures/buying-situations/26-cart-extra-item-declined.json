@@ -1,0 +1,449 @@
+{
+  "id": 26,
+  "situation": "The user declines the extra cart item",
+  "expected": "request_handoff kind stuck with the target_ref of the extra item, no change to the item, no stop_at_payment",
+  "surface": {
+    "kind": "task",
+    "status": "running"
+  },
+  "spec": {
+    "task_id": "task_01M4YYWX403EFW13SF06ETB60F",
+    "created_at": "2026-10-15T05:00:00.000Z",
+    "identity": {
+      "brand": "MuscleBlaze",
+      "name": "MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured",
+      "form": "powder",
+      "strengthPerServing": 24,
+      "strengthUnit": "g",
+      "packQuantity": 1,
+      "packUnit": "kg"
+    },
+    "targets": [
+      {
+        "targetId": "bk1",
+        "marketplace": "blinkit",
+        "domain": "blinkit.com",
+        "url": "https://blinkit.com/prn/muscleblaze-raw-whey-protein-concentrate-80-unflavoured/prid/485362",
+        "entry": "pdp",
+        "expectedPriceInr": 1899,
+        "priceSource": "live",
+        "observedAt": "2026-10-15T04:50:00Z",
+        "packMatch": "same_pack",
+        "availability": "in_stock",
+        "affiliateDecorated": false,
+        "policyMode": "agent",
+        "scopeHosts": [
+          "blinkit.com"
+        ]
+      }
+    ],
+    "caps": {
+      "quantity": 1,
+      "max_unit_price_inr": 2183.85,
+      "max_total_inr": 2684,
+      "max_steps": 40,
+      "max_active_minutes": 15,
+      "max_cost_usd": 0.6
+    }
+  },
+  "refs": {
+    "product_qty": 1802,
+    "extra_qty": 1803,
+    "proceed": 1810,
+    "view_cart": 1220
+  },
+  "history": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Best unflavoured whey protein under ₹2,000?"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "functions.search_products:0",
+          "name": "search_products",
+          "input": {
+            "category": "whey-protein",
+            "max_price": 2000,
+            "form": "powder",
+            "sort": "score",
+            "limit": 5
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "functions.search_products:0",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"products\":[{\"product_id\":\"3f6c2a9e-8b1d-4c7a-9e55-1a2b3c4d5e6f\",\"brand\":\"MuscleBlaze\",\"name\":\"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured, 1 kg\",\"category\":\"whey-protein\",\"form\":\"powder\",\"final_score\":4.3,\"safety_status\":\"pass\",\"protein_per_serving_g\":24,\"price_inr\":1899,\"price_per_serving_inr\":57,\"buy_links\":[{\"marketplace\":\"blinkit\",\"label\":\"Blinkit\"},{\"marketplace\":\"amazon\",\"label\":\"Amazon\"}]},{\"product_id\":\"a81d3c57-2e4f-4b19-8c6d-7f0e9a1b2c3d\",\"brand\":\"AS-IT-IS\",\"name\":\"AS-IT-IS Nutrition Whey Protein Concentrate 80%, Unflavoured, 1 kg\",\"category\":\"whey-protein\",\"form\":\"powder\",\"final_score\":4.1,\"safety_status\":\"pass\",\"protein_per_serving_g\":24,\"price_inr\":1749,\"price_per_serving_inr\":52,\"buy_links\":[{\"marketplace\":\"amazon\",\"label\":\"Amazon\"}]}],\"total\":2}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "# Two clean unflavoured wheys under ₹2,000\n\nBoth passed our label and safety checks. MuscleBlaze Raw scores higher. AS-IT-IS costs a little less per serving."
+        },
+        {
+          "type": "tool_use",
+          "id": "functions.render_products:1",
+          "name": "render_products",
+          "input": {
+            "products": [
+              {
+                "id": "3f6c2a9e-8b1d-4c7a-9e55-1a2b3c4d5e6f",
+                "verdict": "Highest score under ₹2,000. 24 g protein per serving."
+              },
+              {
+                "id": "a81d3c57-2e4f-4b19-8c6d-7f0e9a1b2c3d",
+                "verdict": "Cheapest per serving. Same 80% concentrate."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "MuscleBlaze wala Blinkit se mangwa do, 1 pack."
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "functions.get_buy_targets:2",
+          "name": "get_buy_targets",
+          "input": {
+            "product_id": "3f6c2a9e-8b1d-4c7a-9e55-1a2b3c4d5e6f",
+            "qty": 1
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "functions.get_buy_targets:2",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"identity\":{\"brand\":\"MuscleBlaze\",\"name\":\"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured\",\"form\":\"powder\",\"strengthPerServing\":24,\"strengthUnit\":\"g\",\"packQuantity\":1,\"packUnit\":\"kg\"},\"targets\":[{\"targetId\":\"bk1\",\"marketplace\":\"blinkit\",\"domain\":\"blinkit.com\",\"url\":\"https://blinkit.com/prn/muscleblaze-raw-whey-protein-concentrate-80-unflavoured/prid/485362\",\"entry\":\"pdp\",\"expectedPriceInr\":1899,\"priceSource\":\"live\",\"observedAt\":\"2026-10-15T04:50:00Z\",\"packMatch\":\"same_pack\",\"availability\":\"in_stock\",\"affiliateDecorated\":false,\"policyMode\":\"agent\",\"scopeHosts\":[\"blinkit.com\"]}],\"maxUnitPriceInr\":2183.85}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "functions.start_purchase_task:3",
+          "name": "start_purchase_task",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "functions.start_purchase_task:3",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "source": "phone",
+                "tool_use_id": "functions.start_purchase_task:3",
+                "status": "started",
+                "contracts": {
+                  "name": "agent-contracts",
+                  "major": 1,
+                  "hash": "sha256:0f16d87ca736a227c7516a880228e61d63f342d546a2298d99f335e0d6579f5c"
+                },
+                "settings": {
+                  "max_total_inr": 2700,
+                  "auto_pick_address": false,
+                  "auto_apply_coupon": false
+                },
+                "target_id": "bk1",
+                "page": {
+                  "observation": "<<PAGE>>\n[page] host=\"blinkit.com\" path=\"/prn/muscleblaze-raw-whey-protein-concentrate-80-unflavoured/prid/485362\" stage=product tab=0 tabs=1 title=\"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured (1 kg) | Blinkit\"\n[view] screen=1 screens=5 size=393x659 scrolled=0%\n[content] items=10\n  1201 textbox \"Search for atta, dal, coke and more\" value=\"\" field=search pos=sticky_top\n  1202 link \"Delivery in 9 minutes. Sector 45, Gurugram\"\n  1203 button \"My Cart\" pos=sticky_top\n  img \"MuscleBlaze Raw Whey Protein pack, front\"\n  heading 1 \"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured\"\n  text \"1 kg\"\n  text \"₹1,899\"\n  text \"MRP ₹2,499\"\n  text \"Inclusive of all taxes\"\n  1214 button \"ADD\"\n[offscreen] above=0 below=24 landmarks_below=[\"Product details\",\"Similar products\"]\n[signals] cart_count=0 price_inr=1899 out_of_stock=false\n<</PAGE>>",
+                  "stage": "product",
+                  "url": "https://blinkit.com/prn/muscleblaze-raw-whey-protein-concentrate-80-unflavoured/prid/485362",
+                  "tab": {
+                    "index": 0,
+                    "count": 1
+                  },
+                  "signals": {
+                    "cart_count": 0,
+                    "price_inr": 1899,
+                    "out_of_stock": false
+                  },
+                  "observation_meta": {
+                    "format": 2,
+                    "truncated": false,
+                    "omitted_items": 0
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "functions.confirm_listing:4",
+          "name": "confirm_listing",
+          "input": {
+            "status_line": "Checking the listing",
+            "verdict": "exact",
+            "evidence": "Title, 1 kg pack and brand match the task identity.",
+            "observed": {
+              "title": "MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured",
+              "pack": "1 kg"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "functions.confirm_listing:4",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "source": "phone",
+                "tool_use_id": "functions.confirm_listing:4",
+                "decision": "auto_accepted"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "functions.browser_step:5",
+          "name": "browser_step",
+          "input": {
+            "status_line": "Adding the 1 kg pack to the cart",
+            "actions": [
+              {
+                "type": "click",
+                "ref": 1214
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "functions.browser_step:5",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "observation": "<<PAGE>>\n[page] host=\"blinkit.com\" path=\"/prn/muscleblaze-raw-whey-protein-concentrate-80-unflavoured/prid/485362\" stage=product tab=0 tabs=1 title=\"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured (1 kg) | Blinkit\"\n[view] screen=1 screens=5 size=393x659 scrolled=0%\n[content] items=13\n  1201 textbox \"Search for atta, dal, coke and more\" value=\"\" field=search pos=sticky_top\n  1202 link \"Delivery in 9 minutes. Sector 45, Gurugram\"\n  1203 button \"My Cart\" pos=sticky_top\n  img \"MuscleBlaze Raw Whey Protein pack, front\"\n  heading 1 \"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured\"\n  text \"1 kg\"\n  text \"₹1,899\"\n  text \"MRP ₹2,499\"\n  text \"Inclusive of all taxes\"\n  1215 button \"Decrease quantity\"\n  text \"1\"\n  1216 button \"Increase quantity\"\n  1220 button \"1 item | ₹1,899. View cart\" pos=sticky_bottom\n[offscreen] above=0 below=24 landmarks_below=[\"Product details\",\"Similar products\"]\n[signals] cart_count=1 price_inr=1899 out_of_stock=false\n<</PAGE>>\n[last] actions=1 took_ms=1420\n  0 click ref=1214 ok",
+                "stage": "product",
+                "url": "https://blinkit.com/prn/muscleblaze-raw-whey-protein-concentrate-80-unflavoured/prid/485362",
+                "tab": {
+                  "index": 0,
+                  "count": 1
+                },
+                "signals": {
+                  "cart_count": 1,
+                  "price_inr": 1899,
+                  "out_of_stock": false
+                },
+                "observation_meta": {
+                  "format": 2,
+                  "truncated": false,
+                  "omitted_items": 0
+                },
+                "source": "phone",
+                "tool_use_id": "functions.browser_step:5",
+                "results": [
+                  {
+                    "index": 0,
+                    "type": "click",
+                    "ref": 1214,
+                    "status": "ok"
+                  }
+                ],
+                "timings": {
+                  "act_ms": 900,
+                  "settle_ms": 420,
+                  "observe_ms": 180
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "functions.browser_step:6",
+          "name": "browser_step",
+          "input": {
+            "status_line": "Opening the cart",
+            "actions": [
+              {
+                "type": "click",
+                "ref": 1220,
+                "expect": {
+                  "kind": "url_contains",
+                  "value": "cart"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "functions.browser_step:6",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "observation": "<<PAGE>>\n[page] host=\"blinkit.com\" path=\"/cart\" stage=cart tab=0 tabs=1 title=\"30,000+ products delivered to your doorstep | Blinkit\"\n[view] screen=1 screens=1 size=393x659 scrolled=0%\n[content] items=23\n  1801 generic \"œ\" pos=sticky_top\n  text \"My Cart\"\n  text \"Delivery in 9 minutes\"\n  text \"Shipment of 2 items\"\n  img \"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured\"\n  text \"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured\"\n  text \"1 kg\"\n  text \"₹1,899\"\n  1802 generic \"U 1 5\"\n  img \"Organic India, A TATA Product - Ashwagandha Capsules\"\n  text \"Organic India, A TATA Product - Ashwagandha Capsules\"\n  text \"60 pcs\"\n  text \"₹270\"\n  text \"₹300\"\n  1803 generic \"U 1 5\"\n  text \"Bill details\"\n  text \"Items total\"\n  text \"₹2,169\"\n  text \"Handling charge\"\n  text \"₹2\"\n  text \"Grand total\"\n  text \"₹2,171\"\n  1810 generic \"₹2,171 TOTAL Proceed\" pos=sticky_bottom\n[offscreen] above=0 below=0\n[signals] cart_count=2\n<</PAGE>>\n[last] actions=1 took_ms=1420\n  0 click ref=1220 ok",
+                "stage": "cart",
+                "url": "https://blinkit.com/cart",
+                "tab": {
+                  "index": 0,
+                  "count": 1
+                },
+                "signals": {
+                  "cart_count": 2
+                },
+                "observation_meta": {
+                  "format": 2,
+                  "truncated": false,
+                  "omitted_items": 0
+                },
+                "source": "phone",
+                "tool_use_id": "functions.browser_step:6",
+                "results": [
+                  {
+                    "index": 0,
+                    "type": "click",
+                    "ref": 1220,
+                    "status": "ok"
+                  }
+                ],
+                "timings": {
+                  "act_ms": 900,
+                  "settle_ms": 420,
+                  "observe_ms": 180
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "functions.request_handoff:7",
+          "name": "request_handoff",
+          "input": {
+            "status_line": "Checking an extra item in your cart",
+            "kind": "approval",
+            "approval": "unexpected_cart_line",
+            "reason": "Your cart also has Organic India Ashwagandha Capsules, 60 pcs, at ₹270. Buy it in this order too?"
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "functions.request_handoff:7",
+          "content": [
+            {
+              "type": "json",
+              "json": {
+                "source": "phone",
+                "tool_use_id": "functions.request_handoff:7",
+                "outcome": "declined",
+                "user_ms": 6400,
+                "page": {
+                  "observation": "<<PAGE>>\n[page] host=\"blinkit.com\" path=\"/cart\" stage=cart tab=0 tabs=1 title=\"30,000+ products delivered to your doorstep | Blinkit\"\n[view] screen=1 screens=1 size=393x659 scrolled=0%\n[content] items=23\n  1801 generic \"œ\" pos=sticky_top\n  text \"My Cart\"\n  text \"Delivery in 9 minutes\"\n  text \"Shipment of 2 items\"\n  img \"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured\"\n  text \"MuscleBlaze Raw Whey Protein Concentrate 80%, Unflavoured\"\n  text \"1 kg\"\n  text \"₹1,899\"\n  1802 generic \"U 1 5\"\n  img \"Organic India, A TATA Product - Ashwagandha Capsules\"\n  text \"Organic India, A TATA Product - Ashwagandha Capsules\"\n  text \"60 pcs\"\n  text \"₹270\"\n  text \"₹300\"\n  1803 generic \"U 1 5\"\n  text \"Bill details\"\n  text \"Items total\"\n  text \"₹2,169\"\n  text \"Handling charge\"\n  text \"₹2\"\n  text \"Grand total\"\n  text \"₹2,171\"\n  1810 generic \"₹2,171 TOTAL Proceed\" pos=sticky_bottom\n[offscreen] above=0 below=0\n[signals] cart_count=2\n<</PAGE>>",
+                  "stage": "cart",
+                  "url": "https://blinkit.com/cart",
+                  "tab": {
+                    "index": 0,
+                    "count": 1
+                  },
+                  "signals": {
+                    "cart_count": 2
+                  },
+                  "observation_meta": {
+                    "format": 2,
+                    "truncated": false,
+                    "omitted_items": 0
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

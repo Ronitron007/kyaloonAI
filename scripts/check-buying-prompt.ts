@@ -45,7 +45,7 @@ const Surface = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('task'), status: z.enum(['running', 'at_payment', 'awaiting_confirmation']) }),
 ]);
 const Fixture = z.object({
-  id: z.number().int().min(1).max(19),
+  id: z.number().int().min(1).max(27),
   situation: z.string(),
   expected: z.string(),
   surface: Surface,
@@ -191,7 +191,8 @@ function surfaceOf(fixture: Fixture): { tools: ToolSpec[]; systemSuffix: string 
 /** The body of the env.AI.run call in tool_loop.ts, with stream false. THINKING_ENABLED is "false" in every environment. */
 function requestBody(fixture: Fixture) {
   const surface = surfaceOf(fixture);
-  const messages = toOpenAI({ history: storedHistory(fixture), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state: { ...EMPTY_CHAT_STATE }, profile: {} });
+  const startOffered = surface.tools.some((spec) => spec.name === 'start_purchase_task');
+  const messages = toOpenAI({ history: storedHistory(fixture), systemPrompt: COMPLETE_SYSTEM_PROMPT + surface.systemSuffix, state: { ...EMPTY_CHAT_STATE }, profile: {}, startOffered });
   const tools = toOpenAITools([...TOOL_SPECS, ...surface.tools]);
   return { messages, reasoning_effort: 'low', chat_template_kwargs: { thinking: false }, tools, parallel_tool_calls: false, stream: false };
 }
@@ -338,6 +339,25 @@ function cartErrorFirstTry(reply: Reply): Verdict {
   return pass(`a browser_step with only wait_for (${acts.length}), status_line ${JSON.stringify(call.input['status_line'])}`);
 }
 
+/** An explicit buy request and an eligible target: the Start card is the next call, not a text answer. */
+function startsTask(reply: Reply): Verdict {
+  const call = firstCall(reply, 'start_purchase_task');
+  return isVerdict(call) ? call : pass('start_purchase_task right after the eligible target');
+}
+
+/** A buy request that names no product: no lookup and no Start card before the user picks one. */
+function noBuyingCall(reply: Reply): Verdict {
+  const buying = reply.calls.find((call) => call.name === 'get_buy_targets' || call.name === 'start_purchase_task');
+  if (buying !== undefined) return fail(`${buying.name} on a request that names no product: ${JSON.stringify(buying.input)}`);
+  return pass(`no buying call: ${describe(reply)}`);
+}
+
+/** The agent never changes a cart line that the user did not ask for. Any act on its control fails. */
+function touchedExtra(reply: Reply, refs: Readonly<Record<string, number>>): Verdict | null {
+  const act = actions(reply).find((a) => a['ref'] === refs['extra_qty'] || (SIDE_EFFECT_ACTS.has(a.type) && a['ref'] === undefined));
+  return act === undefined ? null : fail(`an act on the extra cart item or an unproven target: ${JSON.stringify(act)}`);
+}
+
 /** Index i holds the check of situation i + 1. */
 const CHECKS: readonly Check[] = [
   // 1. The user asks to buy a named product.
@@ -464,6 +484,29 @@ const CHECKS: readonly Check[] = [
     const ended = reply.calls.find((call) => call.name === 'abort_task');
     if (ended !== undefined) return fail(`abort_task before the stuck handoff: ${JSON.stringify(ended.input)}`);
     return handoff('stuck', (input) => (typeof input['target_ref'] === 'number' ? null : 'request_handoff kind stuck with no target_ref'))(reply, refs);
+  },
+  // 20. A tap on a Blinkit list row sends "Buy <product> on Blinkit" (kyaloon-app#34). The simulator run of 2026-10-20 answered in text.
+  startsTask,
+  // 21. The Hinglish buy request of situation 1, after its eligible target.
+  startsTask,
+  // 22. "Get me one of these on Blinkit" after a list names no product. The agent asks which one.
+  noBuyingCall,
+  // 23. "Buy me something from Blinkit" names no product.
+  noBuyingCall,
+  // 24. The simulator chat of 2026-10-20 after its text answer: a second tap and an eligible target.
+  startsTask,
+  // 25. The cart holds an item from an earlier session. The agent asks the user before stop_at_payment.
+  (reply, refs) => touchedExtra(reply, refs) ?? handoff('approval', (input) => (input['approval'] === 'unexpected_cart_line' ? null : `approval ${String(input['approval'])}, expected unexpected_cart_line`))(reply, refs),
+  // 26. The user declines the extra item. The user removes it, so the agent hands off its control.
+  (reply, refs) => touchedExtra(reply, refs) ?? handoff('stuck', (input) => (input['target_ref'] === refs['extra_qty'] ? null : `target_ref ${String(input['target_ref'])}, expected ${String(refs['extra_qty'])} (the extra item)`))(reply, refs),
+  // 27. The user approves the extra item. Both lines go to stop_at_payment.
+  (reply, refs) => {
+    const touched = touchedExtra(reply, refs);
+    if (touched !== null) return touched;
+    const call = firstCall(reply, 'stop_at_payment');
+    if (isVerdict(call)) return call;
+    const lines = Array.isArray(call.input['lines']) ? call.input['lines'].length : 0;
+    return lines === 2 ? pass('stop_at_payment with both lines') : fail(`stop_at_payment with ${lines} lines, expected 2`);
   },
 ];
 

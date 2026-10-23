@@ -176,7 +176,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     const offered = new Map(offeredSpecs.map((spec) => [spec.name, spec]));
     const tools = toOpenAITools(offeredSpecs);
     const state: ChatStateRecord = { ...EMPTY_CHAT_STATE, ...parseJsonObject(store.getStateJson() ?? '{}') };
-    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: basePrompt + surface.systemSuffix, state, profile });
+    const messages = toOpenAI({ history: store.listMessages(), calls: ledger.listAll(), systemPrompt: basePrompt + surface.systemSuffix, state, profile, startOffered: offered.has('start_purchase_task') });
     const projected = projectedUsage(messages, tools);
     const gate = store.transaction((tx): { step: number; admission: StepAdmission } | null => {
       if (!fence.current()) return null;
