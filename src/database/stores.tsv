@@ -1,0 +1,23 @@
+store	kind	owner	status	purpose	compared_with	why_new	trail	approved_by
+ChatDO	durable_object	Worker	live	One Durable Object per chat, with its own SQLite	UserDO	-	-	legacy
+UserDO	durable_object	Worker	live	One Durable Object per user, with its own SQLite	ChatDO	-	-	legacy
+_sql_schema_migrations	table	ChatDO, UserDO	live	Tracks the applied Durable Object SQLite migrations (src/database/migrate.ts)	-	-	-	legacy
+chat_meta	table	ChatDO	live	One row per chat: owner, state_json, created and last message times	user_chats, chat_index_sync	Census 2026-10-22: user_chats and chat_index_sync also hold last_msg_at (verified)	-	legacy
+messages	table	ChatDO	live	The messages of one chat, ordered by seq, with content blocks	RealDose:messages	Census 2026-10-22: RealDose messages holds the old web chat (inferred legacy overlap)	-	legacy
+turn_runs	table	ChatDO	live	One row per turn run: alarm schedule, lease, step count, pending tool use	tool_calls, buying_tasks	Census 2026-10-22: pending_tool_use_id and tool_calls.status both say which call is open (verified)	-	legacy
+tool_calls	table	ChatDO	live	One row per tool call of a saved model response: state, outcome, dispatch	messages, turn_runs, kyaloon-app:agent_call	Census 2026-10-22: tool_use blocks also live in messages.content_json, and kyaloon-app agent_call keeps the same key and task_id (verified)	-	legacy
+tool_result_receipts	table	ChatDO	live	One row per client submission that the Worker admitted, with its disposition	messages, kyaloon-app:agent_call	Census 2026-10-22: kyaloon-app agent_call keeps the same submission_id and AckDisposition (verified)	-	legacy
+chat_index_sync	table	ChatDO	live	Outbox of the latest chat-index update to UserDO (title, last_msg_at, version)	user_chats, chat_meta	Outbox by design. Census 2026-10-22: user_chats holds the same title and last_msg_at, and chat_meta holds last_msg_at (verified)	-	legacy
+buying_tasks	table	ChatDO	live	The buying task record: status, revision, grant, counters, deadline	turn_runs, tool_calls, kyaloon-app:agent_call	Node 14 design rejects turn_runs because a task outlives runs. task_id also in tool_calls and kyaloon-app agent_call (verified)	-	legacy
+find_results	table	ChatDO	live	One row per find_products call, so that publish_answer can read the result back. Newest 20 kept	messages, chat_meta, RealDose:evidence	Code comment rejects chat_meta.state_json. The tool result also lands in messages (inferred overlap)	-	legacy
+profile	table	UserDO	live	The user profile as JSON (data_json), with pending updates (pending_json)	RealDose:user_profiles	RealDose decisions.tsv 2026-10-12: the profile lives in UserDO, not in RealDose user_profiles (0 rows)	-	legacy
+user_chats	table	UserDO	live	The chat index of one user: chat id, title, last message time	chat_meta, chat_index_sync	Census 2026-10-22: chat_index_sync holds the same title and last_msg_at, and chat_meta holds last_msg_at (verified)	-	legacy
+throttle_events	table	UserDO	live	Per-user request times for the sliding-window throttle	turn_charges, DIRECT_USER_LIMITER	-	-	legacy
+turn_charges	table	UserDO	live	One quota charge per direct turn, key chat_id:turn_id, so that a retry is free	throttle_events, turn_runs	Census 2026-10-22: chargeTurnOnce writes the same time to throttle_events and turn_charges in one transaction (verified)	-	legacy
+task_reservation	table	UserDO	live	One live buying task per user: task_id, chat_id, request_id	buying_tasks	Cross-object lock by design. task_id and chat_id also live in ChatDO buying_tasks (verified)	-	legacy
+KV_SHARES	kv	Worker	live	chat_id to owner index for shared chats	-	-	-	legacy
+KV_CONFIG	kv	Worker	live	Runtime config, such as the per-tool routing switch (src/llm/tool_routes.ts)	-	-	-	legacy
+R2_KB	r2	Worker	live	Source documents of the RAG knowledge base (bucket kyaloon-rag-source)	AI_SEARCH_BINDING	-	-	legacy
+AI_SEARCH_BINDING	ai_search	Worker	live	AI Search instance supplement-rag over R2_KB	R2_KB	-	-	legacy
+DIRECT_IP_LIMITER	ratelimit	Worker	live	Abuse limit per IP on the direct chat route, 300 in 60 s	-	-	-	legacy
+DIRECT_USER_LIMITER	ratelimit	Worker	live	Abuse limit per user on the direct chat route, 60 in 60 s	throttle_events	Census 2026-10-22: UserDO throttle_events also counts per-user requests on the same route (verified)	-	legacy

@@ -1,0 +1,24 @@
+name: stores
+
+# rules.data_model: a PR that adds a store needs a complete row in the store registry.
+# Procedure: .claude/rulebooks/data-model/README.md (data_model.procedure).
+
+# Each PR, stacked ones too. "edited" runs it again after the PR base changes.
+on:
+    pull_request:
+        types: [opened, synchronize, reopened, edited]
+
+jobs:
+    check:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  # The check compares the PR with its merge base on the target branch.
+                  fetch-depth: 0
+
+            - name: Tests of the store check
+              run: python3 -m unittest discover -s .claude/rulebooks/data-model -p 'test_*.py'
+
+            - name: Each store has a registry row
+              run: python3 .claude/rulebooks/data-model/check_stores.py --base "origin/${{ github.base_ref }}" --registry src/database/stores.tsv
