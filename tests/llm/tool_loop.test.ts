@@ -5,7 +5,7 @@ import { errorCodeFor } from '../../src/llm/run-outcome';
 import { dispatchInternalTool, runTurn, type ClaimedRun, type DispatchCtx } from '../../src/llm/tool_loop';
 import type { ToolUseBlock } from '../../src/llm/translator';
 import type { AgentActivityBlock, ServerFrame } from '../../src/wire/frames';
-import { queueReplies, seedClaimedRun, sse, textReply } from './loop-kit';
+import { callsReply, queueReplies, seedClaimedRun, sse, textReply } from './loop-kit';
 
 function fakeStreamFromChunks(chunks: string[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -434,6 +434,43 @@ describe('runTurn — iteration body', () => {
       await instance.webSocketMessage(server, JSON.stringify({ type: 'resume', last_seq: 0 }));
       const replayed = out.filter((f) => f.type === 'block_end' && f.block.type === 'text').map((f) => (f.type === 'block_end' && f.block.type === 'text' ? f.block.text : null));
       expect(replayed).toEqual(['hi', 'Saved.']);
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  it('a tool call with no streamed text gets no empty text block_end', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-call-only'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-call-only', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 'tt')`,
+        JSON.stringify([{ type: 'text', text: 'hi' }]),
+        now,
+      );
+      const aiSpy = queueReplies(
+        () => callsReply([{ name: 'update_chat_state', args: { updates: { primary_goal: 'sleep' } } }]),
+        () => textReply('Saved.'),
+      );
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'iter-call-only' });
+      const out: ServerFrame[] = [];
+      captureSend(server, out);
+
+      await runTurn(ctx, env, claim(ctx, 'tt', 'u', 'iter-call-only'));
+
+      const textEnds = out.flatMap((f) => (f.type === 'block_end' && f.block.type === 'text' ? [[f.seq, f.block.text]] : []));
+      expect(textEnds).toEqual([[4, 'Saved.']]);
 
       aiSpy.mockRestore();
     });
