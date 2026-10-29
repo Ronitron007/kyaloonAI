@@ -52,7 +52,7 @@ const FAST = { firstByteMs: 40, idleMs: 40, totalMs: 200 };
 describe('runModelStep: completion and assembly', () => {
   it('assembles text and reasoning, sends deltas, and completes on [DONE]', async () => {
     const { s, run } = step(async () => streamOf([chunk({ reasoning: 'think ' }), chunk({ content: 'Hel' }), chunk({ content: 'lo' }), 'data: [DONE]\n\n']));
-    expect(await run).toEqual({ kind: 'completed', text: 'Hello', reasoning: 'think ', calls: [], usage: null });
+    expect(await run).toEqual({ kind: 'completed', text: 'Hello', reasoning: 'think ', streamedText: true, calls: [], usage: null });
     expect(s.frames).toEqual([
       { type: 'delta', seq: 7, block: { type: 'thinking', thinking: 'think ' } },
       { type: 'delta', seq: 7, block: { type: 'text', text: 'Hel' } },
@@ -77,7 +77,7 @@ describe('runModelStep: completion and assembly', () => {
       chunk({ tool_calls: [{ index: 1, id: 'x', function: { name: 'render_products', arguments: '{}' } }] }, 'tool_calls'),
     ]));
     expect(await run).toEqual({
-      kind: 'completed', text: '', reasoning: '',
+      kind: 'completed', text: '', reasoning: '', streamedText: false,
       calls: [
         { tool_index: 0, tool_use_id: 'tu_7_0', name: 'search_products', arguments: '{"category":"zinc"}' },
         { tool_index: 1, tool_use_id: 'tu_7_1', name: 'render_products', arguments: '{}' },
@@ -378,7 +378,7 @@ describe('runModelStep: usage capture', () => {
         setTimeout(() => controller.error(new Error('network connection lost')), 10);
       },
     }));
-    expect(await run).toEqual({ kind: 'completed', text: 'ok', reasoning: '', calls: [], usage: { input_tokens: 5, output_tokens: 2, final: false } });
+    expect(await run).toEqual({ kind: 'completed', text: 'ok', reasoning: '', streamedText: true, calls: [], usage: { input_tokens: 5, output_tokens: 2, final: false } });
   });
 
   it('ignores a usage with a negative or fractional count', async () => {

@@ -46,7 +46,7 @@ export interface StreamUsage {
 }
 
 export type ModelStepResult =
-  | { kind: 'completed'; text: string; reasoning: string; calls: StreamedCall[]; usage: StreamUsage | null }
+  | { kind: 'completed'; text: string; reasoning: string; streamedText: boolean; calls: StreamedCall[]; usage: StreamUsage | null }
   | { kind: 'model_failed'; code: ModelFailureCode; usage: StreamUsage | null }
   | { kind: 'cancelled' };
 
@@ -160,6 +160,7 @@ class StepAssembler {
   private bytes = 0;
   private text = '';
   private reasoning = '';
+  private streamedText = false;
   private complete = false;
   private failure: ModelFailureCode | null = null;
   private usage: { input_tokens: number; output_tokens: number } | null = null;
@@ -195,7 +196,7 @@ class StepAssembler {
     const calls = [...this.calls.values()]
       .sort((a, b) => a.tool_index - b.tool_index)
       .map((call) => ({ tool_index: call.tool_index, tool_use_id: mintToolUseId(this.seq, call.tool_index), name: call.name, arguments: call.arguments }));
-    return { kind: 'completed', text: this.text, reasoning: this.reasoning, calls, usage: this.streamUsage() };
+    return { kind: 'completed', text: this.text, reasoning: this.reasoning, streamedText: this.streamedText, calls, usage: this.streamUsage() };
   }
 
   private streamUsage(): StreamUsage | null {
@@ -265,6 +266,7 @@ class StepAssembler {
     const content = nonEmpty(delta['content']);
     if (content !== undefined) {
       this.sink.emit({ type: 'delta', seq: this.seq, block: { type: 'text', text: content } });
+      this.streamedText = true;
       this.send(this.split.push(content));
     }
     const toolCalls = delta['tool_calls'];

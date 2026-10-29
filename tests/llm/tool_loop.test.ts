@@ -5,7 +5,7 @@ import { errorCodeFor } from '../../src/llm/run-outcome';
 import { dispatchInternalTool, runTurn, type ClaimedRun, type DispatchCtx } from '../../src/llm/tool_loop';
 import type { ToolUseBlock } from '../../src/llm/translator';
 import type { AgentActivityBlock, ServerFrame } from '../../src/wire/frames';
-import { queueReplies, seedClaimedRun, textReply } from './loop-kit';
+import { queueReplies, seedClaimedRun, sse, textReply } from './loop-kit';
 
 function fakeStreamFromChunks(chunks: string[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -385,6 +385,55 @@ describe('runTurn — iteration body', () => {
         { type: 'thinking', thinking: 'The cart did not load.' },
         { type: 'text', text: 'Blinkit did not show the cart.' },
       ]);
+
+      aiSpy.mockRestore();
+    });
+  });
+
+  // 11 of 16 leaks in the buying fixture results have no text after the close tag. An empty text block_end clears the bubble.
+  it('reasoning, a close tag and a tool call with no text: a live empty text block_end follows the deltas, and the row and the replay have no text', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-think-call'));
+    await runInDurableObject(stub, async (instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-think-call', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 'tt')`,
+        JSON.stringify([{ type: 'text', text: 'hi' }]),
+        now,
+      );
+      const parts = ['The goal is sleep.', ' I will save it.</think>'];
+      const call = { index: 0, id: 'p0', function: { name: 'update_chat_state', arguments: JSON.stringify({ updates: { primary_goal: 'sleep' } }) } };
+      const aiSpy = queueReplies(
+        () => sse([...parts.map((content) => ({ choices: [{ index: 0, delta: { content }, finish_reason: null }] })), { choices: [{ index: 0, delta: { tool_calls: [call] }, finish_reason: 'tool_calls' }] }]),
+        () => textReply('Saved.'),
+      );
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'iter-think-call' });
+      const out: ServerFrame[] = [];
+      captureSend(server, out);
+
+      await runTurn(ctx, env, claim(ctx, 'tt', 'u', 'iter-think-call'));
+
+      const textAt2 = out.flatMap((f) => ((f.type === 'delta' || f.type === 'block_end') && f.seq === 2 && f.block.type === 'text' ? [[f.type, f.block.text]] : []));
+      expect(textAt2).toEqual([['delta', parts[0]], ['delta', parts[1]], ['block_end', '']]);
+      const row = ctx.storage.sql.exec("SELECT content_json FROM messages WHERE seq = 2").one();
+      const saved = JSON.parse(String(row['content_json'])) as Array<{ type: string }>;
+      expect(saved[0]).toEqual({ type: 'thinking', thinking: 'The goal is sleep. I will save it.' });
+      expect(saved.filter((block) => block.type === 'text')).toEqual([]);
+
+      out.length = 0;
+      await instance.webSocketMessage(server, JSON.stringify({ type: 'resume', last_seq: 0 }));
+      const replayed = out.filter((f) => f.type === 'block_end' && f.block.type === 'text').map((f) => (f.type === 'block_end' && f.block.type === 'text' ? f.block.text : null));
+      expect(replayed).toEqual(['hi', 'Saved.']);
 
       aiSpy.mockRestore();
     });
