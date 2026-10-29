@@ -346,6 +346,50 @@ describe('runTurn — iteration body', () => {
     });
   });
 
+  // Rohan (2026-10-29): text streams live. A reasoning leak shows for a moment, then the text block_end replaces it.
+  it('reasoning in content before a close tag: the deltas stream, and the block_end and the saved text hold only the answer', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-think-leak'));
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const now = Date.now();
+      ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO chat_meta (id, chat_id, owner_user_id, state_json, created_at, last_msg_at)
+         VALUES (1, 'iter-think-leak', 'u', '{}', ?, ?)`,
+        now,
+        now,
+      );
+      await env.USER_DO.get(env.USER_DO.idFromName('u')).getProfile('u');
+      ctx.storage.sql.exec(
+        `INSERT INTO messages (seq, role, content_json, created_at, turn_id)
+         VALUES (1, 'user', ?, ?, 'tt')`,
+        JSON.stringify([{ type: 'text', text: 'hi' }]),
+        now,
+      );
+      const parts = ['The cart did not load.', '</think>Blinkit did not', ' show the cart.'];
+      const aiSpy = vi.spyOn(env.AI, 'run').mockImplementation(async () => fakeStreamFromChunks(parts.map((content, i) => JSON.stringify({
+        choices: [{ delta: { content }, finish_reason: i === parts.length - 1 ? 'stop' : null, index: 0 }],
+      }))) as unknown as Awaited<ReturnType<typeof env.AI.run>>);
+
+      const { 1: server } = new WebSocketPair();
+      ctx.acceptWebSocket(server);
+      server.serializeAttachment({ user_id: 'u', chat_id: 'iter-think-leak' });
+      const out: ServerFrame[] = [];
+      captureSend(server, out);
+
+      await runTurn(ctx, env, claim(ctx, 'tt', 'u', 'iter-think-leak'));
+
+      const textOf = (type: 'delta' | 'block_end') => out.flatMap((f) => (f.type === type && f.seq === 2 && f.block.type === 'text' ? [f.block.text] : []));
+      expect(textOf('delta')).toEqual(parts);
+      expect(textOf('block_end')).toEqual(['Blinkit did not show the cart.']);
+      const row = ctx.storage.sql.exec("SELECT content_json FROM messages WHERE role='assistant'").one();
+      expect(JSON.parse(String(row['content_json']))).toEqual([
+        { type: 'thinking', thinking: 'The cart did not load.' },
+        { type: 'text', text: 'Blinkit did not show the cart.' },
+      ]);
+
+      aiSpy.mockRestore();
+    });
+  });
+
   it('model-driven clarification: emits the MCQ tool_use and waits, LLM is called', async () => {
     const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('iter-model-mcq'));
     await runInDurableObject(stub, async (_instance, ctx) => {
