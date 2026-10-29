@@ -46,7 +46,7 @@ export interface StreamUsage {
 }
 
 export type ModelStepResult =
-  | { kind: 'completed'; text: string; reasoning: string; calls: StreamedCall[]; usage: StreamUsage | null }
+  | { kind: 'completed'; text: string; reasoning: string; streamedText: boolean; calls: StreamedCall[]; usage: StreamUsage | null }
   | { kind: 'model_failed'; code: ModelFailureCode; usage: StreamUsage | null }
   | { kind: 'cancelled' };
 
@@ -110,9 +110,10 @@ function withoutOpenTags(text: string): string {
 
 /**
  * Kimi K2.6 with thinking off can write its reasoning into `content` and end it with `</think>`, mostly with no
- * opening tag (8 of 614 steps in tests/fixtures/buying-situations, run 5 on 2026-10-18). A client keeps a text delta
- * that it got, so content waits here until a close tag, the first tool call or the end of the step. The text before
- * the first close tag is reasoning. A step with no close tag sends its text unchanged.
+ * opening tag (8 of 614 steps in tests/fixtures/buying-situations, run 5 on 2026-10-18). Text deltas stream raw. This
+ * split makes only the step text, and the text `block_end` of the tool loop replaces the streamed bubble (Rohan,
+ * 2026-10-29). Content waits here until a close tag, the first tool call or the end of the step. The text before the
+ * first close tag is reasoning. A step with no close tag keeps its text unchanged.
  */
 class ContentSplit {
   private held = '';
@@ -159,6 +160,7 @@ class StepAssembler {
   private bytes = 0;
   private text = '';
   private reasoning = '';
+  private streamedText = false;
   private complete = false;
   private failure: ModelFailureCode | null = null;
   private usage: { input_tokens: number; output_tokens: number } | null = null;
@@ -194,7 +196,7 @@ class StepAssembler {
     const calls = [...this.calls.values()]
       .sort((a, b) => a.tool_index - b.tool_index)
       .map((call) => ({ tool_index: call.tool_index, tool_use_id: mintToolUseId(this.seq, call.tool_index), name: call.name, arguments: call.arguments }));
-    return { kind: 'completed', text: this.text, reasoning: this.reasoning, calls, usage: this.streamUsage() };
+    return { kind: 'completed', text: this.text, reasoning: this.reasoning, streamedText: this.streamedText, calls, usage: this.streamUsage() };
   }
 
   private streamUsage(): StreamUsage | null {
@@ -262,7 +264,11 @@ class StepAssembler {
     const reasoning = nonEmpty(delta['reasoning']) ?? nonEmpty(delta['reasoning_content']);
     if (reasoning !== undefined) this.send({ text: '', reasoning });
     const content = nonEmpty(delta['content']);
-    if (content !== undefined) this.send(this.split.push(content));
+    if (content !== undefined) {
+      this.sink.emit({ type: 'delta', seq: this.seq, block: { type: 'text', text: content } });
+      this.streamedText = true;
+      this.send(this.split.push(content));
+    }
     const toolCalls = delta['tool_calls'];
     if (Array.isArray(toolCalls) && toolCalls.length > 0) {
       this.send(this.split.release());
@@ -282,10 +288,7 @@ class StepAssembler {
       this.reasoning += out.reasoning;
       this.sink.emit({ type: 'delta', seq: this.seq, block: { type: 'thinking', thinking: out.reasoning } });
     }
-    if (out.text !== '') {
-      this.text += out.text;
-      this.sink.emit({ type: 'delta', seq: this.seq, block: { type: 'text', text: out.text } });
-    }
+    this.text += out.text;
   }
 
   private addCall(raw: unknown): boolean {

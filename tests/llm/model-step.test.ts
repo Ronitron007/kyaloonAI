@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { runModelStep, type ModelStepInput } from '../../src/llm/model-step';
 import type { StreamSink } from '../../src/llm/stream';
 import type { ServerFrame } from '../../src/wire/frames';
@@ -52,11 +52,11 @@ const FAST = { firstByteMs: 40, idleMs: 40, totalMs: 200 };
 describe('runModelStep: completion and assembly', () => {
   it('assembles text and reasoning, sends deltas, and completes on [DONE]', async () => {
     const { s, run } = step(async () => streamOf([chunk({ reasoning: 'think ' }), chunk({ content: 'Hel' }), chunk({ content: 'lo' }), 'data: [DONE]\n\n']));
-    expect(await run).toEqual({ kind: 'completed', text: 'Hello', reasoning: 'think ', calls: [], usage: null });
-    // Content with no close tag waits for the end of the step, then goes out as one delta.
+    expect(await run).toEqual({ kind: 'completed', text: 'Hello', reasoning: 'think ', streamedText: true, calls: [], usage: null });
     expect(s.frames).toEqual([
       { type: 'delta', seq: 7, block: { type: 'thinking', thinking: 'think ' } },
-      { type: 'delta', seq: 7, block: { type: 'text', text: 'Hello' } },
+      { type: 'delta', seq: 7, block: { type: 'text', text: 'Hel' } },
+      { type: 'delta', seq: 7, block: { type: 'text', text: 'lo' } },
     ]);
   });
 
@@ -77,7 +77,7 @@ describe('runModelStep: completion and assembly', () => {
       chunk({ tool_calls: [{ index: 1, id: 'x', function: { name: 'render_products', arguments: '{}' } }] }, 'tool_calls'),
     ]));
     expect(await run).toEqual({
-      kind: 'completed', text: '', reasoning: '',
+      kind: 'completed', text: '', reasoning: '', streamedText: false,
       calls: [
         { tool_index: 0, tool_use_id: 'tu_7_0', name: 'search_products', arguments: '{"category":"zinc"}' },
         { tool_index: 1, tool_use_id: 'tu_7_1', name: 'render_products', arguments: '{}' },
@@ -103,27 +103,26 @@ describe('runModelStep: completion and assembly', () => {
 
 // Run 5 (2026-10-18): the chat bubble showed the reasoning of the model, then "</think>", then the answer.
 // Kimi K2.6 with thinking off writes its reasoning into content, mostly with no opening tag.
+// Rohan (2026-10-29): text streams live. The step text stays clean, and the block_end of the tool loop replaces the bubble.
 describe('runModelStep: reasoning in content before a think tag', () => {
   const textFrames = (frames: ServerFrame[]) => frames.flatMap((f) => (f.type === 'delta' && f.block.type === 'text' ? [f.block.text] : []));
   const thinkingFrames = (frames: ServerFrame[]) => frames.flatMap((f) => (f.type === 'delta' && f.block.type === 'thinking' ? [f.block.thinking] : []));
 
-  it('a close tag in one chunk: the text before it is reasoning, and the client never gets it as text', async () => {
+  it('a close tag in one chunk: the deltas stream as they come, and the step text holds no reasoning', async () => {
     const { s, run } = step(async () => streamOf([
       chunk({ content: 'The cart did not load. I will abort.' }),
       chunk({ content: '</think>Blinkit did not show the cart.' }),
       chunk({ content: ' Check it in the app.' }, 'stop'),
     ]));
     expect(await run).toMatchObject({ kind: 'completed', text: 'Blinkit did not show the cart. Check it in the app.', reasoning: 'The cart did not load. I will abort.' });
-    expect(textFrames(s.frames)).toEqual(['Blinkit did not show the cart.', ' Check it in the app.']);
+    expect(textFrames(s.frames)).toEqual(['The cart did not load. I will abort.', '</think>Blinkit did not show the cart.', ' Check it in the app.']);
     expect(thinkingFrames(s.frames)).toEqual(['The cart did not load. I will abort.']);
-    expect(JSON.stringify(s.frames)).not.toContain('think>');
   });
 
   it('a close tag split across two chunks', async () => {
     const { s, run } = step(async () => streamOf([chunk({ content: 'Need approval first.</thi' }), chunk({ content: 'nk>\n\nThe price is above your cap.' }, 'stop')]));
     expect(await run).toMatchObject({ kind: 'completed', text: 'The price is above your cap.', reasoning: 'Need approval first.' });
-    expect(textFrames(s.frames)).toEqual(['The price is above your cap.']);
-    expect(JSON.stringify(s.frames)).not.toContain('</thi');
+    expect(textFrames(s.frames)).toEqual(['Need approval first.</thi', 'nk>\n\nThe price is above your cap.']);
   });
 
   it('an excerpt of a recorded Kimi leak (buying situations, 2026-10-15) split every 7 characters gives the same text and reasoning', async () => {
@@ -135,36 +134,43 @@ describe('runModelStep: reasoning in content before a think tag', () => {
       text: 'The page opened at a 500 g pack for ₹1,049.',
       reasoning: 'We need to resolve the pack mismatch. The task identity specifies a 1 kg pack.',
     });
-    expect(textFrames(s.frames).join('')).toBe('The page opened at a 500 g pack for ₹1,049.');
+    expect(textFrames(s.frames)).toHaveLength(parts.length);
+    expect(textFrames(s.frames).join('')).toBe(leak);
   });
 
-  it('no tag: the text is unchanged and goes out once the step ends', async () => {
-    const { s, run } = step(async () => streamOf([chunk({ content: 'Adding ' }), chunk({ content: 'to cart.' }, 'stop')]));
+  it('no tag: each chunk goes out as a delta when it arrives, and the text is unchanged', async () => {
+    let push: (part: string) => void = () => {};
+    let close: () => void = () => {};
+    const body = new ReadableStream<Uint8Array>({ start(controller) { push = (part) => controller.enqueue(enc.encode(part)); close = () => controller.close(); } });
+    const { s, run } = step(async () => body);
+    push(chunk({ content: 'Adding ' }));
+    await vi.waitFor(() => expect(textFrames(s.frames)).toEqual(['Adding ']));
+    push(chunk({ content: 'to cart.' }, 'stop'));
+    close();
     expect(await run).toMatchObject({ kind: 'completed', text: 'Adding to cart.', reasoning: '' });
-    expect(textFrames(s.frames)).toEqual(['Adding to cart.']);
+    expect(textFrames(s.frames)).toEqual(['Adding ', 'to cart.']);
     expect(thinkingFrames(s.frames)).toEqual([]);
   });
 
   it('an opening and a closing tag: both tags go, the text between them is reasoning', async () => {
     const { s, run } = step(async () => streamOf([chunk({ content: '<think>Check the cap.' }), chunk({ content: '</think>Under the cap.' }, 'stop')]));
     expect(await run).toMatchObject({ kind: 'completed', text: 'Under the cap.', reasoning: 'Check the cap.' });
-    expect(textFrames(s.frames)).toEqual(['Under the cap.']);
-    expect(JSON.stringify(s.frames)).not.toContain('think>');
+    expect(textFrames(s.frames)).toEqual(['<think>Check the cap.', '</think>Under the cap.']);
   });
 
   it('an opening tag that never closes holds only reasoning', async () => {
     const { s, run } = step(async () => streamOf([chunk({ content: '<think>The step ran out of tokens' }, 'length')]));
     expect(await run).toMatchObject({ kind: 'completed', text: '', reasoning: 'The step ran out of tokens' });
-    expect(textFrames(s.frames)).toEqual([]);
+    expect(textFrames(s.frames)).toEqual(['<think>The step ran out of tokens']);
   });
 
-  it('reasoning that ends at the tool call: the call follows, and no text goes out', async () => {
+  it('reasoning that ends at the tool call: the call follows, and the step has no text', async () => {
     const { s, run } = step(async () => streamOf([
       chunk({ content: 'The product is out of stock. I should abort.</think>' }),
       chunk({ tool_calls: [{ index: 0, id: 'p0', function: { name: 'abort_task', arguments: '{"code":"out_of_stock","reason":"Out of stock"}' } }] }, 'tool_calls'),
     ]));
     expect(await run).toMatchObject({ kind: 'completed', text: '', reasoning: 'The product is out of stock. I should abort.', calls: [{ name: 'abort_task' }] });
-    expect(textFrames(s.frames)).toEqual([]);
+    expect(textFrames(s.frames)).toEqual(['The product is out of stock. I should abort.</think>']);
   });
 
   it('text with no tag goes out before the placeholder of the display tool that follows it', async () => {
@@ -188,20 +194,20 @@ describe('runModelStep: reasoning in content before a think tag', () => {
   it('the whitespace after a close tag goes, also when it arrives in its own chunk', async () => {
     const { s, run } = step(async () => streamOf([chunk({ content: 'Check the cap.</think>' }), chunk({ content: '\n\n' }), chunk({ content: 'Under the cap.\n' }, 'stop')]));
     expect(await run).toMatchObject({ kind: 'completed', text: 'Under the cap.\n', reasoning: 'Check the cap.' });
-    expect(textFrames(s.frames)).toEqual(['Under the cap.\n']);
+    expect(textFrames(s.frames)).toEqual(['Check the cap.</think>', '\n\n', 'Under the cap.\n']);
   });
 
   // Not seen in the fixtures: each of the 8 recorded leaks had a tool call. The step then ends with no text.
   it('reasoning, a close tag and nothing after it, with no tool call, gives no text', async () => {
     const { s, run } = step(async () => streamOf([chunk({ content: 'I will tell the user.</think>' }, 'stop')]));
     expect(await run).toMatchObject({ kind: 'completed', text: '', reasoning: 'I will tell the user.', calls: [] });
-    expect(textFrames(s.frames)).toEqual([]);
+    expect(textFrames(s.frames)).toEqual(['I will tell the user.</think>']);
   });
 
-  it('a step that fails sends no held text', async () => {
+  it('a step that fails keeps the deltas that it sent', async () => {
     const { s, run } = step(async () => streamOf([chunk({ content: 'half an answer' })]));
     expect(await run).toMatchObject({ kind: 'model_failed', code: 'interrupted' });
-    expect(textFrames(s.frames)).toEqual([]);
+    expect(textFrames(s.frames)).toEqual(['half an answer']);
   });
 });
 
@@ -372,7 +378,7 @@ describe('runModelStep: usage capture', () => {
         setTimeout(() => controller.error(new Error('network connection lost')), 10);
       },
     }));
-    expect(await run).toEqual({ kind: 'completed', text: 'ok', reasoning: '', calls: [], usage: { input_tokens: 5, output_tokens: 2, final: false } });
+    expect(await run).toEqual({ kind: 'completed', text: 'ok', reasoning: '', streamedText: true, calls: [], usage: { input_tokens: 5, output_tokens: 2, final: false } });
   });
 
   it('ignores a usage with a negative or fractional count', async () => {

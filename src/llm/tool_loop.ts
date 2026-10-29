@@ -239,6 +239,8 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     for (const block of blocks) {
       if (block.type === 'thinking' || block.type === 'text') sink.emit({ type: 'block_end', seq, block });
     }
+    // A leak with no text after `</think>` streamed text that the step text drops. Clear the bubble, live only.
+    if (result.streamedText && result.text === '') sink.emit({ type: 'block_end', seq, block: { type: 'text', text: '' } });
     deliverBatch(ctx, sink, seq, blocks, plan, committed);
     if (committed.wait !== null) return { status: 'waiting', tool_use_id: committed.wait.tool_use_id, role: committed.wait.role };
 
