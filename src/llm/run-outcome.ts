@@ -68,6 +68,10 @@ export function applyRunOutcome(store: TxChatStore, ledger: CallLedger, run: Cla
       // Spec 9.3: the next attempt must not see a dangling call of this one.
       repairOpenCalls(store, ledger, id, null, now);
       const verdict = store.recordFailure(id, gen, outcome.code, now);
+      if (verdict === 'stopped') {
+        hooks.onRunEnded(store, id, 'stopped', now);
+        return { kind: 'end', reason: 'aborted', error: null };
+      }
       if (verdict !== 'failed') return NONE;
       hooks.onRunEnded(store, id, 'failed', now);
       return { kind: 'end', reason: 'error', error: errorCodeFor(outcome.code) };

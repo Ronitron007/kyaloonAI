@@ -20,7 +20,7 @@ export const RUN_LEASE_MS = 5 * 60 * 1000;
 export const STALE_RUNNING_MS = RUN_LEASE_MS;
 export const MAX_CONSECUTIVE_FAILURES = 3;
 
-export type FailureVerdict = 'retry' | 'failed' | 'stale';
+export type FailureVerdict = 'retry' | 'failed' | 'stale' | 'stopped';
 export type WaitKind = 'human' | 'device' | 'legacy_human' | 'legacy_data' | 'legacy_unknown';
 
 const RUN_COLUMNS = `turn_id, user_id, chat_id, status, thinking_strategy, pending_tool_use_id, attempt_count, last_error,
@@ -286,6 +286,16 @@ export class ChatStore {
     this.updateMessageContentBySeq(seq, content_json);
   }
 
+  /** Stop-chat: fill a reserved assistant row once. A row that already has content stays as it is. */
+  writePartialAssistant(seq: number, content_json: string): boolean {
+    return this.db
+      .update(messages)
+      .set({ content_json })
+      .where(and(eq(messages.seq, seq), eq(messages.content_json, '[]')))
+      .returning({ seq: messages.seq })
+      .all().length === 1;
+  }
+
   updateMessageContentBySeq(seq: number, content_json: string): void {
     this.db
       .update(messages)
@@ -402,18 +412,36 @@ export class ChatStore {
   /**
    * Spec 4.2 and 9.2: the claim is one statement. It takes the oldest pending run only when no
    * run executes or waits, adds one to the generation and starts a new lease.
+   * A pending run with cancel_requested_at set is not claimable.
    */
   claimNextRunnable(now: number): TurnRun | undefined {
     return this.storage.sql.exec<TurnRun>(
       `UPDATE turn_runs
        SET status = 'running', started_at = ?, updated_at = ?, attempt_count = attempt_count + 1, last_error = NULL,
            lease_generation = lease_generation + 1, lease_expires_at = ?
-       WHERE turn_id = (SELECT turn_id FROM turn_runs WHERE status = 'pending' ORDER BY created_at ASC, turn_id ASC LIMIT 1)
+       WHERE turn_id = (SELECT turn_id FROM turn_runs WHERE status = 'pending' AND cancel_requested_at IS NULL ORDER BY created_at ASC, turn_id ASC LIMIT 1)
          AND status = 'pending'
+         AND cancel_requested_at IS NULL
          AND NOT EXISTS (SELECT 1 FROM turn_runs WHERE status IN ('running', 'waiting_frontend_tool'))
        RETURNING ${RUN_COLUMNS}`,
       now, now, now + RUN_LEASE_MS,
     ).toArray()[0];
+  }
+
+  /** The persisted cancel stamp, or null when the run is missing or not flagged. */
+  cancellation(turn_id: string): number | null {
+    return this.getTurnRun(turn_id)?.cancel_requested_at ?? null;
+  }
+
+  /** First write wins. A run that is not running, or already flagged, is left unchanged. */
+  requestCancel(turn_id: string, now: number, deadlineMs: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs
+       SET cancel_requested_at = ?, cancel_deadline_at = ?
+       WHERE turn_id = ? AND status = 'running' AND cancel_requested_at IS NULL
+       RETURNING turn_id`,
+      now, now + deadlineMs, turn_id,
+    ).toArray().length === 1;
   }
 
   isLeaseCurrent(turn_id: string, generation: number): boolean {
@@ -439,6 +467,29 @@ export class ChatStore {
       turn_id, generation,
     ).toArray()[0];
     return row === undefined ? undefined : Number(row.model_steps);
+  }
+
+  /** A flagged running lease ends completed. The cancel stamp stays. */
+  finishStopped(turn_id: string, generation: number, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs
+       SET status = 'completed', last_error = 'stopped', pending_tool_use_id = NULL, expires_at = NULL,
+           lease_expires_at = NULL, updated_at = ?
+       WHERE turn_id = ? AND status = 'running' AND lease_generation = ? AND cancel_requested_at IS NOT NULL
+       RETURNING turn_id`,
+      now, turn_id, generation,
+    ).toArray().length === 1;
+  }
+
+  /** A pending run ends completed and stopped, and is stamped so a later claim skips it. */
+  stopPending(turn_id: string, now: number): boolean {
+    return this.storage.sql.exec(
+      `UPDATE turn_runs
+       SET status = 'completed', last_error = 'stopped', cancel_requested_at = ?, updated_at = ?
+       WHERE turn_id = ? AND status = 'pending'
+       RETURNING turn_id`,
+      now, now, turn_id,
+    ).toArray().length === 1;
   }
 
   finishRun(turn_id: string, generation: number, status: 'completed' | 'failed', error: string | null, now: number): boolean {
@@ -485,11 +536,13 @@ export class ChatStore {
 
   /**
    * Spec 9.4: one failed generation counts once. Under the limit the run goes back to the queue.
+   * A flagged run ends completed and stopped, and the failure count stays.
    * Call inside the transaction that also repairs the open calls of the run.
    */
   recordFailure(turn_id: string, generation: number, code: string, now: number): FailureVerdict {
     const run = this.getTurnRun(turn_id);
     if (run === undefined || run.status !== 'running' || run.lease_generation !== generation) return 'stale';
+    if (run.cancel_requested_at !== null) return this.finishStopped(turn_id, generation, now) ? 'stopped' : 'stale';
     // A row from before migration 6 has generation 0. The status check above stops a second count for it.
     if (generation > 0 && run.failure_recorded_generation >= generation) return 'stale';
     const count = run.failure_count + 1;
