@@ -114,6 +114,8 @@ function noPartialStop(store: ChatStore, turn_id: string): RunTurnOutcome {
 interface Fence {
   run: ClaimedRun;
   current: () => boolean;
+  /** Lease generation is current. The Stop flag does not make this false. */
+  leaseOnly: () => boolean;
 }
 
 export async function runTurn(ctx: DurableObjectState, env: Env, run: ClaimedRun, deps: TurnDeps = {}): Promise<RunTurnOutcome> {
@@ -122,6 +124,7 @@ export async function runTurn(ctx: DurableObjectState, env: Env, run: ClaimedRun
   const fence: Fence = {
     run,
     current: () => store.isLeaseCurrent(run.turn_id, run.lease_generation) && store.cancellation(run.turn_id) === null,
+    leaseOnly: () => store.isLeaseCurrent(run.turn_id, run.lease_generation),
   };
   const trigger = store.getTriggerRow(run.turn_id);
   if (trigger === undefined) return { status: 'failed', code: 'internal_error' };
@@ -250,7 +253,14 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
     const plan = planBatch(checked);
     const blocks = assistantBlocks(result, checked);
     const guard = await reviewWait(ctx, store, hooks, deps, surface.task_id, checked, plan);
-    const committed = commitBatch(ctx, fence, hooks, { seq, checked, digests, plan, blocks, guard });
+    // Stop can land after the step returns and before this commit. Keep the text; drop the calls.
+    let committed: Committed;
+    try {
+      committed = commitBatch(ctx, fence, hooks, { seq, checked, digests, plan, blocks, guard });
+    } catch (err) {
+      if (!(err instanceof StaleAttempt) || store.cancellation(run.turn_id) === null) throw err;
+      return { status: 'stopped', seq, partial: { text: result.text, reasoning: result.reasoning } };
+    }
     if (guard?.decision === 'deny') logEvent('guard_denied', { chat_id: run.chat_id, run_id: run.turn_id, task_id: surface.task_id, tool_use_id: plan.wait, code: guard.code });
     await scheduleNextAlarm(ctx, hooks);
     for (const block of blocks) {
@@ -420,8 +430,9 @@ async function runServerCall(
   await scheduleNextAlarm(ctx, deps.hooks ?? NO_BUYING);
   sink.emit({ type: 'agent_activity', seq, block: running });
   const readOnly = isReadOnlyServerTool(call.name);
+  const attemptCurrent = readOnly ? fence.current : fence.leaseOnly;
   const outcome = await boundedAwait(
-    dispatchInternalTool(block, { env, storage: ctx.storage, user_id: run.user_id, chat_id: run.chat_id, turn_id: run.turn_id, iteration: step, serverTools, isCurrent: fence.current }),
+    dispatchInternalTool(block, { env, storage: ctx.storage, user_id: run.user_id, chat_id: run.chat_id, turn_id: run.turn_id, iteration: step, serverTools, isCurrent: attemptCurrent }),
     {
       timeoutMs: deps.serverCallTimeoutMs ?? SERVER_CALL_TIMEOUT_MS,
       tick: () => closeLapsedDirectSockets(ctx, Date.now()),
@@ -436,7 +447,7 @@ async function runServerCall(
   try {
     // A throw rolls back every write of the close, the writes of an answer tool included.
     cards = ctx.storage.transactionSync((): ToolUseBlock[] => {
-      if (!fence.current()) throw new StaleAttempt();
+      if (!attemptCurrent()) throw new StaleAttempt();
       const now = Date.now();
       const value = outcome.kind === 'value' ? outcome.value : null;
       const delivered = value?.ok === true && value.commit !== undefined
@@ -458,6 +469,8 @@ async function runServerCall(
   }
   sink.emit({ type: 'agent_activity', seq, block: finished });
   for (const card of cards) sink.emit({ type: 'tool_use', seq, block: card });
+  // The result is already stored. Stop ends the turn before another call or model step.
+  if (!readOnly && store.cancellation(run.turn_id) !== null) return 'stale';
   if (call.name === 'update_user_profile' && outcome.kind === 'value' && outcome.value.ok && isRecord(outcome.value.result)) {
     return { profile: outcome.value.result };
   }

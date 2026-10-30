@@ -238,9 +238,10 @@ function closePending(store: TxChatStore, ledger: CallLedger, hooks: BuyingHooks
  * Spec 8.3: one model-only note. A late human answer may queue one late continuation. It runs under
  * the submission ID, not `late:<tool_use_id>`, so the phone shows the reply in its open turn
  * (final review). The receipt and this transaction keep it to one continuation for each call.
+ * A Stop already stored on the call's run, or a buying cancellation, queues none.
  */
 function recordLate(store: ChatStore, ledger: CallLedger, hooks: BuyingHooks, call: LedgerCall, s: Submission): number {
-  const continues = call.capability_kind === 'human' && call.tool_name !== 'start_purchase_task' && hooks.cancellation(store, call.run_id) === null;
+  const continues = call.capability_kind === 'human' && call.tool_name !== 'start_purchase_task' && hooks.cancellation(store, call.run_id) === null && store.cancellation(call.run_id) === null;
   const lateRunId = continues ? s.turnId : null;
   const note = { type: 'note', kind: 'late_tool_result', tool_use_id: call.tool_use_id, text: lateNoteText(payloadOf(s.frame)) };
   const seq = store.insertResultRow({ content_json: JSON.stringify([note]), turn_id: lateRunId, created_at: s.now });

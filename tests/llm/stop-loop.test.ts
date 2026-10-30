@@ -178,7 +178,7 @@ describe('runTurn: stop ends the attempt', () => {
     expect(outcome).toEqual({ status: 'stopped', seq: null, partial: null });
   });
 
-  it('a stop that lands before the fenced commit returns stopped and is never re-queued', async () => {
+  it('a stop flagged in settleModelStep keeps the full reply on the reserved seq and is never re-queued', async () => {
     queueReplies(() => textReply('FULL REPLY'));
     const out = await inChat('stop-commit', async (ctx) => {
       const run = seedClaimedRun(ctx, 'stop-commit');
@@ -192,6 +192,7 @@ describe('runTurn: stop ends the attempt', () => {
       const store = new ChatStore(ctx.storage);
       const end = store.transaction((tx) => applyRunOutcome(tx, new CallLedger(ctx.storage), run, outcome, Date.now()));
       const again = recoverExpiredLeases(ctx, Date.now() + 60_000, NO_BUYING);
+      const assistant = store.listMessages().filter((row) => row.role === 'assistant');
       return {
         outcome,
         end,
@@ -199,14 +200,15 @@ describe('runTurn: stop ends the attempt', () => {
         claim: store.claimNextRunnable(Date.now())?.turn_id,
         again,
         texts: store.listMessages().map((row) => row.content_json),
+        seq: assistant[0]?.seq ?? null,
       };
     });
-    expect(out.outcome).toEqual({ status: 'stopped', seq: null, partial: null });
+    expect(out.outcome).toEqual({ status: 'stopped', seq: out.seq, partial: { text: 'FULL REPLY', reasoning: '' } });
     expect(out.end).toEqual({ kind: 'end', reason: 'aborted', error: null });
     expect(out.row).toMatchObject({ status: 'completed', last_error: 'stopped' });
     expect(out.claim).toBeUndefined();
     expect(out.again).toEqual([]);
-    expect(out.texts.join('\n')).not.toContain('FULL REPLY');
+    expect(out.texts.join('\n')).toContain('FULL REPLY');
   });
 });
 
