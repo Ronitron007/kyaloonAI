@@ -364,19 +364,18 @@ describe('ChatDO wires runTurn into handlers (Plan 3 dispatch)', () => {
       ctx.acceptWebSocket(server);
       server.serializeAttachment({ user_id: 'u', chat_id: 'wire-serialize-1' });
 
-      await Promise.all([
-        instance.webSocketMessage(server, JSON.stringify({
-          type: 'user_msg',
-          turn_id: 'race-1',
-          content: [{ type: 'text', text: 'first' }],
-        })),
-        instance.webSocketMessage(server, JSON.stringify({
-          type: 'user_msg',
-          turn_id: 'race-2',
-          content: [{ type: 'text', text: 'second' }],
-        })),
-      ]);
-      // Drain both scheduled turn-runs. A run can start while a handler waits on the chat index.
+      // One live run per chat: the second message is sent once the first run has settled.
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'race-1',
+        content: [{ type: 'text', text: 'first' }],
+      }));
+      await drainRuns(instance, ctx);
+      await instance.webSocketMessage(server, JSON.stringify({
+        type: 'user_msg',
+        turn_id: 'race-2',
+        content: [{ type: 'text', text: 'second' }],
+      }));
       await drainRuns(instance, ctx);
 
       expect(aiSpy).toHaveBeenCalledTimes(2);

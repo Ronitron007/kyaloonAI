@@ -301,7 +301,16 @@ function evictOtherUsers(ctx: DurableObjectState, ownerUserId: string): void {
   }
 }
 
-type UserMsgWrite = { kind: 'owner_lost' } | { kind: 'repeated' } | { kind: 'accepted'; seq: number; claimed: boolean };
+type UserMsgWrite =
+  | { kind: 'owner_lost' }
+  | { kind: 'repeated' }
+  | { kind: 'busy'; run_id: string }
+  | { kind: 'accepted'; seq: number; claimed: boolean };
+
+function rejectBusy(ws: WebSocket, att: DirectAttachment, turnId: string, runId: string, owner: string | undefined): void {
+  logEvent('turn_busy_rejected', { chat_id: att.chat_id, run_id: runId });
+  sendTo(ws, att, directError('turn_busy', 'a turn is already running', turnId), 'control', owner, Date.now());
+}
 
 async function handleDirectUserMsg(
   ctx: DurableObjectState,
@@ -327,6 +336,12 @@ async function handleDirectUserMsg(
     sendTo(ws, att, directError('tool_pending', 'answer the open question first', frame.turn_id), 'control', owner, Date.now());
     return;
   }
+  // R-S12: one live run per chat. Checked before the charge and again inside the write.
+  const live = store.liveRunId();
+  if (live !== undefined) {
+    rejectBusy(ws, att, frame.turn_id, live, owner);
+    return;
+  }
   // Spec 1 section 10: one charge for each (chat_id, turn_id). The charge is not part of the chat transaction.
   const charge = await env.USER_DO.get(env.USER_DO.idFromName(att.user_id)).chargeTurnOnce(`${att.chat_id}:${frame.turn_id}`);
   if (!charge.ok) {
@@ -345,6 +360,8 @@ async function handleDirectUserMsg(
     const meta = store.getMeta();
     if (meta !== undefined && meta.owner_user_id !== att.user_id) return { kind: 'owner_lost' };
     if (store.getTriggerRow(frame.turn_id) !== undefined) return { kind: 'repeated' };
+    const racing = store.liveRunId();
+    if (racing !== undefined) return { kind: 'busy', run_id: racing };
     if (meta === undefined) store.initChatMeta(att.chat_id, att.user_id, now);
     const seq = store.insertUserMessage({ turn_id: frame.turn_id, content_json: contentJson, created_at: now })[0]?.seq;
     if (seq === undefined) throw new Error('the user message insert returned no row');
@@ -356,6 +373,10 @@ async function handleDirectUserMsg(
   });
   if (write.kind === 'owner_lost') {
     safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
+    return;
+  }
+  if (write.kind === 'busy') {
+    rejectBusy(ws, att, frame.turn_id, write.run_id, owner);
     return;
   }
   if (write.kind === 'repeated') {
@@ -371,13 +392,13 @@ async function handleDirectUserMsg(
 }
 
 type AbortAckState = 'stopping' | 'ended' | 'unknown';
-type AbortOutcome =
+export type AbortOutcome =
   | { kind: 'not_owner' }
   | { kind: 'ack'; state: AbortAckState; announce: boolean; settled: 'completed' | 'failed' | null }
   | { kind: 'refused' };
 
 /** One synchronous decision. No await: the caller commits this transaction, then sends. */
-function applyDirectAbort(ctx: DurableObjectState, userId: string, turnId: string, now: number): AbortOutcome {
+export function applyDirectAbort(ctx: DurableObjectState, userId: string, turnId: string, now: number): AbortOutcome {
   const store = new ChatStore(ctx.storage);
   if (store.getMeta()?.owner_user_id !== userId) return { kind: 'not_owner' };
   const run = store.getTurnRun(turnId);

@@ -28,7 +28,8 @@ export type ClientFrame =
     | { type: 'user_msg'; turn_id: string; content: ContentBlock[] }
     | { type: 'tool_result'; turn_id: string; tool_use_id: string; content: ContentBlock[] }
     | { type: 'render_ack'; tool_use_id: string }
-    | { type: 'resume'; last_seq: number };
+    | { type: 'resume'; last_seq: number }
+    | { type: 'abort'; turn_id: string };
 
 // Server → client.
 export type ServerFrame =
@@ -41,6 +42,7 @@ export type ServerFrame =
     | { type: 'chat_meta'; chat_id: string; version?: number; title?: string | null }
     | { type: 'turn_end'; turn_id?: string; seq: number } // turn_id optional: omitted on resume-replay terminator
     | { type: 'error'; code: ErrorCode; message: string; turn_id?: string }
+    | { type: 'abort_ack'; turn_id: string; state: 'stopping' | 'ended' | 'unknown' }
     | { type: 'pong' };
 
 export type ErrorCode =
@@ -50,6 +52,8 @@ export type ErrorCode =
     | 'not_owner'
     | 'internal_error'
     | 'tool_pending'
+    | 'turn_busy'
+    | 'stop_refused'
     | 'iteration_cap_reached'
     | 'llm_unavailable'
     | 'llm_timeout';
@@ -160,6 +164,15 @@ export function parseClientFrame(raw: string | ArrayBuffer): ParseResult<ClientF
                     message: 'resume.last_seq must be non-negative integer',
                 };
             return { ok: true, frame: { type: 'resume', last_seq: parsed['last_seq'] } };
+        }
+        case 'abort': {
+            if (!isString(parsed['turn_id']))
+                return {
+                    ok: false,
+                    code: 'invalid_frame',
+                    message: 'abort.turn_id must be string',
+                };
+            return { ok: true, frame: { type: 'abort', turn_id: parsed['turn_id'] } };
         }
         default:
             return { ok: false, code: 'invalid_frame', message: `unknown type "${type}"` };

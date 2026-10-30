@@ -406,6 +406,10 @@ describe('ChatDO.handleUserMsg', () => {
     const aiSpy = mockAIUnavailable();
     await runInDurableObject(stub, async (instance, _) => {
       await instance.webSocketMessage(w, JSON.stringify({ type: 'user_msg', turn_id: 't-a', content: [{type:'text', text:'a'}] }));
+    });
+    // One live run per chat (R-S12): the second message goes in after the first run settles.
+    await settleScheduledTurn(stub);
+    await runInDurableObject(stub, async (instance, _) => {
       await instance.webSocketMessage(w, JSON.stringify({ type: 'user_msg', turn_id: 't-b', content: [{type:'text', text:'b'}] }));
     });
     await settleScheduledTurn(stub);

@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/durable-sqlite';
 import {
   chatIndexSync,
@@ -382,6 +382,16 @@ export class ChatStore {
       .where(eq(turnRuns.turn_id, turn_id))
       .limit(1)
       .all()[0];
+  }
+
+  /** The turn_id of a run that is 'pending' or 'running', if any (one live run per chat). */
+  liveRunId(): string | undefined {
+    return this.db
+      .select({ turn_id: turnRuns.turn_id })
+      .from(turnRuns)
+      .where(inArray(turnRuns.status, ['pending', 'running']))
+      .limit(1)
+      .all()[0]?.turn_id;
   }
 
   hasPendingTurnRuns(): boolean {
