@@ -175,9 +175,9 @@ The current page is https://www.kyaloon.com/chat (the chat interface with custom
  * The need of the conditions that the shopper's profile adds to each find: the diet, and each allergy as its own
  * condition (review_wiring.profile_conditions, decisions.tsv "Design calls (wiring, part 3)"). A verdict cites at most
  * MAX_VERDICT_EVIDENCE pointers, so one condition per allergy keeps each meets provable. This line is the one place of
- * that need. The design call is must, so that missing evidence never passes an allergy. Rohan may change it to prefer.
+ * that need. The design call was must. Rohan ruled on 2026-10-22 that it is prefer "for now".
  */
-export const PROFILE_CONDITION_NEED: Need = 'must';
+export const PROFILE_CONDITION_NEED: Need = 'prefer';
 
 /**
  * The section on the three answer-engine tools. Only a turn with the answer engine on gets it, as the

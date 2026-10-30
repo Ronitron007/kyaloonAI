@@ -1,3 +1,4 @@
+import { PROFILE_CONDITION_NEED } from '../llm/system_prompt';
 import { BOUNDS } from './check';
 import { AttributeCode, type ArgError, type CollectionId, type Constraint, type CriterionCode, type FindProductsArgs, type Tilt } from './schema';
 import type { CategoryContext, ContextField, ResolvedRequest } from './stored';
@@ -115,7 +116,7 @@ function resolveConstraint(constraint: Constraint, at: string, index: Index, err
 type FlagConstraint = Constraint & { op: 'eq'; value: { shape: 'flag'; on: boolean } };
 
 function profileConstraints(profile: SearchProfile): FlagConstraint[] {
-  const flag = (attribute: string, on: boolean): FlagConstraint => ({ attribute: AttributeCode.parse(attribute), op: 'eq', value: { shape: 'flag', on }, need: 'must' });
+  const flag = (attribute: string, on: boolean): FlagConstraint => ({ attribute: AttributeCode.parse(attribute), op: 'eq', value: { shape: 'flag', on }, need: PROFILE_CONDITION_NEED });
   return [
     ...profile.dietary_preferences.map((diet) => flag(`diet_${diet}`, true)),
     ...profile.allergies.map((allergen) => flag(`allergen_${allergen}`, false)),
@@ -131,8 +132,10 @@ function withProfile(constraints: readonly Constraint[], profile: SearchProfile,
     if (own !== undefined && !agrees) {
       errors.push({ path: `/constraints/${i}`, message: `"${constraint.attribute}" contradicts the shopper's profile. Leave it out, or update the profile first.` });
     }
+    // An agreeing constraint keeps the stronger need, so a must of the shopper never becomes the prefer of the profile.
+    if (own !== undefined && agrees && constraint.need === 'must') owned.set(constraint.attribute, { ...own, need: 'must' });
   });
-  return [...constraints.filter((constraint) => !owned.has(constraint.attribute)), ...added];
+  return [...constraints.filter((constraint) => !owned.has(constraint.attribute)), ...added.map((constraint) => owned.get(constraint.attribute) ?? constraint)];
 }
 
 function scaleTiltsToLimit(tilts: readonly Tilt[]): Tilt[] {

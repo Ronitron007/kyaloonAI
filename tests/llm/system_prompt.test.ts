@@ -345,22 +345,26 @@ describe('the system prompt with the answer engine on', () => {
     );
   });
 
-  // decisions.tsv "Design calls (wiring, part 3)": the diet and each allergy become must conditions. A verdict cites at most
+  // decisions.tsv "Design calls (wiring, part 3)": the diet and each allergy become conditions, one each. A verdict cites at most
   // MAX_VERDICT_EVIDENCE pointers, so one condition for many allergens cannot show proof for each of them.
-  it('takes the diet and each allergy of the profile as one condition each, with their need from one constant (review_wiring.profile_conditions)', () => {
-    expect(PRODUCT_SEARCH_SECTION).toContain(
-      '\n   - Add the shopper\'s profile as conditions, each with the need "must": the diet (profile.dietary_preferences) as one condition, '
-      + 'and each allergy (profile.allergies) as one condition.\n',
-    );
+  // Rohan ruled on 2026-10-22 that their need is prefer, not must, "for now".
+  it('takes the diet and each allergy of the profile as one prefer condition each, with their need from one constant (review_wiring.profile_conditions)', () => {
+    const profileLine = (need: string) => '\n   - Add the shopper\'s profile as conditions, each with the need '
+      + `"${need}": the diet (profile.dietary_preferences) as one condition, and each allergy (profile.allergies) as one condition.\n`;
+    expect(PROFILE_CONDITION_NEED).toBe('prefer');
+    expect(PRODUCT_SEARCH_SECTION).toContain(profileLine('prefer'));
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).toContain(profileLine('prefer'));
+    // No sentence with the engine on gives the profile conditions the need must.
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).not.toContain(profileLine('must'));
     for (const gone of ['together as one condition', 'free of each allergen', 'When the allergies do not fit', 'as must conditions']) {
-      expect(PRODUCT_SEARCH_SECTION, gone).not.toContain(gone);
+      expect(ANSWER_ENGINE_SYSTEM_PROMPT, gone).not.toContain(gone);
     }
-    // The need is in one place: Rohan may change it to prefer with one line. The section then changes in that word only.
-    expect(PROFILE_CONDITION_NEED).toBe('must');
+    expect(ANSWER_ENGINE_SYSTEM_PROMPT).not.toMatch(/(diet|allerg)[^\n]*"must"|"must"[^\n]*(diet|allerg)/);
+    // The need is in one place. The section changes in that word only.
     expect(PRODUCT_SEARCH_SECTION).toBe(productSearchSection(PROFILE_CONDITION_NEED));
-    const prefer = productSearchSection('prefer');
-    expect(prefer).not.toBe(PRODUCT_SEARCH_SECTION);
-    expect(prefer.replace('each with the need "prefer":', 'each with the need "must":')).toBe(PRODUCT_SEARCH_SECTION);
+    const must = productSearchSection('must');
+    expect(must).not.toBe(PRODUCT_SEARCH_SECTION);
+    expect(must.replace('each with the need "must":', 'each with the need "prefer":')).toBe(PRODUCT_SEARCH_SECTION);
   });
 
   // The verify of fix round 3: with the need "prefer", the order "diet, allergies, request" let a prefer allergy take the
@@ -480,6 +484,6 @@ describe('the system prompt with the answer engine on', () => {
 
   it('pins the prompt with the engine on, byte for byte', async () => {
     expect([ANSWER_ENGINE_SYSTEM_PROMPT.length, await sha256Tagged(ANSWER_ENGINE_SYSTEM_PROMPT)])
-      .toEqual([19336, 'sha256:c6f958e3ef8271166c729af61b68b2f426fb7e2015a21a2fc25e76ba8f0d1bbb']);
+      .toEqual([19338, 'sha256:325c5244b985ebfbac673623e90bc101c3e3b6ce93b5e948fc10543eaa127e4c']);
   });
 });

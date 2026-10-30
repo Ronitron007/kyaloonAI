@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyTilts, checkPlan, ConditionId, type CategoryContext, type CriterionCode, type FindProductsArgs, type SearchProfile, type WeightBounds } from '../../src/answer';
+import { PROFILE_CONDITION_NEED } from '../../src/llm/system_prompt';
 import { allergen, amount, attr, coll, crit, diet, pop, product, range, unit, wheyContext } from './fixtures';
 
 const NO_PROFILE: SearchProfile = { populations: [], dietary_preferences: [], allergies: [] };
@@ -41,7 +42,7 @@ describe('checkPlan: a valid plan', () => {
         collections: [{ id: 'type:whey-protein', need: 'must' }],
         constraints: [
           { attribute: 'price_per_pack', op: 'lte', value: { shape: 'amount', num: 200000, unit: 'paise' }, need: 'must' },
-          { attribute: 'diet_vegetarian', op: 'eq', value: { shape: 'flag', on: true }, need: 'must' },
+          { attribute: 'diet_vegetarian', op: 'eq', value: { shape: 'flag', on: true }, need: PROFILE_CONDITION_NEED },
         ],
         conditions: [],
         text: null,
@@ -76,17 +77,31 @@ describe('checkPlan: a valid plan', () => {
     expect(errorsOf(plan({ collections: [{ id: coll('type:protein-supplements'), need: 'must' }] }), NO_PROFILE, specContext)).toEqual([]);
   });
 
-  it('makes a profile allergy a must constraint that the product does not contain it', () => {
+  // The profile constraints take the need of the profile conditions of the prompt (plan.profile_constraint_need).
+  it('makes a profile allergy a constraint that the product does not contain it, with the need PROFILE_CONDITION_NEED', () => {
+    expect(PROFILE_CONDITION_NEED).toBe('prefer');
     const checked = checkPlan({ args: plan({ constraints: [] }), context: wheyContext(), profile: { ...NO_PROFILE, allergies: [allergen('milk')] } });
     expect(checked.ok && checked.request.constraints).toEqual([
-      { attribute: 'allergen_milk', op: 'eq', value: { shape: 'flag', on: false }, need: 'must' },
+      { attribute: 'allergen_milk', op: 'eq', value: { shape: 'flag', on: false }, need: PROFILE_CONDITION_NEED },
     ]);
   });
 
-  it('turns the model\'s matching prefer constraint into the profile\'s must, once', () => {
-    const vegetarian = { attribute: attr('diet_vegetarian'), op: 'eq', value: { shape: 'flag', on: true }, need: 'prefer' } as const;
+  it('keeps one constraint for the model\'s matching constraint and the profile\'s, with the stronger need of the two', () => {
+    for (const need of ['must', 'prefer'] as const) {
+      const vegetarian = { attribute: attr('diet_vegetarian'), op: 'eq', value: { shape: 'flag', on: true }, need } as const;
+      const checked = checkPlan({ args: plan({ constraints: [vegetarian] }), context: wheyContext(), profile: { ...NO_PROFILE, dietary_preferences: [diet('vegetarian')] } });
+      const stronger = need === 'must' || PROFILE_CONDITION_NEED === 'must' ? 'must' : 'prefer';
+      expect(checked.ok && checked.request.constraints, need).toEqual([{ ...vegetarian, need: stronger }]);
+    }
+  });
+
+  // A must of the shopper stays must when the profile need is prefer.
+  it('keeps the shopper\'s must on a constraint that the profile also adds as prefer', () => {
+    const vegetarian = { attribute: attr('diet_vegetarian'), op: 'eq', value: { shape: 'flag', on: true }, need: 'must' } as const;
     const checked = checkPlan({ args: plan({ constraints: [vegetarian] }), context: wheyContext(), profile: { ...NO_PROFILE, dietary_preferences: [diet('vegetarian')] } });
-    expect(checked.ok && checked.request.constraints).toEqual([{ ...vegetarian, need: 'must' }]);
+    expect(checked.ok && checked.request.constraints).toEqual([
+      { attribute: 'diet_vegetarian', op: 'eq', value: { shape: 'flag', on: true }, need: 'must' },
+    ]);
   });
 });
 
