@@ -25,7 +25,7 @@ export type WaitKind = 'human' | 'device' | 'legacy_human' | 'legacy_data' | 'le
 
 const RUN_COLUMNS = `turn_id, user_id, chat_id, status, thinking_strategy, pending_tool_use_id, attempt_count, last_error,
   created_at, started_at, updated_at, expires_at, last_heartbeat_at, failure_count, lease_generation, lease_expires_at,
-  failure_recorded_generation, model_steps`;
+  failure_recorded_generation, model_steps, cancel_requested_at, cancel_deadline_at`;
 const LEASE_END = `COALESCE(lease_expires_at, updated_at + ${STALE_RUNNING_MS})`;
 
 export type TurnRunStatus = TurnRun['status'];

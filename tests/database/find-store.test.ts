@@ -21,8 +21,8 @@ function resultOf(id: string): StorableFind {
 }
 
 describe('migration 9: find_results', () => {
-  it('registers 0008_find_results as migration 9, the last one', () => {
-    expect(migrations.at(-1)).toMatchObject({ id: 9, name: '0008_find_results' });
+  it('registers 0008_find_results as migration 9', () => {
+    expect(migrations.find((migration) => migration.id === 9)).toMatchObject({ id: 9, name: '0008_find_results' });
   });
 
   it('creates the table with the find id, the time, the result and the refusal count', async () => {

@@ -208,6 +208,9 @@ const M0008_FIND_RESULTS = `CREATE TABLE \`find_results\` (
 	\`fallback_sent\` integer DEFAULT false NOT NULL
 );`;
 
+const M0009_TURN_CANCEL = `ALTER TABLE \`turn_runs\` ADD \`cancel_requested_at\` integer;--> statement-breakpoint
+ALTER TABLE \`turn_runs\` ADD \`cancel_deadline_at\` integer;`;
+
 export const migrations: readonly Migration[] = [
   { id: 1, name: '0000_initial', sql: M0000_INITIAL },
   { id: 2, name: '0001_messages_turn_id', sql: M0001_MESSAGES_TURN_ID },
@@ -218,4 +221,5 @@ export const migrations: readonly Migration[] = [
   { id: 7, name: '0006_buying_tasks', sql: M0006_BUYING_TASKS },
   { id: 8, name: '0007_tool_calls_sent_at', sql: M0007_TOOL_CALLS_SENT_AT },
   { id: 9, name: '0008_find_results', sql: M0008_FIND_RESULTS },
+  { id: 10, name: '0009_turn_cancel', sql: M0009_TURN_CANCEL },
 ] as const;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { env, runInDurableObject } from 'cloudflare:test';
+import { ChatStore } from '../../src/database/chat-store';
 import { migrations } from '../../src/database/migrations-list';
 
 async function columns(name: string, table: string): Promise<string[]> {
@@ -69,5 +70,19 @@ describe('migration 8: tool_calls.sent_at (review 2026-10-15 item 3)', () => {
   it('registers 0007_tool_calls_sent_at as migration 8 and adds a nullable sent_at', async () => {
     expect(migrations.find((m) => m.id === 8)).toMatchObject({ id: 8, name: '0007_tool_calls_sent_at' });
     expect(await columns('mig8-sent-at', 'tool_calls')).toContain('sent_at');
+  });
+});
+
+describe('migration 10: turn cancel columns (stop-chat I5a)', () => {
+  it('leaves both cancel columns null on a new run of a fresh ChatDO', async () => {
+    const stub = env.CHAT_DO.get(env.CHAT_DO.idFromName('mig10-cancel'));
+    await stub.fetch(new Request('http://x/'));
+    const row = await runInDurableObject(stub, async (_, ctx) => {
+      new ChatStore(ctx.storage).createPendingTurnRun({ turn_id: 't', user_id: 'u', chat_id: 'c', now: 1 });
+      return ctx.storage.sql.exec<{ cancel_requested_at: number | null; cancel_deadline_at: number | null }>(
+        `SELECT cancel_requested_at, cancel_deadline_at FROM turn_runs WHERE turn_id = 't'`,
+      ).one();
+    });
+    expect(row).toEqual({ cancel_requested_at: null, cancel_deadline_at: null });
   });
 });
