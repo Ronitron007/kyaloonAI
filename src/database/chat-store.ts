@@ -27,6 +27,9 @@ const RUN_COLUMNS = `turn_id, user_id, chat_id, status, thinking_strategy, pendi
   created_at, started_at, updated_at, expires_at, last_heartbeat_at, failure_count, lease_generation, lease_expires_at,
   failure_recorded_generation, model_steps, cancel_requested_at, cancel_deadline_at`;
 const LEASE_END = `COALESCE(lease_expires_at, updated_at + ${STALE_RUNNING_MS})`;
+/** A flagged run's lease ends at the earlier of the normal lease and cancel_deadline_at. */
+const EFFECTIVE_LEASE_END =
+  `CASE WHEN (cancel_requested_at IS NOT NULL OR cancel_deadline_at IS NOT NULL) AND cancel_deadline_at IS NOT NULL THEN MIN(${LEASE_END}, cancel_deadline_at) ELSE ${LEASE_END} END`;
 
 export type TurnRunStatus = TurnRun['status'];
 
@@ -573,7 +576,7 @@ export class ChatStore {
 
   listExpiredLeases(now: number): TurnRun[] {
     return this.storage.sql.exec<TurnRun>(
-      `SELECT ${RUN_COLUMNS} FROM turn_runs WHERE status = 'running' AND ${LEASE_END} <= ? ORDER BY created_at, turn_id`, now,
+      `SELECT ${RUN_COLUMNS} FROM turn_runs WHERE status = 'running' AND ${EFFECTIVE_LEASE_END} <= ? ORDER BY created_at, turn_id`, now,
     ).toArray();
   }
 
@@ -591,7 +594,7 @@ export class ChatStore {
   }
 
   nextLeaseExpiry(): number | undefined {
-    const row = this.storage.sql.exec<{ at: number | null }>(`SELECT MIN(${LEASE_END}) AS at FROM turn_runs WHERE status = 'running'`).toArray()[0];
+    const row = this.storage.sql.exec<{ at: number | null }>(`SELECT MIN(${EFFECTIVE_LEASE_END}) AS at FROM turn_runs WHERE status = 'running'`).toArray()[0];
     return row === undefined || row.at === null ? undefined : Number(row.at);
   }
 

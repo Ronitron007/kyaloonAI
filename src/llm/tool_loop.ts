@@ -46,6 +46,13 @@ export const ITERATION_CAP = 5;
 export const ANSWER_ENGINE_ITERATION_CAP = 7;
 export const SERVER_CALL_TIMEOUT_MS = 120_000;
 const EMPTY_PROFILE: Record<string, unknown> = {};
+const READ_ONLY_SERVER_PREFIXES = ['lookup_', 'recommend_', 'get_', 'find_'] as const;
+const READ_ONLY_CATALOG_READS = new Set(['search_products', 'compare_products']);
+
+/** A read-only server tool. Stop stops waiting on it; a mutating tool runs to its own bound. */
+export function isReadOnlyServerTool(name: string): boolean {
+  return READ_ONLY_CATALOG_READS.has(name) || READ_ONLY_SERVER_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
 
 export interface ClaimedRun {
   turn_id: string;
@@ -412,10 +419,17 @@ async function runServerCall(
   if (!issued) return 'stale';
   await scheduleNextAlarm(ctx, deps.hooks ?? NO_BUYING);
   sink.emit({ type: 'agent_activity', seq, block: running });
+  const readOnly = isReadOnlyServerTool(call.name);
   const outcome = await boundedAwait(
     dispatchInternalTool(block, { env, storage: ctx.storage, user_id: run.user_id, chat_id: run.chat_id, turn_id: run.turn_id, iteration: step, serverTools, isCurrent: fence.current }),
-    { timeoutMs: deps.serverCallTimeoutMs ?? SERVER_CALL_TIMEOUT_MS, tick: () => closeLapsedDirectSockets(ctx, Date.now()) },
+    {
+      timeoutMs: deps.serverCallTimeoutMs ?? SERVER_CALL_TIMEOUT_MS,
+      tick: () => closeLapsedDirectSockets(ctx, Date.now()),
+      ...(readOnly ? { abandon: () => store.cancellation(run.turn_id) !== null } : {}),
+    },
   );
+  // A stopped read leaves no tool_result. The caller turns the stale return into the stopped outcome.
+  if (outcome.kind === 'abandoned') return 'stale';
   const ok = outcome.kind === 'value' && outcome.value.ok;
   const finished = buildAgentActivityBlock(block, ok ? 'complete' : 'error');
   let cards: ToolUseBlock[];
