@@ -264,7 +264,7 @@ describe('runModelStep: bounded failures', () => {
       isCurrent: () => ticks < 2,
       tick: () => { ticks += 1; },
     });
-    expect(await run).toEqual({ kind: 'cancelled' });
+    expect(await run).toMatchObject({ kind: 'cancelled' });
     expect(ticks).toBeGreaterThanOrEqual(2);
   });
 });
@@ -363,7 +363,7 @@ describe('runModelStep: usage capture', () => {
       tick: () => { current = false; },
       isCurrent: () => current,
     });
-    expect(await run).toEqual({ kind: 'cancelled' });
+    expect(await run).toMatchObject({ kind: 'cancelled' });
   });
 
   it('a malformed event after finish_reason keeps the completed verdict', async () => {

@@ -64,7 +64,8 @@ export type RunTurnOutcome =
   | { status: 'limit'; scope: 'chat' | 'answer' | 'task' }
   | { status: 'failed'; code: 'internal_error' }
   | { status: 'infra_failed'; code: InfraFailureCode }
-  | { status: 'stale' };
+  | { status: 'stale' }
+  | { status: 'stopped'; seq: number | null; partial: { text: string; reasoning: string } | null };
 
 export interface TurnDeps {
   openCatalogDb?: () => CatalogDb;
@@ -97,6 +98,12 @@ export type ToolDispatchResult =
 /** A write found that another path owns the run now. */
 class StaleAttempt extends Error {}
 
+/** A stop flag ends the attempt. A lost lease, with no flag, stays stale so recovery can retry it. */
+function noPartialStop(store: ChatStore, turn_id: string): RunTurnOutcome {
+  if (store.cancellation(turn_id) !== null) return { status: 'stopped', seq: null, partial: null };
+  return { status: 'stale' };
+}
+
 interface Fence {
   run: ClaimedRun;
   current: () => boolean;
@@ -107,7 +114,7 @@ export async function runTurn(ctx: DurableObjectState, env: Env, run: ClaimedRun
   const hooks = deps.hooks ?? NO_BUYING;
   const fence: Fence = {
     run,
-    current: () => store.isLeaseCurrent(run.turn_id, run.lease_generation) && hooks.cancellation(store, run.turn_id) === null,
+    current: () => store.isLeaseCurrent(run.turn_id, run.lease_generation) && store.cancellation(run.turn_id) === null,
   };
   const trigger = store.getTriggerRow(run.turn_id);
   if (trigger === undefined) return { status: 'failed', code: 'internal_error' };
@@ -117,7 +124,7 @@ export async function runTurn(ctx: DurableObjectState, env: Env, run: ClaimedRun
     await maybePromotePending(ctx, env, trigger satisfies TriggerRow, run.user_id, run.chat_id, deps.setupCallTimeoutMs ?? SETUP_CALL_TIMEOUT_MS);
     return await runSteps(ctx, env, fence, deps, hooks, sink);
   } catch (err) {
-    if (err instanceof StaleAttempt || err instanceof LostRace) return { status: 'stale' };
+    if (err instanceof StaleAttempt || err instanceof LostRace) return noPartialStop(store, run.turn_id);
     logEvent('turn_attempt_failed', { chat_id: run.chat_id, run_id: run.turn_id, generation: run.lease_generation, code: 'internal_error' });
     return { status: 'infra_failed', code: 'internal_error' };
   }
@@ -190,13 +197,13 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
       if (step === undefined) return null;
       return { step, admission: hooks.admitModelStep(tx, run.turn_id, reserve, Date.now()) };
     });
-    if (gate === null) return { status: 'stale' };
+    if (gate === null) return noPartialStop(store, run.turn_id);
     const { step, admission } = gate;
     if (admission.kind === 'refused') return admission.reason === 'closing' ? { status: 'closing_spent' } : { status: 'limit', scope: 'task' };
     if (admission.kind === 'chat' && step > stepCap) return { status: 'limit', scope: engineOn ? 'answer' : 'chat' };
     const taskId = admission.kind === 'chat' ? null : admission.task_id;
     const { seq } = store.reserveAssistantRow(Date.now());
-    if (!store.renewLease(run.turn_id, run.lease_generation, Date.now())) return { status: 'stale' };
+    if (!store.renewLease(run.turn_id, run.lease_generation, Date.now())) return noPartialStop(store, run.turn_id);
     await scheduleNextAlarm(ctx, hooks);
     sink.setIterSeq(seq);
     const result = await runModelStep({
@@ -222,7 +229,10 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
       chat_id: run.chat_id, run_id: run.turn_id, step, task_id: taskId, input_tokens: usage.input, output_tokens: usage.output,
       cost_micro_usd: cost, estimated: usage.estimated,
     });
-    if (result.kind === 'cancelled') return { status: 'stale' };
+    if (result.kind === 'cancelled') {
+      if (store.cancellation(run.turn_id) === null) return { status: 'stale' };
+      return { status: 'stopped', seq, partial: { text: result.text, reasoning: result.reasoning } };
+    }
     if (result.kind === 'model_failed') return { status: 'infra_failed', code: result.code };
 
     const checked = result.calls.map((call) => checkCall(call, offered)).map((call) => (call.valid ? hooks.screenCall(store, run.turn_id, call) : call));
@@ -248,7 +258,7 @@ async function runSteps(ctx: DurableObjectState, env: Env, fence: Fence, deps: T
       const call = checked.find((c): c is ValidCall => c.valid && c.tool_use_id === id);
       if (call === undefined) continue;
       const out = await runServerCall(ctx, env, fence, deps, sink, seq, step, call, serverTools);
-      if (out === 'stale') return { status: 'stale' };
+      if (out === 'stale') return noPartialStop(store, run.turn_id);
       if (out.profile !== undefined) profile = out.profile;
     }
     if (plan.server.length === 0 && !plan.continueModel && !committed.continueModel) return { status: 'completed' };
