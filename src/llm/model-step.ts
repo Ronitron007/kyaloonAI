@@ -48,7 +48,7 @@ export interface StreamUsage {
 export type ModelStepResult =
   | { kind: 'completed'; text: string; reasoning: string; streamedText: boolean; calls: StreamedCall[]; usage: StreamUsage | null }
   | { kind: 'model_failed'; code: ModelFailureCode; usage: StreamUsage | null }
-  | { kind: 'cancelled' };
+  | { kind: 'cancelled'; text: string; reasoning: string };
 
 /** After `finish_reason`, the provider sends the final usage. Wait this long for it. */
 export const USAGE_GRACE_MS = 1500;
@@ -188,6 +188,12 @@ class StepAssembler {
 
   failed(code: ModelFailureCode): ModelStepResult {
     return { kind: 'model_failed', code, usage: this.streamUsage() };
+  }
+
+  /** A fence stop. `release` flushes text still held for a think tag. */
+  cancelled(): ModelStepResult {
+    this.send(this.split.release());
+    return { kind: 'cancelled', text: this.text, reasoning: this.reasoning };
   }
 
   verdict(): ModelStepResult | null {
@@ -330,7 +336,7 @@ export async function runModelStep(input: ModelStepInput): Promise<ModelStepResu
     wake();
   };
   const stoppedResult = (): ModelStepResult => {
-    if (stopped === null || stopped === 'cancelled') return { kind: 'cancelled' };
+    if (stopped === null || stopped === 'cancelled') return assembler.cancelled();
     return assembler.failed(stopped);
   };
   const tickMs = Math.max(5, Math.min(1000, Math.floor(Math.min(limits.firstByteMs, limits.idleMs, limits.totalMs) / 4)));
@@ -375,7 +381,7 @@ export async function runModelStep(input: ModelStepInput): Promise<ModelStepResu
     for (;;) {
       const read = await Promise.race([reader.read().catch(() => 'lost' as const), stopSignal, graceSignal]);
       if (read === 'lost') return assembler.verdict() ?? verdict;
-      if (read === null) return stopped === 'cancelled' ? { kind: 'cancelled' } : assembler.verdict() ?? verdict;
+      if (read === null) return stopped === 'cancelled' ? assembler.cancelled() : assembler.verdict() ?? verdict;
       if (read === 'grace') return assembler.verdict() ?? verdict;
       if (read.done) return assembler.end();
       lastActivity = Date.now();

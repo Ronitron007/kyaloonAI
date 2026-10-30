@@ -126,11 +126,16 @@ export function recoverExpiredLeases(ctx: DurableObjectState, now: number, hooks
       if (fresh?.status !== 'running') return { kind: 'none' };
       repairOpenCalls(tx, ledger, fresh.turn_id, null, now);
       const verdict = tx.recordFailure(fresh.turn_id, fresh.lease_generation, 'lease_expired', now);
+      if (verdict === 'stopped') {
+        hooks.onRunEnded(tx, fresh.turn_id, 'stopped', now);
+        return { kind: 'end', reason: 'aborted', error: null };
+      }
       if (verdict !== 'failed') return { kind: 'none' };
       hooks.onRunEnded(tx, fresh.turn_id, 'failed', now);
       return { kind: 'end', reason: 'error', error: 'internal_error' };
     });
-    logEvent('lease_recovered', { chat_id: run.chat_id, run_id: run.turn_id, generation: run.lease_generation, outcome: end.kind === 'end' ? 'failed' : 'retry' });
+    const outcome = end.kind === 'none' ? 'retry' : end.reason === 'aborted' ? 'stopped' : 'failed';
+    logEvent('lease_recovered', { chat_id: run.chat_id, run_id: run.turn_id, generation: run.lease_generation, outcome });
     if (end.kind === 'end') ends.push({ run_id: run.turn_id, end });
   }
   return ends;

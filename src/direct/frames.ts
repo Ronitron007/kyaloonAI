@@ -56,6 +56,7 @@ export type DirectClientFrame =
   | { type: 'resume'; last_seq: number; turn_id?: string; agent?: AgentHello }
   | { type: 'user_msg'; turn_id: string; content: DirectUserBlock[] }
   | { type: 'tool_result'; turn_id: string; tool_use_id: string; content: unknown[]; agent?: unknown }
+  | { type: 'abort'; turn_id: string }
   | { type: 'heartbeat'; task_id: string }
   | TaskStartRequest;
 
@@ -82,7 +83,9 @@ export type DirectErrorCode =
   | 'tool_pending'
   | 'rate_limited'
   | 'unknown_chat'
-  | 'internal_error';
+  | 'internal_error'
+  | 'turn_busy'
+  | 'stop_refused';
 
 export type DirectServerFrame =
   | { type: 'session_ready'; protocol: 1; connection_id: string; expires_at: number; agent?: AgentAdvertisement }
@@ -95,7 +98,8 @@ export type DirectServerFrame =
     }
   | { type: 'turn_end'; turn_id: string; seq: number; resume_seq: number }
   | { type: 'block_end'; seq: number; block: DirectUserBlock }
-  | { type: 'error'; code: DirectErrorCode; message: string; turn_id?: string };
+  | { type: 'error'; code: DirectErrorCode; message: string; turn_id?: string }
+  | { type: 'abort_ack'; turn_id: string; state: 'stopping' | 'ended' | 'unknown' };
 
 export type AgentWireFrame =
   | DeviceDelivery | ToolResultAck | BuyingErrorFrame | AgentTurnEndFrame | AgentResumeComplete | CancelStepFrame | TaskStateFrame | TaskStartGranted;
@@ -255,6 +259,11 @@ export function parseDirectClientFrame(raw: string | ArrayBuffer, options: Parse
     }
     case 'tool_result':
       return parseToolResult(parsed, options.ready);
+    case 'abort': {
+      const checked = parseContract('AbortFrame', parsed);
+      if (!checked.ok) return invalid('abort is not valid');
+      return { ok: true, frame: { type: 'abort', turn_id: checked.value.turn_id } };
+    }
     default:
       return invalid('this frame type is not accepted on the direct route');
   }

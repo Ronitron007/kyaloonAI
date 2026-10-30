@@ -1,6 +1,7 @@
 // Node 07 spec 9.4: one transaction records the outcome of an attempt. A terminal end goes out
 // after the commit: the fixed error copy, then turn_end.
 import type { AgentTurnEndFrame, ChatErrorCode } from '../agent-contracts';
+import type { ContentBlock } from '../wire/frames';
 import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import type { CallLedger } from '../database/call-ledger';
 import { ChatStore, type TxChatStore } from '../database/chat-store';
@@ -68,12 +69,29 @@ export function applyRunOutcome(store: TxChatStore, ledger: CallLedger, run: Cla
       // Spec 9.3: the next attempt must not see a dangling call of this one.
       repairOpenCalls(store, ledger, id, null, now);
       const verdict = store.recordFailure(id, gen, outcome.code, now);
+      if (verdict === 'stopped') {
+        hooks.onRunEnded(store, id, 'stopped', now);
+        return { kind: 'end', reason: 'aborted', error: null };
+      }
       if (verdict !== 'failed') return NONE;
       hooks.onRunEnded(store, id, 'failed', now);
       return { kind: 'end', reason: 'error', error: errorCodeFor(outcome.code) };
     }
     case 'stale':
       return NONE;
+    case 'stopped': {
+      const partial = outcome.partial;
+      if (outcome.seq !== null && partial !== null && (partial.text !== '' || partial.reasoning !== '')) {
+        const blocks: ContentBlock[] = [];
+        if (partial.reasoning !== '') blocks.push({ type: 'thinking', thinking: partial.reasoning });
+        if (partial.text !== '') blocks.push({ type: 'text', text: partial.text });
+        store.writePartialAssistant(outcome.seq, JSON.stringify(blocks));
+      }
+      repairOpenCalls(store, ledger, id, null, now);
+      if (!store.finishStopped(id, gen, now)) return NONE;
+      hooks.onRunEnded(store, id, 'stopped', now);
+      return { kind: 'end', reason: 'aborted', error: null };
+    }
   }
 }
 

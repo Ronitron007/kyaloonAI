@@ -1,4 +1,5 @@
 // Spec 1 sections 6 to 10: the direct socket inside ChatDO.
+import { STOP_CANCEL_TIMEOUT_MS } from '../agent-contracts';
 import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import {
@@ -32,7 +33,8 @@ import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { handleTaskStart, readySocket } from '../buying/start-grant';
 import { currentTaskState } from '../buying/task-store';
 import { scheduleNextAlarm } from '../direct/scheduler';
-import { isHumanInputTool } from '../llm/tool_specs';
+import { logEvent } from '../llm/log';
+import { announceRunEnd } from '../llm/run-outcome';
 import { titleFromContentBlocks } from '../wire/chat-title';
 
 /** Only the Worker sends to this path, through the DO binding. The internet cannot reach it. */
@@ -50,6 +52,7 @@ export interface DirectAnnounce {
 type ResumeFrame = Extract<DirectClientFrame, { type: 'resume' }>;
 type UserMsgFrame = Extract<DirectClientFrame, { type: 'user_msg' }>;
 type ToolResultFrame = Extract<DirectClientFrame, { type: 'tool_result' }>;
+type AbortClientFrame = Extract<DirectClientFrame, { type: 'abort' }>;
 
 /**
  * Spec 1 section 5: a new internal request. The Worker sets the verified principal itself,
@@ -209,6 +212,10 @@ export async function onDirectMessage(
     await handleDirectUserMsg(ctx, env, ws, att, frame, hooks);
     return;
   }
+  if (frame.type === 'abort') {
+    await handleDirectAbort(ctx, ws, att, frame, hooks);
+    return;
+  }
   await handleDirectToolResult(ctx, ws, att, frame, hooks);
 }
 
@@ -294,7 +301,16 @@ function evictOtherUsers(ctx: DurableObjectState, ownerUserId: string): void {
   }
 }
 
-type UserMsgWrite = { kind: 'owner_lost' } | { kind: 'repeated' } | { kind: 'accepted'; seq: number; claimed: boolean };
+type UserMsgWrite =
+  | { kind: 'owner_lost' }
+  | { kind: 'repeated' }
+  | { kind: 'busy'; run_id: string }
+  | { kind: 'accepted'; seq: number; claimed: boolean };
+
+function rejectBusy(ws: WebSocket, att: DirectAttachment, turnId: string, runId: string, owner: string | undefined): void {
+  logEvent('turn_busy_rejected', { chat_id: att.chat_id, run_id: runId });
+  sendTo(ws, att, directError('turn_busy', 'a turn is already running', turnId), 'control', owner, Date.now());
+}
 
 async function handleDirectUserMsg(
   ctx: DurableObjectState,
@@ -320,6 +336,12 @@ async function handleDirectUserMsg(
     sendTo(ws, att, directError('tool_pending', 'answer the open question first', frame.turn_id), 'control', owner, Date.now());
     return;
   }
+  // R-S12: one live run per chat. Checked before the charge and again inside the write.
+  const live = store.liveRunId();
+  if (live !== undefined) {
+    rejectBusy(ws, att, frame.turn_id, live, owner);
+    return;
+  }
   // Spec 1 section 10: one charge for each (chat_id, turn_id). The charge is not part of the chat transaction.
   const charge = await env.USER_DO.get(env.USER_DO.idFromName(att.user_id)).chargeTurnOnce(`${att.chat_id}:${frame.turn_id}`);
   if (!charge.ok) {
@@ -338,6 +360,8 @@ async function handleDirectUserMsg(
     const meta = store.getMeta();
     if (meta !== undefined && meta.owner_user_id !== att.user_id) return { kind: 'owner_lost' };
     if (store.getTriggerRow(frame.turn_id) !== undefined) return { kind: 'repeated' };
+    const racing = store.liveRunId();
+    if (racing !== undefined) return { kind: 'busy', run_id: racing };
     if (meta === undefined) store.initChatMeta(att.chat_id, att.user_id, now);
     const seq = store.insertUserMessage({ turn_id: frame.turn_id, content_json: contentJson, created_at: now })[0]?.seq;
     if (seq === undefined) throw new Error('the user message insert returned no row');
@@ -351,6 +375,10 @@ async function handleDirectUserMsg(
     safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
     return;
   }
+  if (write.kind === 'busy') {
+    rejectBusy(ws, att, frame.turn_id, write.run_id, owner);
+    return;
+  }
   if (write.kind === 'repeated') {
     const again = store.getTriggerRow(frame.turn_id);
     if (again !== undefined) answerRepeatedTurn(ws, att, store, new CallLedger(ctx.storage), frame.turn_id, again, contentJson);
@@ -361,6 +389,85 @@ async function handleDirectUserMsg(
   // Spec 12: arm the committed run before the index call. A slow addChat never holds it back.
   await scheduleNextAlarm(ctx, hooks);
   await syncChatIndex(ctx, env, Date.now());
+}
+
+type AbortAckState = 'stopping' | 'ended' | 'unknown';
+export type AbortOutcome =
+  | { kind: 'not_owner' }
+  | { kind: 'ack'; state: AbortAckState; announce: boolean; settled: 'completed' | 'failed' | null }
+  | { kind: 'refused' };
+
+/** One synchronous decision. No await: the caller commits this transaction, then sends. */
+export function applyDirectAbort(ctx: DurableObjectState, userId: string, turnId: string, now: number): AbortOutcome {
+  const store = new ChatStore(ctx.storage);
+  if (store.getMeta()?.owner_user_id !== userId) return { kind: 'not_owner' };
+  const run = store.getTurnRun(turnId);
+  if (run === undefined) return { kind: 'ack', state: 'unknown', announce: false, settled: null };
+  if (run.status === 'completed' || run.status === 'failed') {
+    return { kind: 'ack', state: 'ended', announce: false, settled: run.status };
+  }
+  if (run.status === 'pending') {
+    if (!store.stopPending(turnId, now)) return { kind: 'ack', state: 'unknown', announce: false, settled: null };
+    return { kind: 'ack', state: 'ended', announce: true, settled: null };
+  }
+  if (run.status === 'running') {
+    store.requestCancel(turnId, now, STOP_CANCEL_TIMEOUT_MS);
+    return { kind: 'ack', state: 'stopping', announce: false, settled: null };
+  }
+  const ledger = new CallLedger(ctx.storage);
+  const toolUseId = run.pending_tool_use_id;
+  if (store.waitKind(run, ledger) !== 'human' || toolUseId === null) return { kind: 'refused' };
+  if (!ledger.close(toolUseId, { outcome_kind: 'synthetic', outcome_cause: 'user_cancelled', result_digest: null }, now)) {
+    return { kind: 'refused' };
+  }
+  if (!store.leaveWait(turnId, toolUseId, 'completed', 'stopped', now)) throw new Error('the waiting run moved');
+  store.markCancelRequested(turnId, now);
+  return { kind: 'ack', state: 'ended', announce: true, settled: null };
+}
+
+async function handleDirectAbort(
+  ctx: DurableObjectState,
+  ws: WebSocket,
+  att: DirectAttachment,
+  frame: AbortClientFrame,
+  hooks: BuyingHooks,
+): Promise<void> {
+  const store = new ChatStore(ctx.storage);
+  const meta = store.getMeta();
+  if (meta === undefined) {
+    sendTo(ws, att, directError('unknown_chat', 'chat not found', frame.turn_id), 'control', undefined, Date.now());
+    return;
+  }
+  if (meta.owner_user_id !== att.user_id) {
+    safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
+    return;
+  }
+  const now = Date.now();
+  const outcome = ctx.storage.transactionSync(() => applyDirectAbort(ctx, att.user_id, frame.turn_id, now));
+  if (outcome.kind === 'not_owner') {
+    safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
+    return;
+  }
+  if (outcome.kind === 'refused') {
+    sendTo(ws, att, directError('stop_refused', 'a device step cannot be stopped here', frame.turn_id), 'control', meta.owner_user_id, now);
+    await scheduleNextAlarm(ctx, hooks);
+    return;
+  }
+  logEvent('turn_abort_requested', { chat_id: att.chat_id, run_id: frame.turn_id, state: outcome.state });
+  sendTo(ws, att, { type: 'abort_ack', turn_id: frame.turn_id, state: outcome.state }, 'control', meta.owner_user_id, now);
+  if (outcome.settled !== null) {
+    sendSettledTurnEnd(
+      ws,
+      att,
+      { type: 'turn_end', turn_id: frame.turn_id, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) },
+      outcome.settled,
+      meta.owner_user_id,
+      now,
+    );
+  } else if (outcome.announce) {
+    announceRunEnd(ctx, frame.turn_id, { kind: 'end', reason: 'aborted', error: null });
+  }
+  await scheduleNextAlarm(ctx, hooks);
 }
 
 async function handleDirectToolResult(ctx: DurableObjectState, ws: WebSocket, att: DirectAttachment, frame: ToolResultFrame, hooks: BuyingHooks): Promise<void> {

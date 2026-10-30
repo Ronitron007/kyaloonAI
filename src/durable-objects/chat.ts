@@ -28,7 +28,7 @@ import { legacyAttachmentRecord, readAttachment } from '../direct/attachment';
 import { broadcastFrame, safeClose } from '../direct/broadcast';
 import { stableResumeSeq } from '../direct/resume';
 import { closeLapsedDirectSockets, scheduleNextAlarm } from '../direct/scheduler';
-import { acceptDirectSocket, DIRECT_INTERNAL_PATH, onDirectMessage } from './chat-direct';
+import { acceptDirectSocket, applyDirectAbort, DIRECT_INTERNAL_PATH, onDirectMessage } from './chat-direct';
 import { CLOSE_INVALID_FRAME } from '../direct/frames';
 
 export interface ChatHistoryMessage {
@@ -341,7 +341,7 @@ export class ChatDO extends DurableObject<Env> {
     }
     const { user_id, chat_id } = att;
     const frame = result.frame;
-    const turnId = frame.type === 'user_msg' || frame.type === 'tool_result'
+    const turnId = frame.type === 'user_msg' || frame.type === 'tool_result' || frame.type === 'abort'
       ? frame.turn_id
       : undefined;
     // user_msg may claim a metaless chat (creates it on first write); every
@@ -358,6 +358,7 @@ export class ChatDO extends DurableObject<Env> {
       case 'tool_result': return this.handleToolResult(ws, frame);
       case 'render_ack':  return this.handleRenderAck(ws, frame);
       case 'resume':      return this.handleResume(ws, frame);
+      case 'abort':       return this.handleAbort(ws, frame, user_id, chat_id);
     }
   }
 
@@ -461,6 +462,14 @@ export class ChatDO extends DurableObject<Env> {
       return;
     }
 
+    // R-S12: one live run per chat. A repeated turn_id is a dedup hit, not a new turn.
+    const isRepeat = store.getMessageByTurnId(frame.turn_id).length > 0;
+    const live = isRepeat ? undefined : store.liveRunId();
+    if (live !== undefined) {
+      this.rejectBusy(ws, frame.turn_id, chat_id, live);
+      return;
+    }
+
     const userStub = this.env.USER_DO.get(this.env.USER_DO.idFromName(user_id));
     const throttle = await userStub.checkThrottle();
     if (!throttle.ok) {
@@ -474,6 +483,9 @@ export class ChatDO extends DurableObject<Env> {
     // Node 07 spec 12: the row, the run and the index intent commit together.
     const title = titleFromContentBlocks(frame.content);
     const inserted = this.ctx.storage.transactionSync(() => {
+      // A run may have started during the throttle await.
+      const racing = store.getMessageByTurnId(frame.turn_id).length > 0 ? undefined : store.liveRunId();
+      if (racing !== undefined) return racing;
       const rows = store.insertUserMessage({ turn_id: frame.turn_id, content_json: contentJson, created_at: now });
       if (rows.length === 0) return rows;
       store.createPendingTurnRun({ turn_id: frame.turn_id, user_id, chat_id, now });
@@ -481,6 +493,11 @@ export class ChatDO extends DurableObject<Env> {
       recordIndexIntent(store, { last_msg_at: now, title }, now);
       return rows;
     });
+
+    if (typeof inserted === 'string') {
+      this.rejectBusy(ws, frame.turn_id, chat_id, inserted);
+      return;
+    }
 
     if (inserted.length === 0) {
       // Dedup hit — re-emit the prior block_end(s) to the sender ONLY.
@@ -504,6 +521,29 @@ export class ChatDO extends DurableObject<Env> {
     // Spec 12: arm the committed run before the index call.
     await scheduleNextAlarm(this.ctx, this.hooks);
     await syncChatIndex(this.ctx, this.env, Date.now());
+  }
+
+  private rejectBusy(ws: WebSocket, turn_id: string, chat_id: string, run_id: string): void {
+    logEvent('turn_busy_rejected', { chat_id, run_id });
+    ws.send(buildServerFrame({ type: 'error', code: 'turn_busy', message: 'a turn is already running', turn_id }));
+  }
+
+  private async handleAbort(ws: WebSocket, frame: Extract<ClientFrame, { type: 'abort' }>, user_id: string, chat_id: string): Promise<void> {
+    const now = Date.now();
+    const outcome = this.ctx.storage.transactionSync(() => applyDirectAbort(this.ctx, user_id, frame.turn_id, now));
+    if (outcome.kind === 'not_owner') {
+      ws.send(buildServerFrame({ type: 'error', code: 'not_owner', message: 'not the owner of this chat', turn_id: frame.turn_id }));
+      return;
+    }
+    if (outcome.kind === 'refused') {
+      ws.send(buildServerFrame({ type: 'error', code: 'stop_refused', message: 'a device step cannot be stopped here', turn_id: frame.turn_id }));
+      await scheduleNextAlarm(this.ctx, this.hooks);
+      return;
+    }
+    logEvent('turn_abort_requested', { chat_id, run_id: frame.turn_id, state: outcome.state });
+    ws.send(buildServerFrame({ type: 'abort_ack', turn_id: frame.turn_id, state: outcome.state }));
+    if (outcome.announce) announceRunEnd(this.ctx, frame.turn_id, { kind: 'end', reason: 'aborted', error: null });
+    await scheduleNextAlarm(this.ctx, this.hooks);
   }
 
   private async handleRenderAck(

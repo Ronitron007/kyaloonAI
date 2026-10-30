@@ -1224,6 +1224,30 @@
     }
   },
   {
+    "fixture_id": "neg-abort-ack",
+    "schema": "AbortAckFrame",
+    "valid": true,
+    "input": {
+      "type": "abort_ack",
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "state": "stopping"
+    }
+  },
+  {
+    "fixture_id": "neg-abort-ack-state",
+    "schema": "AbortAckFrame",
+    "valid": false,
+    "input": {
+      "type": "abort_ack",
+      "turn_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "state": "busy"
+    },
+    "error": {
+      "path": "/state",
+      "rule": "shape.AbortAckFrame.state"
+    }
+  },
+  {
     "fixture_id": "neg-cancel-step",
     "schema": "CancelStepFrame",
     "valid": true,

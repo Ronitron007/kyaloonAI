@@ -3,6 +3,32 @@
   "$id": "urn:kyaloon:agent-contracts:1",
   "title": "agent-contracts@1",
   "$defs": {
+    "AbortAckFrame": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "abort_ack"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/RunId"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "stopping",
+            "ended",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "turn_id",
+        "state"
+      ],
+      "additionalProperties": false
+    },
     "AbortFrame": {
       "type": "object",
       "properties": {
@@ -1597,6 +1623,9 @@
           "$ref": "#/$defs/AgentTurnEndFrame"
         },
         {
+          "$ref": "#/$defs/AbortAckFrame"
+        },
+        {
           "$ref": "#/$defs/BuyingErrorFrame"
         },
         {
@@ -1809,6 +1838,8 @@
         "iteration_cap_reached",
         "llm_unavailable",
         "llm_timeout",
+        "turn_busy",
+        "stop_refused",
         "invalid_tool_result",
         "result_conflict",
         "task_busy",
@@ -2046,7 +2077,9 @@
         "tool_pending",
         "iteration_cap_reached",
         "llm_unavailable",
-        "llm_timeout"
+        "llm_timeout",
+        "turn_busy",
+        "stop_refused"
       ]
     },
     "ChatErrorFrame": {
@@ -2141,6 +2174,9 @@
         },
         {
           "$ref": "#/$defs/ToolResultAck"
+        },
+        {
+          "$ref": "#/$defs/AbortAckFrame"
         }
       ]
     },

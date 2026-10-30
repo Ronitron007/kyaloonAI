@@ -8,7 +8,7 @@ export type LogValue = string | number | boolean | null;
 const ALLOWED: ReadonlySet<string> = new Set([
   'chat_id', 'user_id', 'run_id', 'turn_id', 'tool_use_id', 'task_id', 'connection_id', 'request_id',
   'tool', 'executor', 'capability', 'generation', 'attempt', 'step', 'iteration', 'count', 'failures',
-  'duration_ms', 'latency_ms', 'outcome', 'code', 'status', 'http_status', 'deadline_at', 'model',
+  'duration_ms', 'latency_ms', 'outcome', 'code', 'status', 'state', 'http_status', 'deadline_at', 'model',
   'ai_gateway_log_id', 'after_seq', 'resume_seq', 'frames', 'turn_status', 'disposition', 'reason', 'nested_call',
   'input_tokens', 'output_tokens', 'cost_micro_usd', 'estimated',
   // config_invalid: the name of the var that failed to parse. Its value goes in `model`.

@@ -65,6 +65,9 @@ export const turnRuns = sqliteTable(
     lease_expires_at: integer('lease_expires_at'),
     failure_recorded_generation: integer('failure_recorded_generation').notNull().default(0),
     model_steps: integer('model_steps').notNull().default(0),
+    // Stop-chat I5a. ms epoch. Null until a cancel is requested.
+    cancel_requested_at: integer('cancel_requested_at'),
+    cancel_deadline_at: integer('cancel_deadline_at'),
   },
   (t) => [
     index('turn_runs_status_idx').on(t.status),
