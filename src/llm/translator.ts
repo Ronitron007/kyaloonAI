@@ -1,6 +1,7 @@
 // KYA-75 — pure functions only. No this, no DO storage, no I/O.
 // See spec §4 for the full design.
 
+import type { MentionItem, MentionsBlock } from '../agent-contracts';
 import type { Message } from '../database/schemas/chat';
 import type { ContentBlock, ToolUseBlock } from '../wire/frames';
 import { buildStateBlock } from './state_block';
@@ -46,8 +47,10 @@ export type OpenAITool = {
 
 type TextBlock = Extract<ContentBlock, { type: 'text' }>;
 type ToolResultBlock = Extract<ContentBlock, { type: 'tool_result' }>;
+/** A direct user row also stores the app's mentions block (spec 1 section 10). */
+type StoredBlock = ContentBlock | MentionsBlock;
 
-function isTextBlock(block: ContentBlock): block is TextBlock {
+function isTextBlock(block: StoredBlock): block is TextBlock {
   return block.type === 'text';
 }
 
@@ -104,13 +107,18 @@ export function providerCallId(name: string, position: number): string {
 
 type NoteBlock = Extract<ContentBlock, { type: 'note' }>;
 
-function isNoteBlock(block: ContentBlock): block is NoteBlock {
+function isNoteBlock(block: StoredBlock): block is NoteBlock {
   return block.type === 'note';
 }
 
-function parseBlocks(contentJson: string): ContentBlock[] {
+function parseBlocks(contentJson: string): StoredBlock[] {
   const parsed: unknown = JSON.parse(contentJson);
-  return Array.isArray(parsed) ? (parsed as ContentBlock[]) : [];
+  return Array.isArray(parsed) ? (parsed as StoredBlock[]) : [];
+}
+
+/** The app's @ picks carry exact catalog ids, so tools need no lookup by label. */
+function renderMentions(items: MentionItem[]): OpenAITextPart {
+  return { type: 'text', text: `<mentions>\n${JSON.stringify(items.map(({ type, id, label }) => ({ type, id, label })))}\n</mentions>` };
 }
 
 function renderResult(result: ToolResultBlock, toolName: string): string {
@@ -186,7 +194,11 @@ export function toOpenAI(input: ToOpenAIInput): OpenAIMessage[] {
   rows.forEach(({ seq, role, blocks }, r) => {
     if (role === 'user') {
       const text = blocks.filter(isTextBlock).map((block) => block.text);
-      if (text.length > 0) messages.push({ role: 'user', content: text.join('\n') });
+      const mentions = blocks.flatMap((block) => (block.type === 'mentions' ? block.items : []));
+      if (text.length > 0) {
+        const joined = text.join('\n');
+        messages.push({ role: 'user', content: mentions.length > 0 ? [{ type: 'text', text: joined }, renderMentions(mentions)] : joined });
+      }
       // A late note is stored already wrapped as untrusted data (spec 8.3).
       for (const note of blocks.filter(isNoteBlock)) messages.push({ role: 'user', content: note.text });
       return;
