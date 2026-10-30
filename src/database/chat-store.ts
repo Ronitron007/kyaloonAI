@@ -447,6 +447,11 @@ export class ChatStore {
     ).toArray().length === 1;
   }
 
+  /** Spec R-S13: records the stop on a run that a Stop already ended (a closed human wait). */
+  markCancelRequested(turn_id: string, now: number): void {
+    this.storage.sql.exec('UPDATE turn_runs SET cancel_requested_at = ? WHERE turn_id = ? AND cancel_requested_at IS NULL', now, turn_id);
+  }
+
   isLeaseCurrent(turn_id: string, generation: number): boolean {
     return this.storage.sql.exec(
       `SELECT 1 FROM turn_runs WHERE turn_id = ? AND status = 'running' AND lease_generation = ?`, turn_id, generation,

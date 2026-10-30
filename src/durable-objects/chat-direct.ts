@@ -1,4 +1,5 @@
 // Spec 1 sections 6 to 10: the direct socket inside ChatDO.
+import { STOP_CANCEL_TIMEOUT_MS } from '../agent-contracts';
 import { CallLedger } from '../database/call-ledger';
 import { ChatStore } from '../database/chat-store';
 import {
@@ -32,7 +33,8 @@ import { NO_BUYING, type BuyingHooks } from '../buying/hooks';
 import { handleTaskStart, readySocket } from '../buying/start-grant';
 import { currentTaskState } from '../buying/task-store';
 import { scheduleNextAlarm } from '../direct/scheduler';
-import { isHumanInputTool } from '../llm/tool_specs';
+import { logEvent } from '../llm/log';
+import { announceRunEnd } from '../llm/run-outcome';
 import { titleFromContentBlocks } from '../wire/chat-title';
 
 /** Only the Worker sends to this path, through the DO binding. The internet cannot reach it. */
@@ -50,6 +52,7 @@ export interface DirectAnnounce {
 type ResumeFrame = Extract<DirectClientFrame, { type: 'resume' }>;
 type UserMsgFrame = Extract<DirectClientFrame, { type: 'user_msg' }>;
 type ToolResultFrame = Extract<DirectClientFrame, { type: 'tool_result' }>;
+type AbortClientFrame = Extract<DirectClientFrame, { type: 'abort' }>;
 
 /**
  * Spec 1 section 5: a new internal request. The Worker sets the verified principal itself,
@@ -209,6 +212,10 @@ export async function onDirectMessage(
     await handleDirectUserMsg(ctx, env, ws, att, frame, hooks);
     return;
   }
+  if (frame.type === 'abort') {
+    await handleDirectAbort(ctx, ws, att, frame, hooks);
+    return;
+  }
   await handleDirectToolResult(ctx, ws, att, frame, hooks);
 }
 
@@ -361,6 +368,85 @@ async function handleDirectUserMsg(
   // Spec 12: arm the committed run before the index call. A slow addChat never holds it back.
   await scheduleNextAlarm(ctx, hooks);
   await syncChatIndex(ctx, env, Date.now());
+}
+
+type AbortAckState = 'stopping' | 'ended' | 'unknown';
+type AbortOutcome =
+  | { kind: 'not_owner' }
+  | { kind: 'ack'; state: AbortAckState; announce: boolean; settled: 'completed' | 'failed' | null }
+  | { kind: 'refused' };
+
+/** One synchronous decision. No await: the caller commits this transaction, then sends. */
+function applyDirectAbort(ctx: DurableObjectState, userId: string, turnId: string, now: number): AbortOutcome {
+  const store = new ChatStore(ctx.storage);
+  if (store.getMeta()?.owner_user_id !== userId) return { kind: 'not_owner' };
+  const run = store.getTurnRun(turnId);
+  if (run === undefined) return { kind: 'ack', state: 'unknown', announce: false, settled: null };
+  if (run.status === 'completed' || run.status === 'failed') {
+    return { kind: 'ack', state: 'ended', announce: false, settled: run.status };
+  }
+  if (run.status === 'pending') {
+    if (!store.stopPending(turnId, now)) return { kind: 'ack', state: 'unknown', announce: false, settled: null };
+    return { kind: 'ack', state: 'ended', announce: true, settled: null };
+  }
+  if (run.status === 'running') {
+    store.requestCancel(turnId, now, STOP_CANCEL_TIMEOUT_MS);
+    return { kind: 'ack', state: 'stopping', announce: false, settled: null };
+  }
+  const ledger = new CallLedger(ctx.storage);
+  const toolUseId = run.pending_tool_use_id;
+  if (store.waitKind(run, ledger) !== 'human' || toolUseId === null) return { kind: 'refused' };
+  if (!ledger.close(toolUseId, { outcome_kind: 'synthetic', outcome_cause: 'user_cancelled', result_digest: null }, now)) {
+    return { kind: 'refused' };
+  }
+  if (!store.leaveWait(turnId, toolUseId, 'completed', 'stopped', now)) throw new Error('the waiting run moved');
+  store.markCancelRequested(turnId, now);
+  return { kind: 'ack', state: 'ended', announce: true, settled: null };
+}
+
+async function handleDirectAbort(
+  ctx: DurableObjectState,
+  ws: WebSocket,
+  att: DirectAttachment,
+  frame: AbortClientFrame,
+  hooks: BuyingHooks,
+): Promise<void> {
+  const store = new ChatStore(ctx.storage);
+  const meta = store.getMeta();
+  if (meta === undefined) {
+    sendTo(ws, att, directError('unknown_chat', 'chat not found', frame.turn_id), 'control', undefined, Date.now());
+    return;
+  }
+  if (meta.owner_user_id !== att.user_id) {
+    safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
+    return;
+  }
+  const now = Date.now();
+  const outcome = ctx.storage.transactionSync(() => applyDirectAbort(ctx, att.user_id, frame.turn_id, now));
+  if (outcome.kind === 'not_owner') {
+    safeClose(ws, CLOSE_NOT_OWNER, 'not_owner');
+    return;
+  }
+  if (outcome.kind === 'refused') {
+    sendTo(ws, att, directError('stop_refused', 'a device step cannot be stopped here', frame.turn_id), 'control', meta.owner_user_id, now);
+    await scheduleNextAlarm(ctx, hooks);
+    return;
+  }
+  logEvent('turn_abort_requested', { chat_id: att.chat_id, run_id: frame.turn_id, state: outcome.state });
+  sendTo(ws, att, { type: 'abort_ack', turn_id: frame.turn_id, state: outcome.state }, 'control', meta.owner_user_id, now);
+  if (outcome.settled !== null) {
+    sendSettledTurnEnd(
+      ws,
+      att,
+      { type: 'turn_end', turn_id: frame.turn_id, seq: store.maxReplayableSeq(), resume_seq: stableResumeSeq(store) },
+      outcome.settled,
+      meta.owner_user_id,
+      now,
+    );
+  } else if (outcome.announce) {
+    announceRunEnd(ctx, frame.turn_id, { kind: 'end', reason: 'aborted', error: null });
+  }
+  await scheduleNextAlarm(ctx, hooks);
 }
 
 async function handleDirectToolResult(ctx: DurableObjectState, ws: WebSocket, att: DirectAttachment, frame: ToolResultFrame, hooks: BuyingHooks): Promise<void> {

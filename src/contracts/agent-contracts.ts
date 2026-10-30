@@ -667,6 +667,8 @@ export const ChatErrorCode = z.enum([
   'iteration_cap_reached',
   'llm_unavailable',
   'llm_timeout',
+  'turn_busy',
+  'stop_refused',
 ]);
 export type ChatErrorCode = z.infer<typeof ChatErrorCode>;
 
@@ -792,6 +794,14 @@ export type TurnEndFrame = z.infer<typeof TurnEndFrame>;
 export const ChatErrorFrame = obj({ type: z.literal('error'), code: ChatErrorCode, message: text(1, 300), turn_id: RunId.optional() });
 export type ChatErrorFrame = z.infer<typeof ChatErrorFrame>;
 
+/** The answer to abort, sent only to the socket that asked. */
+export const AbortAckFrame = obj({
+  type: z.literal('abort_ack'),
+  turn_id: RunId,
+  state: z.enum(['stopping', 'ended', 'unknown']),
+});
+export type AbortAckFrame = z.infer<typeof AbortAckFrame>;
+
 /** A compatibility control. It renews no task and no auth. */
 export const PongFrame = obj({ type: z.literal('pong') });
 export type PongFrame = z.infer<typeof PongFrame>;
@@ -828,6 +838,7 @@ export const ChatServerFrame = z.discriminatedUnion('type', [
   ChatErrorFrame,
   PongFrame,
   ToolResultAck,
+  AbortAckFrame,
 ]);
 export type ChatServerFrame = z.infer<typeof ChatServerFrame>;
 
@@ -3742,6 +3753,7 @@ export const AgentServerFrame = z.union([
   ChatMetaFrame,
   TurnEndFrame,
   AgentTurnEndFrame,
+  AbortAckFrame,
   BuyingErrorFrame,
   PongFrame,
   TaskStartGranted,
@@ -4767,6 +4779,7 @@ const SCHEMA_TABLE = {
   AgentTurnEndFrame,
   HeartbeatFrame,
   AbortFrame,
+  AbortAckFrame,
   CancelStepFrame,
   QueuedFrame,
   AckDisposition,
