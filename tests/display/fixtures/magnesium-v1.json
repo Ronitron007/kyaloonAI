@@ -1,0 +1,977 @@
+{
+ "category": "magnesium",
+ "pack_file": "data/packs/magnesium/pack-2026-08-30T08-52-57-412Z.json",
+ "layout_id": "magnesium-v1",
+ "score_one_liner": "A high magnesium dose, above India's daily limit with no warning on the pack, sold partly for cramps it cannot ease.",
+ "criteria": [
+  {
+   "universal": "dosage",
+   "weight": 0.3,
+   "level": 4,
+   "components": [
+    {
+     "kind": "meter",
+     "id": "meter",
+     "status_authored": true,
+     "level": 4,
+     "assessed": true,
+     "reference": null
+    },
+    {
+     "kind": "beadset",
+     "id": "dose_at_a_glance",
+     "header": "Magnesium per serving and per day",
+     "mode": "fixed",
+     "status_authored": true,
+     "beads": [
+      {
+       "label": "Elemental per serving",
+       "value": {
+        "display": "440 mg a serving",
+        "num": 440,
+        "unit": "mg",
+        "status": "bad"
+       }
+      },
+      {
+       "label": "Elemental per day",
+       "value": {
+        "display": "440 mg a day",
+        "num": 440,
+        "unit": "mg",
+        "status": "bad"
+       }
+      },
+      {
+       "label": "Servings per day",
+       "value": {
+        "display": "Directions not in our record",
+        "num": null,
+        "unit": null,
+        "status": "unknown"
+       }
+      },
+      {
+       "label": "% of ICMR RDA",
+       "value": {
+        "display": "100% of the adult male RDA",
+        "num": 100,
+        "unit": "%",
+        "status": "warn"
+       }
+      },
+      {
+       "label": "Basis on the pack",
+       "value": {
+        "display": "Salt and elemental, per salt",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "bands",
+     "id": "elemental_dose_axis",
+     "header": "Daily elemental magnesium",
+     "status_authored": true,
+     "unit": "mg",
+     "basis": "elemental",
+     "mode": "linear",
+     "marks": [
+      {
+       "label": "EFSA supplement ceiling",
+       "polarity": "at_most",
+       "num": 250,
+       "unit": "mg",
+       "source": "EFSA and the Scientific Committee on Food, 250 mg/day for supplemental magnesium in adults, retained in the 2025 EFSA upper-limit summary"
+      },
+      {
+       "label": "Sleep-onset trials, low end",
+       "polarity": "at_least",
+       "num": 320,
+       "unit": "mg",
+       "source": "Sleep-onset latency meta-analysis, 320-729 mg/day elemental in 151 older adults with insomnia (PMC8053283, 2021)"
+      },
+      {
+       "label": "ICMR-NIN upper limit",
+       "polarity": "at_most",
+       "num": 350,
+       "unit": "mg",
+       "source": "ICMR-NIN 2020 tolerable upper limit for adults, pregnancy and lactation, 350 mg/day, stated for non-dietary pharmacological doses"
+      },
+      {
+       "label": "FSSAI one-RDA cap, women",
+       "polarity": "at_most",
+       "num": 370,
+       "unit": "mg",
+       "source": "ICMR-NIN 2020 RDA 370 mg/day for adult women, with the FSSAI 2022 Regulations capping a supplement at one RDA per serving"
+      },
+      {
+       "label": "FSSAI one-RDA cap, men",
+       "polarity": "at_most",
+       "num": 440,
+       "unit": "mg",
+       "source": "ICMR-NIN 2020 RDA 440 mg/day for adult men, with the FSSAI 2022 Regulations capping a supplement at one RDA per serving"
+      }
+     ],
+     "pin": {
+      "display": "440 mg a day",
+      "num": 440,
+      "unit": "mg",
+      "status": "bad"
+     }
+    },
+    {
+     "kind": "notes",
+     "id": "dosage_notes",
+     "status_authored": true,
+     "finding": {
+      "one_liner": "The 440 mg serving is inside the range sleep studies used for falling asleep faster, but no dose of magnesium relieves ordinary leg cramps.",
+      "facts": [
+       "One serving delivers 1660 mg of magnesium salts, which the label breaks out as 440 mg of elemental magnesium.",
+       "Sleep-onset trials used 320-729 mg elemental a day; this serving is inside that range and above the 350 mg Indian limit."
+      ]
+     },
+     "our_gap": [
+      {
+       "missing": "Our sources state no conversion factor for magnesium citrate, so the citrate elemental figure cannot be checked.",
+       "impact": "The citrate line is taken from the label as printed, and the sleep and blood-pressure comparisons rest on the label's own total."
+      }
+     ],
+     "category_context": [
+      "Indian adults need 440 mg of magnesium a day for men and 370 mg for women, counting food and supplements together.",
+      "A typical daily supplement gives 100 to 200 mg of elemental magnesium. Trial doses for sleep or blood pressure are higher.",
+      "Read the elemental magnesium figure, not the salt weight. 1000 mg of a magnesium salt is not 1000 mg of magnesium."
+     ]
+    }
+   ]
+  },
+  {
+   "universal": "form",
+   "weight": 0.16,
+   "level": 7,
+   "components": [
+    {
+     "kind": "meter",
+     "id": "meter",
+     "status_authored": true,
+     "level": 7,
+     "assessed": true,
+     "reference": null
+    },
+    {
+     "kind": "beadset",
+     "id": "form_at_a_glance",
+     "header": "The magnesium form on the label",
+     "mode": "fixed",
+     "status_authored": true,
+     "beads": [
+      {
+       "label": "Main salt or chelate",
+       "value": {
+        "display": "Magnesium glycinate",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      },
+      {
+       "label": "Ligand named",
+       "value": {
+        "display": "All three named",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      },
+      {
+       "label": "Salts in the blend",
+       "value": {
+        "display": "3 salts",
+        "num": 3,
+        "unit": "salts",
+        "status": "ok"
+       }
+      },
+      {
+       "label": "Evidence for this form",
+       "value": {
+        "display": "Sleep trial on glycinate only",
+        "num": null,
+        "unit": null,
+        "status": "warn"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "repeat",
+     "id": "per_salt_breakdown",
+     "header": "Each salt in this product",
+     "status_authored": true,
+     "members": [
+      {
+       "key": "magnesium_glycinate",
+       "label": "Magnesium glycinate",
+       "value": {
+        "display": "Magnesium Glycinate 1200 mg",
+        "num": 1200,
+        "unit": "mg",
+        "status": "ok"
+       },
+       "child": {
+        "kind": "beadset",
+        "id": "salt_member",
+        "header": "Salt",
+        "mode": "fixed",
+        "status_authored": true,
+        "beads": [
+         {
+          "label": "Salt",
+          "value": {
+           "display": "Magnesium glycinate",
+           "num": null,
+           "unit": null,
+           "status": "ok"
+          }
+         },
+         {
+          "label": "Salt mass",
+          "value": {
+           "display": "1200 mg",
+           "num": 1200,
+           "unit": "mg",
+           "status": "ok"
+          }
+         },
+         {
+          "label": "Elemental from it",
+          "value": {
+           "display": "264.88 mg declared",
+           "num": 264.88,
+           "unit": "mg",
+           "status": "warn"
+          }
+         },
+         {
+          "label": "Conversion stated",
+          "value": {
+           "display": "Label implies 22.07%; source says 14.1%",
+           "num": null,
+           "unit": null,
+           "status": "warn"
+          }
+         },
+         {
+          "label": "Evidence standing",
+          "value": {
+           "display": "Own insomnia and soreness trials",
+           "num": null,
+           "unit": null,
+           "status": "ok"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "key": "magnesium_oxide",
+       "label": "Magnesium oxide",
+       "value": {
+        "display": "Magnesium Oxide 260 mg",
+        "num": 260,
+        "unit": "mg",
+        "status": "ok"
+       },
+       "child": {
+        "kind": "beadset",
+        "id": "salt_member",
+        "header": "Salt",
+        "mode": "fixed",
+        "status_authored": true,
+        "beads": [
+         {
+          "label": "Salt",
+          "value": {
+           "display": "Magnesium oxide",
+           "num": null,
+           "unit": null,
+           "status": "ok"
+          }
+         },
+         {
+          "label": "Salt mass",
+          "value": {
+           "display": "260 mg",
+           "num": 260,
+           "unit": "mg",
+           "status": "ok"
+          }
+         },
+         {
+          "label": "Elemental from it",
+          "value": {
+           "display": "153.12 mg declared",
+           "num": 153.12,
+           "unit": "mg",
+           "status": "ok"
+          }
+         },
+         {
+          "label": "Conversion stated",
+          "value": {
+           "display": "Matches our stated oxide conversion",
+           "num": null,
+           "unit": null,
+           "status": "ok"
+          }
+         },
+         {
+          "label": "Evidence standing",
+          "value": {
+           "display": "Own trials, none for sleep or cramps",
+           "num": null,
+           "unit": null,
+           "status": "ok"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "key": "magnesium_citrate",
+       "label": "Magnesium citrate",
+       "value": {
+        "display": "Magnesium Citrate 200 mg",
+        "num": 200,
+        "unit": "mg",
+        "status": "ok"
+       },
+       "child": {
+        "kind": "beadset",
+        "id": "salt_member",
+        "header": "Salt",
+        "mode": "fixed",
+        "status_authored": true,
+        "beads": [
+         {
+          "label": "Salt",
+          "value": {
+           "display": "Magnesium citrate",
+           "num": null,
+           "unit": null,
+           "status": "ok"
+          }
+         },
+         {
+          "label": "Salt mass",
+          "value": {
+           "display": "200 mg",
+           "num": 200,
+           "unit": "mg",
+           "status": "ok"
+          }
+         },
+         {
+          "label": "Elemental from it",
+          "value": {
+           "display": "22 mg \u2014 a twentieth of the total",
+           "num": 22,
+           "unit": "mg",
+           "status": "warn"
+          }
+         },
+         {
+          "label": "Conversion stated",
+          "value": {
+           "display": "Our sources state none for citrate",
+           "num": null,
+           "unit": null,
+           "status": "unknown"
+          }
+         },
+         {
+          "label": "Evidence standing",
+          "value": {
+           "display": "Bone trial far above this share",
+           "num": null,
+           "unit": null,
+           "status": "warn"
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "hidden": 0,
+     "list": {
+      "display": "3 magnesium salts",
+      "num": 3,
+      "unit": "salts",
+      "status": "ok"
+     }
+    },
+    {
+     "kind": "notes",
+     "id": "form_notes",
+     "status_authored": true,
+     "finding": {
+      "one_liner": "All three salts are named with their ligands, but the citrate on the front of the pack supplies only about a twentieth of the magnesium.",
+      "facts": [
+       "The label names three salts \u2014 magnesium glycinate 1200 mg, oxide 260 mg and citrate 200 mg \u2014 in a two-tablet serving.",
+       "Glycinate supplies 264.88 mg of the elemental total, oxide 153.12 mg and citrate 22 mg."
+      ]
+     },
+     "our_gap": [
+      {
+       "missing": "No batch certificate of analysis records the identity or the assay of the three salts in this lot.",
+       "impact": "Each salt is judged on what the label declares. Whether the tablet holds those salts in those amounts is unverified."
+      }
+     ],
+     "category_context": [
+      "Magnesium is always sold as a salt, such as oxide, citrate or bisglycinate. The salt sets how much magnesium you get.",
+      "No trial compares the magnesium salts head to head for a health result, so no single form is proven best.",
+      "A label that says only 'chelate' or 'magnesium complex' does not tell you which salt is inside."
+     ]
+    }
+   ]
+  },
+  {
+   "universal": "formulation_cofactors",
+   "weight": 0.1,
+   "level": 6,
+   "components": [
+    {
+     "kind": "meter",
+     "id": "meter",
+     "status_authored": true,
+     "level": 6,
+     "assessed": true,
+     "reference": null
+    },
+    {
+     "kind": "beadset",
+     "id": "format_at_a_glance",
+     "header": "Format and how it is taken",
+     "mode": "fixed",
+     "status_authored": true,
+     "beads": [
+      {
+       "label": "Format",
+       "value": {
+        "display": "Tablet",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      },
+      {
+       "label": "Units per serving",
+       "value": {
+        "display": "2 tablets",
+        "num": 2,
+        "unit": "tablets",
+        "status": "ok"
+       }
+      },
+      {
+       "label": "Servings per day",
+       "value": {
+        "display": "Directions not in our record",
+        "num": null,
+        "unit": null,
+        "status": "unknown"
+       }
+      },
+      {
+       "label": "Split through the day",
+       "value": {
+        "display": "No split instruction recorded",
+        "num": null,
+        "unit": null,
+        "status": "warn"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "beadset",
+     "id": "partner_actives",
+     "header": "Other actives in the formula",
+     "mode": "enumerated",
+     "status_authored": true,
+     "beads": []
+    },
+    {
+     "kind": "notes",
+     "id": "formulation_notes",
+     "status_authored": true,
+     "finding": {
+      "one_liner": "A two-tablet serving carries the whole daily amount at once, with no partner nutrient and no instruction to split it through the day.",
+      "facts": [
+       "A serving is two tablets from a 120-tablet pack, which the label counts as 60 servings.",
+       "No vitamin B6, vitamin D, zinc or other partner nutrient is declared."
+      ]
+     },
+     "our_gap": [
+      {
+       "missing": "The pack's directions \u2014 how many servings a day, and whether to spread them out \u2014 are not in our record.",
+       "impact": "We read one serving as the whole daily amount, which is the same basis the dose rulings used."
+      }
+     ],
+     "category_context": [
+      "Split a larger daily amount into two servings. The body absorbs a smaller amount more completely.",
+      "Loose stools, nausea or stomach cramps are the usual sign of too much magnesium. Reduce the amount or stop.",
+      "No other nutrient is required for magnesium to work. Vitamin D, calcium and vitamin B6 are optional partners."
+     ]
+    }
+   ]
+  },
+  {
+   "universal": "additive_profile",
+   "weight": 0.06,
+   "level": 4,
+   "components": [
+    {
+     "kind": "meter",
+     "id": "meter",
+     "status_authored": true,
+     "level": 4,
+     "assessed": true,
+     "reference": null
+    },
+    {
+     "kind": "beadset",
+     "id": "excipients_list",
+     "header": "Excipients declared on the pack",
+     "mode": "enumerated",
+     "status_authored": true,
+     "beads": [
+      {
+       "label": "Starch (1405)",
+       "value": {
+        "display": "Starch (INS 1405) \u2014 graded SAFE",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      },
+      {
+       "label": "MCCP (460i)",
+       "value": {
+        "display": "MCCP (INS 460i), cellulose \u2014 graded SAFE",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      },
+      {
+       "label": "Dicalcium Phosphate (338)",
+       "value": {
+        "display": "Dicalcium Phosphate (INS 338) \u2014 graded SAFE",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      },
+      {
+       "label": "Sodium Starch Glycolate",
+       "value": {
+        "display": "Sodium Starch Glycolate \u2014 graded SAFE",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      },
+      {
+       "label": "Magnesium Stearate",
+       "value": {
+        "display": "Magnesium Stearate \u2014 graded SAFE",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      },
+      {
+       "label": "Croscarmellose Sodium (466)",
+       "value": {
+        "display": "Croscarmellose Sodium (INS 466) \u2014 graded SAFE",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      },
+      {
+       "label": "HPMC E-15 (464)",
+       "value": {
+        "display": "HPMC E-15 (INS 464) \u2014 graded SAFE",
+        "num": null,
+        "unit": null,
+        "status": "ok"
+       }
+      },
+      {
+       "label": "Class II preservative (211)",
+       "value": {
+        "display": "Class II preservative (INS 211) \u2014 CAUTION",
+        "num": null,
+        "unit": null,
+        "status": "warn"
+       }
+      },
+      {
+       "label": "Permitted colour (110)",
+       "value": {
+        "display": "Permitted colour (INS 110) \u2014 CAUTION",
+        "num": null,
+        "unit": null,
+        "status": "warn"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "notes",
+     "id": "additive_notes",
+     "status_authored": true,
+     "finding": {
+      "one_liner": "Most of the excipients are ordinary, but the tablet also carries a colour and a preservative that our database grades as caution.",
+      "facts": [
+       "Nine excipients are declared, and the database grades seven of them SAFE.",
+       "A Class II preservative (INS 211) and a permitted colour (INS 110) are both graded CAUTION."
+      ]
+     },
+     "our_gap": [],
+     "category_context": [
+      "Magnesium stearate is a flow agent used in very small amounts. It does not add to the magnesium dose on the label.",
+      "Most magnesium capsules here use a plant cellulose shell, a filler and an anti-caking agent."
+     ]
+    }
+   ]
+  },
+  {
+   "universal": "safety_interactions",
+   "weight": 0.16,
+   "level": 3,
+   "components": [
+    {
+     "kind": "meter",
+     "id": "meter",
+     "status_authored": true,
+     "level": 3,
+     "assessed": true,
+     "reference": null
+    },
+    {
+     "kind": "gate",
+     "id": "ul_gate",
+     "status_authored": true,
+     "rule": "Daily elemental magnesium at the labelled directions must stay at or below the adult supplemental upper limit",
+     "threshold": 350,
+     "unit": "mg",
+     "source": "ICMR-NIN 2020 tolerable upper limit for adults, pregnancy and lactation, 350 mg/day of supplemental magnesium",
+     "outcome": {
+      "display": "440 mg against a 350 mg limit",
+      "num": 440,
+      "unit": "mg",
+      "status": "bad"
+     }
+    },
+    {
+     "kind": "beadset",
+     "id": "safety_label_checks",
+     "header": "What the label warns about",
+     "mode": "fixed",
+     "status_authored": true,
+     "beads": [
+      {
+       "label": "Kidney warning",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      },
+      {
+       "label": "Medicine timing",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      },
+      {
+       "label": "Loose-stool warning",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      },
+      {
+       "label": "Daily limit stated",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      },
+      {
+       "label": "Other magnesium sources",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "notes",
+     "id": "safety_notes",
+     "status_authored": true,
+     "finding": {
+      "one_liner": "The daily amount is above India's 350 mg supplemental limit, and the label we hold warns nobody about kidney disease or medicine timing.",
+      "facts": [
+       "The serving's 440 mg of elemental magnesium is 90 mg above the 350 mg Indian adult supplemental limit.",
+       "The label facts we hold carry no kidney warning, no medicine-timing advice and no loose-stool warning."
+      ]
+     },
+     "our_gap": [
+      {
+       "missing": "Our record holds no warning text, cautions or directions from this pack.",
+       "impact": "The safety judgement treats the kidney, medicine-timing and loose-stool warnings as absent rather than assuming the pack prints them."
+      }
+     ],
+     "category_context": [
+      "Do not start magnesium by yourself if you have kidney disease. Weak kidneys let magnesium build up in the body.",
+      "Take magnesium 2 or more hours apart from tetracycline or quinolone antibiotics, and 4 hours apart from levothyroxine.",
+      "Adults should stay at or under 350 mg of supplemental magnesium a day. Count every magnesium supplement, antacid and laxative."
+     ]
+    }
+   ]
+  },
+  {
+   "universal": "communication",
+   "weight": 0.22,
+   "level": 3,
+   "components": [
+    {
+     "kind": "meter",
+     "id": "meter",
+     "status_authored": true,
+     "level": 3,
+     "assessed": true,
+     "reference": null
+    },
+    {
+     "kind": "chain",
+     "id": "elemental_reconciliation",
+     "header": "Salt weight against elemental claim",
+     "status_authored": true,
+     "unit": "mg",
+     "basis": "elemental",
+     "start": {
+      "display": "1660 mg of magnesium salts",
+      "num": 1660,
+      "unit": "mg",
+      "status": "warn"
+     },
+     "rows": [
+      {
+       "label": "From glycinate",
+       "factor": 0.2207,
+       "value": {
+        "display": "Glycinate 1200 mg \u00d7 22.07%",
+        "num": 264.88,
+        "unit": "mg",
+        "status": "warn"
+       }
+      },
+      {
+       "label": "From oxide",
+       "factor": 0.5889,
+       "value": {
+        "display": "Oxide 260 mg \u00d7 58.89%",
+        "num": 153.12,
+        "unit": "mg",
+        "status": "ok"
+       }
+      },
+      {
+       "label": "From citrate",
+       "factor": 0.11,
+       "value": {
+        "display": "Citrate 200 mg \u00d7 11%",
+        "num": 22,
+        "unit": "mg",
+        "status": "ok"
+       }
+      }
+     ],
+     "declared": {
+      "display": "440 mg declared per serving",
+      "num": 440,
+      "unit": "mg",
+      "status": "ok"
+     },
+     "total": {
+      "display": "440 mg",
+      "num": 440,
+      "unit": "mg",
+      "status": "ok"
+     },
+     "delta": {
+      "display": "0 mg",
+      "num": 0,
+      "unit": "mg",
+      "status": "ok"
+     }
+    },
+    {
+     "kind": "claimcheck",
+     "id": "claim_check",
+     "header": "What the pack promises",
+     "status_authored": true,
+     "claims": [
+      {
+       "quote": "Magnesium Complex 824mg (Citrate + Glycinate + Oxide)",
+       "verdict": "unsupported",
+       "note": "The three salts add up to 1660 mg and the elemental magnesium to 440 mg. Nothing the label declares adds up to 824 mg, so the buyer cannot tell what that number counts.",
+       "source": "The label's own per-salt amounts; the elemental-disclosure ruling"
+      },
+      {
+       "quote": "Sleep",
+       "verdict": "supported",
+       "note": "The 440 mg of elemental magnesium sits inside the 320 to 729 mg range the sleep-onset trials used. Those trials measured falling asleep faster, not sleeping longer.",
+       "source": "Sleep-onset-latency and total-sleep-time rulings"
+      },
+      {
+       "quote": "muscle cramps",
+       "verdict": "unsupported",
+       "note": "A Cochrane review found no meaningful change in cramp frequency, intensity or duration at doses that cover this amount. Cramps that come with exercise have never been tested.",
+       "source": "Idiopathic-and-nocturnal-leg-cramps and exercise-associated-cramps rulings"
+      },
+      {
+       "quote": "recovery",
+       "verdict": "unsupported",
+       "note": "The soreness studies used 350 to 500 mg of compound. This serving carries 1200 mg of magnesium glycinate, more than three times that, and nothing was tested this high.",
+       "source": "Post-exercise-soreness ruling"
+      },
+      {
+       "quote": "nerve/muscle function support",
+       "verdict": "cannot_check",
+       "note": "No trial in our sources measures a general nerve-and-muscle-function outcome. The daily amount matches the Indian adult male reference intake, which is about dietary adequacy.",
+       "source": "Nerve-and-muscle-function ruling; ICMR-NIN adult male RDA"
+      }
+     ]
+    },
+    {
+     "kind": "beadset",
+     "id": "mandatory_statements",
+     "header": "Required Indian label statements",
+     "mode": "fixed",
+     "status_authored": true,
+     "beads": [
+      {
+       "label": "HEALTH SUPPLEMENT",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      },
+      {
+       "label": "NOT FOR MEDICINAL USE",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      },
+      {
+       "label": "Do not exceed line",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      },
+      {
+       "label": "Not a diet substitute",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      },
+      {
+       "label": "Keep from children",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      },
+      {
+       "label": "FSSAI licence number",
+       "value": {
+        "display": "Not in our label facts",
+        "num": null,
+        "unit": null,
+        "status": "bad"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "notes",
+     "id": "communication_notes",
+     "status_authored": true,
+     "finding": {
+      "one_liner": "The label prints elemental magnesium per salt, yet the front reads 824mg, matching none of its totals, and it promises cramp relief the evidence refutes.",
+      "facts": [
+       "For each of its three salts the label prints the salt weight and the elemental magnesium, totalling 440 mg \u2014 100% of the adult male RDA.",
+       "The front of the pack reads 824mg, while the salts total 1660 mg and the elemental magnesium totals 440 mg."
+      ]
+     },
+     "our_gap": [
+      {
+       "missing": "No mandatory Indian label statements and no FSSAI licence number appear in the label facts we hold.",
+       "impact": "The label is read as if those statements are absent. A clear photograph of the whole pack could show them present."
+      }
+     ],
+     "category_context": [
+      "An Indian health supplement label must show 'NOT FOR MEDICINAL USE' and must not claim to treat or cure a disease.",
+      "Check that the pack gives magnesium as a percentage of the Indian recommended daily allowance."
+     ]
+    }
+   ]
+  }
+ ],
+ "adjustments": [
+  {
+   "sign": 1,
+   "points": 0.5,
+   "one_liner": "For every salt it carries, the label prints the salt weight and the elemental magnesium side by side, and names which salt each elemental figure comes from."
+  }
+ ],
+ "cost": {
+  "kind": "cost",
+  "id": "cost_per_elemental",
+  "header": "Cost per 100 mg elemental magnesium",
+  "status_authored": true
+ }
+}
