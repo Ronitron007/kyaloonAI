@@ -57,5 +57,7 @@ export default defineConfig({
       process.env.VITEST_PROJECT === 'integration'
         ? undefined
         : ['tests/**/integration/**'],
+    // Local stubs for the AI and AI Search bindings. The integration project keeps the real remote bindings.
+    setupFiles: remoteBindings ? [] : ['./tests/ai-stub.ts'],
   },
 });
